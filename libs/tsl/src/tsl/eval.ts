@@ -1,209 +1,49 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
-import { Number as EffNumber, Option, Record as EffRecord } from "effect";
+import { ONE, ZERO } from "@effect-three/core/numbers";
+import { Option, Predicate, Record as EffRecord } from "effect";
 
-import type { TslAst, TslBinaryOp, TslTernaryOp, TslUnaryOp } from "./ast.ts";
+import type { TslAst, TslProgram, TslStatement } from "./ast.ts";
+import { componentAt, evalBinary, evalSwizzle, evalTernary, evalUnary } from "./eval-ops.ts";
+import { astTypeOf, collectStageIoNames } from "./shared.ts";
 
 /** @hime5 effect-three.tsl.eval.env */
 export interface TslEvalEnv {
-  readonly uniforms: Readonly<Record<string, readonly number[]>>;
-  readonly attributes: Readonly<Record<string, readonly number[]>>;
-  readonly varyings: Readonly<Record<string, readonly number[]>>;
+  readonly uniforms?: Readonly<Record<string, readonly number[]>>;
+  readonly attributes?: Readonly<Record<string, readonly number[]>>;
+  readonly varyings?: Readonly<Record<string, readonly number[]>>;
+  readonly locals?: Readonly<Record<string, readonly number[]>>;
 }
 
-const componentAt = (vec: readonly number[], index: number): number => vec[index] ?? ZERO;
+/** @hime5 effect-three.tsl.eval.block-state */
+interface BlockEvalState {
+  readonly env: TslEvalEnv;
+  readonly declared: ReadonlySet<string>;
+  readonly declaredVaryings: ReadonlySet<string>;
+  readonly returned: Option.Option<readonly number[]>;
+}
 
-const laneCount = (left: readonly number[], right: readonly number[]): number =>
-  Math.max(left.length, right.length);
-
-const broadcastAt = (vec: readonly number[], index: number): number =>
-  vec[index] ?? vec[ZERO] ?? ZERO;
-
-const safeDiv = (num: number, den: number): number => {
-  if (den === ZERO) {
-    return ZERO;
+const lookupOptional = (
+  table: Readonly<Record<string, readonly number[]>> | undefined,
+  name: string,
+): Option.Option<readonly number[]> => {
+  if (Predicate.isUndefined(table)) {
+    return Option.none();
   }
-  return num / den;
-};
-
-/** @hime5 effect-three.tsl.eval.scalar-binary-ops */
-const SCALAR_BINARY_OPS: Readonly<Record<TslBinaryOp, (aVal: number, bVal: number) => number>> = {
-  add: (aVal, bVal) => aVal + bVal,
-  sub: (aVal, bVal) => aVal - bVal,
-  mul: (aVal, bVal) => aVal * bVal,
-  div: safeDiv,
-  pow: (aVal, bVal) => aVal ** bVal,
-  min: Math.min,
-  max: Math.max,
-  dot: (aVal, bVal) => aVal * bVal,
-  cross: () => ZERO,
-};
-
-const evalScalarBinary = (kind: TslBinaryOp, aVal: number, bVal: number): number =>
-  SCALAR_BINARY_OPS[kind](aVal, bVal);
-
-const evalDot = (left: readonly number[], right: readonly number[]): readonly number[] => {
-  let total = ZERO;
-  const count = laneCount(left, right);
-  for (let idx = ZERO; idx < count; idx += ONE) {
-    total += broadcastAt(left, idx) * broadcastAt(right, idx);
-  }
-  return [total];
-};
-
-const evalCross = (left: readonly number[], right: readonly number[]): readonly number[] => {
-  const ax = componentAt(left, ZERO);
-  const ay = componentAt(left, ONE);
-  const az = componentAt(left, TWO);
-  const bx = componentAt(right, ZERO);
-  const by = componentAt(right, ONE);
-  const bz = componentAt(right, TWO);
-  return [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
-};
-
-const evalBinary = (
-  kind: TslBinaryOp,
-  left: readonly number[],
-  right: readonly number[],
-): readonly number[] => {
-  if (kind === "dot") {
-    return evalDot(left, right);
-  }
-  if (kind === "cross") {
-    return evalCross(left, right);
-  }
-  const out: number[] = [];
-  const count = laneCount(left, right);
-  for (let idx = ZERO; idx < count; idx += ONE) {
-    out.push(evalScalarBinary(kind, broadcastAt(left, idx), broadcastAt(right, idx)));
-  }
-  return out;
-};
-
-/** @hime5 effect-three.tsl.eval.scalar-unary-ops */
-const SCALAR_UNARY_OPS: Readonly<Record<TslUnaryOp, (val: number) => number>> = {
-  neg: (val) => -val,
-  abs: Math.abs,
-  sqrt: (val) => Math.sqrt(Math.max(ZERO, val)),
-  sin: Math.sin,
-  cos: Math.cos,
-  floor: Math.floor,
-  fract: (val) => val - Math.floor(val),
-  normalize: (val) => val,
-  length: Math.abs,
-};
-
-const evalScalarUnary = (kind: TslUnaryOp, val: number): number => SCALAR_UNARY_OPS[kind](val);
-
-const vecLength = (vals: readonly number[]): number => {
-  let sumSq = ZERO;
-  for (const val of vals) {
-    sumSq += val * val;
-  }
-  return Math.sqrt(sumSq);
-};
-
-const evalNormalize = (arg: readonly number[]): readonly number[] => {
-  const inv = safeDiv(ONE, vecLength(arg));
-  const out: number[] = [];
-  for (const val of arg) {
-    out.push(val * inv);
-  }
-  return out;
-};
-
-const evalUnary = (kind: TslUnaryOp, arg: readonly number[]): readonly number[] => {
-  if (kind === "length") {
-    return [vecLength(arg)];
-  }
-  if (kind === "normalize") {
-    return evalNormalize(arg);
-  }
-  const out: number[] = [];
-  for (const val of arg) {
-    out.push(evalScalarUnary(kind, val));
-  }
-  return out;
-};
-
-const evalSmoothstep = (edge0: number, edge1: number, val: number): number => {
-  const denom = edge1 - edge0;
-  const raw = safeDiv(val - edge0, denom);
-  const clamped = EffNumber.clamp(raw, { minimum: ZERO, maximum: ONE });
-  return clamped * clamped * (ONE + TWO - TWO * clamped);
-};
-
-const evalScalarTernary = (kind: TslTernaryOp, vals: readonly [number, number, number]): number => {
-  const [first, second, third] = vals;
-  switch (kind) {
-    case "mix": {
-      return first + (second - first) * third;
-    }
-    case "clamp": {
-      return EffNumber.clamp(first, { minimum: second, maximum: third });
-    }
-    case "smoothstep": {
-      return evalSmoothstep(first, second, third);
-    }
-    default: {
-      return first;
-    }
-  }
-};
-
-const evalTernary = (
-  kind: TslTernaryOp,
-  args: readonly [readonly number[], readonly number[], readonly number[]],
-): readonly number[] => {
-  const [first, second, third] = args;
-  const count = Math.max(first.length, second.length, third.length);
-  const out: number[] = [];
-  for (let idx = ZERO; idx < count; idx += ONE) {
-    out.push(
-      evalScalarTernary(kind, [
-        broadcastAt(first, idx),
-        broadcastAt(second, idx),
-        broadcastAt(third, idx),
-      ]),
-    );
-  }
-  return out;
+  return EffRecord.get(table, name);
 };
 
 const lookupEnv = (
-  table: Readonly<Record<string, readonly number[]>>,
+  table: Readonly<Record<string, readonly number[]>> | undefined,
   name: string,
-): readonly number[] => Option.getOrElse(EffRecord.get(table, name), () => [ZERO]);
+): readonly number[] => Option.getOrElse(lookupOptional(table, name), () => [ZERO]);
 
-const swizzleChannel = (ch: string): number => {
-  switch (ch) {
-    case "x":
-    case "r": {
-      return ZERO;
-    }
-    case "y":
-    case "g": {
-      return ONE;
-    }
-    case "z":
-    case "b": {
-      return TWO;
-    }
-    case "w":
-    case "a": {
-      return TWO + ONE;
-    }
-    default: {
-      return ZERO;
+const lookupVar = (env: TslEvalEnv, name: string): readonly number[] => {
+  for (const table of [env.locals, env.attributes, env.varyings, env.uniforms]) {
+    const hit = lookupOptional(table, name);
+    if (Option.isSome(hit)) {
+      return hit.value;
     }
   }
-};
-
-const evalSwizzle = (target: readonly number[], mask: string): readonly number[] => {
-  const out: number[] = [];
-  for (const ch of mask) {
-    out.push(componentAt(target, swizzleChannel(ch)));
-  }
-  return out;
+  return [ZERO];
 };
 
 const evalSelectAst = (
@@ -217,9 +57,21 @@ const evalSelectAst = (
   return evaluate(ast.whenFalse, env);
 };
 
+const evalConstruct = (
+  parts: readonly TslAst[],
+  env: TslEvalEnv,
+  evaluate: (node: TslAst, ctx: TslEvalEnv) => readonly number[],
+): readonly number[] => {
+  const out: number[] = [];
+  for (const part of parts) {
+    out.push(...evaluate(part, env));
+  }
+  return out;
+};
+
 type TslEvalCompoundAst = Extract<
   TslAst,
-  { readonly op: "binary" | "unary" | "ternary" | "select" | "swizzle" }
+  { readonly op: "binary" | "unary" | "ternary" | "select" | "swizzle" | "construct" }
 >;
 
 const evalCompoundAst = (
@@ -229,7 +81,11 @@ const evalCompoundAst = (
 ): readonly number[] => {
   switch (ast.op) {
     case "binary": {
-      return evalBinary(ast.kind, evaluate(ast.left, env), evaluate(ast.right, env));
+      return evalBinary(
+        ast.kind,
+        { left: evaluate(ast.left, env), right: evaluate(ast.right, env) },
+        { left: astTypeOf(ast.left), right: astTypeOf(ast.right) },
+      );
     }
     case "unary": {
       return evalUnary(ast.kind, evaluate(ast.arg, env));
@@ -247,13 +103,16 @@ const evalCompoundAst = (
     case "swizzle": {
       return evalSwizzle(evaluate(ast.target, env), ast.mask);
     }
+    case "construct": {
+      return evalConstruct(ast.parts, env, evaluate);
+    }
     default: {
       return [ZERO];
     }
   }
 };
 
-export const evalAst = (ast: TslAst, env: TslEvalEnv): readonly number[] => {
+export const evalAst = (ast: TslAst, env: TslEvalEnv = {}): readonly number[] => {
   switch (ast.op) {
     case "literal": {
       return ast.values;
@@ -267,6 +126,9 @@ export const evalAst = (ast: TslAst, env: TslEvalEnv): readonly number[] => {
     case "varying": {
       return lookupEnv(env.varyings, ast.name);
     }
+    case "var": {
+      return lookupVar(env, ast.name);
+    }
     case "storage":
     case "texture":
     case "call": {
@@ -276,11 +138,186 @@ export const evalAst = (ast: TslAst, env: TslEvalEnv): readonly number[] => {
     case "unary":
     case "ternary":
     case "select":
-    case "swizzle": {
+    case "swizzle":
+    case "construct": {
       return evalCompoundAst(ast, env, evalAst);
     }
     default: {
       return [ZERO];
     }
   }
+};
+
+const addDeclared = (names: ReadonlySet<string>, next: string): ReadonlySet<string> =>
+  new Set([...names, next]);
+
+const withFreshBlock = (
+  state: BlockEvalState,
+  extraDeclared: readonly string[] = [],
+): BlockEvalState => ({
+  ...state,
+  declared: new Set(extraDeclared),
+  returned: Option.none(),
+});
+
+const restoreBlockScope = (outer: BlockEvalState, inner: BlockEvalState): BlockEvalState => {
+  const outerLocals = outer.env.locals ?? {};
+  const innerLocals = inner.env.locals ?? {};
+  let mergedLocals = outerLocals;
+  for (const name of EffRecord.keys(outerLocals)) {
+    if (!inner.declared.has(name)) {
+      const updated = EffRecord.get(innerLocals, name);
+      if (Option.isSome(updated)) {
+        mergedLocals = EffRecord.set(mergedLocals, name, updated.value);
+      }
+    }
+  }
+  return {
+    ...outer,
+    env: { ...inner.env, locals: mergedLocals },
+    returned: inner.returned,
+  };
+};
+
+const execLetStmt = (
+  stmt: Extract<TslStatement, { readonly kind: "let" }>,
+  state: BlockEvalState,
+): BlockEvalState => {
+  const val = evalAst(stmt.value, state.env);
+  const nextLocals = EffRecord.set(state.env.locals ?? {}, stmt.name, val);
+  return {
+    ...state,
+    env: { ...state.env, locals: nextLocals },
+    declared: addDeclared(state.declared, stmt.name),
+  };
+};
+
+const isVaryingAssignTarget = (target: string, state: BlockEvalState): boolean => {
+  if (Option.isSome(lookupOptional(state.env.locals, target))) {
+    return false;
+  }
+  return (
+    state.declaredVaryings.has(target) || Option.isSome(lookupOptional(state.env.varyings, target))
+  );
+};
+
+const execAssignStmt = (
+  stmt: Extract<TslStatement, { readonly kind: "assign" }>,
+  state: BlockEvalState,
+): BlockEvalState => {
+  const val = evalAst(stmt.value, state.env);
+  if (isVaryingAssignTarget(stmt.target, state)) {
+    const nextVaryings = EffRecord.set(state.env.varyings ?? {}, stmt.target, val);
+    return { ...state, env: { ...state.env, varyings: nextVaryings } };
+  }
+  const nextLocals = EffRecord.set(state.env.locals ?? {}, stmt.target, val);
+  return { ...state, env: { ...state.env, locals: nextLocals } };
+};
+
+const execIfStmt = (
+  stmt: Extract<TslStatement, { readonly kind: "if" }>,
+  state: BlockEvalState,
+  runBlock: (stmts: readonly TslStatement[], ctx: BlockEvalState) => BlockEvalState,
+): BlockEvalState => {
+  if (componentAt(evalAst(stmt.cond, state.env), ZERO) !== ZERO) {
+    return restoreBlockScope(state, runBlock(stmt.thenBody, withFreshBlock(state)));
+  }
+  return restoreBlockScope(state, runBlock(stmt.elseBody, withFreshBlock(state)));
+};
+
+const execLoopStmt = (
+  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
+  state: BlockEvalState,
+  runBlock: (stmts: readonly TslStatement[], ctx: BlockEvalState) => BlockEvalState,
+): BlockEvalState => {
+  let current = state;
+  for (let iter = ZERO; iter < stmt.count; iter += ONE) {
+    const iterState: BlockEvalState = {
+      ...withFreshBlock(current, [stmt.indexName]),
+      env: {
+        ...current.env,
+        locals: EffRecord.set(current.env.locals ?? {}, stmt.indexName, [iter]),
+      },
+    };
+    const next = restoreBlockScope(current, runBlock(stmt.body, iterState));
+    if (Option.isSome(next.returned)) {
+      return next;
+    }
+    current = next;
+  }
+  return current;
+};
+
+const execSwitchStmt = (
+  stmt: Extract<TslStatement, { readonly kind: "switch" }>,
+  state: BlockEvalState,
+  runBlock: (stmts: readonly TslStatement[], ctx: BlockEvalState) => BlockEvalState,
+): BlockEvalState => {
+  const needle = Math.trunc(componentAt(evalAst(stmt.expr, state.env), ZERO));
+  for (const branch of stmt.cases) {
+    if (branch.match === needle) {
+      return restoreBlockScope(state, runBlock(branch.body, withFreshBlock(state)));
+    }
+  }
+  return restoreBlockScope(state, runBlock(stmt.fallback, withFreshBlock(state)));
+};
+
+const execStmt = (
+  stmt: TslStatement,
+  state: BlockEvalState,
+  runBlock: (stmts: readonly TslStatement[], ctx: BlockEvalState) => BlockEvalState,
+): BlockEvalState => {
+  switch (stmt.kind) {
+    case "let": {
+      return execLetStmt(stmt, state);
+    }
+    case "assign": {
+      return execAssignStmt(stmt, state);
+    }
+    case "if": {
+      return execIfStmt(stmt, state, runBlock);
+    }
+    case "loop": {
+      return execLoopStmt(stmt, state, runBlock);
+    }
+    case "switch": {
+      return execSwitchStmt(stmt, state, runBlock);
+    }
+    case "return": {
+      return { ...state, returned: Option.some(evalAst(stmt.value, state.env)) };
+    }
+    case "atomic-add":
+    case "barrier": {
+      return state;
+    }
+    default: {
+      return state;
+    }
+  }
+};
+
+const execStmtList = (stmts: readonly TslStatement[], state: BlockEvalState): BlockEvalState => {
+  let current = state;
+  for (const stmt of stmts) {
+    const step = execStmt(stmt, current, execStmtList);
+    if (Option.isSome(step.returned)) {
+      return step;
+    }
+    current = step;
+  }
+  return current;
+};
+
+export const evalProgram = (program: TslProgram, env: TslEvalEnv = {}): readonly number[] => {
+  const initial: BlockEvalState = {
+    env,
+    declared: new Set<string>(),
+    declaredVaryings: collectStageIoNames(program.varyings ?? []),
+    returned: Option.none(),
+  };
+  const result = execStmtList(program.statements, initial);
+  if (Option.isSome(result.returned)) {
+    return result.returned.value;
+  }
+  return evalAst(program.output, result.env);
 };

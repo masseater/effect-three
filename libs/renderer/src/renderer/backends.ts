@@ -1,27 +1,13 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import { Context, Effect, Layer, Predicate, Ref } from "effect";
-import type { Fiber, Scope } from "effect";
+import type { Scope } from "effect";
 
-import type {
-  BackendKind,
-  RenderBundleDescriptor,
-  RenderStats,
-  ToneMappingKind,
-  XrSessionMode,
-} from "#/types.ts";
+import type { BackendKind, XrSessionMode } from "#/types.ts";
 
-import { countBundleTriangles } from "./commands.ts";
-import { applyToneMapping } from "./tone-mapping.ts";
-
-/** @hime5 effect-three.renderer.backends.config */
-export interface RendererConfig {
-  readonly width: number;
-  readonly height: number;
-  readonly pixelRatio: number;
-  readonly toneMapping: ToneMappingKind;
-  readonly toneMappingExposure: number;
-  readonly preserveDrawingBuffer: boolean;
-}
+import { createHeadlessRendererService } from "./headless-backend.ts";
+import type { GpuRendererService, RendererConfig, RendererError } from "./scene-types.ts";
+import { createWebGl2RendererService } from "./webgl2-backend.ts";
+import { createWebGpuRendererService } from "./webgpu-backend.ts";
 
 /** @hime5 effect-three.renderer.backends.canvas-mount */
 export interface CanvasMount {
@@ -43,19 +29,6 @@ export interface WebXrManager {
   readonly getState: Effect.Effect<WebXrState>;
   readonly requestSession: (mode: XrSessionMode) => Effect.Effect<WebXrState>;
   readonly endSession: Effect.Effect<WebXrState>;
-}
-
-/** @hime5 effect-three.renderer.backends.service */
-export interface GpuRendererService {
-  readonly backend: BackendKind;
-  readonly renderBundle: (bundle: RenderBundleDescriptor) => Effect.Effect<RenderStats>;
-  readonly compileAsync: (shaderSource: string) => Effect.Effect<Fiber.Fiber<number>>;
-  readonly toneMapPixel: (
-    red: number,
-    green: number,
-    blue: number,
-  ) => readonly [number, number, number];
-  readonly getStats: Effect.Effect<RenderStats>;
 }
 
 export class GpuRenderer extends Context.Service<GpuRenderer, GpuRendererService>()(
@@ -107,16 +80,40 @@ const positiveOrOne = (val: number): number => {
   return Math.max(ONE, Math.trunc(val));
 };
 
+const attachOptionalTargets = (
+  base: RendererConfig,
+  options: Readonly<Partial<RendererConfig>>,
+): RendererConfig => {
+  let out: RendererConfig = base;
+  if (Predicate.isNotUndefined(options.canvas)) {
+    out = { ...out, canvas: options.canvas };
+  }
+  if (Predicate.isNotUndefined(options.gpuDevice)) {
+    out = { ...out, gpuDevice: options.gpuDevice };
+  }
+  if (Predicate.isNotUndefined(options.gpuContext)) {
+    out = { ...out, gpuContext: options.gpuContext };
+  }
+  if (Predicate.isNotUndefined(options.gpuFormat)) {
+    out = { ...out, gpuFormat: options.gpuFormat };
+  }
+  return out;
+};
+
 export const defaultRendererConfig = (
   options: Readonly<Partial<RendererConfig>> = {},
-): RendererConfig => ({
-  width: positiveOrOne(options.width ?? ONE),
-  height: positiveOrOne(options.height ?? ONE),
-  pixelRatio: Math.max(Number.EPSILON, options.pixelRatio ?? ONE),
-  toneMapping: options.toneMapping ?? "none",
-  toneMappingExposure: Math.max(ZERO, options.toneMappingExposure ?? ONE),
-  preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
-});
+): RendererConfig =>
+  attachOptionalTargets(
+    {
+      width: positiveOrOne(options.width ?? ONE),
+      height: positiveOrOne(options.height ?? ONE),
+      pixelRatio: Math.max(Number.EPSILON, options.pixelRatio ?? ONE),
+      toneMapping: options.toneMapping ?? "none",
+      toneMappingExposure: Math.max(ZERO, options.toneMappingExposure ?? ONE),
+      preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
+    },
+    options,
+  );
 
 export const mountCanvas = (
   config: RendererConfig,
@@ -139,73 +136,39 @@ export const mountCanvas = (
     };
   });
 
-const countBundleInstances = (bundle: RenderBundleDescriptor): number => {
-  let total = ZERO;
-  for (const cmd of bundle.commands) {
-    total += cmd.instanceCount;
-  }
-  return total;
-};
-
-const compileShaderAsync = (shaderSource: string): Effect.Effect<Fiber.Fiber<number>> =>
-  Effect.forkChild(Effect.sync(() => shaderSource.length));
-
-const mapPixelWithConfig = (
-  config: RendererConfig,
-  rgb: readonly [number, number, number],
-): readonly [number, number, number] => {
-  const mapped = applyToneMapping(
-    config.toneMapping,
-    { red: rgb[ZERO], green: rgb[ONE], blue: rgb[TWO] },
-    config.toneMappingExposure,
-  );
-  return [mapped.red, mapped.green, mapped.blue];
-};
-
 const makeRendererService = (
   backend: BackendKind,
   config: RendererConfig,
-): Effect.Effect<GpuRendererService> =>
-  Effect.gen(function* initService() {
-    const statsRef = yield* Ref.make<RenderStats>({
-      frame: ZERO,
-      drawCalls: ZERO,
-      triangles: ZERO,
-      instances: ZERO,
-      backend,
-    });
-    const renderBundle = (bundle: RenderBundleDescriptor): Effect.Effect<RenderStats> =>
-      Ref.updateAndGet(statsRef, (prev) => ({
-        frame: prev.frame + ONE,
-        drawCalls: bundle.commands.length,
-        triangles: countBundleTriangles(bundle),
-        instances: countBundleInstances(bundle),
-        backend,
-      }));
-    return {
-      backend,
-      renderBundle,
-      compileAsync: compileShaderAsync,
-      toneMapPixel: (red: number, green: number, blue: number) =>
-        mapPixelWithConfig(config, [red, green, blue]),
-      getStats: Ref.get(statsRef),
-    };
-  });
+): Effect.Effect<GpuRendererService, RendererError, Scope.Scope> => {
+  if (backend === "webgpu") {
+    return createWebGpuRendererService(config);
+  }
+  if (backend === "webgl2") {
+    return createWebGl2RendererService(config);
+  }
+  return createHeadlessRendererService("headless", config);
+};
 
 export const makeRendererLayer = (
   backend: BackendKind,
   options: Readonly<Partial<RendererConfig>> = {},
-): Layer.Layer<GpuRenderer> =>
+): Layer.Layer<GpuRenderer, RendererError> =>
   Layer.effect(GpuRenderer, makeRendererService(backend, defaultRendererConfig(options)));
 
 export const webGpuBackendLive = (
   options: Readonly<Partial<RendererConfig>> = {},
-): Layer.Layer<GpuRenderer> => makeRendererLayer("webgpu", options);
+): Layer.Layer<GpuRenderer, RendererError> =>
+  Layer.effect(GpuRenderer, createWebGpuRendererService(defaultRendererConfig(options)));
 
 export const webGl2BackendLive = (
   options: Readonly<Partial<RendererConfig>> = {},
-): Layer.Layer<GpuRenderer> => makeRendererLayer("webgl2", options);
+): Layer.Layer<GpuRenderer, RendererError> =>
+  Layer.effect(GpuRenderer, createWebGl2RendererService(defaultRendererConfig(options)));
 
 export const headlessBackendLive = (
   options: Readonly<Partial<RendererConfig>> = {},
-): Layer.Layer<GpuRenderer> => makeRendererLayer("headless", options);
+): Layer.Layer<GpuRenderer> =>
+  Layer.effect(
+    GpuRenderer,
+    createHeadlessRendererService("headless", defaultRendererConfig(options)),
+  );

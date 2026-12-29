@@ -478,6 +478,9 @@ importers:
       '@effect-three/shading':
         specifier: workspace:*
         version: link:../shading
+      '@effect-three/spatial':
+        specifier: workspace:*
+        version: link:../spatial
       '@effect-three/tsl':
         specifier: workspace:*
         version: link:../tsl

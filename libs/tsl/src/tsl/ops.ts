@@ -11,20 +11,21 @@ import type {
   TslFnDef,
   TslProgram,
   TslShaderStage,
+  TslStageIo,
   TslStatement,
   TslTernaryOp,
   TslUnaryOp,
   TslVectorTag,
 } from "./ast.ts";
 
-const binNode = <TTag extends TslTypeTag>(
+export const binNode = <TTag extends TslTypeTag>(
   kind: TslBinaryOp,
   left: Expr<TTag>,
   right: Expr<TTag>,
 ): Expr<TTag> =>
   exprOf(left.type, { op: "binary", type: left.type, kind, left: left.ast, right: right.ast });
 
-const unaryNode = <TTag extends TslTypeTag>(kind: TslUnaryOp, arg: Expr<TTag>): Expr<TTag> =>
+export const unaryNode = <TTag extends TslTypeTag>(kind: TslUnaryOp, arg: Expr<TTag>): Expr<TTag> =>
   exprOf(arg.type, { op: "unary", type: arg.type, kind, arg: arg.ast });
 
 const ternaryNode = <TTag extends TslTypeTag>(
@@ -135,6 +136,46 @@ export const swizzleNode = <TTag extends TslTypeTag>(
   outType: TTag,
 ): Expr<TTag> => exprOf(outType, { op: "swizzle", type: outType, target: target.ast, mask });
 
+export const composeVec2 = (x: Expr<"float">, y: Expr<"float">): Expr<"vec2"> =>
+  exprOf("vec2", { op: "construct", type: "vec2", parts: [x.ast, y.ast] });
+
+export const composeVec3 = (x: Expr<"float">, y: Expr<"float">, zz: Expr<"float">): Expr<"vec3"> =>
+  exprOf("vec3", { op: "construct", type: "vec3", parts: [x.ast, y.ast, zz.ast] });
+
+export const vec3FromVec2 = (xy: Expr<"vec2">, zz: Expr<"float">): Expr<"vec3"> =>
+  exprOf("vec3", { op: "construct", type: "vec3", parts: [xy.ast, zz.ast] });
+
+export const composeVec4 = (
+  x: Expr<"float">,
+  y: Expr<"float">,
+  rest: Readonly<{ zz: Expr<"float">; ww: Expr<"float"> }>,
+): Expr<"vec4"> =>
+  exprOf("vec4", {
+    op: "construct",
+    type: "vec4",
+    parts: [x.ast, y.ast, rest.zz.ast, rest.ww.ast],
+  });
+
+export const vec4FromVec3 = (xyz: Expr<"vec3">, ww: Expr<"float">): Expr<"vec4"> =>
+  exprOf("vec4", { op: "construct", type: "vec4", parts: [xyz.ast, ww.ast] });
+
+export const letStmt = (name: string, value: Expr<TslTypeTag>): TslStatement => ({
+  kind: "let",
+  name,
+  value: value.ast,
+});
+
+export const assignStmt = (target: string, value: Expr<TslTypeTag>): TslStatement => ({
+  kind: "assign",
+  target,
+  value: value.ast,
+});
+
+export const returnStmt = (value: Expr<TslTypeTag>): TslStatement => ({
+  kind: "return",
+  value: value.ast,
+});
+
 export const ifStmt = (
   cond: Expr<"bool">,
   thenBody: readonly TslStatement[],
@@ -209,6 +250,8 @@ export const shaderProgram = (
     bindings?: readonly TslBinding[];
     helpers?: readonly TslFnDef[];
     statements?: readonly TslStatement[];
+    attributes?: readonly TslStageIo[];
+    varyings?: readonly TslStageIo[];
   }> = {},
 ): TslProgram => ({
   stage,
@@ -218,4 +261,6 @@ export const shaderProgram = (
   statements: options.statements ?? [],
   output: output.ast,
   workgroupSize: [ONE, ONE, ONE],
+  attributes: options.attributes ?? [],
+  varyings: options.varyings ?? [],
 });

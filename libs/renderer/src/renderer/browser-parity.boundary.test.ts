@@ -9,13 +9,17 @@ import {
   Layer,
   ManagedRuntime,
   Number as EffNumber,
+  Option,
   Path,
+  Predicate,
   Schema,
   Scope,
+  String as EffString,
 } from "effect";
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import { REVISION } from "three";
+import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ToneMappingKind } from "#/types.ts";
@@ -42,56 +46,33 @@ class BrowserParityError extends taggedError<
 /** @hime5 effect-three.test.browser.chrome-path */
 const CHROME_PATH = "/usr/bin/google-chrome";
 
-/** @hime5 effect-three.test.browser.canvas-size */
-const CANVAS_SIZE = 16;
-
-/** @hime5 effect-three.test.browser.lifecycle-size */
-const LIFECYCLE_SIZE = 64;
-
-/** @hime5 effect-three.test.browser.fixed-dt */
-const FIXED_DT = 0.016666666666666666;
-
-/** @hime5 effect-three.test.browser.vert-count */
-const VERT_COUNT = 6;
-
-/** @hime5 effect-three.test.browser.expected-tris */
-const EXPECTED_TRIS = 8;
-
-/** @hime5 effect-three.test.browser.pixel-tol */
-const PIXEL_TOL = 3;
-
-/** @hime5 effect-three.test.browser.byte-max */
-const BYTE_MAX = 255;
-
-/** @hime5 effect-three.test.browser.exposure */
-const TEST_EXPOSURE = 1.2;
-
-/** @hime5 effect-three.test.browser.sample-rgb */
-const SAMPLE_RGB = { red: 2.5, green: 0.8, blue: 0.2 };
-
-/** @hime5 effect-three.test.browser.srgb-thresh */
-const SRGB_THRESH = 0.0031308;
-
-/** @hime5 effect-three.test.browser.srgb-slope */
-const SRGB_SLOPE = 12.92;
-
-/** @hime5 effect-three.test.browser.srgb-scale */
-const SRGB_SCALE = 1.055;
-
-/** @hime5 effect-three.test.browser.srgb-gamma */
-const SRGB_GAMMA = 2.4;
-
-/** @hime5 effect-three.test.browser.srgb-offset */
-const SRGB_OFFSET = 0.055;
-
-/** @hime5 effect-three.test.browser.timeout-ms */
-const TEST_TIMEOUT_MS = 20_000;
+/** @hime5 effect-three.test.browser.nums */
+const PARITY = {
+  canvasSize: 16,
+  lifecycleSize: 64,
+  fixedDt: 0.016666666666666666,
+  vertCount: 6,
+  expectedTris: 8,
+  pixelTol: 3,
+  minDiff: 20,
+  byteMax: 255,
+  exposure: 1.2,
+  sampleR: 2.5,
+  sampleG: 0.8,
+  sampleB: 0.2,
+  srgbThresh: 0.0031308,
+  srgbSlope: 12.92,
+  srgbScale: 1.055,
+  srgbGamma: 2.4,
+  srgbOffset: 0.055,
+  timeoutMs: 30_000,
+} as const;
 
 /** @hime5 effect-three.test.browser.node-layer */
 const NODE_LAYER = Layer.mergeAll(
   nodeFsLayer,
   nodePathLayer,
-  headlessBackendLive({ width: LIFECYCLE_SIZE, height: LIFECYCLE_SIZE }),
+  headlessBackendLive({ width: PARITY.lifecycleSize, height: PARITY.lifecycleSize }),
 );
 
 /** @hime5 effect-three.test.browser.node-runtime */
@@ -109,30 +90,51 @@ const TONE_MODES: readonly ToneMappingKind[] = [
 ];
 
 /** @hime5 effect-three.test.browser.three-mode-ids */
-const THREE_MODE_NAMES_LITERAL =
+const THREE_MODES_LIT =
   '["NoToneMapping","LinearToneMapping","ReinhardToneMapping","CineonToneMapping","ACESFilmicToneMapping","AgXToneMapping","NeutralToneMapping"]';
 
-/** @hime5 effect-three.test.browser.three-sources */
-interface ThreeSources {
+/** @hime5 effect-three.test.browser.effect-mode-ids */
+const EFFECT_MODES_LIT = '["none","linear","reinhard","cineon","aces-filmic","agx","neutral"]';
+
+/** @hime5 effect-three.test.browser.sources */
+interface BrowserSources {
   readonly moduleJs: string;
   readonly coreJs: string;
+  readonly effectBundleJs: string;
 }
 
-/** @hime5 effect-three.test.browser.pixel-rows-schema */
-const PixelRowsSchema = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]).pipe(
-  Schema.Array,
-  Schema.fromJsonString,
-);
+/** @hime5 effect-three.test.browser.rgb-tuple */
+const RgbTuple = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
 
-const decodePixelRows = Schema.decodeUnknownEffect(PixelRowsSchema);
+/** @hime5 effect-three.test.browser.report-schema */
+const BrowserReportSchema = Schema.Struct({
+  threePixels: Schema.Array(RgbTuple),
+  effectPixels: Schema.Array(RgbTuple),
+  pbrCenter: RgbTuple,
+  pbrCorner: RgbTuple,
+  postCenter: RgbTuple,
+  disposedBefore: Schema.Finite,
+  disposedAfter: Schema.Struct({
+    buffers: Schema.Finite,
+    vaos: Schema.Finite,
+    programs: Schema.Finite,
+    textures: Schema.Finite,
+    framebuffers: Schema.Finite,
+    renderbuffers: Schema.Finite,
+  }),
+}).pipe(Schema.fromJsonString);
+
+const decodeBrowserReport = Schema.decodeUnknownEffect(BrowserReportSchema);
+
+type BrowserReport = typeof BrowserReportSchema.Type;
 
 const linearToSrgbByte = (lin: number): number => {
   const clamped = EffNumber.clamp(lin, { minimum: ZERO, maximum: ONE });
-  let srgb = clamped * SRGB_SLOPE;
-  if (clamped > SRGB_THRESH) {
-    srgb = SRGB_SCALE * clamped ** (ONE / SRGB_GAMMA) - SRGB_OFFSET;
+  let srgb = clamped * PARITY.srgbSlope;
+  if (clamped > PARITY.srgbThresh) {
+    srgb = PARITY.srgbScale * clamped ** (ONE / PARITY.srgbGamma) - PARITY.srgbOffset;
   }
-  return Math.round(EffNumber.clamp(srgb, { minimum: ZERO, maximum: ONE }) * BYTE_MAX);
+  return Math.round(EffNumber.clamp(srgb, { minimum: ZERO, maximum: ONE }) * PARITY.byteMax);
 };
 
 const tryPw = <Val>(thunk: () => Promise<Val>): Effect.Effect<Val, BrowserParityError> =>
@@ -154,87 +156,185 @@ const launchHeadlessChrome = (): Effect.Effect<Browser, BrowserParityError> =>
     }),
   );
 
-const buildParityModuleScript = (): string => {
-  const half = Math.floor(CANVAS_SIZE / TWO);
-  const lines = [
-    'import * as three from "/three.module.js";',
-    "const renderer = new three.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });",
-    `renderer.setSize(${String(CANVAS_SIZE)}, ${String(CANVAS_SIZE)});`,
-    "renderer.outputColorSpace = three.SRGBColorSpace;",
-    `renderer.toneMappingExposure = ${String(TEST_EXPOSURE)};`,
-    "const scene = new three.Scene();",
-    "const camera = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);",
-    "const geo = new three.PlaneGeometry(2, 2);",
-    `const mat = new three.MeshBasicMaterial({ color: new three.Color().setRGB(${String(SAMPLE_RGB.red)}, ${String(SAMPLE_RGB.green)}, ${String(SAMPLE_RGB.blue)}), toneMapped: true });`,
-    "scene.add(new three.Mesh(geo, mat));",
-    "const gl = renderer.getContext();",
-    "const buf = new Uint8Array(4);",
-    "const out = [];",
-    `for (const modeName of ${THREE_MODE_NAMES_LITERAL}) {`,
-    "  renderer.toneMapping = three[modeName];",
-    "  renderer.render(scene, camera);",
-    `  gl.readPixels(${String(half)}, ${String(half)}, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, buf);`,
-    "  out.push([buf[0] ?? 0, buf[1] ?? 0, buf[2] ?? 0]);",
-    "}",
-    "renderer.dispose();",
-    'document.body.dataset["pixels"] = JSON.stringify(out);',
-    'document.body.dataset["ready"] = "1";',
-  ];
-  return EffArray.join(lines, "\n");
+const buildVirtualEntrySource = (): string =>
+  EffArray.join(
+    [
+      'export * from "./renderer/index.ts";',
+      'export * from "./postprocessing/index.ts";',
+      'export { boxGeometry, planeGeometry, sphereGeometry } from "@effect-three/spatial/geometry";',
+      'export { meshNode, sceneNode } from "@effect-three/spatial/scene";',
+      'export { cameraLookAt, orthographicCamera, perspectiveCamera } from "@effect-three/spatial/cameras";',
+      'export { basicMaterial, standardMaterial } from "@effect-three/shading/materials";',
+      'export { ambientLight, directionalLight } from "@effect-three/shading/lights";',
+      'export { Effect, ManagedRuntime } from "effect";',
+    ],
+    "\n",
+  );
+
+const chunkCodeFromOutput = (output: readonly unknown[]): string => {
+  for (const chunk of output) {
+    if (
+      Predicate.isObject(chunk) &&
+      chunk["type"] === "chunk" &&
+      Predicate.isString(chunk["code"])
+    ) {
+      return chunk["code"];
+    }
+  }
+  return "";
 };
 
-const mountThreeRoutes = (
+const extractBundledChunkCode = (res: unknown): string => {
+  let list: readonly unknown[] = [res];
+  if (EffArray.isArray(res)) {
+    list = res;
+  }
+  for (const item of list) {
+    if (Predicate.isObject(item) && EffArray.isArray(item["output"])) {
+      const code = chunkCodeFromOutput(item["output"]);
+      if (code !== "") {
+        return code;
+      }
+    }
+  }
+  return "";
+};
+
+const bundleEffectThreeRenderer = (
+  pkgRoot: string,
+  virtualId: string,
+): Effect.Effect<string, BrowserParityError> =>
+  tryPw(() =>
+    build({
+      configFile: false,
+      logLevel: "silent",
+      root: pkgRoot,
+      plugins: [
+        {
+          name: "effect-three-parity-virtual",
+          resolveId(id: string): string | undefined {
+            if (id === virtualId || EffString.endsWith("__parity_entry__.ts")(id)) {
+              return virtualId;
+            }
+            return Option.getOrUndefined(Option.none());
+          },
+          load(id: string): string | undefined {
+            if (id === virtualId) {
+              return buildVirtualEntrySource();
+            }
+            return Option.getOrUndefined(Option.none());
+          },
+        },
+      ],
+      build: {
+        write: false,
+        minify: false,
+        lib: { entry: virtualId, formats: ["es"], fileName: "effect-three-renderer" },
+      },
+    }),
+  ).pipe(Effect.map(extractBundledChunkCode));
+
+const buildToneParityLines = (half: number): readonly string[] => [
+  'import * as three from "/three.module.js";',
+  'import * as ef from "/effect-three-renderer.js";',
+  `const renderer = new three.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });`,
+  `renderer.setSize(${String(PARITY.canvasSize)}, ${String(PARITY.canvasSize)});`,
+  `renderer.outputColorSpace = three.SRGBColorSpace; renderer.toneMappingExposure = ${String(PARITY.exposure)};`,
+  `const tScene = new three.Scene(); const tCam = new three.OrthographicCamera(-1, 1, 1, -1, 0, 1);`,
+  `tScene.add(new three.Mesh(new three.PlaneGeometry(2, 2), new three.MeshBasicMaterial({ color: new three.Color().setRGB(${String(PARITY.sampleR)}, ${String(PARITY.sampleG)}, ${String(PARITY.sampleB)}), toneMapped: true })));`,
+  `const tGl = renderer.getContext(); const buf = new Uint8Array(4); const threePixels = [];`,
+  `for (const mn of ${THREE_MODES_LIT}) { renderer.toneMapping = three[mn]; renderer.render(tScene, tCam); tGl.readPixels(${String(half)}, ${String(half)}, 1, 1, tGl.RGBA, tGl.UNSIGNED_BYTE, buf); threePixels.push([buf[0] ?? 0, buf[1] ?? 0, buf[2] ?? 0]); }`,
+  "renderer.dispose();",
+  "const planeScene = ef.sceneNode({ id: 'p', children: [ef.meshNode({ id: 'q', geometry: ef.planeGeometry({ width: 2, height: 2 }), materialId: 'm' })] });",
+  "const orthoCam = ef.orthographicCamera({ left: -1, right: 1, top: 1, bottom: -1, near: 0, far: 1, depthMode: 'webgl-neg-one-to-one' });",
+  `const sampleMat = ef.basicMaterial({ id: 'm', color: { red: ${String(PARITY.sampleR)}, green: ${String(PARITY.sampleG)}, blue: ${String(PARITY.sampleB)} } });`,
+  "const effectPixels = [];",
+  `for (const mode of ${EFFECT_MODES_LIT}) {`,
+  `  const rt = ef.ManagedRuntime.make(ef.webGl2BackendLive({ canvas: document.createElement('canvas'), width: ${String(PARITY.canvasSize)}, height: ${String(PARITY.canvasSize)}, toneMapping: mode, toneMappingExposure: ${String(PARITY.exposure)}, preserveDrawingBuffer: true }));`,
+  "  const px = await rt.runPromise(ef.Effect.gen(function* () { const r = yield* ef.GpuRenderer; yield* r.renderScene({ scene: planeScene, camera: orthoCam, materials: { m: sampleMat } }); return yield* r.readPixels({ x: 8, y: 8, width: 1, height: 1 }); }));",
+  "  effectPixels.push([px[0] ?? 0, px[1] ?? 0, px[2] ?? 0]); await rt.dispose();",
+  "}",
+];
+
+const buildPbrAndDisposeLines = (): readonly string[] => [
+  "const pbrCanvas = document.createElement('canvas');",
+  "const deleted = { buffers: 0, vaos: 0, programs: 0, textures: 0, framebuffers: 0, renderbuffers: 0 };",
+  "const origGetCtx = pbrCanvas.getContext.bind(pbrCanvas);",
+  "pbrCanvas.getContext = (id, opts) => { const gl = origGetCtx(id, opts); if (gl && !gl.__spied) { gl.__spied = true; const wrap = (n, k) => { const fn = gl[n].bind(gl); gl[n] = (...a) => { deleted[k] += 1; return fn(...a); }; }; wrap('deleteBuffer', 'buffers'); wrap('deleteVertexArray', 'vaos'); wrap('deleteProgram', 'programs'); wrap('deleteTexture', 'textures'); wrap('deleteFramebuffer', 'framebuffers'); wrap('deleteRenderbuffer', 'renderbuffers'); } return gl; };",
+  "const pbrScene = ef.sceneNode({ id: 'root', children: [ef.meshNode({ id: 'sph', geometry: ef.sphereGeometry(0.75), materialId: 'red', position: { x: 0, y: 0, zz: 0 } }), ef.meshNode({ id: 'box', geometry: ef.boxGeometry({ width: 2, height: 2, depth: 0.5 }), materialId: 'blue', position: { x: 0, y: 0, zz: -2 } })] });",
+  "const pbrCam = ef.cameraLookAt(ef.perspectiveCamera({ fovDegrees: 50, aspect: 1, near: 0.1, far: 50, position: { x: 0, y: 0, zz: 3 }, depthMode: 'webgpu-zero-to-one' }), { x: 0, y: 0, zz: 0 });",
+  "const pbrMats = { red: ef.standardMaterial({ id: 'red', color: { red: 0.9, green: 0.15, blue: 0.1 }, roughness: 0.35, metalness: 0.1 }), blue: ef.standardMaterial({ id: 'blue', color: { red: 0.1, green: 0.25, blue: 0.9 }, roughness: 0.5 }) };",
+  "const pbrLights = [ef.directionalLight({ position: { x: 2, y: 3, zz: 4 }, intensity: 2.5 }), ef.ambientLight({ intensity: 0.15 })];",
+  "const pbrRt = ef.ManagedRuntime.make(ef.webGl2BackendLive({ canvas: pbrCanvas, width: 64, height: 64, toneMapping: 'aces-filmic', preserveDrawingBuffer: true }));",
+  "const pbrRes = await pbrRt.runPromise(ef.Effect.gen(function* () {",
+  "  const r = yield* ef.GpuRenderer; const base = { scene: pbrScene, camera: pbrCam, materials: pbrMats, lights: pbrLights, clearColor: { red: 0.02, green: 0.02, blue: 0.05 } };",
+  "  yield* r.renderScene(base); const c1 = yield* r.readPixels({ x: 32, y: 32, width: 1, height: 1 }); const bg = yield* r.readPixels({ x: 0, y: 0, width: 1, height: 1 });",
+  "  const pipe = ef.createPipeline(64, 64, [ef.bloomPass({ strength: 0.4, threshold: 0.2 }), ef.vignettePass({ strength: 0.5, radius: 0.7 })]);",
+  "  yield* r.renderScene({ ...base, postPipeline: pipe }); const c2 = yield* r.readPixels({ x: 32, y: 32, width: 1, height: 1 });",
+  "  return { pbrCenter: [c1[0], c1[1], c1[2]], pbrCorner: [bg[0], bg[1], bg[2]], postCenter: [c2[0], c2[1], c2[2]] };",
+  "}));",
+  "const disposedBefore = deleted.buffers + deleted.vaos + deleted.programs + deleted.textures + deleted.framebuffers + deleted.renderbuffers;",
+  "await pbrRt.dispose();",
+  'document.body.dataset["report"] = JSON.stringify({ threePixels, effectPixels, ...pbrRes, disposedBefore, disposedAfter: deleted });',
+  'document.body.dataset["ready"] = "1";',
+];
+
+const mountBrowserRoutes = (
   page: Page,
-  sources: ThreeSources,
+  sources: BrowserSources,
 ): Effect.Effect<void, BrowserParityError> =>
   Effect.gen(function* setupRoutes() {
-    yield* tryPw(() =>
-      page.route("http://parity.local/", (route) =>
-        route.fulfill({
-          contentType: "text/html",
-          body: "<!doctype html><html><body></body></html>",
-        }),
-      ),
-    );
-    yield* tryPw(() =>
-      page.route("http://parity.local/three.module.js", (route) =>
-        route.fulfill({ contentType: "application/javascript", body: sources.moduleJs }),
-      ),
-    );
-    yield* tryPw(() =>
-      page.route("http://parity.local/three.core.js", (route) =>
-        route.fulfill({ contentType: "application/javascript", body: sources.coreJs }),
-      ),
-    );
+    const routes: readonly (readonly [string, string, string])[] = [
+      ["http://parity.local/", "text/html", "<!doctype html><html><body></body></html>"],
+      ["http://parity.local/three.module.js", "application/javascript", sources.moduleJs],
+      ["http://parity.local/three.core.js", "application/javascript", sources.coreJs],
+      [
+        "http://parity.local/effect-three-renderer.js",
+        "application/javascript",
+        sources.effectBundleJs,
+      ],
+    ];
+    for (const [url, contentType, body] of routes) {
+      yield* tryPw(() => page.route(url, (route) => route.fulfill({ contentType, body })));
+    }
   });
 
-const renderAllModesInPage = (
+const runBrowserParityPage = (
   page: Page,
-  sources: ThreeSources,
-): Effect.Effect<readonly (readonly [number, number, number])[], BrowserParityError> =>
+  sources: BrowserSources,
+): Effect.Effect<BrowserReport, BrowserParityError> =>
   Effect.gen(function* runPage() {
-    yield* mountThreeRoutes(page, sources);
+    yield* mountBrowserRoutes(page, sources);
     yield* tryPw(() => page.goto("http://parity.local/"));
-    yield* tryPw(() => page.addScriptTag({ type: "module", content: buildParityModuleScript() }));
+    const script = EffArray.join(
+      [...buildToneParityLines(Math.floor(PARITY.canvasSize / TWO)), ...buildPbrAndDisposeLines()],
+      "\n",
+    );
+    yield* tryPw(() => page.addScriptTag({ type: "module", content: script }));
     yield* tryPw(() => page.waitForFunction(() => document.body.dataset["ready"] === "1"));
-    const raw = yield* tryPw(() => page.evaluate(() => document.body.dataset["pixels"] ?? "[]"));
-    return yield* decodePixelRows(raw).pipe(
+    const raw = yield* tryPw(() => page.evaluate(() => document.body.dataset["report"] ?? "{}"));
+    return yield* decodeBrowserReport(raw).pipe(
       Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })),
     );
   });
 
-const readThreeSources = (): Effect.Effect<
-  ThreeSources,
+const readBrowserSources = (): Effect.Effect<
+  BrowserSources,
   BrowserParityError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* loadSources() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const buildDir = path.resolve(import.meta.dirname, "../../node_modules/three/build");
+    const pkgRoot = path.resolve(import.meta.dirname, "../..");
+    const buildDir = path.join(pkgRoot, "node_modules/three/build");
     const moduleJs = yield* fs.readFileString(path.join(buildDir, "three.module.js"));
     const coreJs = yield* fs.readFileString(path.join(buildDir, "three.core.js"));
-    return { moduleJs, coreJs };
+    const effectBundleJs = yield* bundleEffectThreeRenderer(
+      pkgRoot,
+      path.join(pkgRoot, "src/__parity_entry__.ts"),
+    );
+    return { moduleJs, coreJs, effectBundleJs };
   }).pipe(Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })));
 
 const runReconcilerStep = Effect.fn(function* runReconcilerStep() {
@@ -250,19 +350,16 @@ const runReconcilerStep = Effect.fn(function* runReconcilerStep() {
   yield* reconciler.sync(["mesh-a", "mesh-b"]);
   yield* reconciler.sync(["mesh-b"]);
   const active = yield* reconciler.activeCount;
-  const result: Readonly<{ active: number; disposed: readonly string[] }> = {
-    active,
-    disposed,
-  };
+  const result: Readonly<{ active: number; disposed: readonly string[] }> = { active, disposed };
   return result;
 });
 
-const runRendererStep = Effect.fn(function* runRendererStep() {
+const runBundleStep = Effect.fn(function* runBundleStep() {
   const bundle = createRenderBundle("idx", [
     createDrawCommand(
       "quad",
       { geometryId: "g1", materialId: "m1" },
-      { indexCount: VERT_COUNT, instanceCount: FOUR },
+      { indexCount: PARITY.vertCount, instanceCount: FOUR },
     ),
   ]);
   const renderer = yield* GpuRenderer;
@@ -274,45 +371,30 @@ const runRendererStep = Effect.fn(function* runRendererStep() {
 
 const runLifecycleCheck = Effect.fn(function* runLifecycleCheck() {
   const mount = yield* mountCanvas({
-    width: LIFECYCLE_SIZE,
-    height: LIFECYCLE_SIZE,
+    width: PARITY.lifecycleSize,
+    height: PARITY.lifecycleSize,
     pixelRatio: ONE,
     toneMapping: "agx",
     toneMappingExposure: ONE,
     preserveDrawingBuffer: false,
   });
   const clock = yield* createFrameClock({ mode: "manual" });
-  const tick = yield* clock.tick(FIXED_DT);
+  const tick = yield* clock.tick(PARITY.fixedDt);
   const reconciled = yield* runReconcilerStep();
-  const rendered = yield* runRendererStep();
-  const xr = yield* makeWebXrManager();
-  const xrState = yield* xr.getState;
-  const result: Readonly<{
-    mount: typeof mount;
-    tick: typeof tick;
-    stats: typeof rendered.stats;
-    compiledLen: number;
-    reconciled: typeof reconciled;
-    xr: typeof xrState;
-  }> = {
-    mount,
-    tick,
-    stats: rendered.stats,
-    compiledLen: rendered.compiledLen,
-    reconciled,
-    xr: xrState,
-  };
-  return result;
+  const rendered = yield* runBundleStep();
+  const xrMgr = yield* makeWebXrManager();
+  const xr = yield* xrMgr.getState;
+  return { mount, tick, stats: rendered.stats, compiledLen: rendered.compiledLen, reconciled, xr };
 });
 
-const runThreePixelParity = (): Effect.Effect<
-  readonly (readonly [number, number, number])[],
+const runBrowserVerification = (): Effect.Effect<
+  BrowserReport,
   BrowserParityError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.scoped(
     Effect.gen(function* runInBrowser() {
-      const sources = yield* readThreeSources();
+      const sources = yield* readBrowserSources();
       const browser = yield* Effect.acquireRelease(launchHeadlessChrome(), (inst) =>
         Effect.promise(() => inst.close()),
       );
@@ -320,51 +402,87 @@ const runThreePixelParity = (): Effect.Effect<
         tryPw(() => browser.newPage()),
         (inst) => Effect.promise(() => inst.close()),
       );
-      return yield* renderAllModesInPage(page, sources);
+      return yield* runBrowserParityPage(page, sources);
     }),
   );
 
-const assertPixelParity = (pixels: readonly (readonly [number, number, number])[]): void => {
+const assertToneParity = (report: BrowserReport): void => {
+  const sample = { red: PARITY.sampleR, green: PARITY.sampleG, blue: PARITY.sampleB };
   for (let idx = ZERO; idx < TONE_MODES.length; idx += ONE) {
     const mode = TONE_MODES[idx] ?? "none";
-    const actual = pixels[idx] ?? [ZERO, ZERO, ZERO];
-    const mapped = applyToneMapping(mode, SAMPLE_RGB, TEST_EXPOSURE);
-
-    expect(Math.abs(actual[ZERO] - linearToSrgbByte(mapped.red))).toBeLessThanOrEqual(PIXEL_TOL);
-    expect(Math.abs(actual[ONE] - linearToSrgbByte(mapped.green))).toBeLessThanOrEqual(PIXEL_TOL);
-    expect(Math.abs(actual[TWO] - linearToSrgbByte(mapped.blue))).toBeLessThanOrEqual(PIXEL_TOL);
+    const threeRgb = report.threePixels[idx] ?? [ZERO, ZERO, ZERO];
+    const effectRgb = report.effectPixels[idx] ?? [ZERO, ZERO, ZERO];
+    const mapped = applyToneMapping(mode, sample, PARITY.exposure);
+    const refRgb: readonly [number, number, number] = [
+      linearToSrgbByte(mapped.red),
+      linearToSrgbByte(mapped.green),
+      linearToSrgbByte(mapped.blue),
+    ];
+    for (let ch = ZERO; ch <= TWO; ch += ONE) {
+      expect(Math.abs((threeRgb[ch] ?? ZERO) - (refRgb[ch] ?? ZERO))).toBeLessThanOrEqual(
+        PARITY.pixelTol,
+      );
+      expect(Math.abs((effectRgb[ch] ?? ZERO) - (threeRgb[ch] ?? ZERO))).toBeLessThanOrEqual(
+        PARITY.pixelTol,
+      );
+    }
   }
+};
+
+const assertGlDisposal = (report: BrowserReport): void => {
+  expect(report.disposedBefore).toBe(ZERO);
+  expect(report.disposedAfter.buffers).toBeGreaterThan(ZERO);
+  expect(report.disposedAfter.vaos).toBeGreaterThan(ZERO);
+  expect(report.disposedAfter.programs).toBeGreaterThan(ZERO);
+  expect(report.disposedAfter.textures).toBeGreaterThan(ZERO);
+  expect(report.disposedAfter.framebuffers).toBeGreaterThan(ZERO);
+  expect(report.disposedAfter.renderbuffers).toBeGreaterThan(ZERO);
+};
+
+const assertPbrAndDisposal = (report: BrowserReport): void => {
+  const postDiff =
+    Math.abs(report.postCenter[ZERO] - report.pbrCenter[ZERO]) +
+    Math.abs(report.postCenter[ONE] - report.pbrCenter[ONE]) +
+    Math.abs(report.postCenter[TWO] - report.pbrCenter[TWO]);
+
+  expect(report.pbrCenter[ZERO] - report.pbrCenter[TWO]).toBeGreaterThan(PARITY.minDiff);
+  expect(report.pbrCenter[ZERO]).toBeGreaterThan(report.pbrCorner[ZERO] + PARITY.minDiff);
+  expect(postDiff).toBeGreaterThan(ZERO);
+
+  assertGlDisposal(report);
 };
 
 const assertLifecycleResult = (
   life: Readonly<Effect.Success<ReturnType<typeof runLifecycleCheck>>>,
 ): void => {
   expect(REVISION).toBe("188");
-  expect(life.mount.width).toBe(LIFECYCLE_SIZE);
+  expect(life.mount.width).toBe(PARITY.lifecycleSize);
   expect(life.tick.steps).toBe(ONE);
-  expect(life.stats.triangles).toBe(EXPECTED_TRIS);
+  expect(life.stats.triangles).toBe(PARITY.expectedTris);
   expect(life.compiledLen).toBeGreaterThan(ZERO);
   expect(life.reconciled.active).toBe(ONE);
   expect(life.reconciled.disposed).toContain("mesh-a");
   expect(life.xr.active).toBe(false);
 };
 
-describe("Stage 4 Playwright headless Chromium three@0.188.0 pixel parity", () => {
+describe("Stage 4 Playwright headless Chromium three@0.188.0 real WebGL2 pixel parity", () => {
   it(
-    "matches all 7 tone mappings and disposes Scope.fork resources via GpuRenderer",
+    "matches all 7 tone mappings on real WebGL2 canvas, renders 3D PBR + postprocessing, and disposes Scope resources",
     () => {
       const lifecycle = Effect.scoped(runLifecycleCheck());
+      const browserRun = runBrowserVerification();
       return NODE_RUNTIME.runPromise(
-        Effect.all([runThreePixelParity(), lifecycle], { concurrency: 1 }).pipe(
-          Effect.tap(([pixels, life]) =>
+        Effect.all([browserRun, lifecycle], { concurrency: 1 }).pipe(
+          Effect.tap(([report, life]) =>
             Effect.sync(() => {
-              assertPixelParity(pixels);
+              assertToneParity(report);
+              assertPbrAndDisposal(report);
               assertLifecycleResult(life);
             }),
           ),
         ),
       );
     },
-    TEST_TIMEOUT_MS,
+    PARITY.timeoutMs,
   );
 });

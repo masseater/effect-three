@@ -1,7 +1,12 @@
+import { ZERO } from "@effect-three/core/numbers";
+import type { DecoderModule } from "draco3dgltf";
 import { Effect, Option, Predicate } from "effect";
 import type * as Fflate from "fflate";
 
 import { IoFormatError } from "#/types.ts";
+import type { BufferGeometry } from "#/types.ts";
+
+import { decodeDracoWithModule } from "./draco.ts";
 
 const unzlibWithFflate = (
   fflateMod: typeof Fflate,
@@ -76,14 +81,26 @@ const readDracoFactory = (mod: unknown): Option.Option<DracoFactory> => {
   return Option.none();
 };
 
+const isDecoderModule = (val: unknown): val is DecoderModule =>
+  Predicate.isObject(val) &&
+  "Decoder" in val &&
+  typeof val["Decoder"] === "function" &&
+  "DecoderBuffer" in val &&
+  typeof val["DecoderBuffer"] === "function" &&
+  "destroy" in val &&
+  typeof val["destroy"] === "function";
+
+const importDracoPackage = (): Effect.Effect<unknown, IoFormatError> =>
+  Effect.tryPromise({
+    try: () => import("draco3dgltf"),
+    catch: (cause) => IoFormatError.make({ format: "draco", reason: String(cause) }),
+  });
+
 export const loadDracoDecoderModule = (
   config?: Readonly<Record<string, unknown>>,
 ): Effect.Effect<boolean, IoFormatError> =>
   Effect.gen(function* loadDraco() {
-    const dracoMod: unknown = yield* Effect.tryPromise({
-      try: () => import("draco3dgltf"),
-      catch: (cause) => IoFormatError.make({ format: "draco", reason: String(cause) }),
-    });
+    const dracoMod: unknown = yield* importDracoPackage();
     const factoryOpt = readDracoFactory(dracoMod);
     if (Option.isNone(factoryOpt)) {
       return false;
@@ -95,6 +112,34 @@ export const loadDracoDecoderModule = (
       });
     }
     return true;
+  });
+
+const instantiateDracoDecoder = (): Effect.Effect<DecoderModule, IoFormatError> =>
+  Effect.gen(function* loadDecoder() {
+    const dracoMod: unknown = yield* importDracoPackage();
+    const factoryOpt = readDracoFactory(dracoMod);
+    if (Option.isNone(factoryOpt)) {
+      return yield* IoFormatError.make({
+        format: "draco",
+        reason: "createDecoderModule not found",
+      });
+    }
+    const instance: unknown = yield* Effect.tryPromise({
+      try: () => Promise.resolve(factoryOpt.value()),
+      catch: (cause) => IoFormatError.make({ format: "draco", reason: String(cause) }),
+    });
+    if (!isDecoderModule(instance)) {
+      return yield* IoFormatError.make({ format: "draco", reason: "invalid draco decoder module" });
+    }
+    return instance;
+  });
+
+export const decodeDracoGeometry = (
+  bytes: Uint8Array,
+): Effect.Effect<BufferGeometry, IoFormatError> =>
+  Effect.gen(function* decodeDraco() {
+    const decoderMod = yield* instantiateDracoDecoder();
+    return yield* decodeDracoWithModule(decoderMod, bytes);
   });
 
 export const decodeMeshoptBuffer = (
@@ -120,4 +165,59 @@ export const decodeMeshoptBuffer = (
       );
     }
     return available;
+  });
+
+const validateMeshoptDims = (
+  count: number,
+  stride: number,
+): Effect.Effect<number, IoFormatError> => {
+  if (!Number.isInteger(count) || !Number.isInteger(stride) || count < ZERO || stride < ZERO) {
+    return Effect.fail(
+      IoFormatError.make({
+        format: "meshoptimizer",
+        reason: "count and stride must be non-negative integers",
+      }),
+    );
+  }
+  const byteLength = count * stride;
+  if (!Number.isSafeInteger(byteLength)) {
+    return Effect.fail(
+      IoFormatError.make({ format: "meshoptimizer", reason: "decoded byte length overflow" }),
+    );
+  }
+  return Effect.succeed(byteLength);
+};
+
+export const decodeMeshoptBytes = (
+  request: Readonly<{
+    source: Uint8Array;
+    count: number;
+    stride: number;
+    mode?: "ATTRIBUTES" | "TRIANGLES" | "INDICES";
+  }>,
+): Effect.Effect<Uint8Array, IoFormatError> =>
+  Effect.gen(function* decodeBytes() {
+    const byteLength = yield* validateMeshoptDims(request.count, request.stride);
+    const meshoptMod = yield* Effect.tryPromise({
+      try: () => import("meshoptimizer"),
+      catch: (cause) => IoFormatError.make({ format: "meshoptimizer", reason: String(cause) }),
+    });
+    yield* Effect.tryPromise({
+      try: () => meshoptMod.MeshoptDecoder.ready,
+      catch: (cause) => IoFormatError.make({ format: "meshoptimizer", reason: String(cause) }),
+    });
+    return yield* Effect.try({
+      try: () => {
+        const target = new Uint8Array(byteLength);
+        meshoptMod.MeshoptDecoder.decodeGltfBuffer(
+          target,
+          request.count,
+          request.stride,
+          request.source,
+          request.mode ?? "ATTRIBUTES",
+        );
+        return target;
+      },
+      catch: (cause) => IoFormatError.make({ format: "meshoptimizer", reason: String(cause) }),
+    });
   });

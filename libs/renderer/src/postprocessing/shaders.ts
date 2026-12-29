@@ -1,6 +1,8 @@
 import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   addNode,
+  assignStmt,
+  attributeNode,
   clampNode,
   compileGlsl300,
   compileWgsl,
@@ -14,7 +16,10 @@ import {
   subNode,
   textureSampleNode,
   uniformNode,
+  varyingNode,
   vec2Node,
+  vec3FromVec2,
+  vec4FromVec3,
   vec4Node,
 } from "@effect-three/tsl/tsl";
 import { Number as EffNumber } from "effect";
@@ -89,9 +94,10 @@ const buildShaderExpr: PassExprBuilder = (pass, base, strength) => {
 };
 
 const buildSpatialExpr: PassExprBuilder = (pass, base, strength) => {
+  const uv = varyingNode("vec2", "vUv");
   const neighbor = textureSampleNode(
     "pass_tex",
-    vec2Node(HALF + SHADER_UV_STEP * pass.radius, HALF),
+    addNode(uv, vec2Node(SHADER_UV_STEP * pass.radius, ZERO)),
   );
   const delta = subNode(neighbor, base);
   const weight = exprOf("vec4", {
@@ -125,9 +131,20 @@ const PASS_EXPR_BUILDERS: Record<PassKind, PassExprBuilder> = {
   outline: buildSpatialExpr,
 };
 
+const buildFullscreenVertexProgram = (): ReturnType<typeof shaderProgram> => {
+  const pos = attributeNode("vec2", "aPosition");
+  const uvExpr = addNode(mulNode(pos, vec2Node(HALF, HALF)), vec2Node(HALF, HALF));
+  const clipPos = vec4FromVec3(vec3FromVec2(pos, floatNode(ZERO)), floatNode(ONE));
+  return shaderProgram("vertex", clipPos, {
+    attributes: [{ name: "aPosition", type: "vec2", location: ZERO }],
+    varyings: [{ name: "vUv", type: "vec2", location: ZERO }],
+    statements: [assignStmt("vUv", uvExpr)],
+  });
+};
+
 const buildPassProgram = (pass: PostPassDescriptor): ReturnType<typeof shaderProgram> => {
   const strength = uniformNode("float", "pass_strength");
-  const base = textureSampleNode("pass_tex", vec2Node(HALF, HALF));
+  const base = textureSampleNode("pass_tex", varyingNode("vec2", "vUv"));
   const safeStrength = EffNumber.clamp(pass.strength, { minimum: ZERO, maximum: Number.MAX_VALUE });
   const output = PASS_EXPR_BUILDERS[pass.kind]({ ...pass, strength: safeStrength }, base, strength);
   return shaderProgram("fragment", output, {
@@ -136,8 +153,15 @@ const buildPassProgram = (pass: PostPassDescriptor): ReturnType<typeof shaderPro
       { name: "pass_strength", kind: "uniform", type: "float", bindingIndex: ONE },
       { name: "pass_tex_sampler", kind: "sampler", type: "void", bindingIndex: TWO },
     ],
+    varyings: [{ name: "vUv", type: "vec2", location: ZERO }],
   });
 };
+
+export const compileFullscreenVertexWgsl = (): string =>
+  compileWgsl(buildFullscreenVertexProgram());
+
+export const compileFullscreenVertexGlsl = (): string =>
+  compileGlsl300(buildFullscreenVertexProgram());
 
 export const compilePassWgsl = (pass: PostPassDescriptor): string =>
   compileWgsl(buildPassProgram(pass));

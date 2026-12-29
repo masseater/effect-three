@@ -2,12 +2,14 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Option, Predicate, String as EffString } from "effect";
 import { double, record } from "fast-check";
-import { parseWgsl, validate } from "naga-wasm";
+import { parseGlsl, parseWgsl, validate } from "naga-wasm";
 
 import {
   addPass,
   bloomPass,
   colorGradingPass,
+  compileFullscreenVertexGlsl,
+  compileFullscreenVertexWgsl,
   compilePassGlsl,
   compilePassWgsl,
   countEnabledPasses,
@@ -64,7 +66,7 @@ const HIGH_CONTRAST = 2;
 
 /** @hime5 effect-three.test.post.authority */
 const AUTHORITY =
-  "PostPipeline evaluates MRT buffers, applies non-identity spatial kernels on contrast edges, preserves alpha, keeps film non-negative on black, and compiles valid WGSL/GLSL for all 17 pass kinds.";
+  "PostPipeline evaluates MRT buffers, applies non-identity spatial kernels on contrast edges, preserves alpha, keeps film non-negative on black, and compiles valid WGSL/GLSL for fullscreen vertex and all 17 pass kinds.";
 
 /** @hime5 effect-three.test.post.plan */
 interface PostPlan {
@@ -139,6 +141,27 @@ const differsFromInput = (input: Float32Array, output: Float32Array): boolean =>
   return false;
 };
 
+const toVulkanVertexGlsl = (glsl300: string): string =>
+  EffString.replace(
+    "out vec2 vUv;",
+    "layout(location = 0) out vec2 vUv;",
+  )(EffString.replace("#version 300 es\nprecision highp float;", "#version 450")(glsl300));
+
+const validateFullscreenVertexShaders = (): boolean => {
+  const vertWgsl = compileFullscreenVertexWgsl();
+  const wgslInfo = validate(parseWgsl(vertWgsl));
+  wgslInfo.free();
+  const vertGlsl = compileFullscreenVertexGlsl();
+  const glslInfo = validate(parseGlsl(toVulkanVertexGlsl(vertGlsl), { stage: "vertex" }));
+  glslInfo.free();
+  return (
+    EffString.includes("@location(0) aPosition: vec2<f32>")(vertWgsl) &&
+    EffString.includes("vUv")(vertWgsl) &&
+    EffString.includes("#version 300 es")(vertGlsl) &&
+    EffString.includes("layout(location = 0) in vec2 aPosition;")(vertGlsl)
+  );
+};
+
 const validateAllPassShaders = (strength: number): boolean => {
   const passes = buildAllPassList(strength);
   for (const item of passes) {
@@ -147,7 +170,8 @@ const validateAllPassShaders = (strength: number): boolean => {
     info.free();
     const glsl = compilePassGlsl(item);
     if (
-      !EffString.includes("textureSample(pass_tex")(wgsl) ||
+      !EffString.includes("textureSample(pass_tex, pass_tex_sampler, vUv)")(wgsl) ||
+      !EffString.includes("in vec2 vUv;")(glsl) ||
       !EffString.includes("#version 300 es")(glsl)
     ) {
       return false;
@@ -204,6 +228,7 @@ const checkPostPipeline = (plan: PostPlan): boolean => {
     (output[THREE] ?? ZERO) === TEST_ALPHA &&
     checkMrtAndFilm(plan) &&
     checkSpatialNonIdentity(plan.strength) &&
+    validateFullscreenVertexShaders() &&
     validateAllPassShaders(plan.strength)
   );
 };

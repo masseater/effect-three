@@ -1,5 +1,7 @@
 export {
+  decodeDracoGeometry,
   decodeMeshoptBuffer,
+  decodeMeshoptBytes,
   inflateFbxStream,
   loadDracoDecoderModule,
   parseKtx2Container,

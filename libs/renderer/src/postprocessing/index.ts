@@ -25,4 +25,9 @@ export {
   evaluatePipelineBuffer,
   togglePass,
 } from "./pipeline.ts";
-export { compilePassGlsl, compilePassWgsl } from "./shaders.ts";
+export {
+  compileFullscreenVertexGlsl,
+  compileFullscreenVertexWgsl,
+  compilePassGlsl,
+  compilePassWgsl,
+} from "./shaders.ts";

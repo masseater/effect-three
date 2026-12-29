@@ -23,6 +23,8 @@ export {
   createResourceReconciler,
   describeOffscreenTarget,
 } from "./commands.ts";
+export { compileMaterialShaders } from "./material-shaders.ts";
+export { combineFlags } from "./scene-types.ts";
 export {
   acesFilmicToneMapping,
   agxToneMapping,

@@ -12,7 +12,9 @@ import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import {
   createLoadingManager,
   createTextGeometry,
+  decodeDracoGeometry,
   decodeMeshoptBuffer,
+  decodeMeshoptBytes,
   inflateFbxStream,
   loadDracoDecoderModule,
   parseColladaXml,
@@ -364,14 +366,79 @@ const checkExrAndManager = Effect.fn(function* checkExrAndManager() {
   return prog === ONE && exr.valid;
 });
 
-const checkAsyncCodecsAndManager = (): Effect.Effect<boolean> =>
+const encodeDracoTri = Effect.fn(function* encodeDraco(
+  tri: readonly [Float32Array, Float32Array, Float32Array],
+) {
+  const pkg = yield* Effect.promise(() => import("draco3dgltf"));
+  const mod = yield* Effect.promise(() => pkg.createEncoderModule());
+  const encoder = new mod.Encoder();
+  const builder = new mod.MeshBuilder();
+  const mesh = new mod.Mesh();
+  const encoded = new mod.DracoInt8Array();
+  const release = Effect.sync(() => {
+    for (const obj of [encoded, mesh, builder, encoder]) {
+      mod.destroy(obj);
+    }
+  });
+  return yield* Effect.sync(() => {
+    encoder.SetEncodingMethod(mod.MESH_SEQUENTIAL_ENCODING);
+    builder.AddFloatAttribute(mesh, mod.POSITION, THREE, THREE, tri[ZERO]);
+    builder.AddFloatAttribute(mesh, mod.NORMAL, THREE, THREE, tri[ONE]);
+    builder.AddFloatAttribute(mesh, mod.TEX_COORD, THREE, TWO, tri[TWO]);
+    builder.AddFacesToMesh(mesh, ONE, new Uint32Array([ZERO, ONE, TWO]));
+    const size = encoder.EncodeMeshToDracoBuffer(mesh, encoded);
+    return Uint8Array.from({ length: size }, (_val, idx) => encoded.GetValue(idx));
+  }).pipe(Effect.ensuring(release));
+});
+
+const checkDracoRoundTrip = Effect.fn(function* verifyDraco(plan: LoaderPlan) {
+  const { extentX: dx, extentY: dy } = plan;
+  const pos = new Float32Array([ZERO, ZERO, ZERO, dx, ZERO, ZERO, ZERO, dy, ZERO]);
+  const norm = new Float32Array([ZERO, ZERO, ONE, ZERO, ZERO, ONE, ZERO, ZERO, ONE]);
+  const uv = new Float32Array([ZERO, ZERO, ONE, ZERO, ZERO, ONE]);
+  const bytes = yield* encodeDracoTri([pos, norm, uv]);
+  const geo = yield* decodeDracoGeometry(bytes);
+  const bad = yield* Effect.isFailure(decodeDracoGeometry(new Uint8Array([ONE, TWO])));
+  const { position, normal, uv: uvAttr } = geo.attributes;
+  return (
+    bad &&
+    Option.isSome(geo.boundingBox) &&
+    Option.isSome(geo.index) &&
+    Predicate.isNotUndefined(position) &&
+    floatsMatch(position.array, pos) &&
+    Predicate.isNotUndefined(normal) &&
+    floatsMatch(normal.array, norm) &&
+    Predicate.isNotUndefined(uvAttr) &&
+    floatsMatch(uvAttr.array, uv) &&
+    floatsMatch(geo.index.value.array, [ZERO, ONE, TWO])
+  );
+});
+
+const checkMeshoptRoundTrip = Effect.fn(function* verifyMeshopt() {
+  const { MeshoptEncoder: enc } = yield* Effect.promise(() => import("meshoptimizer"));
+  yield* Effect.promise(() => enc.ready);
+  const raw = new Uint8Array([ONE, TWO, THREE, FOUR, SIX, EIGHT, SAMPLE_BYTE, PLY_RED]);
+  const src = enc.encodeGltfBuffer(raw, TWO, FOUR, "ATTRIBUTES");
+  const dec = yield* decodeMeshoptBytes({ source: src, count: TWO, stride: FOUR });
+  const tri = new Uint8Array(new Uint32Array([ZERO, ONE, TWO]).buffer);
+  const mode = "TRIANGLES";
+  const triSrc = enc.encodeGltfBuffer(tri, THREE, FOUR, mode);
+  const triDec = yield* decodeMeshoptBytes({ source: triSrc, count: THREE, stride: FOUR, mode });
+  return (
+    floatsMatch(dec, raw) &&
+    floatsMatch(triDec, tri) &&
+    (yield* Effect.isFailure(decodeMeshoptBytes({ source: src, count: -ONE, stride: FOUR })))
+  );
+});
+
+const checkAsyncCodecsAndManager = (plan: LoaderPlan): Effect.Effect<boolean> =>
   Effect.gen(function* verifyCodecs() {
     const baseOk = yield* checkExrAndManager();
     const hdrOk = yield* checkRleHdrParity();
     const compressed = yield* zlibAsync(new Uint8Array([SAMPLE_BYTE]));
     const inflated = yield* inflateFbxStream(compressed);
-    const dracoOk = yield* loadDracoDecoderModule();
-    const meshoptOk = yield* decodeMeshoptBuffer();
+    const dracoOk = (yield* loadDracoDecoderModule()) && (yield* checkDracoRoundTrip(plan));
+    const meshoptOk = (yield* decodeMeshoptBuffer()) && (yield* checkMeshoptRoundTrip());
     const ktxRejected = yield* Effect.isFailure(parseKtx2Container(new Uint8Array([ONE, TWO])));
     return baseOk && hdrOk && inflated[ZERO] === SAMPLE_BYTE && dracoOk && meshoptOk && ktxRejected;
   }).pipe(Effect.orElseSucceed(() => false));
@@ -391,6 +458,8 @@ oracleProperty({
     "src/loaders/mesh.ts#parseObj",
     "src/loaders/mesh.ts#parseStl",
     "src/loaders/codecs.ts#inflateFbxStream",
+    "src/loaders/codecs.ts#decodeDracoGeometry",
+    "src/loaders/codecs.ts#decodeMeshoptBytes",
   ],
   law: {
     statement:
@@ -406,7 +475,7 @@ oracleProperty({
   model: () => ({ allOk: true }),
   driver: (plan, observe) =>
     Effect.runPromise(
-      Effect.all([checkThreeExporterParity(plan), checkAsyncCodecsAndManager()], {
+      Effect.all([checkThreeExporterParity(plan), checkAsyncCodecsAndManager(plan)], {
         concurrency: 1,
       }).pipe(
         Effect.tap(([meshOk, codecOk]) =>

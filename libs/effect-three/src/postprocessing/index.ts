@@ -2,6 +2,8 @@ export {
   addPass,
   bloomPass,
   colorGradingPass,
+  compileFullscreenVertexGlsl,
+  compileFullscreenVertexWgsl,
   compilePassGlsl,
   compilePassWgsl,
   countEnabledPasses,

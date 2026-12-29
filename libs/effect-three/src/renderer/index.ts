@@ -5,6 +5,8 @@ export {
   agxToneMapping,
   applyToneMapping,
   cineonToneMapping,
+  combineFlags,
+  compileMaterialShaders,
   countBundleTriangles,
   createBatchedCommand,
   createClockState,

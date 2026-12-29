@@ -10,22 +10,54 @@ export type TslVectorTag = Extract<TslTypeTag, "vec2" | "vec3" | "vec4">;
 export type TslShaderStage = Exclude<TslStage, "compute">;
 
 /** @hime5 effect-three.tsl.ast.binary-op */
-export type TslBinaryOp = "add" | "sub" | "mul" | "div" | "pow" | "min" | "max" | "dot" | "cross";
+export type TslBinaryOp =
+  | "add"
+  | "sub"
+  | "mul"
+  | "div"
+  | "mod"
+  | "pow"
+  | "min"
+  | "max"
+  | "dot"
+  | "cross"
+  | "step"
+  | "atan2"
+  | "reflect"
+  | "eq"
+  | "neq"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "and"
+  | "or";
 
 /** @hime5 effect-three.tsl.ast.unary-op */
 export type TslUnaryOp =
   | "neg"
+  | "not"
   | "abs"
   | "sqrt"
+  | "inverseSqrt"
   | "sin"
   | "cos"
+  | "acos"
+  | "tanh"
+  | "exp"
+  | "exp2"
+  | "log2"
+  | "sign"
   | "floor"
   | "fract"
   | "normalize"
-  | "length";
+  | "length"
+  | "dpdx"
+  | "dpdy"
+  | "fwidth";
 
 /** @hime5 effect-three.tsl.ast.ternary-op */
-export type TslTernaryOp = "mix" | "clamp" | "smoothstep";
+export type TslTernaryOp = "mix" | "clamp" | "smoothstep" | "refract";
 
 /** @hime5 effect-three.tsl.ast.node */
 export type TslAst =
@@ -33,6 +65,8 @@ export type TslAst =
   | { readonly op: "uniform"; readonly type: TslTypeTag; readonly name: string }
   | { readonly op: "attribute"; readonly type: TslTypeTag; readonly name: string }
   | { readonly op: "varying"; readonly type: TslTypeTag; readonly name: string }
+  | { readonly op: "var"; readonly type: TslTypeTag; readonly name: string }
+  | { readonly op: "construct"; readonly type: TslVectorTag; readonly parts: readonly TslAst[] }
   | {
       readonly op: "storage";
       readonly type: TslTypeTag;
@@ -129,6 +163,13 @@ export interface TslBinding {
   readonly atomic?: boolean;
 }
 
+/** @hime5 effect-three.tsl.ast.stage-io */
+export interface TslStageIo {
+  readonly name: string;
+  readonly type: TslTypeTag;
+  readonly location: number;
+}
+
 /** @hime5 effect-three.tsl.ast.program */
 export interface TslProgram {
   readonly stage: TslStage;
@@ -138,6 +179,8 @@ export interface TslProgram {
   readonly statements: readonly TslStatement[];
   readonly output: TslAst;
   readonly workgroupSize: readonly [number, number, number];
+  readonly attributes?: readonly TslStageIo[];
+  readonly varyings?: readonly TslStageIo[];
 }
 
 export interface Expr<TTag extends TslTypeTag> {
@@ -189,6 +232,9 @@ export const attributeNode = <TTag extends TslTypeTag>(type: TTag, name: string)
 
 export const varyingNode = <TTag extends TslTypeTag>(type: TTag, name: string): Expr<TTag> =>
   exprOf(type, { op: "varying", type, name });
+
+export const varRefNode = <TTag extends TslTypeTag>(type: TTag, name: string): Expr<TTag> =>
+  exprOf(type, { op: "var", type, name });
 
 export const storageLoadNode = <TTag extends TslTypeTag>(
   type: TTag,

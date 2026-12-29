@@ -22,12 +22,59 @@ import {
   texture2D,
   vec3,
 } from "./index.ts";
+import { decodeMeshoptBytes } from "./loaders/index.ts";
+import { compileFullscreenVertexWgsl } from "./postprocessing/index.ts";
+import {
+  GpuRenderer,
+  combineFlags,
+  compileMaterialShaders,
+  headlessBackendLive,
+} from "./renderer/index.ts";
+import { meshNode } from "./scene/index.ts";
+import {
+  evalProgram,
+  floatNode,
+  letStmt,
+  shaderProgram,
+  varRefNode,
+  vec3Node,
+  vec4FromVec3,
+} from "./tsl/index.ts";
 
 /** @hime5 effect-three.test.coverage.zero */
 const ZERO = 0;
 
+/** @hime5 effect-three.test.coverage.meshopt-b64 */
+const MESHOPT_ATTR_B64 =
+  "oAEwAAAACAEwAAAACAEwAAAACAEwAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAgME";
+
+/** @hime5 effect-three.test.coverage.nums */
+const NUM = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  eight: 8,
+  sixteen: 16,
+  fov: 50,
+  near: 0.1,
+  far: 20,
+  half: 0.5,
+  quarter: 0.25,
+  bright: 0.9,
+  intensity: 2.5,
+} as const;
+
 /** @hime5 effect-three.test.coverage.node-layer */
-const NODE_LAYER = Layer.mergeAll(nodeFsLayer, nodePathLayer);
+const NODE_LAYER = Layer.mergeAll(
+  nodeFsLayer,
+  nodePathLayer,
+  headlessBackendLive({
+    width: NUM.sixteen,
+    height: NUM.sixteen,
+    toneMapping: "aces-filmic",
+  }),
+);
 
 /** @hime5 effect-three.test.coverage.node-runtime */
 const NODE_RUNTIME = ManagedRuntime.make(NODE_LAYER);
@@ -218,6 +265,77 @@ const allExportsCallable = (): boolean => {
   return DOMAIN_EXPORTS.length === EXPECTED_SUBPATHS.length - ONE;
 };
 
+const buildProbeTslResult = (): Readonly<{
+  evaluated: readonly number[];
+  vertexWgsl: string;
+  fragmentGlsl: string;
+  fullVertWgsl: string;
+  flags: number;
+}> => {
+  const rgb = vec3Node(NUM.half, NUM.quarter, ONE);
+  const prog = shaderProgram("fragment", vec4FromVec3(varRefNode("vec3", "base"), floatNode(ONE)), {
+    statements: [letStmt("base", rgb)],
+  });
+  const mat = standardMaterial({
+    id: "probe",
+    color: { red: NUM.bright, green: NUM.quarter, blue: NUM.quarter },
+  });
+  const compiled = compileMaterialShaders({ material: mat, toneMapping: "aces-filmic" });
+  return {
+    evaluated: evalProgram(prog),
+    vertexWgsl: compiled.vertexWgsl,
+    fragmentGlsl: compiled.fragmentGlsl,
+    fullVertWgsl: compileFullscreenVertexWgsl(),
+    flags: combineFlags([ONE, NUM.four]),
+  };
+};
+
+const buildHeadlessRenderInput = (): Parameters<GpuRenderer["Service"]["renderScene"]>[0] => {
+  const mat = standardMaterial({
+    id: "box-mat",
+    color: { red: NUM.bright, green: NUM.quarter, blue: NUM.quarter },
+  });
+  const box = boxGeometry({ width: NUM.two, height: NUM.two, depth: NUM.two });
+  const scene = sceneNode({
+    id: "root",
+    children: [meshNode({ id: "box", geometry: box, materialId: "box-mat" })],
+  });
+  const camera = perspectiveCamera({
+    fovDegrees: NUM.fov,
+    aspect: ONE,
+    near: NUM.near,
+    far: NUM.far,
+    position: vec3(ZERO, ZERO, NUM.four),
+  });
+  const sun = directionalLight({
+    position: vec3(NUM.two, NUM.three, NUM.four),
+    intensity: NUM.intensity,
+  });
+  return { scene, camera, materials: { "box-mat": mat }, lights: [sun] };
+};
+
+const runHeadlessAndMeshoptProbe = Effect.fn(function* runHeadlessAndMeshoptProbe() {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const tslEntry = yield* fs.readFileString(path.resolve(import.meta.dirname, "tsl/index.ts"));
+  const renderer = yield* GpuRenderer;
+  const stats = yield* renderer.renderScene(buildHeadlessRenderInput());
+  const pixel = yield* renderer.readPixels({ x: NUM.eight, y: NUM.eight, width: ONE, height: ONE });
+  const decoded = yield* decodeMeshoptBytes({
+    source: Uint8Array.from(Buffer.from(MESHOPT_ATTR_B64, "base64")),
+    count: NUM.two,
+    stride: NUM.four,
+  });
+  return {
+    hasTslExport: Str.includes("vec4FromVec3")(tslEntry),
+    triangles: stats.triangles,
+    centerRed: pixel[ZERO] ?? ZERO,
+    decodedLen: decoded.byteLength,
+    firstByte: decoded[ZERO] ?? ZERO,
+    syncProbe: buildProbeTslResult(),
+  };
+});
+
 describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () => {
   it("never imports three or @types/three and contains zero *Domain placeholders across libs/*/src", () =>
     NODE_RUNTIME.runPromise(
@@ -241,6 +359,26 @@ describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () =
             expect(ledger.missingSubpaths).toStrictEqual([]);
             expect(allExportsCallable()).toBe(true);
             expect(vec3().x).toBe(ZERO);
+          }),
+        ),
+      ),
+    ));
+
+  it("evaluates newly exported TSL, shader compiler, fullscreen, meshopt, and headless renderScene/readPixels APIs", () =>
+    NODE_RUNTIME.runPromise(
+      runHeadlessAndMeshoptProbe().pipe(
+        Effect.tap((probe) =>
+          Effect.sync(() => {
+            expect(probe.hasTslExport).toBe(true);
+            expect(probe.syncProbe.evaluated).toStrictEqual([NUM.half, NUM.quarter, ONE, ONE]);
+            expect(probe.syncProbe.vertexWgsl).toContain("@vertex");
+            expect(probe.syncProbe.fragmentGlsl).toContain("#version 300 es");
+            expect(probe.syncProbe.fullVertWgsl).toContain("@vertex");
+            expect(probe.syncProbe.flags).toBe(NUM.five);
+            expect(probe.triangles).toBeGreaterThan(ZERO);
+            expect(probe.centerRed).toBeGreaterThan(ZERO);
+            expect(probe.decodedLen).toBe(NUM.eight);
+            expect(probe.firstByte).toBe(ONE);
           }),
         ),
       ),

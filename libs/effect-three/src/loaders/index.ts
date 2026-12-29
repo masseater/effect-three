@@ -1,7 +1,9 @@
 export {
   createLoadingManager,
   createTextGeometry,
+  decodeDracoGeometry,
   decodeMeshoptBuffer,
+  decodeMeshoptBytes,
   inflateFbxStream,
   loadDracoDecoderModule,
   parseColladaXml,
