@@ -1,21 +1,88 @@
 import type { color, vec2, vec3 } from "@effect-three/math/math";
+import type { emitWgslExpr } from "@effect-three/tsl/tsl";
 import type { Option } from "effect";
 
 export type Vec2 = ReturnType<typeof vec2>;
 export type Vec3 = ReturnType<typeof vec3>;
 export type RgbColor = ReturnType<typeof color>;
+export type TslAstRef = Parameters<typeof emitWgslExpr>[0];
+
+/** @hime5 effect-three.types.mutable-vec3 */
+export interface MutableVec3 {
+  x: number;
+  y: number;
+  zz: number;
+}
+
+/** @hime5 effect-three.types.mutable-rgb-color */
+export interface MutableRgbColor {
+  red: number;
+  green: number;
+  blue: number;
+}
+
+/** @hime5 effect-three.types.tsl-expr-like */
+export interface TslExprLike {
+  readonly ast: TslAstRef;
+  readonly type?: string;
+}
+
+/** @hime5 effect-three.types.tsl-hook-input */
+export type TslHookInput = string | TslExprLike | TslAstRef;
+
+/** @hime5 effect-three.types.material-setup-context */
+export interface MaterialSetupContext {
+  readonly coordinateSystem?: string;
+  readonly stage?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+/** @hime5 effect-three.types.material-draw-context */
+export interface MaterialDrawContext {
+  readonly frameId: number;
+  readonly object?: unknown;
+}
+
+/** @hime5 effect-three.types.setup-position-hook */
+export type SetupPositionHook = (context?: MaterialSetupContext) => TslHookInput | undefined;
+
+/** @hime5 effect-three.types.setup-fog-hook */
+export type SetupFogHook = (context: MaterialSetupContext, output: TslHookInput) => TslHookInput;
+
+/** @hime5 effect-three.types.before-draw-hook */
+export type BeforeDrawHook = (context: MaterialDrawContext) => void;
+
+/** @hime5 effect-three.types.depth-func-mode */
+export type DepthFuncMode =
+  | "never"
+  | "always"
+  | "less"
+  | "less-equal"
+  | "equal"
+  | "greater-equal"
+  | "greater"
+  | "not-equal";
+
+export type DepthCompareMode = Exclude<DepthFuncMode, "never" | "equal" | "not-equal">;
 
 /** @hime5 effect-three.types.texture-wrap */
 export type TextureWrapMode = "repeat" | "clamp-to-edge" | "mirrored-repeat";
 
 /** @hime5 effect-three.types.texture-filter */
-export type TextureFilterMode = "nearest" | "linear" | "linear-mipmap-linear";
+export type TextureFilterMode =
+  | "nearest"
+  | "linear"
+  | "linear-mipmap-linear"
+  | "linear-mipmap-nearest";
 
 /** @hime5 effect-three.types.texture-format */
 export type TextureFormat =
   | "rgba8unorm"
+  | "rg8unorm"
   | "rgba16float"
   | "rgba32float"
+  | "rg32float"
+  | "depth16unorm"
   | "depth24plus"
   | "depth32float"
   | "r8unorm"
@@ -33,10 +100,20 @@ export type TextureKind =
   | "array"
   | "canvas"
   | "video"
-  | "depth";
+  | "depth"
+  | "storage";
 
 /** @hime5 effect-three.types.texture-color-space */
 export type TextureColorSpace = "srgb" | "linear-srgb" | "display-p3" | "no-color-space";
+
+/** @hime5 effect-three.types.texture-data-array */
+export type TextureDataArray = Uint8Array | Uint16Array | Float32Array;
+
+/** @hime5 effect-three.types.canvas-texture-source */
+export interface CanvasTextureSource {
+  readonly width: number;
+  readonly height: number;
+}
 
 /** @hime5 effect-three.types.texture-descriptor */
 export interface TextureDescriptor {
@@ -54,7 +131,10 @@ export interface TextureDescriptor {
   readonly magFilter: TextureFilterMode;
   readonly mipmaps: boolean;
   readonly anisotropy: number;
-  readonly data: Option.Option<Float32Array>;
+  readonly data: Option.Option<TextureDataArray>;
+  readonly compareFunction: Option.Option<DepthCompareMode>;
+  readonly flipY: boolean;
+  readonly premultiplyAlpha: boolean;
 }
 
 /** @hime5 effect-three.types.render-target-descriptor */
@@ -76,7 +156,23 @@ export interface RenderTargetDescriptor {
 export type MaterialSide = "front" | "back" | "double";
 
 /** @hime5 effect-three.types.blending-mode */
-export type BlendingMode = "none" | "normal" | "additive" | "subtractive" | "multiply";
+export type BlendingMode = "none" | "normal" | "additive" | "subtractive" | "multiply" | "custom";
+
+/** @hime5 effect-three.types.blend-equation-mode */
+export type BlendEquationMode = "add" | "subtract" | "reverse-subtract" | "min" | "max";
+
+/** @hime5 effect-three.types.blend-factor-mode */
+export type BlendFactorMode =
+  | "zero"
+  | "one"
+  | "src-color"
+  | "one-minus-src-color"
+  | "src-alpha"
+  | "one-minus-src-alpha"
+  | "dst-alpha"
+  | "one-minus-dst-alpha"
+  | "dst-color"
+  | "one-minus-dst-color";
 
 /** @hime5 effect-three.types.material-kind */
 export type MaterialKind =
@@ -113,6 +209,7 @@ export interface ShadowConfig {
   readonly far: number;
   readonly cascadeCount: number;
   readonly customTag: Option.Option<string>;
+  readonly shadowNode: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.types.light-kind */

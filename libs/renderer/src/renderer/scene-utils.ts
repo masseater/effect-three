@@ -1,5 +1,4 @@
 import {
-  BYTE_MAX,
   EIGHT,
   FIVE,
   FOUR,
@@ -11,46 +10,40 @@ import {
   TWO,
   ZERO,
 } from "@effect-three/core/numbers";
-import {
-  frustumFromProjection,
-  mat4Multiply,
-  vec3ApplyMat4,
-  vec3Normalize,
-  vec3Sub,
-} from "@effect-three/math/math";
+import { frustumFromProjection, mat4Multiply, vec3ApplyMat4 } from "@effect-three/math/math";
 import { computeVertexNormals } from "@effect-three/spatial/geometry";
-import { cullBatchRanges, updateWorldMatrices } from "@effect-three/spatial/scene";
+import { cullBatchRanges, layerTest, updateWorldMatrices } from "@effect-three/spatial/scene";
 import { Number as EffNumber, Option, Predicate, Record as EffRecord } from "effect";
 
 import type {
   BatchedMeshNode,
   BufferGeometry,
-  LightDescriptor,
   Mat4,
   MaterialDescriptor,
+  MaterialInput,
   MeshNode,
   RenderBundleDescriptor,
   SceneNode,
   TextureDescriptor,
+  TextureInput,
 } from "#/types.ts";
 
+import {
+  collectMutableSceneDraws,
+  isMutableSceneGraph,
+  normalizeCameraInput,
+  packMat4ListToFloat32,
+  readDrawRangeFromGeom,
+  resolveTopology,
+  sortDrawItems,
+} from "./scene-collect.ts";
+import type { DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
+import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 
-/** @hime5 effect-three.renderer.scene-utils.max-lights */
-export const MAX_SCENE_LIGHTS = 4;
-
-/** @hime5 effect-three.renderer.scene-utils.light-stride */
-const LIGHT_VEC4_STRIDE = 4;
-
-/** @hime5 effect-three.renderer.scene-utils.draw-item */
-export interface SceneDrawItem {
-  readonly geometry: BufferGeometry;
-  readonly material: MaterialDescriptor;
-  readonly modelMatrix: Mat4;
-  readonly indexStart: number;
-  readonly indexCount: number;
-  readonly hasExplicitRange: boolean;
-}
+export type { SceneDrawItem } from "./scene-collect.ts";
+export { MAX_SCENE_LIGHTS } from "./scene-lights.ts";
+export type { PackedLights } from "./scene-lights.ts";
 
 /** @hime5 effect-three.renderer.scene-utils.extracted-geometry */
 export interface ExtractedGeometry {
@@ -62,20 +55,6 @@ export interface ExtractedGeometry {
   readonly indexCount: number;
 }
 
-/** @hime5 effect-three.renderer.scene-utils.packed-lights */
-export interface PackedLights {
-  readonly ambient: readonly [number, number, number];
-  readonly hemiSky: readonly [number, number, number];
-  readonly hemiGround: readonly [number, number, number];
-  readonly hemiDir: readonly [number, number, number];
-  readonly hasHemi: number;
-  readonly lightCount: number;
-  readonly posType: Float32Array;
-  readonly colorInt: Float32Array;
-  readonly dirDecay: Float32Array;
-  readonly spotParams: Float32Array;
-}
-
 /** @hime5 effect-three.renderer.scene-utils.clamped-region */
 interface ClampedRegion {
   readonly x: number;
@@ -84,40 +63,77 @@ interface ClampedRegion {
   readonly height: number;
 }
 
+/** @hime5 effect-three.renderer.scene-utils.collect-options */
+export interface CollectDrawsOptions {
+  readonly castShadowOnly?: boolean;
+  readonly layerMaskOverride?: number;
+}
+
 /** @hime5 effect-three.renderer.scene-utils.visit-ctx */
 type VisitContext = Readonly<{
-  materials: Readonly<Record<string, MaterialDescriptor>>;
+  materials: Readonly<Record<string, MaterialInput>>;
   frustum: ReturnType<typeof frustumFromProjection>;
+  layersMask: number;
+  castShadowOnly: boolean;
 }>;
 
 const isMeshNode = (node: SceneNode): node is MeshNode =>
-  node.kind === "mesh" || node.kind === "instanced-mesh" || node.kind === "skinned-mesh";
+  node.kind === "mesh" ||
+  node.kind === "instanced-mesh" ||
+  node.kind === "skinned-mesh" ||
+  node.kind === "line-segments";
 
 const isBatchedNode = (node: SceneNode): node is BatchedMeshNode => node.kind === "batched-mesh";
 
-const meshDrawItems = (node: MeshNode, material: MaterialDescriptor): readonly SceneDrawItem[] => {
-  if (node.kind === "instanced-mesh" && Predicate.isNotUndefined(node.instanceMatrices)) {
-    const out: SceneDrawItem[] = [];
-    for (const instMat of node.instanceMatrices) {
-      out.push({
-        geometry: node.geometry,
-        material,
-        modelMatrix: mat4Multiply(node.worldMatrix, instMat),
-        indexStart: ZERO,
-        indexCount: ZERO,
-        hasExplicitRange: false,
-      });
-    }
-    return out;
+const buildInstancedNodeItem = (
+  node: MeshNode,
+  material: MaterialDescriptor,
+  mats: readonly Mat4[],
+): readonly SceneDrawItem[] => {
+  if (mats.length === ZERO) {
+    return [];
   }
+  const range = readDrawRangeFromGeom(node.geometry);
   return [
     {
       geometry: node.geometry,
       material,
       modelMatrix: node.worldMatrix,
-      indexStart: ZERO,
-      indexCount: ZERO,
-      hasExplicitRange: false,
+      indexStart: range.start,
+      indexCount: range.count,
+      hasExplicitRange: range.hasRange,
+      instanceCount: mats.length,
+      instanceMatrices: packMat4ListToFloat32(mats),
+      topology: resolveTopology(node.kind, material),
+      renderOrder: node.renderOrder,
+      castShadow: node.castShadow,
+      sourceObject: node,
+    },
+  ];
+};
+
+const meshDrawItems = (node: MeshNode, material: MaterialDescriptor): readonly SceneDrawItem[] => {
+  if (node.kind === "instanced-mesh" && Predicate.isNotUndefined(node.instanceMatrices)) {
+    return buildInstancedNodeItem(node, material, node.instanceMatrices);
+  }
+  const instCount = Math.max(ZERO, Math.trunc(node.geometry.instanceCount ?? ONE));
+  if (instCount === ZERO) {
+    return [];
+  }
+  const range = readDrawRangeFromGeom(node.geometry);
+  return [
+    {
+      geometry: node.geometry,
+      material,
+      modelMatrix: node.worldMatrix,
+      indexStart: range.start,
+      indexCount: range.count,
+      hasExplicitRange: range.hasRange,
+      instanceCount: instCount,
+      topology: resolveTopology(node.kind, material),
+      renderOrder: node.renderOrder,
+      castShadow: node.castShadow,
+      sourceObject: node,
     },
   ];
 };
@@ -167,28 +183,54 @@ const batchedDrawItems = (
   material: MaterialDescriptor,
   ctx: VisitContext,
 ): readonly SceneDrawItem[] => {
-  const out: SceneDrawItem[] = [];
-  for (const range of visibleBatchRanges(node, ctx.frustum)) {
-    out.push({
+  const ranges = visibleBatchRanges(node, ctx.frustum);
+  const first = ranges[ZERO];
+  if (Predicate.isUndefined(first)) {
+    return [];
+  }
+  const slices: DrawRangeSlice[] = [];
+  for (const range of ranges) {
+    slices.push({
+      start: range.start,
+      count: range.count,
+      instanceCount: Math.max(ONE, Math.trunc(range.instanceCount)),
+    });
+  }
+  return [
+    {
       geometry: node.geometry,
       material,
       modelMatrix: node.worldMatrix,
-      indexStart: range.start,
-      indexCount: range.count,
+      indexStart: first.start,
+      indexCount: first.count,
       hasExplicitRange: true,
-    });
-  }
-  return out;
+      instanceCount: ONE,
+      multiRanges: slices,
+      topology: resolveTopology(node.kind, material),
+      renderOrder: node.renderOrder,
+      castShadow: node.castShadow,
+      sourceObject: node,
+    },
+  ];
 };
 
+const resolveNodeMaterial = (
+  ctx: VisitContext,
+  materialId: string,
+): Option.Option<MaterialDescriptor> =>
+  EffRecord.get(ctx.materials, materialId).pipe(Option.map(normalizeMaterialInput));
+
 const nodeOwnDraws = (node: SceneNode, ctx: VisitContext): readonly SceneDrawItem[] => {
+  if (!layerTest(node.layers, ctx.layersMask) || (ctx.castShadowOnly && !node.castShadow)) {
+    return [];
+  }
   if (isMeshNode(node)) {
-    const mat = EffRecord.get(ctx.materials, node.materialId);
+    const mat = resolveNodeMaterial(ctx, node.materialId);
     if (Option.isSome(mat)) {
       return meshDrawItems(node, mat.value);
     }
   } else if (isBatchedNode(node)) {
-    const mat = EffRecord.get(ctx.materials, node.materialId);
+    const mat = resolveNodeMaterial(ctx, node.materialId);
     if (Option.isSome(mat)) {
       return batchedDrawItems(node, mat.value, ctx);
     }
@@ -207,11 +249,49 @@ const visitSceneNode = (node: SceneNode, ctx: VisitContext): readonly SceneDrawI
   return out;
 };
 
-export const collectSceneDrawItems = (input: SceneRenderInput): readonly SceneDrawItem[] => {
+export const collectSceneDrawItems = (
+  input: SceneRenderInput,
+  options: CollectDrawsOptions = {},
+): readonly SceneDrawItem[] => {
+  const camInfo = normalizeCameraInput(
+    input.camera,
+    options.layerMaskOverride ?? input.cameraLayers,
+  );
+  const castShadowOnly = options.castShadowOnly ?? false;
+  if (isMutableSceneGraph(input.scene)) {
+    const raw = collectMutableSceneDraws(input.scene, {
+      materials: input.materials,
+      camera: input.camera,
+      layersMask: camInfo.layersMask,
+      castShadowOnly,
+      sceneRoot: input.scene,
+    });
+    return sortDrawItems(raw);
+  }
   const updated = updateWorldMatrices(input.scene);
-  const viewProj = mat4Multiply(input.camera.projectionMatrix, input.camera.viewMatrix);
-  const frustum = frustumFromProjection(viewProj, input.camera.depthMode);
-  return visitSceneNode(updated, { materials: input.materials, frustum });
+  const viewProj = mat4Multiply(camInfo.state.projectionMatrix, camInfo.state.viewMatrix);
+  const frustum = frustumFromProjection(viewProj, camInfo.state.depthMode);
+  const collected = visitSceneNode(updated, {
+    materials: input.materials,
+    frustum,
+    layersMask: camInfo.layersMask,
+    castShadowOnly,
+  });
+  return sortDrawItems(collected);
+};
+
+export const countDrawItemInstances = (draws: readonly SceneDrawItem[]): number => {
+  let total = ZERO;
+  for (const item of draws) {
+    if (Predicate.isNotUndefined(item.multiRanges)) {
+      for (const slice of item.multiRanges) {
+        total += slice.instanceCount;
+      }
+    } else {
+      total += item.instanceCount;
+    }
+  }
+  return total;
 };
 
 const toFloat32 = (data: ArrayLike<number>): Float32Array => {
@@ -293,103 +373,6 @@ export const extractGeometryData = (geometry: BufferGeometry): ExtractedGeometry
   };
 };
 
-const packPointOrSpotLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
-  let kindCode = TWO;
-  if (light.kind === "spot") {
-    kindCode = THREE;
-  }
-  target.posType.set([light.position.x, light.position.y, light.position.zz, kindCode], off);
-  const axis = vec3Normalize(vec3Sub(light.position, light.target));
-  target.dirDecay.set([axis.x, axis.y, axis.zz, light.decay], off);
-  const pen = EffNumber.clamp(light.penumbra, { minimum: ZERO, maximum: ONE });
-  target.spotParams.set(
-    [Math.cos(light.angle), Math.cos(light.angle * (ONE - pen)), ZERO, ZERO],
-    off,
-  );
-};
-
-const packDirectLightSlot = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  if (state.lightCount >= MAX_SCENE_LIGHTS) {
-    return state;
-  }
-  const off = state.lightCount * LIGHT_VEC4_STRIDE;
-  state.colorInt.set(
-    [
-      light.color.red * light.intensity,
-      light.color.green * light.intensity,
-      light.color.blue * light.intensity,
-      light.distance,
-    ],
-    off,
-  );
-  if (light.kind === "directional") {
-    const dir = vec3Normalize(vec3Sub(light.position, light.target));
-    state.posType.set([dir.x, dir.y, dir.zz, ONE], off);
-  } else {
-    packPointOrSpotLight(state, light, off);
-  }
-  return { ...state, lightCount: state.lightCount + ONE };
-};
-
-const withHemiLight = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  const dir = vec3Normalize(light.position);
-  return {
-    ...state,
-    hemiSky: [
-      light.color.red * light.intensity,
-      light.color.green * light.intensity,
-      light.color.blue * light.intensity,
-    ],
-    hemiGround: [
-      light.groundColor.red * light.intensity,
-      light.groundColor.green * light.intensity,
-      light.groundColor.blue * light.intensity,
-    ],
-    hemiDir: [dir.x, dir.y, dir.zz],
-    hasHemi: ONE,
-  };
-};
-
-const accumulateLight = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  if (light.kind === "ambient") {
-    return {
-      ...state,
-      ambient: [
-        state.ambient[ZERO] + light.color.red * light.intensity,
-        state.ambient[ONE] + light.color.green * light.intensity,
-        state.ambient[TWO] + light.color.blue * light.intensity,
-      ],
-    };
-  }
-  if (light.kind === "hemisphere") {
-    return withHemiLight(state, light);
-  }
-  if (light.kind === "directional" || light.kind === "point" || light.kind === "spot") {
-    return packDirectLightSlot(state, light);
-  }
-  return state;
-};
-
-export const packSceneLights = (lights: readonly LightDescriptor[] | undefined): PackedLights => {
-  const bufSize = MAX_SCENE_LIGHTS * LIGHT_VEC4_STRIDE;
-  let state: PackedLights = {
-    ambient: [ZERO, ZERO, ZERO],
-    hemiSky: [ZERO, ZERO, ZERO],
-    hemiGround: [ZERO, ZERO, ZERO],
-    hemiDir: [ZERO, ONE, ZERO],
-    hasHemi: ZERO,
-    lightCount: ZERO,
-    posType: new Float32Array(bufSize),
-    colorInt: new Float32Array(bufSize),
-    dirDecay: new Float32Array(bufSize),
-    spotParams: new Float32Array(bufSize),
-  };
-  for (const light of lights ?? []) {
-    state = accumulateLight(state, light);
-  }
-  return state;
-};
-
 export const clampPixelRegion = (
   width: number,
   height: number,
@@ -414,7 +397,7 @@ export const clampPixelRegion = (
 };
 
 export const resolveAlbedoTexture = (
-  textures: Readonly<Record<string, TextureDescriptor>> | undefined,
+  textures: Readonly<Record<string, TextureInput>> | undefined,
   materialId: string,
 ): Option.Option<TextureDescriptor> => {
   if (Predicate.isUndefined(textures)) {
@@ -422,22 +405,13 @@ export const resolveAlbedoTexture = (
   }
   const byMat = EffRecord.get(textures, materialId);
   if (Option.isSome(byMat)) {
-    return byMat;
+    return Option.some(normalizeTextureInput(byMat.value));
   }
   const byAlbedo = EffRecord.get(textures, "albedo");
   if (Option.isSome(byAlbedo)) {
-    return byAlbedo;
+    return Option.some(normalizeTextureInput(byAlbedo.value));
   }
-  return EffRecord.get(textures, "map");
-};
-
-export const float32ToRgbaBytes = (data: Float32Array): Uint8Array<ArrayBuffer> => {
-  const out = new Uint8Array(new ArrayBuffer(data.length));
-  for (let idx = ZERO; idx < data.length; idx += ONE) {
-    const val = EffNumber.clamp(data[idx] ?? ZERO, { minimum: ZERO, maximum: ONE });
-    out[idx] = Math.round(val * BYTE_MAX);
-  }
-  return out;
+  return EffRecord.get(textures, "map").pipe(Option.map(normalizeTextureInput));
 };
 
 export const countBundleInstances = (bundle: RenderBundleDescriptor): number => {

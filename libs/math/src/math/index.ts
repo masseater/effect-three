@@ -4,10 +4,12 @@ export {
   box3ContainsPoint,
   box3Empty,
   box3ExpandByPoint,
+  box3FromFloatArray,
   box3FromPoints,
   box3IntersectsBox,
   box3Size,
   line3,
+  line3ClosestPointToPoint,
   plane,
   planeDistanceToPoint,
   planeNormalize,
@@ -21,10 +23,13 @@ export {
 } from "./bounds.ts";
 export {
   color,
+  colorConvertLinearToSrgb,
+  colorFromCssHex,
   colorFromDisplayP3,
   colorFromHex,
   colorFromHsl,
   colorLerp,
+  colorScale,
   colorToDisplayP3,
   colorToHex,
   colorToHsl,
@@ -37,6 +42,7 @@ export {
   frustumIntersectsSphere,
   vec3FromCylindrical,
   vec3FromSpherical,
+  vec3FromSphericalCoords,
 } from "./coords.ts";
 export {
   box3ApplyMat4,
@@ -63,6 +69,26 @@ export {
   sampleQuaternionLinear,
 } from "./interpolants.ts";
 export {
+  mat3FromRowMajor,
+  mat4MakeBasis,
+  mat4MakeRotationAxis,
+  mat4MakeRotationFromQuat,
+  mat4MakeRotationX,
+  mat4MakeRotationY,
+  mat4MakeRotationZ,
+  mat4MakeScale,
+  mat4MakeTranslation,
+  mat4Premultiply,
+  mat4SetPosition,
+  vec3ApplyAxisAngle,
+  vec3ClampLength,
+  vec3FromMatrixColumn,
+  vec3FromMatrixPosition,
+  vec3Project,
+  vec3SetLength,
+  vec3TransformDirection,
+} from "./mat-transforms.ts";
+export {
   mat2Identity,
   mat3Identity,
   mat4Compose,
@@ -73,8 +99,22 @@ export {
   mat4ToFloat32,
   vec3ApplyMat4,
 } from "./mat.ts";
+export { createBox3 } from "./mutable-box3.ts";
+export { createColor } from "./mutable-color.ts";
+export { createEuler } from "./mutable-euler.ts";
+export { createFrustum } from "./mutable-frustum.ts";
+export { createLine3 } from "./mutable-line3.ts";
+export { createMat3 } from "./mutable-mat3.ts";
+export { createMat4 } from "./mutable-mat4.ts";
+export { createQuat } from "./mutable-quat.ts";
+export { createSphere } from "./mutable-sphere.ts";
+export { createVec2 } from "./mutable-vec2.ts";
+export { createVec3 } from "./mutable-vec3.ts";
+export { createVec4 } from "./mutable-vec4.ts";
 export {
   mat4LookAt,
+  mat4MakeOrthographic,
+  mat4MakePerspective,
   orthographicWebGl,
   orthographicWebGpu,
   perspectiveWebGl,
@@ -86,14 +126,18 @@ export {
   quat,
   quatConjugate,
   quatDot,
+  quatEquals,
+  quatFromArray,
   quatFromAxisAngle,
   quatFromEuler,
   quatFromUnitVectors,
   quatIdentity,
+  quatInvert,
   quatLength,
   quatLengthSq,
   quatMultiply,
   quatNormalize,
+  quatPremultiply,
   quatSlerp,
   vec3ApplyQuat,
 } from "./rotation.ts";
@@ -170,6 +214,7 @@ export {
 export {
   vec4,
   vec4Add,
+  vec4ApplyMat4,
   vec4Dot,
   vec4Equals,
   vec4FromArray,

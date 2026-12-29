@@ -17,25 +17,40 @@ type FrustumArgs = readonly [
   far: number,
 ];
 
+/** @hime5 effect-three.math.projections.projection-options */
+export interface ProjectionFrustumOptions {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+  readonly near: number;
+  readonly far: number;
+  readonly depthMode?: DepthMode;
+  readonly reversedDepth?: boolean;
+}
+
 const perspectiveDepth = (
   near: number,
   far: number,
-  depthMode: DepthMode,
+  options: Readonly<{ depthMode: DepthMode; reversedDepth: boolean }>,
 ): Readonly<{ depthC: number; depthD: number }> => {
   const span = far - near;
-  if (depthMode === "webgpu-zero-to-one") {
+  if (options.reversedDepth) {
+    return { depthC: near / span, depthD: (far * near) / span };
+  }
+  if (options.depthMode === "webgpu-zero-to-one") {
     return { depthC: -far / span, depthD: (-far * near) / span };
   }
   return { depthC: -(far + near) / span, depthD: -(TWO * far * near) / span };
 };
 
-const buildPerspective = (args: FrustumArgs, depthMode: DepthMode): Mat4 => {
+const buildPerspective = (args: FrustumArgs, depthMode: DepthMode, reversedDepth = false): Mat4 => {
   const [left, right, top, bottom, near, far] = args;
   const xScale = (TWO * near) / (right - left);
   const yScale = (TWO * near) / (top - bottom);
   const xOffset = (right + left) / (right - left);
   const yOffset = (top + bottom) / (top - bottom);
-  const { depthC, depthD } = perspectiveDepth(near, far, depthMode);
+  const { depthC, depthD } = perspectiveDepth(near, far, { depthMode, reversedDepth });
   return [
     xScale,
     ZERO,
@@ -59,20 +74,23 @@ const buildPerspective = (args: FrustumArgs, depthMode: DepthMode): Mat4 => {
 const orthoDepth = (
   near: number,
   far: number,
-  depthMode: DepthMode,
+  options: Readonly<{ depthMode: DepthMode; reversedDepth: boolean }>,
 ): Readonly<{ depthScale: number; depthShift: number }> => {
   const invP = ONE / (far - near);
-  if (depthMode === "webgpu-zero-to-one") {
+  if (options.reversedDepth) {
+    return { depthScale: invP, depthShift: far * invP };
+  }
+  if (options.depthMode === "webgpu-zero-to-one") {
     return { depthScale: -invP, depthShift: -near * invP };
   }
   return { depthScale: -TWO * invP, depthShift: -(far + near) * invP };
 };
 
-const buildOrtho = (args: FrustumArgs, depthMode: DepthMode): Mat4 => {
+const buildOrtho = (args: FrustumArgs, depthMode: DepthMode, reversedDepth = false): Mat4 => {
   const [left, right, top, bottom, near, far] = args;
   const invW = ONE / (right - left);
   const invH = ONE / (top - bottom);
-  const { depthScale, depthShift } = orthoDepth(near, far, depthMode);
+  const { depthScale, depthShift } = orthoDepth(near, far, { depthMode, reversedDepth });
   return [
     TWO * invW,
     ZERO,
@@ -104,6 +122,20 @@ export const orthographicWebGl = (...args: FrustumArgs): Mat4 =>
 
 export const orthographicWebGpu = (...args: FrustumArgs): Mat4 =>
   buildOrtho(args, "webgpu-zero-to-one");
+
+export const mat4MakePerspective = (options: ProjectionFrustumOptions): Mat4 =>
+  buildPerspective(
+    [options.left, options.right, options.top, options.bottom, options.near, options.far],
+    options.depthMode ?? "webgl-neg-one-to-one",
+    options.reversedDepth ?? false,
+  );
+
+export const mat4MakeOrthographic = (options: ProjectionFrustumOptions): Mat4 =>
+  buildOrtho(
+    [options.left, options.right, options.top, options.bottom, options.near, options.far],
+    options.depthMode ?? "webgl-neg-one-to-one",
+    options.reversedDepth ?? false,
+  );
 
 const fallbackLookAtAxes = (up: Vec3, zAxis: Vec3): Readonly<{ xAxis: Vec3; zAxis: Vec3 }> => {
   if (Math.abs(up.zz) === ONE) {

@@ -1,0 +1,490 @@
+import { FOUR, ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { Option, Predicate } from "effect";
+
+import { countEnabledPasses } from "#/postprocessing/index.ts";
+import type {
+  MrtAttachmentSpec,
+  PostPassDescriptor,
+  RenderTargetHandle,
+  TextureFormat,
+} from "#/types.ts";
+
+import {
+  clampPixelRegion,
+  isFloatTextureFormat,
+  packRgbaBytesToFormatBytes,
+  packRgbaFloatToFormatBytes,
+} from "./backend-shared.ts";
+import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
+import {
+  resolveGlDepthFunc,
+  resolveGlFilterMode,
+  resolveGlTextureFormat,
+} from "./texture-formats.ts";
+
+/** @hime5 effect-three.renderer.webgl2-fbo.gl-null */
+const GL_FBO_NULL = Option.getOrNull(Option.none());
+
+/** @hime5 effect-three.renderer.webgl2-fbo.fbo-target */
+export interface GlOffscreenTarget {
+  readonly framebuffer: WebGLFramebuffer;
+  readonly colorTexture: WebGLTexture;
+  readonly depthBuffer: Option.Option<WebGLRenderbuffer>;
+}
+
+/** @hime5 effect-three.renderer.webgl2-fbo.post-targets */
+export interface GlPostTargets {
+  readonly width: number;
+  readonly height: number;
+  readonly scene: GlOffscreenTarget;
+  readonly ping: GlOffscreenTarget;
+}
+
+/** @hime5 effect-three.renderer.webgl2-fbo.custom-rt */
+export interface GlCustomRenderTarget {
+  readonly version: number;
+  readonly width: number;
+  readonly height: number;
+  readonly framebuffer: WebGLFramebuffer;
+  readonly colorTextures: readonly WebGLTexture[];
+  readonly depthTexture: Option.Option<WebGLTexture>;
+  readonly drawBuffers: readonly number[];
+  readonly attachments: readonly MrtAttachmentSpec[];
+  readonly texIdEntries: readonly (readonly [string, WebGLTexture])[];
+}
+
+/** @hime5 effect-three.renderer.webgl2-fbo.post-host */
+export interface GlPostChainHost {
+  readonly gl: WebGL2RenderingContext;
+  readonly getPostProgram: (pass: PostPassDescriptor) => Option.Option<WebGLProgram>;
+  readonly getFullscreenVao: () => Option.Option<WebGLVertexArrayObject>;
+  readonly getSize: () => Readonly<{ width: number; height: number }>;
+}
+
+const configureRtTex2D = (gl: WebGL2RenderingContext, tex: WebGLTexture, filter: number): void => {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+};
+
+const attachDepthRb = (
+  gl: WebGL2RenderingContext,
+  spec: Readonly<{ width: number; height: number; withDepth: boolean }>,
+): Option.Option<WebGLRenderbuffer> => {
+  if (!spec.withDepth) {
+    return Option.none();
+  }
+  const rb = gl.createRenderbuffer();
+  if (Predicate.isNull(rb)) {
+    return Option.none();
+  }
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, spec.width, spec.height);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  return Option.some(rb);
+};
+
+const initOffscreenFbo = (
+  gl: WebGL2RenderingContext,
+  framebuffer: WebGLFramebuffer,
+  spec: Readonly<{ colorTexture: WebGLTexture; width: number; height: number; withDepth: boolean }>,
+): Option.Option<WebGLRenderbuffer> => {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(
+    gl.FRAMEBUFFER,
+    gl.COLOR_ATTACHMENT0,
+    gl.TEXTURE_2D,
+    spec.colorTexture,
+    ZERO,
+  );
+  const depthBuffer = attachDepthRb(gl, spec);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, GL_FBO_NULL);
+  return depthBuffer;
+};
+
+const buildOffscreenTarget = (
+  gl: WebGL2RenderingContext,
+  spec: Readonly<{ width: number; height: number; withDepth: boolean }>,
+): Option.Option<GlOffscreenTarget> => {
+  const framebuffer = gl.createFramebuffer();
+  const colorTexture = gl.createTexture();
+  if (Predicate.isNull(framebuffer) || Predicate.isNull(colorTexture)) {
+    return Option.none();
+  }
+  configureRtTex2D(gl, colorTexture, gl.LINEAR);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    ZERO,
+    gl.RGBA8,
+    spec.width,
+    spec.height,
+    ZERO,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    GL_FBO_NULL,
+  );
+  return Option.some({
+    framebuffer,
+    colorTexture,
+    depthBuffer: initOffscreenFbo(gl, framebuffer, { ...spec, colorTexture }),
+  });
+};
+
+export const deleteOffscreenTarget = (
+  gl: WebGL2RenderingContext,
+  target: GlOffscreenTarget,
+): void => {
+  gl.deleteFramebuffer(target.framebuffer);
+  gl.deleteTexture(target.colorTexture);
+  if (Option.isSome(target.depthBuffer)) {
+    gl.deleteRenderbuffer(target.depthBuffer.value);
+  }
+};
+
+export const allocPostPair = (
+  gl: WebGL2RenderingContext,
+  width: number,
+  height: number,
+): Option.Option<GlPostTargets> => {
+  const scene = buildOffscreenTarget(gl, { width, height, withDepth: true });
+  if (Option.isNone(scene)) {
+    return Option.none();
+  }
+  const ping = buildOffscreenTarget(gl, { width, height, withDepth: false });
+  if (Option.isNone(ping)) {
+    deleteOffscreenTarget(gl, scene.value);
+    return Option.none();
+  }
+  return Option.some({ width, height, scene: scene.value, ping: ping.value });
+};
+
+const resolveSlotFilter = (gl: WebGL2RenderingContext, att: MrtAttachmentSpec): number => {
+  if (att.format === "rgba32float" || att.format === "rg32float") {
+    return gl.NEAREST;
+  }
+  return resolveGlFilterMode(gl, att.filter ?? "linear");
+};
+
+const attachRtColorSlot = (
+  gl: WebGL2RenderingContext,
+  spec: Readonly<{ att: MrtAttachmentSpec; slot: number; width: number; height: number }>,
+): Option.Option<WebGLTexture> => {
+  const tex = gl.createTexture();
+  if (Predicate.isNull(tex)) {
+    return Option.none();
+  }
+  const fmt = resolveGlTextureFormat(gl, spec.att.format);
+  configureRtTex2D(gl, tex, resolveSlotFilter(gl, spec.att));
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    ZERO,
+    fmt.internalFormat,
+    spec.width,
+    spec.height,
+    ZERO,
+    fmt.format,
+    fmt.type,
+    GL_FBO_NULL,
+  );
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, spec.slot, gl.TEXTURE_2D, tex, ZERO);
+  return Option.some(tex);
+};
+
+const applyRtDepthParams = (
+  gl: WebGL2RenderingContext,
+  dTex: WebGLTexture,
+  depthDesc: Option.Option.Value<RenderTargetHandle["depthTexture"]>,
+): void => {
+  if (Option.isSome(depthDesc.compareFunction)) {
+    configureRtTex2D(gl, dTex, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_COMPARE_FUNC,
+      resolveGlDepthFunc(gl, depthDesc.compareFunction.value),
+    );
+    return;
+  }
+  configureRtTex2D(gl, dTex, gl.NEAREST);
+};
+
+const attachRtDepthTex = (
+  gl: WebGL2RenderingContext,
+  rt: RenderTargetHandle,
+): Option.Option<WebGLTexture> => {
+  if (Option.isNone(rt.depthTexture)) {
+    return Option.none();
+  }
+  const dTex = gl.createTexture();
+  if (Predicate.isNull(dTex)) {
+    return Option.none();
+  }
+  const dFmt = resolveGlTextureFormat(gl, rt.depthTexture.value.format);
+  applyRtDepthParams(gl, dTex, rt.depthTexture.value);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    ZERO,
+    dFmt.internalFormat,
+    rt.width,
+    rt.height,
+    ZERO,
+    dFmt.format,
+    dFmt.type,
+    GL_FBO_NULL,
+  );
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dTex, ZERO);
+  return Option.some(dTex);
+};
+
+const buildRtDepthIdEntries = (
+  rt: RenderTargetHandle,
+  depthTexture: Option.Option<WebGLTexture>,
+): readonly (readonly [string, WebGLTexture])[] => {
+  if (Option.isNone(depthTexture)) {
+    return [];
+  }
+  const out: (readonly [string, WebGLTexture])[] = [[`${rt.id}-depth`, depthTexture.value]];
+  if (Option.isSome(rt.depthTexture) && rt.depthTexture.value.id !== `${rt.id}-depth`) {
+    out.push([rt.depthTexture.value.id, depthTexture.value]);
+  }
+  return out;
+};
+
+const collectRtTexEntries = (
+  rt: RenderTargetHandle,
+  colorTextures: readonly WebGLTexture[],
+  depthTexture: Option.Option<WebGLTexture>,
+): readonly (readonly [string, WebGLTexture])[] => {
+  const entries: (readonly [string, WebGLTexture])[] = [];
+  if (Predicate.isNotUndefined(colorTextures[ZERO])) {
+    entries.push([rt.id, colorTextures[ZERO]], [`${rt.id}-color`, colorTextures[ZERO]]);
+  }
+  for (let idx = ZERO; idx < rt.attachments.length; idx += ONE) {
+    const att = rt.attachments[idx];
+    const tex = colorTextures[idx];
+    if (Predicate.isNotUndefined(att) && Predicate.isNotUndefined(tex)) {
+      entries.push([`${rt.id}-${att.name}`, tex]);
+    }
+  }
+  return [...entries, ...buildRtDepthIdEntries(rt, depthTexture)];
+};
+
+const attachIndexedColor = (
+  gl: WebGL2RenderingContext,
+  rt: RenderTargetHandle,
+  idx: number,
+): Option.Option<Readonly<{ tex: WebGLTexture; slot: number }>> => {
+  const att = rt.attachments[idx];
+  if (Predicate.isUndefined(att)) {
+    return Option.none();
+  }
+  const slot = gl.COLOR_ATTACHMENT0 + idx;
+  return attachRtColorSlot(gl, { att, slot, width: rt.width, height: rt.height }).pipe(
+    Option.map((tex) => ({ tex, slot })),
+  );
+};
+
+const attachAllRtColors = (
+  gl: WebGL2RenderingContext,
+  rt: RenderTargetHandle,
+): Readonly<{ colorTextures: readonly WebGLTexture[]; drawBuffers: readonly number[] }> => {
+  const colorTextures: WebGLTexture[] = [];
+  const drawBuffers: number[] = [];
+  for (let idx = ZERO; idx < rt.attachments.length; idx += ONE) {
+    const attached = attachIndexedColor(gl, rt, idx);
+    if (Option.isSome(attached)) {
+      colorTextures.push(attached.value.tex);
+      drawBuffers.push(attached.value.slot);
+    }
+  }
+  return { colorTextures, drawBuffers };
+};
+
+const bindRtDrawBuffers = (gl: WebGL2RenderingContext, drawBuffers: readonly number[]): void => {
+  if (drawBuffers.length > ZERO) {
+    gl.drawBuffers(drawBuffers);
+    return;
+  }
+  gl.drawBuffers([gl.NONE]);
+};
+
+export const buildCustomGlRt = (
+  gl: WebGL2RenderingContext,
+  rt: RenderTargetHandle,
+): Option.Option<GlCustomRenderTarget> => {
+  const framebuffer = gl.createFramebuffer();
+  if (Predicate.isNull(framebuffer)) {
+    return Option.none();
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  const { colorTextures, drawBuffers } = attachAllRtColors(gl, rt);
+  const depthTexture = attachRtDepthTex(gl, rt);
+  bindRtDrawBuffers(gl, drawBuffers);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, GL_FBO_NULL);
+  return Option.some({
+    version: rt.version,
+    width: rt.width,
+    height: rt.height,
+    framebuffer,
+    colorTextures,
+    depthTexture,
+    drawBuffers,
+    attachments: [...rt.attachments],
+    texIdEntries: collectRtTexEntries(rt, colorTextures, depthTexture),
+  });
+};
+
+export const deleteCustomGlRt = (gl: WebGL2RenderingContext, rt: GlCustomRenderTarget): void => {
+  gl.deleteFramebuffer(rt.framebuffer);
+  for (const tex of rt.colorTextures) {
+    gl.deleteTexture(tex);
+  }
+  if (Option.isSome(rt.depthTexture)) {
+    gl.deleteTexture(rt.depthTexture.value);
+  }
+};
+
+const readGlPixelsFromFbo = (
+  gl: WebGL2RenderingContext,
+  spec: Readonly<{
+    fbo: WebGLFramebuffer | null;
+    width: number;
+    height: number;
+    format: TextureFormat;
+    region?: PixelReadRegion;
+  }>,
+): Uint8Array => {
+  const clamped = clampPixelRegion(spec.width, spec.height, spec.region);
+  const pixelCount = clamped.width * clamped.height;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, spec.fbo);
+  if (isFloatTextureFormat(spec.format)) {
+    const f32 = new Float32Array(pixelCount * FOUR);
+    gl.readPixels(clamped.x, clamped.y, clamped.width, clamped.height, gl.RGBA, gl.FLOAT, f32);
+    return packRgbaFloatToFormatBytes(f32, pixelCount, spec.format);
+  }
+  const rgba = new Uint8Array(pixelCount * FOUR);
+  gl.readPixels(
+    clamped.x,
+    clamped.y,
+    clamped.width,
+    clamped.height,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    rgba,
+  );
+  return packRgbaBytesToFormatBytes(rgba, pixelCount, spec.format);
+};
+
+export const readGlPixelsOptionalRegion = (
+  gl: WebGL2RenderingContext,
+  base: Readonly<{
+    fbo: WebGLFramebuffer | null;
+    width: number;
+    height: number;
+    format: TextureFormat;
+  }>,
+  region?: PixelReadRegion,
+): Uint8Array => {
+  if (Predicate.isNotUndefined(region)) {
+    return readGlPixelsFromFbo(gl, { ...base, region });
+  }
+  return readGlPixelsFromFbo(gl, base);
+};
+
+const setupPostPassQuadState = (
+  host: GlPostChainHost,
+  io: Readonly<{ inputTex: WebGLTexture; targetFbo: WebGLFramebuffer | null }>,
+): void => {
+  const size = host.getSize();
+  host.gl.bindFramebuffer(host.gl.FRAMEBUFFER, io.targetFbo);
+  host.gl.disable(host.gl.SCISSOR_TEST);
+  host.gl.viewport(ZERO, ZERO, size.width, size.height);
+  host.gl.disable(host.gl.DEPTH_TEST);
+  host.gl.disable(host.gl.CULL_FACE);
+  host.gl.disable(host.gl.BLEND);
+  host.gl.activeTexture(host.gl.TEXTURE0);
+  host.gl.bindTexture(host.gl.TEXTURE_2D, io.inputTex);
+};
+
+const bindPostPassQuadUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  strength: number,
+): void => {
+  gl.useProgram(program);
+  const texLoc = gl.getUniformLocation(program, "pass_tex");
+  if (Predicate.isNotNull(texLoc)) {
+    gl.uniform1i(texLoc, ZERO);
+  }
+  const strLoc = gl.getUniformLocation(program, "pass_strength");
+  if (Predicate.isNotNull(strLoc)) {
+    gl.uniform1f(strLoc, strength);
+  }
+};
+
+const runPostPassQuad = (
+  host: GlPostChainHost,
+  pass: PostPassDescriptor,
+  io: Readonly<{ inputTex: WebGLTexture; targetFbo: WebGLFramebuffer | null }>,
+): void => {
+  const prog = host.getPostProgram(pass);
+  const fsVao = host.getFullscreenVao();
+  if (Option.isNone(prog) || Option.isNone(fsVao)) {
+    return;
+  }
+  setupPostPassQuadState(host, io);
+  bindPostPassQuadUniforms(host.gl, prog.value, pass.strength);
+  host.gl.bindVertexArray(fsVao.value);
+  host.gl.drawArrays(host.gl.TRIANGLES, ZERO, THREE);
+  host.gl.bindVertexArray(GL_FBO_NULL);
+};
+
+const pickPingPong = (
+  targets: GlPostTargets,
+  isLast: boolean,
+  writePing: boolean,
+): Readonly<{ fbo: WebGLFramebuffer | null; nextTex: WebGLTexture }> => {
+  if (isLast) {
+    return { fbo: GL_FBO_NULL, nextTex: targets.scene.colorTexture };
+  }
+  if (writePing) {
+    return { fbo: targets.ping.framebuffer, nextTex: targets.ping.colorTexture };
+  }
+  return { fbo: targets.scene.framebuffer, nextTex: targets.scene.colorTexture };
+};
+
+export const runGlPostChain = (
+  host: GlPostChainHost,
+  passes: readonly PostPassDescriptor[],
+  targets: GlPostTargets,
+): void => {
+  let readTex = targets.scene.colorTexture;
+  let writePing = true;
+  for (let idx = ZERO; idx < passes.length; idx += ONE) {
+    const pass = passes[idx];
+    if (Predicate.isNotUndefined(pass)) {
+      const step = pickPingPong(targets, idx === passes.length - ONE, writePing);
+      runPostPassQuad(host, pass, { inputTex: readTex, targetFbo: step.fbo });
+      readTex = step.nextTex;
+      writePing = !writePing;
+    }
+  }
+};
+
+export const collectEnabledPasses = (input: SceneRenderInput): readonly PostPassDescriptor[] => {
+  if (
+    Predicate.isUndefined(input.postPipeline) ||
+    countEnabledPasses(input.postPipeline) === ZERO
+  ) {
+    return [];
+  }
+  const out: PostPassDescriptor[] = [];
+  for (const pass of input.postPipeline.passes) {
+    if (pass.enabled) {
+      out.push(pass);
+    }
+  }
+  return out;
+};

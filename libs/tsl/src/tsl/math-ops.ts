@@ -117,3 +117,54 @@ export const dpdyNode = <TTag extends TslTypeTag>(arg: Expr<TTag>): Expr<TTag> =
 
 export const fwidthNode = <TTag extends TslTypeTag>(arg: Expr<TTag>): Expr<TTag> =>
   unaryNode("fwidth", arg);
+
+export const bitAndNode = <TTag extends TslTypeTag>(
+  left: Expr<TTag>,
+  right: Expr<TTag>,
+): Expr<TTag> => binNode("bitAnd", left, right);
+
+export const bitOrNode = <TTag extends TslTypeTag>(
+  left: Expr<TTag>,
+  right: Expr<TTag>,
+): Expr<TTag> => binNode("bitOr", left, right);
+
+export const bitXorNode = <TTag extends TslTypeTag>(
+  left: Expr<TTag>,
+  right: Expr<TTag>,
+): Expr<TTag> => binNode("bitXor", left, right);
+
+export const shiftRightNode = <TTag extends TslTypeTag>(
+  left: Expr<TTag>,
+  bits: Expr<TslTypeTag>,
+): Expr<TTag> =>
+  exprOf(left.type, {
+    op: "binary",
+    type: left.type,
+    kind: "shr",
+    left: left.ast,
+    right: bits.ast,
+  });
+
+export const shiftLeftNode = <TTag extends TslTypeTag>(
+  left: Expr<TTag>,
+  bits: Expr<TslTypeTag>,
+): Expr<TTag> =>
+  exprOf(left.type, {
+    op: "binary",
+    type: left.type,
+    kind: "shl",
+    left: left.ast,
+    right: bits.ast,
+  });
+
+export const distanceNode = <TTag extends TslVectorTag>(
+  left: Expr<TTag>,
+  right: Expr<TTag>,
+): Expr<"float"> =>
+  exprOf("float", {
+    op: "binary",
+    type: "float",
+    kind: "distance",
+    left: left.ast,
+    right: right.ast,
+  });

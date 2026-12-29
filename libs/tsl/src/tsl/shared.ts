@@ -1,9 +1,11 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Array as EffArray, String as EffString } from "effect";
 
-import type { TslTypeTag } from "#/types.ts";
+import type { TslScalarValueTag, TslTypeTag } from "#/types.ts";
 
-import type { TslAst, TslBinaryOp, TslStageIo, TslUnaryOp } from "./ast.ts";
+import type { TslAst, TslBinaryOp, TslBuiltinName, TslStageIo, TslUnaryOp } from "./ast.ts";
+import { emitShaderTexture, formatSmoothstepAlgebraic } from "./shared-texture.ts";
+import type { ShaderTextureDialect } from "./shared-texture.ts";
 
 export const collectStageIoNames = (items: readonly TslStageIo[]): ReadonlySet<string> => {
   const names: string[] = [];
@@ -14,25 +16,74 @@ export const collectStageIoNames = (items: readonly TslStageIo[]): ReadonlySet<s
 };
 
 /** @hime5 effect-three.tsl.shared.expr-dialect */
-export interface ShaderExprDialect {
+export interface ShaderExprDialect extends ShaderTextureDialect {
   readonly typeName: (tag: TslTypeTag) => string;
   readonly intSuffix: string;
-  readonly formatTexture: (name: string, uvCode: string) => string;
   readonly formatSelect: (condCode: string, trueCode: string, falseCode: string) => string;
   readonly formatVarying: (name: string) => string;
+  readonly formatBuiltin: (name: TslBuiltinName, key?: string) => string;
+  readonly formatShiftCount: (
+    code: string,
+    tags: Readonly<{ left: TslTypeTag; right: TslTypeTag }>,
+  ) => string;
   readonly unaryName: (kind: TslUnaryOp) => string;
   readonly binaryName: (kind: TslBinaryOp) => string;
 }
 
 type TslAccessAst = Extract<
   TslAst,
-  { readonly op: "storage" | "texture" | "swizzle" | "call" | "construct" }
+  { readonly op: "storage" | "texture" | "swizzle" | "call" | "construct" | "cast" | "index" }
 >;
 
 type TslMathAst = Extract<TslAst, { readonly op: "binary" | "unary" | "ternary" | "select" }>;
 
 export const isScalarTag = (tag: TslTypeTag): boolean =>
   tag === "float" || tag === "int" || tag === "uint" || tag === "bool";
+
+export const isVectorLikeTag = (tag: TslTypeTag): boolean =>
+  tag === "vec2" ||
+  tag === "vec3" ||
+  tag === "vec4" ||
+  tag === "ivec2" ||
+  tag === "uvec2" ||
+  tag === "uvec3";
+
+export const isSignedIntTag = (tag: TslTypeTag): boolean => tag === "int" || tag === "ivec2";
+
+export const isUnsignedIntTag = (tag: TslTypeTag): boolean =>
+  tag === "uint" || tag === "uvec2" || tag === "uvec3";
+
+/** @hime5 effect-three.tsl.shared.vector-widths */
+const VECTOR_WIDTHS: Readonly<Record<TslTypeTag, number>> = {
+  float: ONE,
+  int: ONE,
+  uint: ONE,
+  bool: ONE,
+  vec2: TWO,
+  vec3: THREE,
+  vec4: FOUR,
+  ivec2: TWO,
+  uvec2: TWO,
+  uvec3: THREE,
+  mat3: THREE,
+  mat4: FOUR,
+  void: ZERO,
+};
+
+export const vectorWidthOf = (tag: TslTypeTag): number => VECTOR_WIDTHS[tag];
+
+export const scalarTagOf = (tag: TslTypeTag): TslScalarValueTag => {
+  if (tag === "int" || tag === "ivec2") {
+    return "int";
+  }
+  if (tag === "uint" || tag === "uvec2" || tag === "uvec3") {
+    return "uint";
+  }
+  if (tag === "bool") {
+    return "bool";
+  }
+  return "float";
+};
 
 /** @hime5 effect-three.tsl.shared.named-binary-ops */
 const NAMED_BINARY_OPS: Readonly<Record<TslBinaryOp, boolean>> = {
@@ -49,6 +100,7 @@ const NAMED_BINARY_OPS: Readonly<Record<TslBinaryOp, boolean>> = {
   step: true,
   atan2: true,
   reflect: true,
+  distance: true,
   eq: false,
   neq: false,
   lt: false,
@@ -57,15 +109,23 @@ const NAMED_BINARY_OPS: Readonly<Record<TslBinaryOp, boolean>> = {
   gte: false,
   and: false,
   or: false,
+  bitAnd: false,
+  bitOr: false,
+  bitXor: false,
+  shr: false,
+  shl: false,
 };
 
-export const isNamedBinaryOp = (kind: TslBinaryOp): boolean => NAMED_BINARY_OPS[kind];
+const isNamedBinaryOp = (kind: TslBinaryOp): boolean => NAMED_BINARY_OPS[kind];
 
 export const astTypeOf = (ast: TslAst): TslTypeTag => {
-  if (ast.op === "texture") {
-    return "vec4";
+  if (ast.op === "texture-compare") {
+    return "float";
   }
-  return ast.type;
+  if ("type" in ast) {
+    return ast.type;
+  }
+  return "vec4";
 };
 
 /** @hime5 effect-three.tsl.shared.binary-symbols */
@@ -83,6 +143,7 @@ const BINARY_SYMBOLS: Readonly<Record<TslBinaryOp, string>> = {
   step: "step",
   atan2: "atan2",
   reflect: "reflect",
+  distance: "distance",
   eq: "==",
   neq: "!=",
   lt: "<",
@@ -91,9 +152,14 @@ const BINARY_SYMBOLS: Readonly<Record<TslBinaryOp, string>> = {
   gte: ">=",
   and: "&&",
   or: "||",
+  bitAnd: "&",
+  bitOr: "|",
+  bitXor: "^",
+  shr: ">>",
+  shl: "<<",
 };
 
-export const binaryInfixSymbol = (kind: TslBinaryOp): string => BINARY_SYMBOLS[kind];
+const binaryInfixSymbol = (kind: TslBinaryOp): string => BINARY_SYMBOLS[kind];
 
 const formatBool = (val: number): string => {
   if (val !== ZERO) {
@@ -117,7 +183,7 @@ const formatFloat = (val: number): string => {
   return `${str}.0`;
 };
 
-export const formatShaderScalar = (val: number, tag: TslTypeTag, intSuffix: string): string => {
+const formatShaderScalar = (val: number, tag: TslTypeTag, intSuffix: string): string => {
   if (tag === "int") {
     return `${Math.trunc(val)}${intSuffix}`;
   }
@@ -130,7 +196,7 @@ export const formatShaderScalar = (val: number, tag: TslTypeTag, intSuffix: stri
   return formatFloat(val);
 };
 
-export const formatShaderLiteral = (
+const formatShaderLiteral = (
   tag: TslTypeTag,
   values: readonly number[],
   spec: Readonly<{ typeName: string; intSuffix: string }>,
@@ -138,28 +204,86 @@ export const formatShaderLiteral = (
   if (isScalarTag(tag)) {
     return formatShaderScalar(values[ZERO] ?? ZERO, tag, spec.intSuffix);
   }
+  const elemTag = scalarTagOf(tag);
   const items: string[] = [];
   for (const val of values) {
-    items.push(formatFloat(val));
+    items.push(formatShaderScalar(val, elemTag, spec.intSuffix));
   }
   return `${spec.typeName}(${EffArray.join(items, ", ")})`;
 };
 
-export const formatInfixOrCall = (
-  kind: TslBinaryOp,
+const formatModExpr = (
   operands: Readonly<{ left: string; right: string }>,
-  dialect: ShaderExprDialect,
+  resultType: TslTypeTag,
 ): string => {
-  if (kind === "mod") {
-    return `(${operands.left} - ${operands.right} * floor(${operands.left} / ${operands.right}))`;
+  if (isUnsignedIntTag(resultType)) {
+    return `(${operands.left} % ${operands.right})`;
   }
-  if (isNamedBinaryOp(kind)) {
-    return `${dialect.binaryName(kind)}(${operands.left}, ${operands.right})`;
+  if (isSignedIntTag(resultType)) {
+    return `(((${operands.left} % ${operands.right}) + ${operands.right}) % ${operands.right})`;
   }
-  return `(${operands.left} ${binaryInfixSymbol(kind)} ${operands.right})`;
+  return `(${operands.left} - ${operands.right} * floor(${operands.left} / ${operands.right}))`;
 };
 
-export const formatShaderCall = (
+const shouldAutoSplatBinary = (kind: TslBinaryOp): boolean =>
+  kind !== "dot" &&
+  kind !== "cross" &&
+  kind !== "reflect" &&
+  kind !== "distance" &&
+  kind !== "shr" &&
+  kind !== "shl";
+
+const splatCodeIfNeeded = (
+  code: string,
+  tags: Readonly<{ own: TslTypeTag; peer: TslTypeTag }>,
+  dialect: ShaderExprDialect,
+): string => {
+  if (isScalarTag(tags.own) && isVectorLikeTag(tags.peer)) {
+    return `${dialect.typeName(tags.peer)}(${code})`;
+  }
+  return code;
+};
+
+const prepareBinaryOperands = (
+  ast: Extract<TslAst, { readonly op: "binary" }>,
+  dialect: ShaderExprDialect,
+  render: (node: TslAst) => string,
+): Readonly<{ left: string; right: string }> => {
+  const leftTag = astTypeOf(ast.left);
+  const rightTag = astTypeOf(ast.right);
+  const rawLeft = render(ast.left);
+  const rawRight = render(ast.right);
+  if (ast.kind === "shr" || ast.kind === "shl") {
+    return {
+      left: rawLeft,
+      right: dialect.formatShiftCount(rawRight, { left: leftTag, right: rightTag }),
+    };
+  }
+  if (!shouldAutoSplatBinary(ast.kind)) {
+    return { left: rawLeft, right: rawRight };
+  }
+  return {
+    left: splatCodeIfNeeded(rawLeft, { own: leftTag, peer: rightTag }, dialect),
+    right: splatCodeIfNeeded(rawRight, { own: rightTag, peer: leftTag }, dialect),
+  };
+};
+
+const formatBinaryExpr = (
+  ast: Extract<TslAst, { readonly op: "binary" }>,
+  dialect: ShaderExprDialect,
+  render: (node: TslAst) => string,
+): string => {
+  const operands = prepareBinaryOperands(ast, dialect, render);
+  if (ast.kind === "mod") {
+    return formatModExpr(operands, ast.type);
+  }
+  if (isNamedBinaryOp(ast.kind)) {
+    return `${dialect.binaryName(ast.kind)}(${operands.left}, ${operands.right})`;
+  }
+  return `(${operands.left} ${binaryInfixSymbol(ast.kind)} ${operands.right})`;
+};
+
+const formatShaderCall = (
   fnName: string,
   args: readonly TslAst[],
   render: (node: TslAst) => string,
@@ -171,7 +295,7 @@ export const formatShaderCall = (
   return `${fnName}(${EffArray.join(rendered, ", ")})`;
 };
 
-export const formatShaderUnary = (
+const formatShaderUnary = (
   kind: TslUnaryOp,
   argCode: string,
   dialect: ShaderExprDialect,
@@ -185,6 +309,36 @@ export const formatShaderUnary = (
   return `${dialect.unaryName(kind)}(${argCode})`;
 };
 
+const formatMixFirst = (
+  ast: Extract<TslAst, { readonly op: "ternary" }>,
+  first: string,
+  dialect: ShaderExprDialect,
+): string => {
+  if (ast.kind === "mix" && ast.type === "float" && ast.first.op === "literal") {
+    return `${dialect.typeName("float")}(${first})`;
+  }
+  return first;
+};
+
+const formatTernaryExpr = (
+  ast: Extract<TslAst, { readonly op: "ternary" }>,
+  dialect: ShaderExprDialect,
+  render: (node: TslAst) => string,
+): string => {
+  const splat = (node: TslAst): string =>
+    splatCodeIfNeeded(render(node), { own: astTypeOf(node), peer: ast.type }, dialect);
+  const first = formatMixFirst(ast, splat(ast.first), dialect);
+  const second = splat(ast.second);
+  let third = render(ast.third);
+  if (ast.kind === "clamp" || ast.kind === "smoothstep") {
+    third = splat(ast.third);
+  }
+  if (ast.kind === "smoothstep") {
+    return formatSmoothstepAlgebraic([first, second, third], ast.type, dialect.typeName);
+  }
+  return `${ast.kind}(${first}, ${second}, ${third})`;
+};
+
 const emitShaderAccess = (
   ast: TslAccessAst,
   dialect: ShaderExprDialect,
@@ -193,6 +347,12 @@ const emitShaderAccess = (
   switch (ast.op) {
     case "storage": {
       return `${ast.name}[${render(ast.index)}]`;
+    }
+    case "index": {
+      return `${render(ast.target)}[${render(ast.index)}]`;
+    }
+    case "cast": {
+      return `${dialect.typeName(ast.type)}(${render(ast.value)})`;
     }
     case "texture": {
       return dialect.formatTexture(ast.name, render(ast.uv));
@@ -219,17 +379,13 @@ const emitShaderMath = (
 ): string => {
   switch (ast.op) {
     case "binary": {
-      return formatInfixOrCall(
-        ast.kind,
-        { left: render(ast.left), right: render(ast.right) },
-        dialect,
-      );
+      return formatBinaryExpr(ast, dialect, render);
     }
     case "unary": {
       return formatShaderUnary(ast.kind, render(ast.arg), dialect);
     }
     case "ternary": {
-      return `${ast.kind}(${render(ast.first)}, ${render(ast.second)}, ${render(ast.third)})`;
+      return formatTernaryExpr(ast, dialect, render);
     }
     case "select": {
       return dialect.formatSelect(render(ast.cond), render(ast.whenTrue), render(ast.whenFalse));
@@ -240,38 +396,57 @@ const emitShaderMath = (
   }
 };
 
+type TslLeafAst = Extract<
+  TslAst,
+  { readonly op: "literal" | "uniform" | "attribute" | "var" | "varying" | "builtin" }
+>;
+
+const isLeafAst = (ast: TslAst): ast is TslLeafAst =>
+  ast.op === "literal" ||
+  ast.op === "uniform" ||
+  ast.op === "attribute" ||
+  ast.op === "var" ||
+  ast.op === "varying" ||
+  ast.op === "builtin";
+
+const isAccessAst = (ast: TslAst): ast is TslAccessAst =>
+  ast.op === "storage" ||
+  ast.op === "index" ||
+  ast.op === "cast" ||
+  ast.op === "texture" ||
+  ast.op === "swizzle" ||
+  ast.op === "call" ||
+  ast.op === "construct";
+
+const isMathAst = (ast: TslAst): ast is TslMathAst =>
+  ast.op === "binary" || ast.op === "unary" || ast.op === "ternary" || ast.op === "select";
+
+const emitShaderLeaf = (ast: TslLeafAst, dialect: ShaderExprDialect): string => {
+  if (ast.op === "literal") {
+    return formatShaderLiteral(ast.type, ast.values, {
+      typeName: dialect.typeName(ast.type),
+      intSuffix: dialect.intSuffix,
+    });
+  }
+  if (ast.op === "varying") {
+    return dialect.formatVarying(ast.name);
+  }
+  if (ast.op === "builtin") {
+    return dialect.formatBuiltin(ast.name, ast.key);
+  }
+  return ast.name;
+};
+
 export const emitShaderExpr = (ast: TslAst, dialect: ShaderExprDialect): string => {
   const render = (node: TslAst): string => emitShaderExpr(node, dialect);
-  switch (ast.op) {
-    case "literal": {
-      return formatShaderLiteral(ast.type, ast.values, {
-        typeName: dialect.typeName(ast.type),
-        intSuffix: dialect.intSuffix,
-      });
-    }
-    case "uniform":
-    case "attribute":
-    case "var": {
-      return ast.name;
-    }
-    case "varying": {
-      return dialect.formatVarying(ast.name);
-    }
-    case "storage":
-    case "texture":
-    case "swizzle":
-    case "call":
-    case "construct": {
-      return emitShaderAccess(ast, dialect, render);
-    }
-    case "binary":
-    case "unary":
-    case "ternary":
-    case "select": {
-      return emitShaderMath(ast, dialect, render);
-    }
-    default: {
-      return "0.0";
-    }
+  if (isLeafAst(ast)) {
+    return emitShaderLeaf(ast, dialect);
   }
+  if (isAccessAst(ast)) {
+    return emitShaderAccess(ast, dialect, render);
+  }
+  if (isMathAst(ast)) {
+    return emitShaderMath(ast, dialect, render);
+  }
+  return emitShaderTexture(ast, dialect, render);
 };

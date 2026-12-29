@@ -80,11 +80,28 @@ const positiveOrOne = (val: number): number => {
   return Math.max(ONE, Math.trunc(val));
 };
 
-const attachOptionalTargets = (
+const attachOptionalFlags = (
   base: RendererConfig,
   options: Readonly<Partial<RendererConfig>>,
 ): RendererConfig => {
   let out: RendererConfig = base;
+  if (Predicate.isNotUndefined(options.antialias)) {
+    out = { ...out, antialias: options.antialias };
+  }
+  if (Predicate.isNotUndefined(options.forceWebGl)) {
+    out = { ...out, forceWebGl: options.forceWebGl };
+  }
+  if (Predicate.isNotUndefined(options.powerPreference)) {
+    out = { ...out, powerPreference: options.powerPreference };
+  }
+  return out;
+};
+
+const attachOptionalTargets = (
+  base: RendererConfig,
+  options: Readonly<Partial<RendererConfig>>,
+): RendererConfig => {
+  let out = attachOptionalFlags(base, options);
   if (Predicate.isNotUndefined(options.canvas)) {
     out = { ...out, canvas: options.canvas };
   }
@@ -140,10 +157,10 @@ const makeRendererService = (
   backend: BackendKind,
   config: RendererConfig,
 ): Effect.Effect<GpuRendererService, RendererError, Scope.Scope> => {
-  if (backend === "webgpu") {
+  if (backend === "webgpu" && config.forceWebGl !== true) {
     return createWebGpuRendererService(config);
   }
-  if (backend === "webgl2") {
+  if (backend === "webgl2" || config.forceWebGl === true) {
     return createWebGl2RendererService(config);
   }
   return createHeadlessRendererService("headless", config);

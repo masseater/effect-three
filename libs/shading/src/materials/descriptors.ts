@@ -1,22 +1,46 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import { Option } from "effect";
 
-import type { BlendingMode, MaterialKind, MaterialSide, RgbColor } from "#/types.ts";
+import type {
+  BeforeDrawHook,
+  BlendEquationMode,
+  BlendFactorMode,
+  BlendingMode,
+  DepthFuncMode,
+  MaterialKind,
+  MaterialSide,
+  RgbColor,
+  SetupFogHook,
+  SetupPositionHook,
+  TslHookInput,
+} from "#/types.ts";
 
 /** @hime5 effect-three.materials.descriptors.node-hooks */
 export interface NodeMaterialHooks {
-  readonly positionNode: Option.Option<string>;
-  readonly colorNode: Option.Option<string>;
-  readonly normalNode: Option.Option<string>;
-  readonly roughnessNode: Option.Option<string>;
-  readonly metalnessNode: Option.Option<string>;
-  readonly emissiveNode: Option.Option<string>;
-  readonly opacityNode: Option.Option<string>;
-  readonly vertexNode: Option.Option<string>;
-  readonly fragmentNode: Option.Option<string>;
-  readonly castShadowNode: Option.Option<string>;
-  readonly backdropNode: Option.Option<string>;
-  readonly backdropAlphaNode: Option.Option<string>;
+  readonly positionNode: Option.Option<TslHookInput>;
+  readonly vertexNode: Option.Option<TslHookInput>;
+  readonly fragmentNode: Option.Option<TslHookInput>;
+  readonly colorNode: Option.Option<TslHookInput>;
+  readonly opacityNode: Option.Option<TslHookInput>;
+  readonly normalNode: Option.Option<TslHookInput>;
+  readonly roughnessNode: Option.Option<TslHookInput>;
+  readonly metalnessNode: Option.Option<TslHookInput>;
+  readonly emissiveNode: Option.Option<TslHookInput>;
+  readonly aoNode: Option.Option<TslHookInput>;
+  readonly clearcoatNode: Option.Option<TslHookInput>;
+  readonly clearcoatRoughnessNode: Option.Option<TslHookInput>;
+  readonly outputNode: Option.Option<TslHookInput>;
+  readonly mrtNode: Option.Option<TslHookInput>;
+  readonly maskNode: Option.Option<TslHookInput>;
+  readonly maskShadowNode: Option.Option<TslHookInput>;
+  readonly castShadowPositionNode: Option.Option<TslHookInput>;
+  readonly castShadowNode: Option.Option<TslHookInput>;
+  readonly backdropNode: Option.Option<TslHookInput>;
+  readonly backdropAlphaNode: Option.Option<TslHookInput>;
+  readonly setupPosition: Option.Option<SetupPositionHook>;
+  readonly setupPositionView: Option.Option<SetupPositionHook>;
+  readonly setupFog: Option.Option<SetupFogHook>;
+  readonly onBeforeDraw: Option.Option<BeforeDrawHook>;
 }
 
 /** @hime5 effect-three.materials.descriptors.material */
@@ -31,9 +55,20 @@ export interface MaterialDescriptor {
   readonly alphaTest: number;
   readonly side: MaterialSide;
   readonly blending: BlendingMode;
+  readonly blendEquation: BlendEquationMode;
+  readonly blendSrc: BlendFactorMode;
+  readonly blendDst: BlendFactorMode;
   readonly depthWrite: boolean;
   readonly depthTest: boolean;
+  readonly depthFunc: DepthFuncMode;
   readonly wireframe: boolean;
+  readonly fog: boolean;
+  readonly toneMapped: boolean;
+  readonly forceSinglePass: boolean;
+  readonly polygonOffset: boolean;
+  readonly polygonOffsetFactor: number;
+  readonly polygonOffsetUnits: number;
+  readonly premultipliedAlpha: boolean;
   readonly roughness: number;
   readonly metalness: number;
   readonly clearcoat: number;
@@ -65,19 +100,31 @@ const WHITE: RgbColor = { red: ONE, green: ONE, blue: ONE };
 /** @hime5 effect-three.materials.descriptors.black */
 const BLACK: RgbColor = { red: ZERO, green: ZERO, blue: ZERO };
 
-const emptyHooks = (): NodeMaterialHooks => ({
+const emptyNodeHooks = (): NodeMaterialHooks => ({
   positionNode: Option.none(),
+  vertexNode: Option.none(),
+  fragmentNode: Option.none(),
   colorNode: Option.none(),
+  opacityNode: Option.none(),
   normalNode: Option.none(),
   roughnessNode: Option.none(),
   metalnessNode: Option.none(),
   emissiveNode: Option.none(),
-  opacityNode: Option.none(),
-  vertexNode: Option.none(),
-  fragmentNode: Option.none(),
+  aoNode: Option.none(),
+  clearcoatNode: Option.none(),
+  clearcoatRoughnessNode: Option.none(),
+  outputNode: Option.none(),
+  mrtNode: Option.none(),
+  maskNode: Option.none(),
+  maskShadowNode: Option.none(),
+  castShadowPositionNode: Option.none(),
   castShadowNode: Option.none(),
   backdropNode: Option.none(),
   backdropAlphaNode: Option.none(),
+  setupPosition: Option.none(),
+  setupPositionView: Option.none(),
+  setupFog: Option.none(),
+  onBeforeDraw: Option.none(),
 });
 
 const surfaceDefaults = (
@@ -104,19 +151,47 @@ const surfaceDefaults = (
   alphaTest: options.alphaTest ?? ZERO,
 });
 
-const stateDefaults = (
+const blendDefaults = (
   options: Partial<MaterialDescriptor>,
-): Pick<
-  MaterialDescriptor,
-  "side" | "blending" | "depthWrite" | "depthTest" | "wireframe" | "roughness" | "metalness"
-> => ({
-  side: options.side ?? "front",
+): Pick<MaterialDescriptor, "blending" | "blendEquation" | "blendSrc" | "blendDst"> => ({
   blending: options.blending ?? "normal",
+  blendEquation: options.blendEquation ?? "add",
+  blendSrc: options.blendSrc ?? "src-alpha",
+  blendDst: options.blendDst ?? "one-minus-src-alpha",
+});
+
+const depthStateDefaults = (
+  options: Partial<MaterialDescriptor>,
+): Pick<MaterialDescriptor, "side" | "depthWrite" | "depthTest" | "depthFunc" | "wireframe"> => ({
+  side: options.side ?? "front",
   depthWrite: options.depthWrite ?? true,
   depthTest: options.depthTest ?? true,
+  depthFunc: options.depthFunc ?? "less-equal",
   wireframe: options.wireframe ?? false,
+});
+
+const pbrBaseDefaults = (
+  options: Partial<MaterialDescriptor>,
+): Pick<MaterialDescriptor, "roughness" | "metalness"> => ({
   roughness: options.roughness ?? ONE,
   metalness: options.metalness ?? ZERO,
+});
+
+const renderFlagDefaults = (
+  options: Partial<MaterialDescriptor>,
+): Pick<MaterialDescriptor, "fog" | "toneMapped" | "forceSinglePass" | "premultipliedAlpha"> => ({
+  fog: options.fog ?? true,
+  toneMapped: options.toneMapped ?? true,
+  forceSinglePass: options.forceSinglePass ?? false,
+  premultipliedAlpha: options.premultipliedAlpha ?? false,
+});
+
+const polygonOffsetDefaults = (
+  options: Partial<MaterialDescriptor>,
+): Pick<MaterialDescriptor, "polygonOffset" | "polygonOffsetFactor" | "polygonOffsetUnits"> => ({
+  polygonOffset: options.polygonOffset ?? false,
+  polygonOffsetFactor: options.polygonOffsetFactor ?? ZERO,
+  polygonOffsetUnits: options.polygonOffsetUnits ?? ZERO,
 });
 
 const coatAndSheenDefaults = (
@@ -144,15 +219,19 @@ const opticalDefaults = (
   ior: options.ior ?? DEFAULT_IOR,
   anisotropy: options.anisotropy ?? ZERO,
   anisotropyRotation: options.anisotropyRotation ?? ZERO,
-  hooks: options.hooks ?? emptyHooks(),
+  hooks: options.hooks ?? emptyNodeHooks(),
 });
 
-const makeMaterial = (
+export const makeMaterial = (
   kind: MaterialKind,
   options: Partial<MaterialDescriptor> = {},
 ): MaterialDescriptor => ({
   ...surfaceDefaults(kind, options),
-  ...stateDefaults(options),
+  ...blendDefaults(options),
+  ...depthStateDefaults(options),
+  ...pbrBaseDefaults(options),
+  ...renderFlagDefaults(options),
+  ...polygonOffsetDefaults(options),
   ...coatAndSheenDefaults(options),
   ...opticalDefaults(options),
 });
@@ -214,4 +293,11 @@ export const withNodeHooks = (
 ): MaterialDescriptor => ({
   ...material,
   hooks: { ...material.hooks, ...hooks },
+});
+
+export const cloneMaterial = (material: MaterialDescriptor): MaterialDescriptor => ({
+  ...material,
+  color: { ...material.color },
+  emissive: { ...material.emissive },
+  hooks: { ...material.hooks },
 });

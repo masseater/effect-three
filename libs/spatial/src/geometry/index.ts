@@ -24,6 +24,8 @@ export {
   computeBoundingSphere,
   withBounds,
 } from "./mesh-helpers.ts";
+export { createBufferAttribute, createInstancedBufferAttribute } from "./mutable-attribute.ts";
+export { createBufferGeometryHandle } from "./mutable-geometry.ts";
 export {
   icosahedronGeometry,
   octahedronGeometry,

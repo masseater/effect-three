@@ -1,0 +1,403 @@
+import { ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
+import { mat4Identity } from "@effect-three/math/math";
+import { layerTest } from "@effect-three/spatial/scene";
+import { Array as EffArray, Option, Order, Predicate, Record as EffRecord } from "effect";
+
+import type {
+  BufferGeometry,
+  CameraInput,
+  Mat4,
+  MaterialDescriptor,
+  MaterialInput,
+  MutableObject3D,
+} from "#/types.ts";
+
+import {
+  float32ToMat4,
+  isMutableCamera,
+  isNodeProbe,
+  resolveTopology,
+} from "./scene-collect-helpers.ts";
+import type {
+  DrawRangeSlice,
+  MutableNodeProbe,
+  MutableVisitContext,
+  SceneDrawItem,
+} from "./scene-collect-helpers.ts";
+import { normalizeMaterialInput } from "./targets.ts";
+
+export {
+  isMutableSceneGraph,
+  multiplyInstanceMatrix,
+  normalizeCameraInput,
+  packMat4ListToFloat32,
+  readSceneFogNode,
+  resolveTopology,
+} from "./scene-collect-helpers.ts";
+export type { DrawRangeSlice, SceneDrawItem } from "./scene-collect-helpers.ts";
+
+/** @hime5 effect-three.renderer.scene-collect.descriptor-carrier */
+interface DescriptorCarrier {
+  readonly toDescriptor: () => unknown;
+}
+
+const isDescriptorCarrier = (val: unknown): val is DescriptorCarrier =>
+  Predicate.isObject(val) && Predicate.isFunction(val["toDescriptor"]);
+
+const isMaterialDescriptorObj = (val: unknown): val is MaterialDescriptor =>
+  Predicate.isObject(val) && "kind" in val && "hooks" in val && "depthFunc" in val;
+
+const isBufferGeometryObj = (val: unknown): val is BufferGeometry =>
+  Predicate.isObject(val) && "attributes" in val && "index" in val && "groups" in val;
+
+const resolveMutableMaterial = (
+  rawMat: unknown,
+  materials: Readonly<Record<string, MaterialInput>>,
+): Option.Option<MaterialDescriptor> => {
+  if (Predicate.isString(rawMat)) {
+    return EffRecord.get(materials, rawMat).pipe(Option.map(normalizeMaterialInput));
+  }
+  if (isMaterialDescriptorObj(rawMat)) {
+    return Option.some(rawMat);
+  }
+  if (isDescriptorCarrier(rawMat)) {
+    const desc = rawMat.toDescriptor();
+    if (isMaterialDescriptorObj(desc)) {
+      return Option.some(desc);
+    }
+  }
+  return Option.none();
+};
+
+const enrichAttrWithLive = (
+  attr: BufferGeometry["attributes"][string],
+  live: Readonly<Record<string, unknown>>,
+): BufferGeometry["attributes"][string] => {
+  const { version, updateRanges } = live;
+  const extra: Record<string, unknown> = {};
+  if (Predicate.isNumber(version)) {
+    extra["version"] = version;
+  }
+  if (EffArray.isArray(updateRanges)) {
+    extra["updateRanges"] = updateRanges;
+  }
+  return { ...attr, ...extra };
+};
+
+const attachLiveAttrMeta = (
+  descAttrs: BufferGeometry["attributes"],
+  liveMap: unknown,
+): BufferGeometry["attributes"] => {
+  if (!Predicate.isObject(liveMap)) {
+    return descAttrs;
+  }
+  const next: Record<string, BufferGeometry["attributes"][string]> = { ...descAttrs };
+  for (const [name, attr] of EffRecord.toEntries(descAttrs)) {
+    const live = liveMap[name];
+    if (Predicate.isObject(live)) {
+      next[name] = enrichAttrWithLive(attr, live);
+    }
+  }
+  return next;
+};
+
+const enrichMutableGeomDescriptor = (
+  desc: BufferGeometry,
+  rawGeom: Readonly<Record<string, unknown>>,
+): BufferGeometry => {
+  const attrs = attachLiveAttrMeta(desc.attributes, rawGeom["attributes"]);
+  if (Predicate.isUndefined(desc.extraAttributes)) {
+    return { ...desc, attributes: attrs };
+  }
+  const extras = attachLiveAttrMeta(desc.extraAttributes, rawGeom["extraAttributes"]);
+  return { ...desc, attributes: attrs, extraAttributes: extras };
+};
+
+const extractGeometryDescriptor = (
+  rawGeom: unknown,
+): Option.Option<Readonly<{ geom: BufferGeometry; cacheKey: object }>> => {
+  if (isDescriptorCarrier(rawGeom)) {
+    const desc = rawGeom.toDescriptor();
+    if (isBufferGeometryObj(desc) && Predicate.isObject(rawGeom)) {
+      return Option.some({
+        geom: enrichMutableGeomDescriptor(desc, rawGeom),
+        cacheKey: rawGeom,
+      });
+    }
+  }
+  if (isBufferGeometryObj(rawGeom)) {
+    return Option.some({ geom: rawGeom, cacheKey: rawGeom });
+  }
+  return Option.none();
+};
+
+const readNodeLayerMask = (node: MutableNodeProbe): number => {
+  const { layers } = node;
+  if (Predicate.isNumber(layers)) {
+    return layers;
+  }
+  if (Predicate.isObject(layers) && Predicate.isNumber(layers["mask"])) {
+    return layers["mask"];
+  }
+  return ONE;
+};
+
+const readWorldMatrixOfNode = (node: MutableNodeProbe): Mat4 => {
+  const { matrixWorld } = node;
+  if (Predicate.isObject(matrixWorld) && matrixWorld["elements"] instanceof Float32Array) {
+    return float32ToMat4(matrixWorld["elements"]);
+  }
+  return mat4Identity();
+};
+
+const asNumberOr = (val: unknown, fallback: number): number => {
+  if (Predicate.isNumber(val)) {
+    return val;
+  }
+  return fallback;
+};
+
+const asStringOr = (val: unknown, fallback: string): string => {
+  if (Predicate.isString(val)) {
+    return val;
+  }
+  return fallback;
+};
+
+export const readDrawRangeFromGeom = (
+  geometry: BufferGeometry,
+): Readonly<{ start: number; count: number; hasRange: boolean }> => {
+  if (Predicate.isNotUndefined(geometry.drawRange) && Number.isFinite(geometry.drawRange.count)) {
+    return {
+      start: Math.max(ZERO, Math.trunc(geometry.drawRange.start)),
+      count: Math.max(ZERO, Math.trunc(geometry.drawRange.count)),
+      hasRange: true,
+    };
+  }
+  return { start: ZERO, count: ZERO, hasRange: false };
+};
+
+const readInstanceCountFromGeom = (geometry: BufferGeometry): number => {
+  if (Predicate.isNotUndefined(geometry.instanceCount) && Number.isFinite(geometry.instanceCount)) {
+    return Math.max(ZERO, Math.trunc(geometry.instanceCount));
+  }
+  return ONE;
+};
+
+const isBeforeRenderFn = (
+  val: unknown,
+): val is (renderer: unknown, scene: unknown, camera: unknown) => void => Predicate.isFunction(val);
+
+const invokeNodeLifecycle = (node: MutableNodeProbe, ctx: MutableVisitContext): void => {
+  if (node.isLod === true && isMutableCamera(ctx.camera) && Predicate.isFunction(node.update)) {
+    node.update(ctx.camera);
+  }
+  if (Predicate.isFunction(node.getBeforeRender)) {
+    const hookOpt = node.getBeforeRender();
+    if (Option.isOption(hookOpt) && Option.isSome(hookOpt) && isBeforeRenderFn(hookOpt.value)) {
+      hookOpt.value(Option.getOrUndefined(Option.none()), ctx.sceneRoot, ctx.camera);
+    }
+  }
+};
+
+const extractRawRanges = (node: MutableNodeProbe, camera: CameraInput): readonly unknown[] => {
+  if (Predicate.isFunction(node.resolveRanges) && isMutableCamera(camera)) {
+    const resolved = node.resolveRanges(camera);
+    if (EffArray.isArray(resolved)) {
+      return resolved;
+    }
+  }
+  if (EffArray.isArray(node.ranges)) {
+    return node.ranges;
+  }
+  return [];
+};
+
+const parseRangeSlice = (item: unknown): Option.Option<DrawRangeSlice> => {
+  if (!Predicate.isObject(item) || item["visible"] === false) {
+    return Option.none();
+  }
+  const { start, count, instanceCount } = item;
+  if (!Predicate.isNumber(start) || !Predicate.isNumber(count)) {
+    return Option.none();
+  }
+  const rawInst = asNumberOr(instanceCount, ONE);
+  return Option.some({
+    start: Math.max(ZERO, Math.trunc(start)),
+    count: Math.max(ZERO, Math.trunc(count)),
+    instanceCount: Math.max(ONE, Math.trunc(rawInst)),
+  });
+};
+
+const buildMultiDrawItem = (
+  node: MutableNodeProbe,
+  spec: Readonly<{ geom: BufferGeometry; cacheKey: object; material: MaterialDescriptor }>,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  const slices: DrawRangeSlice[] = [];
+  for (const item of extractRawRanges(node, ctx.camera)) {
+    const parsed = parseRangeSlice(item);
+    if (Option.isSome(parsed)) {
+      slices.push(parsed.value);
+    }
+  }
+  const first = slices[ZERO];
+  if (Predicate.isUndefined(first)) {
+    return [];
+  }
+  return [
+    {
+      geometry: spec.geom,
+      geometryKey: spec.cacheKey,
+      material: spec.material,
+      modelMatrix: readWorldMatrixOfNode(node),
+      indexStart: first.start,
+      indexCount: first.count,
+      hasExplicitRange: true,
+      instanceCount: ONE,
+      multiRanges: slices,
+      topology: resolveTopology("batched-mesh", spec.material),
+      renderOrder: asNumberOr(node.renderOrder, ZERO),
+      castShadow: node.castShadow === true,
+      sourceObject: node,
+    },
+  ];
+};
+
+const readInstanceMatrixSlice = (node: MutableNodeProbe, count: number): Float32Array => {
+  const { instanceMatrix } = node;
+  if (Predicate.isObject(instanceMatrix) && instanceMatrix["array"] instanceof Float32Array) {
+    return instanceMatrix["array"].subarray(ZERO, count * SIXTEEN);
+  }
+  return new Float32Array(count * SIXTEEN);
+};
+
+const buildSingleMutableDraw = (
+  node: MutableNodeProbe,
+  spec: Readonly<{
+    geom: BufferGeometry;
+    cacheKey: object;
+    material: MaterialDescriptor;
+    instanceCount: number;
+    defaultKind: string;
+    instanceMatrices?: Float32Array;
+  }>,
+): readonly SceneDrawItem[] => {
+  if (spec.instanceCount === ZERO) {
+    return [];
+  }
+  const range = readDrawRangeFromGeom(spec.geom);
+  const base: SceneDrawItem = {
+    geometry: spec.geom,
+    geometryKey: spec.cacheKey,
+    material: spec.material,
+    modelMatrix: readWorldMatrixOfNode(node),
+    indexStart: range.start,
+    indexCount: range.count,
+    hasExplicitRange: range.hasRange,
+    instanceCount: spec.instanceCount,
+    topology: resolveTopology(asStringOr(node.kind, spec.defaultKind), spec.material),
+    renderOrder: asNumberOr(node.renderOrder, ZERO),
+    castShadow: node.castShadow === true,
+    sourceObject: node,
+  };
+  if (Predicate.isNotUndefined(spec.instanceMatrices)) {
+    return [{ ...base, instanceMatrices: spec.instanceMatrices }];
+  }
+  return [base];
+};
+
+const dispatchMutableMeshKind = (
+  node: MutableNodeProbe,
+  spec: Readonly<{ geom: BufferGeometry; cacheKey: object; material: MaterialDescriptor }>,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  if (node.isMultiDrawMesh === true) {
+    return buildMultiDrawItem(node, spec, ctx);
+  }
+  if (node.isInstancedMesh === true) {
+    const count = Math.max(ZERO, Math.trunc(asNumberOr(node.count, ZERO)));
+    return buildSingleMutableDraw(node, {
+      ...spec,
+      instanceCount: count,
+      defaultKind: "instanced-mesh",
+      instanceMatrices: readInstanceMatrixSlice(node, count),
+    });
+  }
+  return buildSingleMutableDraw(node, {
+    ...spec,
+    instanceCount: readInstanceCountFromGeom(spec.geom),
+    defaultKind: "mesh",
+  });
+};
+
+const buildMutableMeshDraw = (
+  node: MutableNodeProbe,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  const geomOpt = extractGeometryDescriptor(node.geometry);
+  const matOpt = resolveMutableMaterial(node.material, ctx.materials);
+  if (Option.isNone(geomOpt) || Option.isNone(matOpt)) {
+    return [];
+  }
+  return dispatchMutableMeshKind(
+    node,
+    { geom: geomOpt.value.geom, cacheKey: geomOpt.value.cacheKey, material: matOpt.value },
+    ctx,
+  );
+};
+
+const isDrawableMutableNode = (node: MutableNodeProbe): boolean =>
+  node.isMesh === true ||
+  node.isLineSegments === true ||
+  node.isInstancedMesh === true ||
+  node.isMultiDrawMesh === true;
+
+const shouldEmitMutableNode = (node: MutableNodeProbe, ctx: MutableVisitContext): boolean =>
+  layerTest(readNodeLayerMask(node), ctx.layersMask) &&
+  (!ctx.castShadowOnly || node.castShadow === true) &&
+  isDrawableMutableNode(node);
+
+const visitMutableNode = (rawNode: unknown, ctx: MutableVisitContext): readonly SceneDrawItem[] => {
+  if (!isNodeProbe(rawNode) || rawNode.visible === false) {
+    return [];
+  }
+  invokeNodeLifecycle(rawNode, ctx);
+  const out: SceneDrawItem[] = [];
+  if (shouldEmitMutableNode(rawNode, ctx)) {
+    out.push(...buildMutableMeshDraw(rawNode, ctx));
+  }
+  if (EffArray.isArray(rawNode.children)) {
+    for (const child of rawNode.children) {
+      out.push(...visitMutableNode(child, ctx));
+    }
+  }
+  return out;
+};
+
+export const collectMutableSceneDraws = (
+  root: MutableObject3D,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  root.updateMatrixWorld(false);
+  return visitMutableNode(root, ctx);
+};
+
+const transparencyOrder = (item: SceneDrawItem): number => {
+  if (item.material.transparent) {
+    return ONE;
+  }
+  return ZERO;
+};
+
+/** @hime5 effect-three.renderer.scene-collect.draw-order */
+const DRAW_ITEM_ORDER = Order.make<SceneDrawItem>((first, second) => {
+  const byRenderOrder = Order.Number(first.renderOrder, second.renderOrder);
+  if (byRenderOrder !== ZERO) {
+    return byRenderOrder;
+  }
+  return Order.Number(transparencyOrder(first), transparencyOrder(second));
+});
+
+export const sortDrawItems = (items: readonly SceneDrawItem[]): readonly SceneDrawItem[] =>
+  EffArray.sort(items, DRAW_ITEM_ORDER);

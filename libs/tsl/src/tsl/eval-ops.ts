@@ -4,6 +4,19 @@ import { Number as EffNumber, Option } from "effect";
 import type { TslTypeTag } from "#/types.ts";
 
 import type { TslBinaryOp, TslTernaryOp, TslUnaryOp } from "./ast.ts";
+import {
+  evalBitAnd32,
+  evalBitOr32,
+  evalBitXor32,
+  evalShl32,
+  evalShr32,
+  evalUint32Add,
+  evalUint32Div,
+  evalUint32Mod,
+  evalUint32Mul,
+  evalUint32Sub,
+} from "./eval-bits.ts";
+import { isSignedIntTag, isUnsignedIntTag } from "./shared.ts";
 
 export const componentAt = (vec: readonly number[], index: number): number => vec[index] ?? ZERO;
 
@@ -49,6 +62,7 @@ const SCALAR_BINARY_OPS: Readonly<Record<TslBinaryOp, (aVal: number, bVal: numbe
   step: (edge, val) => Number(val >= edge),
   atan2: Math.atan2,
   reflect: () => ZERO,
+  distance: (aVal, bVal) => Math.abs(aVal - bVal),
   eq: (aVal, bVal) => Number(aVal === bVal),
   neq: (aVal, bVal) => Number(aVal !== bVal),
   lt: (aVal, bVal) => Number(aVal < bVal),
@@ -57,6 +71,11 @@ const SCALAR_BINARY_OPS: Readonly<Record<TslBinaryOp, (aVal: number, bVal: numbe
   gte: (aVal, bVal) => Number(aVal >= bVal),
   and: (aVal, bVal) => Number(aVal !== ZERO && bVal !== ZERO),
   or: (aVal, bVal) => Number(aVal !== ZERO || bVal !== ZERO),
+  bitAnd: (aVal, bVal) => evalBitAnd32(aVal, bVal, true),
+  bitOr: (aVal, bVal) => evalBitOr32(aVal, bVal, true),
+  bitXor: (aVal, bVal) => evalBitXor32(aVal, bVal, true),
+  shr: (aVal, bVal) => evalShr32(aVal, bVal, true),
+  shl: (aVal, bVal) => evalShl32(aVal, bVal, true),
 };
 
 const evalDot = (left: readonly number[], right: readonly number[]): readonly number[] => {
@@ -66,6 +85,16 @@ const evalDot = (left: readonly number[], right: readonly number[]): readonly nu
     total += broadcastAt(left, idx) * broadcastAt(right, idx);
   }
   return [total];
+};
+
+const evalDistance = (left: readonly number[], right: readonly number[]): readonly number[] => {
+  let sumSq = ZERO;
+  const count = laneCount(left, right);
+  for (let idx = ZERO; idx < count; idx += ONE) {
+    const diff = broadcastAt(left, idx) - broadcastAt(right, idx);
+    sumSq += diff * diff;
+  }
+  return [Math.sqrt(sumSq)];
 };
 
 const evalCross = (left: readonly number[], right: readonly number[]): readonly number[] => {
@@ -156,19 +185,54 @@ const evalSpecialBinary = (
   if (kind === "reflect") {
     return Option.some(evalReflect(left, right));
   }
+  if (kind === "distance") {
+    return Option.some(evalDistance(left, right));
+  }
   return Option.none();
+};
+
+/** @hime5 effect-three.tsl.eval-ops.uint-binary-ops */
+const UINT_BINARY_OPS: Readonly<
+  Partial<Record<TslBinaryOp, (aVal: number, bVal: number) => number>>
+> = {
+  add: evalUint32Add,
+  sub: evalUint32Sub,
+  mul: evalUint32Mul,
+  div: evalUint32Div,
+  mod: evalUint32Mod,
+  bitAnd: (aVal, bVal) => evalBitAnd32(aVal, bVal, false),
+  bitOr: (aVal, bVal) => evalBitOr32(aVal, bVal, false),
+  bitXor: (aVal, bVal) => evalBitXor32(aVal, bVal, false),
+  shr: (aVal, bVal) => evalShr32(aVal, bVal, false),
+  shl: (aVal, bVal) => evalShl32(aVal, bVal, false),
+};
+
+const pickScalarBinaryOp = (
+  kind: TslBinaryOp,
+  leftTag: TslTypeTag,
+): ((aVal: number, bVal: number) => number) => {
+  if (isUnsignedIntTag(leftTag)) {
+    const uintOp = Option.fromUndefinedOr(UINT_BINARY_OPS[kind]);
+    if (Option.isSome(uintOp)) {
+      return uintOp.value;
+    }
+  }
+  if (isSignedIntTag(leftTag) && kind === "div") {
+    return (aVal, bVal) => Math.trunc(safeDiv(aVal, bVal));
+  }
+  return SCALAR_BINARY_OPS[kind];
 };
 
 const evalComponentBinary = (
   kind: TslBinaryOp,
-  left: readonly number[],
-  right: readonly number[],
+  operands: Readonly<{ left: readonly number[]; right: readonly number[] }>,
+  leftTag: TslTypeTag,
 ): readonly number[] => {
   const out: number[] = [];
-  const count = laneCount(left, right);
-  const opFn = SCALAR_BINARY_OPS[kind];
+  const count = laneCount(operands.left, operands.right);
+  const opFn = pickScalarBinaryOp(kind, leftTag);
   for (let idx = ZERO; idx < count; idx += ONE) {
-    out.push(opFn(broadcastAt(left, idx), broadcastAt(right, idx)));
+    out.push(opFn(broadcastAt(operands.left, idx), broadcastAt(operands.right, idx)));
   }
   return out;
 };
@@ -188,7 +252,7 @@ export const evalBinary = (
   if (Option.isSome(special)) {
     return special.value;
   }
-  return evalComponentBinary(kind, operands.left, operands.right);
+  return evalComponentBinary(kind, operands, tags.left);
 };
 
 /** @hime5 effect-three.tsl.eval-ops.scalar-unary-ops */

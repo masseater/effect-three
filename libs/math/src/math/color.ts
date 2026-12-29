@@ -1,12 +1,14 @@
 import {
   BYTE_MAX,
   BYTE_MOD,
+  FIFTEEN,
   FOUR,
   HALF,
   HEX_RED_DIV,
   LINEAR_TO_SRGB_THRESHOLD,
   ONE,
   SIX,
+  SIXTEEN,
   SRGB_GAMMA,
   SRGB_OFFSET,
   SRGB_SCALE,
@@ -16,8 +18,12 @@ import {
   TWO,
   ZERO,
 } from "@effect-three/core/numbers";
+import { Option, Predicate, String as EffString } from "effect";
 
 import { clamp, euclideanModulo } from "./utils.ts";
+
+/** @hime5 effect-three.math.color.hex-pattern */
+const CSS_HEX_PATTERN = /^#?(?<digits>[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/u;
 
 /** @hime5 effect-three.math.color.hsl-third */
 const HSL_THIRD = ONE / THREE;
@@ -97,7 +103,7 @@ const LINEAR_SRGB_TO_P3: readonly number[] = [
 ];
 
 /** @hime5 effect-three.math.color.color */
-interface Color {
+export interface Color {
   readonly red: number;
   readonly green: number;
   readonly blue: number;
@@ -126,6 +132,42 @@ export const colorFromHex = (hex: number): Color => {
   const blue = (value % BYTE_MOD) / BYTE_MAX;
   return { red: srgbToLinear(red), green: srgbToLinear(green), blue: srgbToLinear(blue) };
 };
+
+const parseHexNibble = (digits: string, index: number): number => {
+  const ch = EffString.charAt(digits, index).pipe(Option.getOrElse(() => "0"));
+  return srgbToLinear(Number.parseInt(ch, SIXTEEN) / FIFTEEN);
+};
+
+export const colorFromCssHex = (hexStr: string): Color => {
+  const matched = CSS_HEX_PATTERN.exec(EffString.trim(hexStr));
+  if (Predicate.isNull(matched)) {
+    return color(ZERO, ZERO, ZERO);
+  }
+  const digits = matched[ONE];
+  if (Predicate.isUndefined(digits)) {
+    return color(ZERO, ZERO, ZERO);
+  }
+  if (digits.length === THREE) {
+    return {
+      red: parseHexNibble(digits, ZERO),
+      green: parseHexNibble(digits, ONE),
+      blue: parseHexNibble(digits, TWO),
+    };
+  }
+  return colorFromHex(Number.parseInt(digits, SIXTEEN));
+};
+
+export const colorConvertLinearToSrgb = (value: Color): Color => ({
+  red: linearToSrgb(value.red),
+  green: linearToSrgb(value.green),
+  blue: linearToSrgb(value.blue),
+});
+
+export const colorScale = (value: Color, scalar: number): Color => ({
+  red: value.red * scalar,
+  green: value.green * scalar,
+  blue: value.blue * scalar,
+});
 
 export const colorToHex = (value: Color): number => {
   const red = Math.round(clamp(linearToSrgb(value.red), ZERO, ONE) * BYTE_MAX);

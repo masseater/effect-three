@@ -1,5 +1,6 @@
 export {
   basicMaterial,
+  cloneMaterial,
   depthMaterial,
   lambertMaterial,
   lineBasicMaterial,
@@ -19,6 +20,13 @@ export {
   withNodeHooks,
 } from "./descriptors.ts";
 export {
+  createLineBasicNodeMaterial,
+  createMeshBasicNodeMaterial,
+  createMeshPhysicalNodeMaterial,
+  createMeshStandardNodeMaterial,
+  createNodeMaterial,
+} from "./handles.ts";
+export {
   anisotropicGgxD,
   clearcoatLobe,
   evaluatePbrBrdf,
@@ -33,3 +41,4 @@ export {
   transmissionAttenuation,
   transmissionAttenuationRgb,
 } from "./pbr.ts";
+export { normalizeTslHook } from "./tsl-hook.ts";

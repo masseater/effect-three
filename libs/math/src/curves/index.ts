@@ -11,4 +11,10 @@ export {
   splineCurve2Point,
 } from "./curves.ts";
 export { curveFrenetFrames } from "./frenet.ts";
-export { isClockWise, shapeArea, trefoilKnotPoint, triangulateContour } from "./shapes.ts";
+export {
+  isClockWise,
+  shapeArea,
+  trefoilKnotPoint,
+  triangulateContour,
+  triangulateShape,
+} from "./shapes.ts";

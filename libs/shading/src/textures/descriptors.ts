@@ -2,8 +2,10 @@ import { ONE, SIX, ZERO } from "@effect-three/core/numbers";
 import { Option } from "effect";
 
 import type {
+  DepthCompareMode,
   RenderTargetDescriptor,
   TextureColorSpace,
+  TextureDataArray,
   TextureDescriptor,
   TextureFilterMode,
   TextureFormat,
@@ -12,7 +14,7 @@ import type {
 } from "#/types.ts";
 
 /** @hime5 effect-three.textures.descriptors.options */
-interface TextureOptions {
+export interface TextureOptions {
   readonly id?: string;
   readonly width?: number;
   readonly height?: number;
@@ -26,7 +28,10 @@ interface TextureOptions {
   readonly magFilter?: TextureFilterMode;
   readonly mipmaps?: boolean;
   readonly anisotropy?: number;
-  readonly data?: Float32Array;
+  readonly data?: TextureDataArray;
+  readonly compareFunction?: DepthCompareMode;
+  readonly flipY?: boolean;
+  readonly premultiplyAlpha?: boolean;
 }
 
 /** @hime5 effect-three.textures.descriptors.target-options */
@@ -44,7 +49,10 @@ interface RenderTargetOptions {
   readonly is3D?: boolean;
 }
 
-const clampPositiveInt = (val: number): number => Math.max(ONE, Math.trunc(val));
+export const clampPositiveInt = (val: number): number => Math.max(ONE, Math.trunc(val));
+
+export const defaultFlipYForKind = (kind: TextureKind): boolean =>
+  kind === "2d" || kind === "canvas" || kind === "video";
 
 const textureSizeAndFormat = (
   kind: TextureKind,
@@ -62,25 +70,38 @@ const textureSizeAndFormat = (
   colorSpace: options.colorSpace ?? "no-color-space",
 });
 
-const textureSamplingDefaults = (
+const textureWrapDefaults = (
   options: TextureOptions,
-): Pick<
-  TextureDescriptor,
-  "wrapS" | "wrapT" | "wrapR" | "minFilter" | "magFilter" | "mipmaps" | "anisotropy" | "data"
-> => ({
+): Pick<TextureDescriptor, "wrapS" | "wrapT" | "wrapR" | "anisotropy"> => ({
   wrapS: options.wrapS ?? "clamp-to-edge",
   wrapT: options.wrapT ?? "clamp-to-edge",
   wrapR: options.wrapR ?? "clamp-to-edge",
+  anisotropy: Math.max(ONE, options.anisotropy ?? ONE),
+});
+
+const textureFilterDefaults = (
+  options: TextureOptions,
+): Pick<TextureDescriptor, "minFilter" | "magFilter" | "mipmaps"> => ({
   minFilter: options.minFilter ?? "linear-mipmap-linear",
   magFilter: options.magFilter ?? "linear",
   mipmaps: options.mipmaps ?? true,
-  anisotropy: Math.max(ONE, options.anisotropy ?? ONE),
+});
+
+const texturePayloadDefaults = (
+  kind: TextureKind,
+  options: TextureOptions,
+): Pick<TextureDescriptor, "data" | "compareFunction" | "flipY" | "premultiplyAlpha"> => ({
   data: Option.fromUndefinedOr(options.data),
+  compareFunction: Option.fromUndefinedOr(options.compareFunction),
+  flipY: options.flipY ?? defaultFlipYForKind(kind),
+  premultiplyAlpha: options.premultiplyAlpha ?? false,
 });
 
 const makeTexture = (kind: TextureKind, options: TextureOptions = {}): TextureDescriptor => ({
   ...textureSizeAndFormat(kind, options),
-  ...textureSamplingDefaults(options),
+  ...textureWrapDefaults(options),
+  ...textureFilterDefaults(options),
+  ...texturePayloadDefaults(kind, options),
 });
 
 export const texture2D = (options: TextureOptions = {}): TextureDescriptor =>
@@ -118,6 +139,16 @@ export const depthTexture = (options: TextureOptions = {}): TextureDescriptor =>
     colorSpace: "no-color-space",
     minFilter: "nearest",
     magFilter: "nearest",
+    mipmaps: false,
+    ...options,
+  });
+
+export const storageTexture = (options: TextureOptions = {}): TextureDescriptor =>
+  makeTexture("storage", {
+    format: "rgba16float",
+    colorSpace: "no-color-space",
+    minFilter: "linear",
+    magFilter: "linear",
     mipmaps: false,
     ...options,
   });

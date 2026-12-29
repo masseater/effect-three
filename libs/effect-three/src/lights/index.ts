@@ -1,6 +1,8 @@
 export {
   ambientLight,
   computeCsmSplits,
+  createCustomPointLight,
+  createDirectionalShadowCaster,
   directionalLight,
   distanceAttenuation,
   evaluateFogFactor,

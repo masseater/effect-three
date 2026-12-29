@@ -12,6 +12,10 @@ export {
   webGl2BackendLive,
   webGpuBackendLive,
 } from "./backends.ts";
+export {
+  createCanvasTargetHandle as createCanvasTarget,
+  createComputePass,
+} from "./canvas-targets.ts";
 export { advanceClock, createClockState, createFrameClock } from "./clock.ts";
 export {
   countBundleTriangles,
@@ -24,7 +28,11 @@ export {
   describeOffscreenTarget,
 } from "./commands.ts";
 export { compileMaterialShaders } from "./material-shaders.ts";
+export { compileShadowMaterialShaders } from "./material-shadow-shaders.ts";
+export { createPrewarmController } from "./prewarm.ts";
 export { combineFlags } from "./scene-types.ts";
+export { computeLightShadowMatrix } from "./shadow-pass.ts";
+export { createRenderTarget } from "./targets.ts";
 export {
   acesFilmicToneMapping,
   agxToneMapping,
@@ -34,3 +42,4 @@ export {
   neutralToneMapping,
   reinhardToneMapping,
 } from "./tone-mapping.ts";
+export { extractVertexLayoutSchema } from "./vertex-layout.ts";

@@ -1,4 +1,22 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import {
+  EIGHT,
+  ELEVEN,
+  FIFTEEN,
+  FIVE,
+  FOUR,
+  FOURTEEN,
+  HALF,
+  NINE,
+  ONE,
+  SEVEN,
+  SIX,
+  TEN,
+  THIRTEEN,
+  THREE,
+  TWELVE,
+  TWO,
+  ZERO,
+} from "@effect-three/core/numbers";
 import {
   linearToSrgb,
   vec3Add,
@@ -15,10 +33,11 @@ import {
   smithGgxCorrelated,
 } from "@effect-three/shading/materials";
 import { sampleTexture2D } from "@effect-three/shading/textures";
-import { Number as EffNumber, Option } from "effect";
+import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
   LightDescriptor,
+  Mat4,
   MaterialDescriptor,
   RgbColor,
   TextureDescriptor,
@@ -31,6 +50,9 @@ import { applyToneMapping } from "./tone-mapping.ts";
 
 /** @hime5 effect-three.renderer.headless-shading.min-w */
 const MIN_EPS = 1e-5;
+
+/** @hime5 effect-three.renderer.headless-shading.shadow-bias */
+const SHADOW_DEPTH_BIAS = 0.005;
 
 /** @hime5 effect-three.renderer.headless-shading.min-depth-span */
 const MIN_DEPTH_SPAN = 1e-4;
@@ -59,6 +81,15 @@ const PHONG_MAX_SHINE = 128;
 /** @hime5 effect-three.renderer.headless-shading.phong-min-shine */
 const PHONG_MIN_SHINE = 8;
 
+/** @hime5 effect-three.renderer.headless-shading.shadow-map */
+export interface HeadlessShadowMap {
+  readonly width: number;
+  readonly height: number;
+  readonly depthBuf: Float32Array;
+  readonly lightShadowMatrix: Mat4;
+  readonly isWebGlDepth: boolean;
+}
+
 /** @hime5 effect-three.renderer.headless-shading.frag-input */
 interface FragmentInput {
   readonly worldPos: Vec3;
@@ -77,6 +108,7 @@ export interface ShadingEnv {
   readonly cameraNear: number;
   readonly cameraFar: number;
   readonly lights: readonly LightDescriptor[];
+  readonly shadowMaps?: readonly HeadlessShadowMap[];
 }
 
 const directLightDirection = (light: LightDescriptor, worldPos: Vec3): Vec3 => {
@@ -203,35 +235,139 @@ const shadeNonLambert = (
   return shadeSpecularOrPbr(rad, baseColor, ctx);
 };
 
+const mapShadowDepth = (ndcZ: number, isWebGlDepth: boolean): number => {
+  if (isWebGlDepth) {
+    return ndcZ * HALF + HALF;
+  }
+  return ndcZ;
+};
+
+const projectToShadowUv = (
+  worldPos: Vec3,
+  shadow: HeadlessShadowMap,
+): Option.Option<Readonly<{ uVal: number; vVal: number; depth: number }>> => {
+  const mat = shadow.lightShadowMatrix;
+  const cw =
+    mat[THREE] * worldPos.x + mat[SEVEN] * worldPos.y + mat[ELEVEN] * worldPos.zz + mat[FIFTEEN];
+  if (Math.abs(cw) <= MIN_EPS) {
+    return Option.none();
+  }
+  const invW = ONE / cw;
+  const ndcX =
+    (mat[ZERO] * worldPos.x + mat[FOUR] * worldPos.y + mat[EIGHT] * worldPos.zz + mat[TWELVE]) *
+    invW;
+  const ndcY =
+    (mat[ONE] * worldPos.x + mat[FIVE] * worldPos.y + mat[NINE] * worldPos.zz + mat[THIRTEEN]) *
+    invW;
+  const ndcZ =
+    (mat[TWO] * worldPos.x + mat[SIX] * worldPos.y + mat[TEN] * worldPos.zz + mat[FOURTEEN]) * invW;
+  return Option.some({
+    uVal: ndcX * HALF + HALF,
+    vVal: ndcY * HALF + HALF,
+    depth: mapShadowDepth(ndcZ, shadow.isWebGlDepth),
+  });
+};
+
+const sampleShadowDepthTest = (
+  primary: HeadlessShadowMap,
+  proj: Readonly<{ uVal: number; vVal: number; depth: number }>,
+): number => {
+  if (
+    !EffNumber.between(proj.uVal, { minimum: ZERO, maximum: ONE }) ||
+    !EffNumber.between(proj.vVal, { minimum: ZERO, maximum: ONE }) ||
+    !EffNumber.between(proj.depth, { minimum: ZERO, maximum: ONE })
+  ) {
+    return ONE;
+  }
+  const sx = EffNumber.clamp(Math.floor(proj.uVal * primary.width), {
+    minimum: ZERO,
+    maximum: primary.width - ONE,
+  });
+  const sy = EffNumber.clamp(Math.floor(proj.vVal * primary.height), {
+    minimum: ZERO,
+    maximum: primary.height - ONE,
+  });
+  if (proj.depth - SHADOW_DEPTH_BIAS > (primary.depthBuf[sy * primary.width + sx] ?? ONE)) {
+    return ZERO;
+  }
+  return ONE;
+};
+
+const evaluateShadowVisibility = (
+  worldPos: Vec3,
+  shadowMaps?: readonly HeadlessShadowMap[],
+): number => {
+  if (Predicate.isUndefined(shadowMaps)) {
+    return ONE;
+  }
+  const primary = shadowMaps[ZERO];
+  if (Predicate.isUndefined(primary)) {
+    return ONE;
+  }
+  const projOpt = projectToShadowUv(worldPos, primary);
+  if (Option.isNone(projOpt)) {
+    return ONE;
+  }
+  return sampleShadowDepthTest(primary, projOpt.value);
+};
+
+const resolveLightShadowVis = (
+  light: LightDescriptor,
+  worldPos: Vec3,
+  shadowMaps?: readonly HeadlessShadowMap[],
+): number => {
+  if (light.kind === "directional") {
+    return evaluateShadowVisibility(worldPos, shadowMaps);
+  }
+  return ONE;
+};
+
 const shadeDirectLight = (
   light: LightDescriptor,
   baseColor: RgbColor,
-  ctx: Readonly<{ worldPos: Vec3; normal: Vec3; viewDir: Vec3; material: MaterialDescriptor }>,
+  ctx: Readonly<{
+    worldPos: Vec3;
+    normal: Vec3;
+    viewDir: Vec3;
+    material: MaterialDescriptor;
+    shadowMaps?: readonly HeadlessShadowMap[];
+  }>,
 ): RgbColor => {
   const lDir = directLightDirection(light, ctx.worldPos);
   const nDotL = Math.max(ZERO, vec3Dot(ctx.normal, lDir));
   if (nDotL <= MIN_EPS) {
     return { red: ZERO, green: ZERO, blue: ZERO };
   }
+  const vis = resolveLightShadowVis(light, ctx.worldPos, ctx.shadowMaps);
   const irr = evaluateLightContribution(light, ctx.worldPos, ctx.normal);
+  let lit = shadeNonLambert(irr, baseColor, { ...ctx, nDotL, lDir });
   if (ctx.material.kind === "lambert") {
-    return scaleRgb(baseColor, irr, ONE / Math.PI);
+    lit = scaleRgb(baseColor, irr, ONE / Math.PI);
   }
-  return shadeNonLambert(irr, baseColor, { ...ctx, nDotL, lDir });
+  return { red: lit.red * vis, green: lit.green * vis, blue: lit.blue * vis };
 };
 
 const lightContrib = (
   light: LightDescriptor,
   baseColor: RgbColor,
-  ctx: Readonly<{ frag: FragmentInput; viewDir: Vec3; diffScale: number }>,
+  ctx: Readonly<{
+    frag: FragmentInput;
+    viewDir: Vec3;
+    diffScale: number;
+    shadowMaps?: readonly HeadlessShadowMap[];
+  }>,
 ): RgbColor => {
   if (light.kind === "directional" || light.kind === "point" || light.kind === "spot") {
-    return shadeDirectLight(light, baseColor, {
+    let directCtx: Parameters<typeof shadeDirectLight>[2] = {
       worldPos: ctx.frag.worldPos,
       normal: ctx.frag.normal,
       viewDir: ctx.viewDir,
       material: ctx.frag.material,
-    });
+    };
+    if (Predicate.isNotUndefined(ctx.shadowMaps)) {
+      directCtx = { ...directCtx, shadowMaps: ctx.shadowMaps };
+    }
+    return shadeDirectLight(light, baseColor, directCtx);
   }
   const env = evaluateLightContribution(light, ctx.frag.worldPos, ctx.frag.normal);
   return scaleRgb(baseColor, env, ctx.diffScale);
@@ -246,7 +382,11 @@ const evaluateLitColor = (frag: FragmentInput, baseColor: RgbColor, env: Shading
     blue: frag.material.emissive.blue * frag.material.emissiveIntensity,
   };
   for (const light of env.lights) {
-    const contrib = lightContrib(light, baseColor, { frag, viewDir, diffScale });
+    let contribCtx: Parameters<typeof lightContrib>[2] = { frag, viewDir, diffScale };
+    if (Predicate.isNotUndefined(env.shadowMaps)) {
+      contribCtx = { ...contribCtx, shadowMaps: env.shadowMaps };
+    }
+    const contrib = lightContrib(light, baseColor, contribCtx);
     acc = {
       red: acc.red + contrib.red,
       green: acc.green + contrib.green,
@@ -297,10 +437,29 @@ const shadeUtilityKind = (
 };
 
 const resolveLinearRgb = (frag: FragmentInput, baseColor: RgbColor, env: ShadingEnv): RgbColor => {
-  if (frag.material.kind === "basic") {
+  const { kind } = frag.material;
+  if (kind === "basic" || kind === "node" || kind === "line-basic" || kind === "line-dashed") {
     return baseColor;
   }
   return evaluateLitColor(frag, baseColor, env);
+};
+
+export const finalizeHeadlessRgba = (
+  linearRgb: RgbColor,
+  alpha: number,
+  spec: Readonly<{ toneMapped: boolean; toneMapping: ToneMappingKind; exposure: number }>,
+): readonly [number, number, number, number] => {
+  const clampedA = EffNumber.clamp(alpha, { minimum: ZERO, maximum: ONE });
+  if (!spec.toneMapped) {
+    return [linearRgb.red, linearRgb.green, linearRgb.blue, clampedA];
+  }
+  const mapped = applyToneMapping(spec.toneMapping, linearRgb, spec.exposure);
+  return [
+    linearToSrgb(EffNumber.clamp(mapped.red, { minimum: ZERO, maximum: ONE })),
+    linearToSrgb(EffNumber.clamp(mapped.green, { minimum: ZERO, maximum: ONE })),
+    linearToSrgb(EffNumber.clamp(mapped.blue, { minimum: ZERO, maximum: ONE })),
+    clampedA,
+  ];
 };
 
 export const shadeFragment = (
@@ -315,15 +474,11 @@ export const shadeFragment = (
   if (Option.isSome(util)) {
     return util;
   }
-  const mapped = applyToneMapping(
-    env.toneMapping,
-    resolveLinearRgb(frag, baseColor, env),
-    env.exposure,
+  return Option.some(
+    finalizeHeadlessRgba(resolveLinearRgb(frag, baseColor, env), alpha, {
+      toneMapped: frag.material.toneMapped,
+      toneMapping: env.toneMapping,
+      exposure: env.exposure,
+    }),
   );
-  return Option.some([
-    linearToSrgb(EffNumber.clamp(mapped.red, { minimum: ZERO, maximum: ONE })),
-    linearToSrgb(EffNumber.clamp(mapped.green, { minimum: ZERO, maximum: ONE })),
-    linearToSrgb(EffNumber.clamp(mapped.blue, { minimum: ZERO, maximum: ONE })),
-    EffNumber.clamp(alpha, { minimum: ZERO, maximum: ONE }),
-  ]);
 };

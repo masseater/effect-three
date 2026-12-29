@@ -1,8 +1,9 @@
-import { HALF, NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { Box3, Plane, Sphere, Vec2, Vec3 } from "#/types.ts";
 
+import { clamp } from "./utils.ts";
 import { vec2 } from "./vec2.ts";
 import {
   vec3,
@@ -31,7 +32,7 @@ export interface Ray {
 }
 
 /** @hime5 effect-three.math.bounds.line3 */
-interface Line3 {
+export interface Line3 {
   readonly start: Vec3;
   readonly end: Vec3;
 }
@@ -62,6 +63,17 @@ export const box3FromPoints = (points: readonly Vec3[]): Box3 => {
   let result = box3Empty();
   for (const point of points) {
     result = box3ExpandByPoint(result, point);
+  }
+  return result;
+};
+
+export const box3FromFloatArray = (source: Float32Array | readonly number[]): Box3 => {
+  let result = box3Empty();
+  for (let idx = ZERO; idx + TWO < source.length; idx += THREE) {
+    result = box3ExpandByPoint(
+      result,
+      vec3(source[idx] ?? ZERO, source[idx + ONE] ?? ZERO, source[idx + TWO] ?? ZERO),
+    );
   }
   return result;
 };
@@ -141,6 +153,20 @@ export const rayIntersectSphere = (value: Ray, target: Sphere): Option.Option<nu
 };
 
 export const line3 = (start = vec3(), end = vec3()): Line3 => ({ start, end });
+
+export const line3ClosestPointToPoint = (line: Line3, point: Vec3, clampToLine = false): Vec3 => {
+  const startEnd = vec3Sub(line.end, line.start);
+  const startEndSq = vec3Dot(startEnd, startEnd);
+  if (startEndSq === ZERO) {
+    return line.start;
+  }
+  const startToPoint = vec3Sub(point, line.start);
+  let param = vec3Dot(startEnd, startToPoint) / startEndSq;
+  if (clampToLine) {
+    param = clamp(param, ZERO, ONE);
+  }
+  return vec3Add(line.start, vec3Scale(startEnd, param));
+};
 
 export const triangleNormal = (tri: Triangle): Vec3 =>
   vec3Normalize(vec3Cross(vec3Sub(tri.third, tri.second), vec3Sub(tri.first, tri.second)));

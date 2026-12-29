@@ -1,17 +1,49 @@
-import { BYTE_MAX, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
-import type { CameraState, Mat4, MaterialDescriptor, TextureDescriptor } from "#/types.ts";
+import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
-import { float32ToRgbaBytes } from "./scene-utils.ts";
 import type { PackedLights } from "./scene-utils.ts";
+import type { ShadowPassEntry } from "./shadow-pass.ts";
+import {
+  resolveGlBlendEquation,
+  resolveGlBlendFactor,
+  resolveGlDepthFunc,
+} from "./texture-formats.ts";
+import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
+import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
 
-/** @hime5 effect-three.renderer.webgl2-state.white-pixel */
-const WHITE_PIXEL = new Uint8Array([BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX]);
+export { resolveGlDepthFunc } from "./texture-formats.ts";
+export {
+  bindGlUserTextures,
+  bindGlUserUniforms,
+  resolveGlRtReadFormat,
+} from "./webgl2-tex-region.ts";
+export { GL_NULL } from "./webgl2-textures.ts";
 
-/** @hime5 effect-three.renderer.webgl2-state.gl-null */
-export const GL_NULL = Option.getOrNull(Option.none());
+/** @hime5 effect-three.renderer.webgl2-state.shadow-bias */
+const DEFAULT_SHADOW_BIAS = 0.002;
+
+/** @hime5 effect-three.renderer.webgl2-state.clip-gpu-to-gl */
+const CLIP_GPU_TO_GL: Mat4 = [
+  ONE,
+  ZERO,
+  ZERO,
+  ZERO,
+  ZERO,
+  ONE,
+  ZERO,
+  ZERO,
+  ZERO,
+  ZERO,
+  TWO,
+  ZERO,
+  ZERO,
+  ZERO,
+  NEG_ONE,
+  ONE,
+];
 
 /** @hime5 effect-three.renderer.webgl2-state.draw-uniforms */
 interface GlDrawUniformInput {
@@ -22,10 +54,24 @@ interface GlDrawUniformInput {
   readonly camera: CameraState;
   readonly exposure: number;
   readonly hasAlbedoMap: number;
+  readonly resolution?: readonly [number, number];
 }
 
-const applySideState = (gl: WebGL2RenderingContext, side: MaterialDescriptor["side"]): void => {
-  if (side === "double") {
+/** @hime5 effect-three.renderer.webgl2-state.active-shadow */
+export interface ActiveGlShadow {
+  readonly depthTexture: WebGLTexture;
+  readonly lightShadowMatrix: Mat4;
+  readonly compareFunc: number;
+  readonly mapWidth: number;
+  readonly mapHeight: number;
+}
+
+const applySideState = (
+  gl: WebGL2RenderingContext,
+  side: MaterialDescriptor["side"],
+  topology: DrawPrimitiveTopology,
+): void => {
+  if (topology === "line-list" || side === "double") {
     gl.disable(gl.CULL_FACE);
     return;
   }
@@ -37,48 +83,120 @@ const applySideState = (gl: WebGL2RenderingContext, side: MaterialDescriptor["si
   gl.cullFace(gl.BACK);
 };
 
-const blendSpecFor = (
+const normalBlendSpec = (
   gl: WebGL2RenderingContext,
-  mode: MaterialDescriptor["blending"],
+  premultiplied: boolean,
 ): readonly [number, number, number] => {
-  if (mode === "additive") {
-    return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE];
-  }
-  if (mode === "subtractive") {
-    return [gl.FUNC_REVERSE_SUBTRACT, gl.SRC_ALPHA, gl.ONE];
-  }
-  if (mode === "multiply") {
-    return [gl.FUNC_ADD, gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA];
+  if (premultiplied) {
+    return [gl.FUNC_ADD, gl.ONE, gl.ONE_MINUS_SRC_ALPHA];
   }
   return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
 };
 
-const applyDepthState = (gl: WebGL2RenderingContext, material: MaterialDescriptor): void => {
+const blendSpecFor = (
+  gl: WebGL2RenderingContext,
+  material: MaterialDescriptor,
+): readonly [number, number, number] => {
+  if (material.blending === "custom") {
+    return [
+      resolveGlBlendEquation(gl, material.blendEquation),
+      resolveGlBlendFactor(gl, material.blendSrc),
+      resolveGlBlendFactor(gl, material.blendDst),
+    ];
+  }
+  if (material.blending === "additive") {
+    return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE];
+  }
+  if (material.blending === "subtractive") {
+    return [gl.FUNC_REVERSE_SUBTRACT, gl.SRC_ALPHA, gl.ONE];
+  }
+  if (material.blending === "multiply") {
+    return [gl.FUNC_ADD, gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA];
+  }
+  return normalBlendSpec(gl, material.premultipliedAlpha);
+};
+
+const isMaterialBlendDisabled = (material: MaterialDescriptor): boolean =>
+  material.blending === "none" ||
+  (material.blending === "normal" && !material.transparent && material.opacity >= ONE);
+
+const applyDepthAndOffsetState = (
+  gl: WebGL2RenderingContext,
+  material: MaterialDescriptor,
+): void => {
   if (material.depthTest) {
     gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
+    gl.depthFunc(resolveGlDepthFunc(gl, material.depthFunc));
   } else {
     gl.disable(gl.DEPTH_TEST);
   }
   gl.depthMask(material.depthWrite);
+  if (material.polygonOffset) {
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(material.polygonOffsetFactor, material.polygonOffsetUnits);
+  } else {
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+  }
 };
 
 export const applyMaterialGlState = (
   gl: WebGL2RenderingContext,
   material: MaterialDescriptor,
+  topology: DrawPrimitiveTopology = "triangle-list",
 ): void => {
-  applyDepthState(gl, material);
-  applySideState(gl, material.side);
-  const opaqueNormal =
-    material.blending === "normal" && !material.transparent && material.opacity >= ONE;
-  if (material.blending === "none" || opaqueNormal) {
+  applyDepthAndOffsetState(gl, material);
+  applySideState(gl, material.side, topology);
+  if (isMaterialBlendDisabled(material)) {
     gl.disable(gl.BLEND);
     return;
   }
   gl.enable(gl.BLEND);
-  const [eq, srcFactor, dstFactor] = blendSpecFor(gl, material.blending);
+  const [eq, srcFactor, dstFactor] = blendSpecFor(gl, material);
   gl.blendEquation(eq);
   gl.blendFunc(srcFactor, dstFactor);
+};
+
+const resolveIndexedBlendTriple = (
+  gl: WebGL2RenderingContext,
+  mode: Exclude<NonNullable<MrtAttachmentSpec["blendMode"]>, "none">,
+  material: MaterialDescriptor,
+): readonly [number, number, number] => {
+  if (mode === "normal") {
+    return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
+  }
+  return blendSpecFor(gl, material);
+};
+
+const applySingleIndexedBlend = (
+  gl: WebGL2RenderingContext,
+  ext: GlDrawBuffersIndexedExt,
+  spec: Readonly<{ idx: number; att: MrtAttachmentSpec; material: MaterialDescriptor }>,
+): void => {
+  const mode = spec.att.blendMode ?? "material";
+  if (mode === "none" || (mode === "material" && isMaterialBlendDisabled(spec.material))) {
+    ext.disableiOES(gl.BLEND, spec.idx);
+    return;
+  }
+  ext.enableiOES(gl.BLEND, spec.idx);
+  const [eq, srcFactor, dstFactor] = resolveIndexedBlendTriple(gl, mode, spec.material);
+  ext.blendEquationiOES(spec.idx, eq);
+  ext.blendFunciOES(spec.idx, srcFactor, dstFactor);
+};
+
+export const applyMrtAttachmentBlendModes = (
+  gl: WebGL2RenderingContext,
+  extOpt: Option.Option<GlDrawBuffersIndexedExt>,
+  spec: Readonly<{ material: MaterialDescriptor; attachments: readonly MrtAttachmentSpec[] }>,
+): void => {
+  if (Option.isNone(extOpt) || spec.attachments.length === ZERO) {
+    return;
+  }
+  for (let idx = ZERO; idx < spec.attachments.length; idx += ONE) {
+    const att = spec.attachments[idx];
+    if (Predicate.isNotUndefined(att)) {
+      applySingleIndexedBlend(gl, extOpt.value, { idx, att, material: spec.material });
+    }
+  }
 };
 
 const withUniformLoc = (
@@ -112,29 +230,59 @@ const setUniform3f = (
   });
 };
 
-const setUniform4fv = (
+const setUniformMat4 = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-  spec: Readonly<{ name: string; values: Float32Array }>,
+  spec: Readonly<{ name: string; matrix: Mat4 }>,
 ): void => {
   withUniformLoc(gl, { program, name: spec.name }, (loc) => {
-    gl.uniform4fv(loc, spec.values);
+    gl.uniformMatrix4fv(loc, false, mat4ToFloat32(spec.matrix));
   });
 };
 
-const bindTransformUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformInput): void => {
-  const modelLoc = gl.getUniformLocation(spec.program, "uModelMatrix");
-  if (Predicate.isNotNull(modelLoc)) {
-    gl.uniformMatrix4fv(modelLoc, false, mat4ToFloat32(spec.modelMatrix));
+const computeGlProj = (camera: CameraState): Mat4 => {
+  if (camera.depthMode === "webgpu-zero-to-one") {
+    return mat4Multiply(CLIP_GPU_TO_GL, camera.projectionMatrix);
   }
-  const vpLoc = gl.getUniformLocation(spec.program, "uViewProjMatrix");
-  if (Predicate.isNotNull(vpLoc)) {
-    gl.uniformMatrix4fv(vpLoc, false, mat4ToFloat32(spec.viewProjMatrix));
+  return camera.projectionMatrix;
+};
+
+export const computeGlViewProj = (camera: CameraState): Mat4 =>
+  mat4Multiply(computeGlProj(camera), camera.viewMatrix);
+
+export const toGlShadowMatrix = (entry: ShadowPassEntry): Mat4 => {
+  if (entry.shadowCamera.depthMode === "webgpu-zero-to-one") {
+    return mat4Multiply(CLIP_GPU_TO_GL, entry.lightShadowMatrix);
   }
-  const normLoc = gl.getUniformLocation(spec.program, "uNormalMatrix");
-  if (Predicate.isNotNull(normLoc)) {
-    gl.uniformMatrix3fv(normLoc, false, new Float32Array(mat3NormalMatrix(spec.modelMatrix)));
+  return entry.lightShadowMatrix;
+};
+
+export const bindGlTransformUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  mats: Readonly<{ modelMatrix: Mat4; viewProjMatrix: Mat4; viewMatrix?: Mat4; projMatrix?: Mat4 }>,
+): void => {
+  setUniformMat4(gl, program, { name: "uModelMatrix", matrix: mats.modelMatrix });
+  setUniformMat4(gl, program, { name: "uViewProjMatrix", matrix: mats.viewProjMatrix });
+  if (Predicate.isNotUndefined(mats.viewMatrix)) {
+    setUniformMat4(gl, program, { name: "uViewMatrix", matrix: mats.viewMatrix });
   }
+  if (Predicate.isNotUndefined(mats.projMatrix)) {
+    setUniformMat4(gl, program, { name: "uProjMatrix", matrix: mats.projMatrix });
+  }
+  withUniformLoc(gl, { program, name: "uNormalMatrix" }, (loc) => {
+    gl.uniformMatrix3fv(loc, false, new Float32Array(mat3NormalMatrix(mats.modelMatrix)));
+  });
+};
+
+export const bindGlResolutionUniform = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  dims: Readonly<{ width: number; height: number }>,
+): void => {
+  withUniformLoc(gl, { program, name: "uResolution" }, (loc) => {
+    gl.uniform2f(loc, Math.max(ONE, dims.width), Math.max(ONE, dims.height));
+  });
 };
 
 const bindPbrScalarUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformInput): void => {
@@ -150,12 +298,7 @@ const bindPbrScalarUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformIn
   setUniform1f(gl, program, { name: "uHasAlbedoMap", value: spec.hasAlbedoMap });
 };
 
-export const bindGlMaterialUniforms = (
-  gl: WebGL2RenderingContext,
-  spec: GlDrawUniformInput,
-): void => {
-  bindTransformUniforms(gl, spec);
-  bindPbrScalarUniforms(gl, spec);
+const bindCameraAndColorUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformInput): void => {
   const { material, program, camera } = spec;
   setUniform3f(gl, program, {
     name: "uBaseColor",
@@ -176,18 +319,24 @@ export const bindGlMaterialUniforms = (
   });
 };
 
-const bindLightArrays = (
+export const bindGlMaterialUniforms = (
   gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  lights: PackedLights,
+  spec: GlDrawUniformInput,
 ): void => {
-  withUniformLoc(gl, { program, name: "uLightCount" }, (loc) => {
-    gl.uniform1i(loc, lights.lightCount);
+  bindGlTransformUniforms(gl, spec.program, {
+    modelMatrix: spec.modelMatrix,
+    viewProjMatrix: spec.viewProjMatrix,
+    viewMatrix: spec.camera.viewMatrix,
+    projMatrix: computeGlProj(spec.camera),
   });
-  setUniform4fv(gl, program, { name: "uLightPosType", values: lights.posType });
-  setUniform4fv(gl, program, { name: "uLightColorInt", values: lights.colorInt });
-  setUniform4fv(gl, program, { name: "uLightDirDecay", values: lights.dirDecay });
-  setUniform4fv(gl, program, { name: "uLightSpotParams", values: lights.spotParams });
+  bindPbrScalarUniforms(gl, spec);
+  bindCameraAndColorUniforms(gl, spec);
+  if (Predicate.isNotUndefined(spec.resolution)) {
+    bindGlResolutionUniform(gl, spec.program, {
+      width: spec.resolution[ZERO],
+      height: spec.resolution[ONE],
+    });
+  }
 };
 
 export const bindGlLightUniforms = (
@@ -200,158 +349,58 @@ export const bindGlLightUniforms = (
   setUniform3f(gl, program, { name: "uHemiGround", values: lights.hemiGround });
   setUniform3f(gl, program, { name: "uHemiDir", values: lights.hemiDir });
   setUniform1f(gl, program, { name: "uHasHemi", value: lights.hasHemi });
-  bindLightArrays(gl, program, lights);
+  withUniformLoc(gl, { program, name: "uLightCount" }, (loc) => {
+    gl.uniform1i(loc, lights.lightCount);
+  });
+  for (const [name, values] of [
+    ["uLightPosType", lights.posType],
+    ["uLightColorInt", lights.colorInt],
+    ["uLightDirDecay", lights.dirDecay],
+    ["uLightSpotParams", lights.spotParams],
+  ] as const) {
+    withUniformLoc(gl, { program, name }, (loc) => {
+      gl.uniform4fv(loc, values);
+    });
+  }
 };
 
-/** @hime5 effect-three.renderer.webgl2-state.clip-gpu-to-gl */
-const CLIP_GPU_TO_GL: Mat4 = [
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  TWO,
-  ZERO,
-  ZERO,
-  ZERO,
-  NEG_ONE,
-  ONE,
-];
-
-export const computeGlViewProj = (camera: CameraState): Mat4 => {
-  const vp = mat4Multiply(camera.projectionMatrix, camera.viewMatrix);
-  if (camera.depthMode === "webgpu-zero-to-one") {
-    return mat4Multiply(CLIP_GPU_TO_GL, vp);
+export const bindGlShadowUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  shadowOpt: Option.Option<ActiveGlShadow>,
+): void => {
+  if (Option.isNone(shadowOpt)) {
+    return;
   }
-  return vp;
+  const shadow = shadowOpt.value;
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, shadow.depthTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, shadow.compareFunc);
+  withUniformLoc(gl, { program, name: "uShadowMap" }, (loc) => {
+    gl.uniform1i(loc, ONE);
+  });
+  setUniformMat4(gl, program, { name: "uLightShadowMatrix", matrix: shadow.lightShadowMatrix });
+  setUniform1f(gl, program, { name: "uShadowBias", value: DEFAULT_SHADOW_BIAS });
 };
 
-const glWrapMode = (gl: WebGL2RenderingContext, mode: TextureDescriptor["wrapS"]): number => {
-  if (mode === "clamp-to-edge") {
-    return gl.CLAMP_TO_EDGE;
-  }
-  if (mode === "mirrored-repeat") {
-    return gl.MIRRORED_REPEAT;
-  }
-  return gl.REPEAT;
-};
-
-const glFilterMode = (gl: WebGL2RenderingContext, mode: TextureDescriptor["minFilter"]): number => {
-  if (mode === "nearest") {
-    return gl.NEAREST;
-  }
-  if (mode === "linear-mipmap-linear") {
-    return gl.LINEAR_MIPMAP_LINEAR;
-  }
-  return gl.LINEAR;
-};
-
-const uploadTexPixels = (gl: WebGL2RenderingContext, desc: TextureDescriptor): void => {
-  const width = Math.max(ONE, Math.trunc(desc.width));
-  const height = Math.max(ONE, Math.trunc(desc.height));
-  if (Option.isNone(desc.data)) {
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      ZERO,
-      gl.RGBA8,
-      ONE,
-      ONE,
-      ZERO,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      WHITE_PIXEL,
+export const applyGlViewportRect = (
+  gl: WebGL2RenderingContext,
+  viewport: Option.Option<Readonly<{ x: number; y: number; width: number; height: number }>>,
+  fallback: Readonly<{ width: number; height: number }>,
+): void => {
+  if (Option.isSome(viewport)) {
+    const vp = viewport.value;
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(
+      Math.max(ZERO, Math.trunc(vp.x)),
+      Math.max(ZERO, Math.trunc(vp.y)),
+      Math.max(ONE, Math.trunc(vp.width)),
+      Math.max(ONE, Math.trunc(vp.height)),
     );
     return;
   }
-  if (desc.format === "rgba32float") {
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      ZERO,
-      gl.RGBA32F,
-      width,
-      height,
-      ZERO,
-      gl.RGBA,
-      gl.FLOAT,
-      desc.data.value,
-    );
-    return;
-  }
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    ZERO,
-    gl.RGBA8,
-    width,
-    height,
-    ZERO,
-    gl.RGBA,
-    gl.UNSIGNED_BYTE,
-    float32ToRgbaBytes(desc.data.value),
-  );
-};
-
-const resolveGlFilters = (
-  gl: WebGL2RenderingContext,
-  desc: TextureDescriptor,
-): readonly [number, number] => {
-  if (desc.format === "rgba32float") {
-    return [gl.NEAREST, gl.NEAREST];
-  }
-  let mag = glFilterMode(gl, desc.magFilter);
-  if (mag === gl.LINEAR_MIPMAP_LINEAR) {
-    mag = gl.LINEAR;
-  }
-  return [glFilterMode(gl, desc.minFilter), mag];
-};
-
-const configureTexParams = (gl: WebGL2RenderingContext, desc: TextureDescriptor): void => {
-  const [min, mag] = resolveGlFilters(gl, desc);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, glWrapMode(gl, desc.wrapS));
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, glWrapMode(gl, desc.wrapT));
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
-  if (desc.mipmaps && desc.format !== "rgba32float" && Option.isSome(desc.data)) {
-    gl.generateMipmap(gl.TEXTURE_2D);
-  }
-};
-
-export const uploadSingleGlTex = (
-  gl: WebGL2RenderingContext,
-  descriptor: TextureDescriptor,
-): Option.Option<WebGLTexture> => {
-  const tex = gl.createTexture();
-  if (Predicate.isNull(tex)) {
-    return Option.none();
-  }
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  uploadTexPixels(gl, descriptor);
-  configureTexParams(gl, descriptor);
-  return Option.some(tex);
-};
-
-export const createWhiteGlTex = (gl: WebGL2RenderingContext): Option.Option<WebGLTexture> => {
-  const tex = gl.createTexture();
-  if (Predicate.isNull(tex)) {
-    return Option.none();
-  }
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    ZERO,
-    gl.RGBA8,
-    ONE,
-    ONE,
-    ZERO,
-    gl.RGBA,
-    gl.UNSIGNED_BYTE,
-    WHITE_PIXEL,
-  );
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  return Option.some(tex);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(ZERO, ZERO, fallback.width, fallback.height);
 };

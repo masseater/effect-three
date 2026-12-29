@@ -1,7 +1,26 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  EIGHT,
+  ELEVEN,
+  FIFTEEN,
+  FIVE,
+  FOUR,
+  FOURTEEN,
+  NINE,
+  ONE,
+  SEVEN,
+  SIX,
+  TEN,
+  THIRTEEN,
+  THREE,
+  TWELVE,
+  TWO,
+  ZERO,
+} from "@effect-three/core/numbers";
+
+import type { Mat4 } from "#/types.ts";
 
 /** @hime5 effect-three.math.vec4.vec4 */
-interface Vec4 {
+export interface Vec4 {
   readonly x: number;
   readonly y: number;
   readonly zz: number;
@@ -73,3 +92,14 @@ export const vec4FromArray = (source: readonly number[], offset = ZERO): Vec4 =>
 
 export const vec4Equals = (first: Vec4, second: Vec4): boolean =>
   first.x === second.x && first.y === second.y && first.zz === second.zz && first.ww === second.ww;
+
+export const vec4ApplyMat4 = (vector: Vec4, mat: Mat4): Vec4 => ({
+  x: mat[ZERO] * vector.x + mat[FOUR] * vector.y + mat[EIGHT] * vector.zz + mat[TWELVE] * vector.ww,
+  y: mat[ONE] * vector.x + mat[FIVE] * vector.y + mat[NINE] * vector.zz + mat[THIRTEEN] * vector.ww,
+  zz: mat[TWO] * vector.x + mat[SIX] * vector.y + mat[TEN] * vector.zz + mat[FOURTEEN] * vector.ww,
+  ww:
+    mat[THREE] * vector.x +
+    mat[SEVEN] * vector.y +
+    mat[ELEVEN] * vector.zz +
+    mat[FIFTEEN] * vector.ww,
+});

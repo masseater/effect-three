@@ -20,3 +20,5 @@ export {
   evaluateRectAreaLtc,
   spotAttenuation,
 } from "./evaluation.ts";
+export { createDirectionalShadowCaster } from "./handles.ts";
+export { createCustomPointLight } from "./point-handle.ts";

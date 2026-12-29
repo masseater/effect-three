@@ -3,15 +3,14 @@ import {
   mat4Compose,
   mat4Invert,
   mat4LookAt,
+  mat4MakeOrthographic,
+  mat4MakePerspective,
   mat4Multiply,
-  orthographicWebGl,
-  orthographicWebGpu,
-  perspectiveWebGl,
-  perspectiveWebGpu,
   quatFromRotationMatrix,
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
+import { Predicate } from "effect";
 
 import type { DepthMode, Mat4, Quat, Vec3 } from "#/types.ts";
 
@@ -30,6 +29,16 @@ const DEFAULT_EYE_SEP = 0.064;
 /** @hime5 effect-three.cameras.camera-kind */
 export type CameraKind = "perspective" | "orthographic" | "array" | "cube" | "stereo";
 
+/** @hime5 effect-three.cameras.view-offset */
+export interface CameraViewOffset {
+  readonly fullWidth: number;
+  readonly fullHeight: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** @hime5 effect-three.cameras.camera-state */
 export interface CameraState {
   readonly kind: CameraKind;
@@ -42,6 +51,30 @@ export interface CameraState {
   readonly near: number;
   readonly far: number;
 }
+
+/** @hime5 effect-three.cameras.frustum-rect */
+interface FrustumRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const applyPerspectiveViewOffset = (
+  rect: FrustumRect,
+  viewOffset?: CameraViewOffset,
+): FrustumRect => {
+  if (Predicate.isUndefined(viewOffset)) {
+    return rect;
+  }
+  const { fullWidth, fullHeight } = viewOffset;
+  return {
+    left: rect.left + (viewOffset.x * rect.width) / fullWidth,
+    top: rect.top - (viewOffset.y * rect.height) / fullHeight,
+    width: (rect.width * viewOffset.width) / fullWidth,
+    height: (rect.height * viewOffset.height) / fullHeight,
+  };
+};
 
 const cameraPose = (
   position: Vec3,
@@ -59,6 +92,8 @@ const makeCameraFrustum = (
     far?: number;
     zoom?: number;
     depthMode: DepthMode;
+    reversedDepth?: boolean;
+    viewOffset?: CameraViewOffset;
   }>,
 ): Mat4 => {
   const near = options.near ?? DEFAULT_NEAR;
@@ -68,11 +103,20 @@ const makeCameraFrustum = (
     (options.zoom ?? ONE);
   const height = TWO * top;
   const width = (options.aspect ?? ONE) * height;
-  const left = -HALF * width;
-  if (options.depthMode === "webgpu-zero-to-one") {
-    return perspectiveWebGpu(left, left + width, top, top - height, near, far);
-  }
-  return perspectiveWebGl(left, left + width, top, top - height, near, far);
+  const rect = applyPerspectiveViewOffset(
+    { left: -HALF * width, top, width, height },
+    options.viewOffset,
+  );
+  return mat4MakePerspective({
+    left: rect.left,
+    right: rect.left + rect.width,
+    top: rect.top,
+    bottom: rect.top - rect.height,
+    near,
+    far,
+    depthMode: options.depthMode ?? "webgpu-zero-to-one",
+    reversedDepth: options.reversedDepth ?? false,
+  });
 };
 
 export const perspectiveProjection = makeCameraFrustum;
@@ -102,6 +146,24 @@ const makeCameraState = (
   };
 };
 
+const computePerspectiveMat = (
+  options: Readonly<{
+    fovDegrees: number;
+    aspect: number;
+    near: number;
+    far: number;
+    zoom: number;
+    depthMode: DepthMode;
+    reversedDepth: boolean;
+  }>,
+  viewOffset?: CameraViewOffset,
+): Mat4 => {
+  if (Predicate.isNotUndefined(viewOffset)) {
+    return perspectiveProjection({ ...options, viewOffset });
+  }
+  return perspectiveProjection(options);
+};
+
 export const perspectiveCamera = (
   options: Readonly<{
     fovDegrees?: number;
@@ -112,6 +174,8 @@ export const perspectiveCamera = (
     position?: Vec3;
     quaternion?: Quat;
     depthMode?: DepthMode;
+    reversedDepth?: boolean;
+    viewOffset?: CameraViewOffset;
   }> = {},
 ): CameraState => {
   const near = options.near ?? DEFAULT_NEAR;
@@ -123,18 +187,40 @@ export const perspectiveCamera = (
     quaternion: options.quaternion ?? quatIdentity(),
     near,
     far,
-    projectionMatrix: perspectiveProjection({
-      fovDegrees: options.fovDegrees ?? DEFAULT_FOV,
-      aspect: options.aspect ?? ONE,
-      near,
-      far,
-      zoom: options.zoom ?? ONE,
-      depthMode,
-    }),
+    projectionMatrix: computePerspectiveMat(
+      {
+        fovDegrees: options.fovDegrees ?? DEFAULT_FOV,
+        aspect: options.aspect ?? ONE,
+        near,
+        far,
+        zoom: options.zoom ?? ONE,
+        depthMode,
+        reversedDepth: options.reversedDepth ?? false,
+      },
+      options.viewOffset,
+    ),
   });
 };
 
-const orthoProjection = (
+/** @hime5 effect-three.cameras.ortho-edges */
+type OrthoEdges = readonly [number, number, number, number];
+
+const applyOrthoViewOffset = (
+  base: OrthoEdges,
+  span: Readonly<{ spanW: number; spanH: number; zoom: number }>,
+  viewOffset?: CameraViewOffset,
+): OrthoEdges => {
+  if (Predicate.isUndefined(viewOffset)) {
+    return base;
+  }
+  const scaleW = span.spanW / viewOffset.fullWidth / span.zoom;
+  const scaleH = span.spanH / viewOffset.fullHeight / span.zoom;
+  const minX = base[ZERO] + scaleW * viewOffset.x;
+  const maxY = base[TWO] - scaleH * viewOffset.y;
+  return [minX, minX + scaleW * viewOffset.width, maxY, maxY - scaleH * viewOffset.height];
+};
+
+export const orthoProjection = (
   bounds: Readonly<{
     left: number;
     right: number;
@@ -143,17 +229,52 @@ const orthoProjection = (
     near: number;
     far: number;
     zoom: number;
+    reversedDepth?: boolean;
+    viewOffset?: CameraViewOffset;
   }>,
   depthMode: DepthMode,
 ): Mat4 => {
-  const dx = (bounds.right - bounds.left) / (TWO * bounds.zoom);
-  const dy = (bounds.top - bounds.bottom) / (TWO * bounds.zoom);
+  const spanW = bounds.right - bounds.left;
+  const spanH = bounds.top - bounds.bottom;
+  const dx = spanW / (TWO * bounds.zoom);
+  const dy = spanH / (TWO * bounds.zoom);
   const cx = (bounds.right + bounds.left) * HALF;
   const cy = (bounds.top + bounds.bottom) * HALF;
-  if (depthMode === "webgpu-zero-to-one") {
-    return orthographicWebGpu(cx - dx, cx + dx, cy + dy, cy - dy, bounds.near, bounds.far);
+  const [minX, maxX, maxY, minY] = applyOrthoViewOffset(
+    [cx - dx, cx + dx, cy + dy, cy - dy],
+    { spanW, spanH, zoom: bounds.zoom },
+    bounds.viewOffset,
+  );
+  return mat4MakeOrthographic({
+    left: minX,
+    right: maxX,
+    top: maxY,
+    bottom: minY,
+    near: bounds.near,
+    far: bounds.far,
+    depthMode: depthMode ?? "webgpu-zero-to-one",
+    reversedDepth: bounds.reversedDepth ?? false,
+  });
+};
+
+const computeOrthoMat = (
+  bounds: Readonly<{
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+    near: number;
+    far: number;
+    zoom: number;
+    reversedDepth: boolean;
+  }>,
+  depthMode: DepthMode,
+  viewOffset?: CameraViewOffset,
+): Mat4 => {
+  if (Predicate.isNotUndefined(viewOffset)) {
+    return orthoProjection({ ...bounds, viewOffset }, depthMode);
   }
-  return orthographicWebGl(cx - dx, cx + dx, cy + dy, cy - dy, bounds.near, bounds.far);
+  return orthoProjection(bounds, depthMode);
 };
 
 export const orthographicCamera = (
@@ -168,6 +289,8 @@ export const orthographicCamera = (
     position?: Vec3;
     quaternion?: Quat;
     depthMode?: DepthMode;
+    reversedDepth?: boolean;
+    viewOffset?: CameraViewOffset;
   }>,
 ): CameraState => {
   const near = options.near ?? DEFAULT_NEAR;
@@ -179,7 +302,7 @@ export const orthographicCamera = (
     quaternion: options.quaternion ?? quatIdentity(),
     near,
     far,
-    projectionMatrix: orthoProjection(
+    projectionMatrix: computeOrthoMat(
       {
         left: options.left,
         right: options.right,
@@ -188,8 +311,10 @@ export const orthographicCamera = (
         near,
         far,
         zoom: options.zoom ?? ONE,
+        reversedDepth: options.reversedDepth ?? false,
       },
       depthMode,
+      options.viewOffset,
     ),
   });
 };

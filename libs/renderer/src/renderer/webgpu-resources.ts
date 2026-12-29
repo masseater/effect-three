@@ -1,386 +1,371 @@
-import { BYTE_MAX, FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
-import { Option } from "effect";
+import { ONE, ZERO } from "@effect-three/core/numbers";
+import { Option, Predicate } from "effect";
 
 import type {
   BufferGeometry,
-  MaterialDescriptor,
+  RenderTargetHandle,
   TextureDescriptor,
-  ToneMappingKind,
+  TextureHandleLike,
+  TextureInput,
+  TextureRegionUpload,
 } from "#/types.ts";
 
-import { compileMaterialShaders } from "./material-shaders.ts";
-import { combineFlags } from "./scene-types.ts";
+import { isTextureHandle, normalizeTextureInput } from "./backend-shared.ts";
 import type {
   WebGpuBufferLike,
   WebGpuDeviceLike,
   WebGpuPipelineLike,
-  WebGpuRenderPipelineSpec,
+  WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { extractGeometryData, float32ToRgbaBytes } from "./scene-utils.ts";
 import {
-  GPU_BUF_COPY_DST,
-  GPU_BUF_INDEX,
-  GPU_BUF_UNIFORM,
-  GPU_BUF_VERTEX,
-  GPU_NORMAL_OFFSET_BYTES,
-  GPU_TEX_BINDING,
-  GPU_TEX_COPY_DST,
-  GPU_TEX_COPY_SRC,
-  GPU_TEX_RENDER_ATTACHMENT,
-  GPU_UV_OFFSET_BYTES,
-  GPU_VERTEX_STRIDE_BYTES,
+  buildCustomGpuRt,
+  createColorAndDepthTextures,
+  createFallbackTextureByKind,
+  createGpuSamplerForDescriptor,
+  makeDisposedRtStub,
+} from "./webgpu-acquire.ts";
+import type {
+  ComputePipelineStore,
+  GpuCustomRenderTarget,
+  GpuRenderTargets,
+} from "./webgpu-acquire.ts";
+import {
   alignBufferSize,
-  interleaveVertexData,
-} from "./webgpu-pack.ts";
+  allocSizedBufByKind,
+  uploadGpuGeometry,
+  writeGpuBuffer,
+} from "./webgpu-alloc.ts";
+import type { GpuGeomBuffers, GpuPoolBufferKind } from "./webgpu-alloc.ts";
+import { makeTrackedGpuTex, needsGpuTexRecreate } from "./webgpu-ops.ts";
+import type { TrackedGpuTex } from "./webgpu-ops.ts";
+import {
+  compileMainGpuPipeline,
+  compileShadowGpuPipeline,
+  createBuiltinGpuSampler,
+  destroyAll,
+  finishTexHandleUpdate,
+  hookDisposeOnce,
+  pipelineCacheKey,
+  samplerCacheKey,
+  shadowPipelineCacheKey,
+} from "./webgpu-pipelines.ts";
+import type {
+  BuiltinGpuSamplerKind,
+  CachedGpuPipeline,
+  CachedShadowPipeline,
+  GpuPipelineRequest,
+  GpuShadowPipelineRequest,
+  GpuUserTextureKind,
+} from "./webgpu-pipelines.ts";
+import {
+  createGpuTextureWithMeta,
+  resolveGpuMipCount,
+  textureDepthLayers,
+  uploadGpuTextureData,
+  uploadGpuTextureLayers,
+  writeGpuTextureRegion,
+} from "./webgpu-textures.ts";
 
-/** @hime5 effect-three.renderer.webgpu-res.white-texel */
-const WHITE_RGBA = new Uint8Array([BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX]);
-
-/** @hime5 effect-three.renderer.webgpu-res.geom-buffers */
-interface GpuGeomBuffers {
-  readonly vertexBuffer: WebGpuBufferLike;
-  readonly indexBuffer: WebGpuBufferLike;
-  readonly indexCount: number;
-}
-
-/** @hime5 effect-three.renderer.webgpu-res.targets */
-interface GpuRenderTargets {
-  readonly width: number;
-  readonly height: number;
-  readonly format: GPUTextureFormat;
-  readonly colorTexture: WebGpuTextureLike;
-  readonly depthTexture: WebGpuTextureLike;
+/** @hime5 effect-three.renderer.webgpu-res.sized-buf */
+interface SizedGpuBuf {
+  readonly buffer: WebGpuBufferLike;
+  readonly capacity: number;
 }
 
 /** @hime5 effect-three.renderer.webgpu-res.tracker */
 export interface WebGpuResourceTracker {
-  readonly getPipeline: (
-    material: MaterialDescriptor,
-    toneMapping: ToneMappingKind,
-    colorFormat: GPUTextureFormat,
-  ) => WebGpuPipelineLike;
-  readonly getGeometryBuffers: (geometry: BufferGeometry) => GpuGeomBuffers;
-  readonly getTexture: (descriptor: TextureDescriptor) => WebGpuTextureLike;
+  readonly computePipelines: ComputePipelineStore;
+  readonly getPipeline: (req: GpuPipelineRequest) => Option.Option<CachedGpuPipeline>;
+  readonly getShadowPipeline: (req: GpuShadowPipelineRequest) => CachedShadowPipeline;
+  readonly getGeometryBuffers: (geometry: BufferGeometry, cacheKey?: object) => GpuGeomBuffers;
+  readonly getTexture: (input: TextureInput) => WebGpuTextureLike;
+  readonly initTexture: (input: TextureInput) => WebGpuTextureLike;
+  readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly getWhiteTexture: () => WebGpuTextureLike;
-  readonly getSampler: () => object;
-  readonly writeLightUniform: (data: Float32Array) => WebGpuBufferLike;
-  readonly writeDrawUniform: (slot: number, data: Float32Array) => WebGpuBufferLike;
-  readonly writeMaterialUniform: (slot: number, data: Float32Array) => WebGpuBufferLike;
+  readonly getFallbackTexture: (kind: GpuUserTextureKind) => WebGpuTextureLike;
+  readonly getSampler: (desc?: TextureDescriptor) => object;
+  readonly getBuiltinSampler: (kind: BuiltinGpuSamplerKind) => object;
+  readonly writeUniform: (key: string, data: ArrayBufferView) => WebGpuBufferLike;
+  readonly writeInstanceBuffer: (key: string, data: Float32Array) => WebGpuBufferLike;
+  readonly markShadowRendered: (id: string) => void;
+  readonly isShadowRendered: (id: string) => boolean;
   readonly ensureTargets: (
     width: number,
     height: number,
-    format: GPUTextureFormat,
+    format: WebGpuTextureFormat,
   ) => GpuRenderTargets;
+  readonly ensureRenderTarget: (rt: RenderTargetHandle) => GpuCustomRenderTarget;
   readonly dispose: () => void;
 }
 
-const gpuCullMode = (side: MaterialDescriptor["side"]): GPUCullMode => {
-  if (side === "double") {
-    return "none";
-  }
-  if (side === "back") {
-    return "front";
-  }
-  return "back";
-};
-
-const gpuDepthCompare = (depthTest: boolean): GPUCompareFunction => {
-  if (depthTest) {
-    return "less-equal";
-  }
-  return "always";
-};
-
-const gpuBlendState = (material: MaterialDescriptor): Option.Option<GPUBlendState> => {
-  const opaqueNormal =
-    material.blending === "normal" && !material.transparent && material.opacity >= ONE;
-  if (material.blending === "none" || opaqueNormal) {
-    return Option.none();
-  }
-  if (material.blending === "additive") {
-    return Option.some({
-      color: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" },
-      alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
-    });
-  }
-  if (material.blending === "subtractive") {
-    return Option.some({
-      color: { srcFactor: "src-alpha", dstFactor: "one", operation: "reverse-subtract" },
-      alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
-    });
-  }
-  if (material.blending === "multiply") {
-    return Option.some({
-      color: { srcFactor: "dst", dstFactor: "one-minus-src-alpha", operation: "add" },
-      alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
-    });
-  }
-  return Option.some({
-    color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
-    alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
-  });
-};
-
-const buildPipelineDescriptor = (
-  spec: Readonly<{
-    vertModule: object;
-    fragModule: object;
-    material: MaterialDescriptor;
-    colorFormat: GPUTextureFormat;
-  }>,
-): WebGpuRenderPipelineSpec => {
-  const blend = gpuBlendState(spec.material);
-  let target: GPUColorTargetState = { format: spec.colorFormat };
-  if (Option.isSome(blend)) {
-    target = { format: spec.colorFormat, blend: blend.value };
-  }
-  return {
-    vertModule: spec.vertModule,
-    fragModule: spec.fragModule,
-    vertexBuffers: [
-      {
-        arrayStride: GPU_VERTEX_STRIDE_BYTES,
-        attributes: [
-          { shaderLocation: ZERO, offset: ZERO, format: "float32x3" },
-          { shaderLocation: ONE, offset: GPU_NORMAL_OFFSET_BYTES, format: "float32x3" },
-          { shaderLocation: TWO, offset: GPU_UV_OFFSET_BYTES, format: "float32x2" },
-        ],
-      },
-    ],
-    targets: [target],
-    cullMode: gpuCullMode(spec.material.side),
-    depthWriteEnabled: spec.material.depthWrite,
-    depthCompare: gpuDepthCompare(spec.material.depthTest),
-  };
-};
-
-const pipelineCacheKey = (
-  material: MaterialDescriptor,
-  toneMapping: ToneMappingKind,
-  colorFormat: GPUTextureFormat,
-): string => {
-  const vHook = Option.getOrElse(material.hooks.vertexNode, () => "");
-  const fHook = Option.getOrElse(material.hooks.fragmentNode, () => "");
-  return `${material.kind}:${toneMapping}:${colorFormat}:${material.side}:${material.blending}:${String(material.depthTest)}:${String(material.depthWrite)}:${vHook}:${fHook}`;
-};
-
-const writeGpuBuffer = (
-  device: WebGpuDeviceLike,
-  buffer: WebGpuBufferLike,
-  data: ArrayBufferView,
-): void => {
-  device.queue.writeBuffer(buffer, ZERO, data.buffer, data.byteOffset, data.byteLength);
-};
-
-const resolveTexBytes = (
-  descriptor: TextureDescriptor,
-): Readonly<{ bytes: Uint8Array<ArrayBuffer>; width: number; height: number }> => {
-  if (Option.isSome(descriptor.data)) {
-    return {
-      bytes: float32ToRgbaBytes(descriptor.data.value),
-      width: Math.max(ONE, Math.trunc(descriptor.width)),
-      height: Math.max(ONE, Math.trunc(descriptor.height)),
-    };
-  }
-  return { bytes: WHITE_RGBA, width: ONE, height: ONE };
-};
-
-const createGpuTexFromDescriptor = (
-  device: WebGpuDeviceLike,
-  descriptor: TextureDescriptor,
-): WebGpuTextureLike => {
-  const payload = resolveTexBytes(descriptor);
-  const texture = device.createTexture({
-    size: { width: payload.width, height: payload.height, depthOrArrayLayers: ONE },
-    format: "rgba8unorm",
-    usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_COPY_DST]),
-  });
-  device.queue.writeTexture(
-    { texture },
-    payload.bytes.buffer,
-    { bytesPerRow: payload.width * FOUR, rowsPerImage: payload.height },
-    { width: payload.width, height: payload.height, depthOrArrayLayers: ONE },
-  );
-  return texture;
-};
-
-const uploadGpuGeometry = (device: WebGpuDeviceLike, geometry: BufferGeometry): GpuGeomBuffers => {
-  const data = extractGeometryData(geometry);
-  const interleaved = interleaveVertexData(data);
-  const vertexBuffer = device.createBuffer({
-    size: alignBufferSize(interleaved.byteLength),
-    usage: combineFlags([GPU_BUF_VERTEX, GPU_BUF_COPY_DST]),
-  });
-  const indexBuffer = device.createBuffer({
-    size: alignBufferSize(data.indices.byteLength),
-    usage: combineFlags([GPU_BUF_INDEX, GPU_BUF_COPY_DST]),
-  });
-  writeGpuBuffer(device, vertexBuffer, interleaved);
-  writeGpuBuffer(device, indexBuffer, data.indices);
-  return { vertexBuffer, indexBuffer, indexCount: data.indexCount };
-};
-
-const createColorAndDepthTextures = (
-  device: WebGpuDeviceLike,
-  spec: Readonly<{ width: number; height: number; format: GPUTextureFormat }>,
-): GpuRenderTargets => {
-  const colorTexture = device.createTexture({
-    size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
-    format: spec.format,
-    usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
-  });
-  const depthTexture = device.createTexture({
-    size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
-    format: "depth24plus",
-    usage: GPU_TEX_RENDER_ATTACHMENT,
-  });
-  return {
-    width: spec.width,
-    height: spec.height,
-    format: spec.format,
-    colorTexture,
-    depthTexture,
-  };
-};
-
-const destroyGpuTargets = (targets: GpuRenderTargets): void => {
-  targets.colorTexture.destroy();
-  targets.depthTexture.destroy();
-};
-
-const allocUniformBuffer = (device: WebGpuDeviceLike, byteLength: number): WebGpuBufferLike =>
-  device.createBuffer({
-    size: alignBufferSize(byteLength),
-    usage: combineFlags([GPU_BUF_UNIFORM, GPU_BUF_COPY_DST]),
-  });
-
 class GpuResourcePool implements WebGpuResourceTracker {
+  public readonly computePipelines: ComputePipelineStore;
   readonly #device: WebGpuDeviceLike;
-  readonly #buffers: WebGpuBufferLike[] = [];
-  readonly #textures: WebGpuTextureLike[] = [];
-  readonly #pipelines = new Map<string, WebGpuPipelineLike>();
-  readonly #geoms = new WeakMap<BufferGeometry, GpuGeomBuffers>();
-  readonly #texMap = new WeakMap<TextureDescriptor, WebGpuTextureLike>();
-  readonly #drawSlots = new Map<number, WebGpuBufferLike>();
-  readonly #matSlots = new Map<number, WebGpuBufferLike>();
-  #lightUniform: Option.Option<WebGpuBufferLike> = Option.none();
-  #whiteTex: Option.Option<WebGpuTextureLike> = Option.none();
-  #sampler: Option.Option<object> = Option.none();
+  readonly #liveBuffers = new Set<WebGpuBufferLike>();
+  readonly #liveTextures = new Set<WebGpuTextureLike>();
+  readonly #pipelines = new Map<string, CachedGpuPipeline>();
+  readonly #shadowPipes = new Map<string, CachedShadowPipeline>();
+  readonly #computePipes = new Map<string, WebGpuPipelineLike>();
+  readonly #geoms = new WeakMap<object, GpuGeomBuffers>();
+  readonly #texMap = new WeakMap<object, TrackedGpuTex>();
+  readonly #texById = new Map<string, WebGpuTextureLike>();
+  readonly #samplers = new Map<string, object>();
+  readonly #fallbacks = new Map<string, WebGpuTextureLike>();
+  readonly #customRts = new Map<string, GpuCustomRenderTarget>();
+  readonly #renderedShadows = new Set<string>();
+  readonly #hooked = new WeakSet<object>();
+  readonly #uniforms = new Map<string, SizedGpuBuf>();
+  readonly #instBufs = new Map<string, SizedGpuBuf>();
   #targets: Option.Option<GpuRenderTargets> = Option.none();
 
   public constructor(device: WebGpuDeviceLike) {
     this.#device = device;
+    this.computePipelines = {
+      get: (key: string): WebGpuPipelineLike | undefined => this.#computePipes.get(key),
+      set: (key: string, pipe: WebGpuPipelineLike): void => {
+        this.#computePipes.set(key, pipe);
+      },
+    };
   }
 
-  #allocAndTrackUniform(byteLength: number): WebGpuBufferLike {
-    const created = allocUniformBuffer(this.#device, byteLength);
-    this.#buffers.push(created);
-    return created;
+  #replaceBuffer(oldBuf: WebGpuBufferLike, nextBuf: WebGpuBufferLike): void {
+    oldBuf.destroy();
+    this.#liveBuffers.delete(oldBuf);
+    this.#liveBuffers.add(nextBuf);
   }
 
-  public getPipeline(
-    material: MaterialDescriptor,
-    toneMapping: ToneMappingKind,
-    colorFormat: GPUTextureFormat,
-  ): WebGpuPipelineLike {
-    const key = pipelineCacheKey(material, toneMapping, colorFormat);
-    return this.#pipelines.getOrInsertComputed(key, () => {
-      const compiled = compileMaterialShaders({ material, toneMapping });
-      const vertModule = this.#device.createShaderModule({ code: compiled.vertexWgsl });
-      const fragModule = this.#device.createShaderModule({ code: compiled.fragmentWgsl });
-      return this.#device.createRenderPipeline(
-        buildPipelineDescriptor({ vertModule, fragModule, material, colorFormat }),
-      );
-    });
-  }
-
-  public getGeometryBuffers(geometry: BufferGeometry): GpuGeomBuffers {
-    return this.#geoms.getOrInsertComputed(geometry, () => {
-      const entry = uploadGpuGeometry(this.#device, geometry);
-      this.#buffers.push(entry.vertexBuffer, entry.indexBuffer);
-      return entry;
-    });
-  }
-
-  public getTexture(descriptor: TextureDescriptor): WebGpuTextureLike {
-    return this.#texMap.getOrInsertComputed(descriptor, () => {
-      const texture = createGpuTexFromDescriptor(this.#device, descriptor);
-      this.#textures.push(texture);
-      return texture;
-    });
-  }
-
-  public getWhiteTexture(): WebGpuTextureLike {
-    if (Option.isSome(this.#whiteTex)) {
-      return this.#whiteTex.value;
+  #poolFor(kind: GpuPoolBufferKind): Map<string, SizedGpuBuf> {
+    if (kind === "uniform") {
+      return this.#uniforms;
     }
-    const texture = this.#device.createTexture({
-      size: { width: ONE, height: ONE, depthOrArrayLayers: ONE },
-      format: "rgba8unorm",
-      usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_COPY_DST]),
-    });
-    this.#device.queue.writeTexture(
-      { texture },
-      WHITE_RGBA.buffer,
-      { bytesPerRow: FOUR, rowsPerImage: ONE },
-      { width: ONE, height: ONE, depthOrArrayLayers: ONE },
-    );
-    this.#textures.push(texture);
-    this.#whiteTex = Option.some(texture);
-    return texture;
+    return this.#instBufs;
   }
 
-  public getSampler(): object {
-    if (Option.isSome(this.#sampler)) {
-      return this.#sampler.value;
+  #allocAndStorePoolBuf(
+    kind: GpuPoolBufferKind,
+    key: string,
+    spec: Readonly<{ needed: number; existing: SizedGpuBuf | undefined }>,
+  ): WebGpuBufferLike {
+    const nextBuf = allocSizedBufByKind(this.#device, kind, spec.needed);
+    if (Predicate.isNotUndefined(spec.existing)) {
+      this.#replaceBuffer(spec.existing.buffer, nextBuf);
+    } else {
+      this.#liveBuffers.add(nextBuf);
     }
-    const sampler = this.#device.createSampler({
-      addressModeU: "clamp-to-edge",
-      addressModeV: "clamp-to-edge",
-      magFilter: "linear",
-      minFilter: "linear",
+    this.#poolFor(kind).set(key, { buffer: nextBuf, capacity: spec.needed });
+    return nextBuf;
+  }
+
+  #writePool(kind: GpuPoolBufferKind, key: string, data: ArrayBufferView): WebGpuBufferLike {
+    const needed = alignBufferSize(data.byteLength);
+    const existing = this.#poolFor(kind).get(key);
+    if (Predicate.isNotUndefined(existing) && existing.capacity >= needed) {
+      writeGpuBuffer(this.#device, existing.buffer, data);
+      return existing.buffer;
+    }
+    const nextBuf = this.#allocAndStorePoolBuf(kind, key, { needed, existing });
+    writeGpuBuffer(this.#device, nextBuf, data);
+    return nextBuf;
+  }
+
+  public getPipeline(req: GpuPipelineRequest): Option.Option<CachedGpuPipeline> {
+    const key = pipelineCacheKey(req);
+    const cached = this.#pipelines.get(key);
+    if (Predicate.isNotUndefined(cached)) {
+      return Option.some(cached);
+    }
+    return compileMainGpuPipeline(this.#device, {
+      key,
+      req,
+      onReady: (entry) => {
+        this.#pipelines.set(key, entry);
+      },
     });
-    this.#sampler = Option.some(sampler);
-    return sampler;
   }
 
-  #resetPoolState(): void {
-    this.#buffers.length = ZERO;
-    this.#textures.length = ZERO;
-    this.#drawSlots.clear();
-    this.#matSlots.clear();
-    this.#lightUniform = Option.none();
-    this.#pipelines.clear();
+  public readonly getShadowPipeline = (req: GpuShadowPipelineRequest): CachedShadowPipeline =>
+    this.#shadowPipes.getOrInsertComputed(shadowPipelineCacheKey(req), () =>
+      compileShadowGpuPipeline(this.#device, req),
+    );
+
+  public getGeometryBuffers(geometry: BufferGeometry, cacheKey?: object): GpuGeomBuffers {
+    const key = cacheKey ?? geometry;
+    const cached = this.#geoms.get(key);
+    if (Predicate.isNotUndefined(cached)) {
+      cached.sync(geometry, (oldBuf, nextBuf) => {
+        this.#replaceBuffer(oldBuf, nextBuf);
+      });
+      return cached;
+    }
+    const uploaded = uploadGpuGeometry(this.#device, geometry);
+    for (const buf of uploaded.buffers) {
+      this.#liveBuffers.add(buf);
+    }
+    this.#geoms.set(key, uploaded.entry);
+    return uploaded.entry;
   }
 
-  public writeLightUniform(data: Float32Array): WebGpuBufferLike {
-    const buffer = Option.getOrElse(this.#lightUniform, () => {
-      const created = this.#allocAndTrackUniform(data.byteLength);
-      this.#lightUniform = Option.some(created);
-      return created;
+  #destroyTrackedTex(entry: TrackedGpuTex, input: TextureInput): void {
+    if (!entry.isDestroyed()) {
+      entry.markDestroyed();
+      entry.texture.destroy();
+      this.#liveTextures.delete(entry.texture);
+    }
+    this.#texMap.delete(input);
+    if (this.#texById.get(entry.id) === entry.texture) {
+      this.#texById.delete(entry.id);
+    }
+  }
+
+  #initHandleTracking(entry: TrackedGpuTex, input: TextureInput): void {
+    if (!isTextureHandle(input)) {
+      return;
+    }
+    finishTexHandleUpdate(input);
+    entry.setVersion(input.version);
+    hookDisposeOnce(this.#hooked, input, () => {
+      this.#destroyTrackedTex(entry, input);
     });
-    writeGpuBuffer(this.#device, buffer, data);
-    return buffer;
   }
 
-  public writeDrawUniform(slot: number, data: Float32Array): WebGpuBufferLike {
-    const buffer = this.#drawSlots.getOrInsertComputed(slot, () =>
-      this.#allocAndTrackUniform(data.byteLength),
+  #createTrackedTex(input: TextureInput, desc: TextureDescriptor, minMips?: number): TrackedGpuTex {
+    const meta = createGpuTextureWithMeta(this.#device, input, minMips);
+    this.#liveTextures.add(meta.texture);
+    const entry = makeTrackedGpuTex(meta, desc, ZERO);
+    this.#texMap.set(input, entry);
+    this.#texById.set(desc.id, meta.texture);
+    this.#initHandleTracking(entry, input);
+    return entry;
+  }
+
+  #syncHandlePayload(
+    entry: TrackedGpuTex,
+    handle: TextureHandleLike,
+    desc: TextureDescriptor,
+  ): void {
+    if (handle.kind === "array" && handle.layerUpdates.size > ZERO) {
+      uploadGpuTextureLayers(this.#device, entry.texture, {
+        desc,
+        width: entry.width,
+        height: entry.height,
+        depth: entry.depth,
+        mipLevelCount: entry.mipLevelCount,
+        layers: handle.layerUpdates,
+      });
+    } else if (handle.version !== entry.getVersion() || handle.needsUpdate) {
+      uploadGpuTextureData(this.#device, entry.texture, {
+        desc,
+        input: handle,
+        width: entry.width,
+        height: entry.height,
+        depthOrArrayLayers: entry.depth,
+        mipLevelCount: entry.mipLevelCount,
+      });
+    } else {
+      return;
+    }
+    finishTexHandleUpdate(handle);
+    entry.setVersion(handle.version);
+  }
+
+  #syncExistingOrRecreate(
+    existing: TrackedGpuTex,
+    spec: Readonly<{ input: TextureInput; desc: TextureDescriptor; minMips: number | undefined }>,
+  ): WebGpuTextureLike {
+    const depth = textureDepthLayers(spec.desc);
+    const desiredMips = resolveGpuMipCount(spec.desc, spec.input, spec.minMips);
+    if (needsGpuTexRecreate(existing, spec.desc, { depth, desiredMips })) {
+      this.#destroyTrackedTex(existing, spec.input);
+      return this.#createTrackedTex(spec.input, spec.desc, spec.minMips).texture;
+    }
+    if (isTextureHandle(spec.input)) {
+      this.#syncHandlePayload(existing, spec.input, spec.desc);
+    }
+    return existing.texture;
+  }
+
+  #resolveUncachedTex(
+    input: TextureInput,
+    desc: TextureDescriptor,
+    minMips: number | undefined,
+  ): WebGpuTextureLike {
+    const byId = this.#texById.get(desc.id);
+    if (Predicate.isNotUndefined(byId) && !isTextureHandle(input)) {
+      return byId;
+    }
+    return this.#createTrackedTex(input, desc, minMips).texture;
+  }
+
+  #ensureTexture(input: TextureInput, minMips?: number): WebGpuTextureLike {
+    const existing = this.#texMap.get(input);
+    if (isTextureHandle(input) && input.disposed) {
+      if (Predicate.isNotUndefined(existing)) {
+        this.#destroyTrackedTex(existing, input);
+      }
+      return this.getWhiteTexture();
+    }
+    const desc = normalizeTextureInput(input);
+    if (Predicate.isNotUndefined(existing) && !existing.isDestroyed()) {
+      return this.#syncExistingOrRecreate(existing, { input, desc, minMips });
+    }
+    return this.#resolveUncachedTex(input, desc, minMips);
+  }
+
+  public readonly initTexture = (input: TextureInput): WebGpuTextureLike =>
+    this.#ensureTexture(input);
+
+  public readonly getTexture = (input: TextureInput): WebGpuTextureLike =>
+    this.#ensureTexture(input);
+
+  public readonly uploadTextureRegion = (
+    input: TextureInput,
+    region: TextureRegionUpload,
+  ): void => {
+    const mipLevel = Math.max(ZERO, Math.trunc(region.mipLevel ?? ZERO));
+    writeGpuTextureRegion(this.#device, this.#ensureTexture(input, mipLevel + ONE), region);
+  };
+
+  public readonly getWhiteTexture = (): WebGpuTextureLike => this.getFallbackTexture("2d");
+
+  public readonly getFallbackTexture = (kind: GpuUserTextureKind): WebGpuTextureLike =>
+    this.#fallbacks.getOrInsertComputed(kind, () => {
+      const tex = createFallbackTextureByKind(this.#device, kind);
+      this.#liveTextures.add(tex);
+      return tex;
+    });
+
+  public readonly getBuiltinSampler = (kind: BuiltinGpuSamplerKind): object =>
+    this.#samplers.getOrInsertComputed(`__${kind}__`, () =>
+      createBuiltinGpuSampler(this.#device, kind),
     );
-    writeGpuBuffer(this.#device, buffer, data);
-    return buffer;
-  }
 
-  public writeMaterialUniform(slot: number, data: Float32Array): WebGpuBufferLike {
-    const buffer = this.#matSlots.getOrInsertComputed(slot, () =>
-      this.#allocAndTrackUniform(data.byteLength),
+  public getSampler(desc?: TextureDescriptor): object {
+    if (Predicate.isUndefined(desc)) {
+      return this.getBuiltinSampler("default");
+    }
+    return this.#samplers.getOrInsertComputed(samplerCacheKey(desc), () =>
+      createGpuSamplerForDescriptor(this.#device, desc),
     );
-    writeGpuBuffer(this.#device, buffer, data);
-    return buffer;
   }
 
-  public ensureTargets(width: number, height: number, format: GPUTextureFormat): GpuRenderTargets {
+  public readonly writeUniform = (key: string, data: ArrayBufferView): WebGpuBufferLike =>
+    this.#writePool("uniform", key, data);
+
+  public readonly writeInstanceBuffer = (key: string, data: Float32Array): WebGpuBufferLike =>
+    this.#writePool("instance", key, data);
+
+  public readonly markShadowRendered = (id: string): void => {
+    this.#renderedShadows.add(id);
+  };
+
+  public readonly isShadowRendered = (id: string): boolean => this.#renderedShadows.has(id);
+
+  public ensureTargets(
+    width: number,
+    height: number,
+    format: WebGpuTextureFormat,
+  ): GpuRenderTargets {
     if (
       Option.isSome(this.#targets) &&
       this.#targets.value.width === width &&
@@ -390,27 +375,125 @@ class GpuResourcePool implements WebGpuResourceTracker {
       return this.#targets.value;
     }
     if (Option.isSome(this.#targets)) {
-      destroyGpuTargets(this.#targets.value);
+      this.#targets.value.colorTexture.destroy();
+      this.#targets.value.depthTexture.destroy();
     }
     const created = createColorAndDepthTextures(this.#device, { width, height, format });
     this.#targets = Option.some(created);
     return created;
   }
 
+  #registerRtColor(rt: RenderTargetHandle, entry: GpuCustomRenderTarget): void {
+    const first = entry.colorTextures[ZERO];
+    if (Predicate.isNotUndefined(first)) {
+      this.#texById.set(rt.id, first);
+      this.#texById.set(`${rt.id}-color`, first);
+    }
+    for (let idx = ZERO; idx < rt.attachments.length; idx += ONE) {
+      const att = rt.attachments[idx];
+      const tex = entry.colorTextures[idx];
+      if (Predicate.isNotUndefined(att) && Predicate.isNotUndefined(tex)) {
+        this.#texById.set(`${rt.id}-${att.name}`, tex);
+      }
+    }
+  }
+
+  #registerRt(rt: RenderTargetHandle, entry: GpuCustomRenderTarget): void {
+    this.#registerRtColor(rt, entry);
+    if (Option.isSome(entry.depthTexture)) {
+      this.#texById.set(`${rt.id}-depth`, entry.depthTexture.value);
+      if (Option.isSome(rt.depthTexture)) {
+        this.#texById.set(rt.depthTexture.value.id, entry.depthTexture.value);
+      }
+    }
+  }
+
+  #clearRtTexIds(existing: GpuCustomRenderTarget): void {
+    for (const key of existing.registeredIds) {
+      const mapped = this.#texById.get(key);
+      const isCol = Predicate.isNotUndefined(mapped) && existing.colorTextures.includes(mapped);
+      const isDep = Option.isSome(existing.depthTexture) && mapped === existing.depthTexture.value;
+      if (isCol || isDep) {
+        this.#texById.delete(key);
+      }
+    }
+  }
+
+  #releaseRenderTarget(id: string): void {
+    const existing = this.#customRts.get(id);
+    if (Predicate.isUndefined(existing)) {
+      return;
+    }
+    this.#clearRtTexIds(existing);
+    existing.destroy();
+    this.#customRts.delete(id);
+  }
+
+  #createAndRegisterRt(rt: RenderTargetHandle): GpuCustomRenderTarget {
+    this.#releaseRenderTarget(rt.id);
+    const created = buildCustomGpuRt(this.#device, rt);
+    this.#registerRt(rt, created);
+    this.#customRts.set(rt.id, created);
+    hookDisposeOnce(this.#hooked, rt, () => {
+      this.#releaseRenderTarget(rt.id);
+    });
+    return created;
+  }
+
+  public ensureRenderTarget(rt: RenderTargetHandle): GpuCustomRenderTarget {
+    if (rt.disposed) {
+      this.#releaseRenderTarget(rt.id);
+      return makeDisposedRtStub(rt);
+    }
+    const existing = this.#customRts.get(rt.id);
+    if (
+      Predicate.isNotUndefined(existing) &&
+      !existing.isDestroyed() &&
+      existing.version === rt.version &&
+      existing.width === rt.width &&
+      existing.height === rt.height
+    ) {
+      return existing;
+    }
+    return this.#createAndRegisterRt(rt);
+  }
+
+  #clearCaches(): void {
+    for (const col of [
+      this.#liveBuffers,
+      this.#liveTextures,
+      this.#customRts,
+      this.#uniforms,
+      this.#instBufs,
+      this.#fallbacks,
+      this.#pipelines,
+      this.#shadowPipes,
+      this.#computePipes,
+      this.#texById,
+      this.#samplers,
+      this.#renderedShadows,
+    ]) {
+      col.clear();
+    }
+  }
+
   public dispose(): void {
-    for (const buf of this.#buffers) {
-      buf.destroy();
-    }
-    for (const tex of this.#textures) {
-      tex.destroy();
-    }
+    destroyAll(this.#liveBuffers);
+    destroyAll(this.#liveTextures);
+    destroyAll(this.#customRts.values());
     if (Option.isSome(this.#targets)) {
-      destroyGpuTargets(this.#targets.value);
+      this.#targets.value.colorTexture.destroy();
+      this.#targets.value.depthTexture.destroy();
       this.#targets = Option.none();
     }
-    this.#resetPoolState();
+    this.#clearCaches();
   }
 }
 
 export const createWebGpuTracker = (device: WebGpuDeviceLike): WebGpuResourceTracker =>
   new GpuResourcePool(device);
+export type {
+  CachedGpuPipeline,
+  GpuPipelineRequest,
+  GpuUserTextureKind,
+} from "./webgpu-pipelines.ts";

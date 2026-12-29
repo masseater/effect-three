@@ -22,7 +22,26 @@ import type { Box3, DepthMode, Frustum, Mat4, Plane, Sphere, Vec3 } from "#/type
 import { planeDistanceToPoint, planeNormalize } from "./bounds.ts";
 import { vec3 } from "./vec3.ts";
 
-const makeNearPlane = (mat: Mat4, depthMode: DepthMode): Plane => {
+const makeFarPlane = (mat: Mat4, reversedDepth: boolean): Plane => {
+  if (reversedDepth) {
+    return planeNormalize({
+      normal: vec3(mat[TWO], mat[SIX], mat[TEN]),
+      constant: mat[FOURTEEN],
+    });
+  }
+  return planeNormalize({
+    normal: vec3(mat[THREE] - mat[TWO], mat[SEVEN] - mat[SIX], mat[ELEVEN] - mat[TEN]),
+    constant: mat[FIFTEEN] - mat[FOURTEEN],
+  });
+};
+
+const makeNearPlane = (mat: Mat4, depthMode: DepthMode, reversedDepth: boolean): Plane => {
+  if (reversedDepth) {
+    return planeNormalize({
+      normal: vec3(mat[THREE] - mat[TWO], mat[SEVEN] - mat[SIX], mat[ELEVEN] - mat[TEN]),
+      constant: mat[FIFTEEN] - mat[FOURTEEN],
+    });
+  }
   if (depthMode === "webgpu-zero-to-one") {
     return planeNormalize({
       normal: vec3(mat[TWO], mat[SIX], mat[TEN]),
@@ -38,6 +57,7 @@ const makeNearPlane = (mat: Mat4, depthMode: DepthMode): Plane => {
 export const frustumFromProjection = (
   mat: Mat4,
   depthMode: DepthMode = "webgl-neg-one-to-one",
+  reversedDepth = false,
 ): Frustum => [
   planeNormalize({
     normal: vec3(mat[THREE] - mat[ZERO], mat[SEVEN] - mat[FOUR], mat[ELEVEN] - mat[EIGHT]),
@@ -55,11 +75,8 @@ export const frustumFromProjection = (
     normal: vec3(mat[THREE] - mat[ONE], mat[SEVEN] - mat[FIVE], mat[ELEVEN] - mat[NINE]),
     constant: mat[FIFTEEN] - mat[THIRTEEN],
   }),
-  planeNormalize({
-    normal: vec3(mat[THREE] - mat[TWO], mat[SEVEN] - mat[SIX], mat[ELEVEN] - mat[TEN]),
-    constant: mat[FIFTEEN] - mat[FOURTEEN],
-  }),
-  makeNearPlane(mat, depthMode),
+  makeFarPlane(mat, reversedDepth),
+  makeNearPlane(mat, depthMode, reversedDepth),
 ];
 
 export const frustumIntersectsSphere = (frustum: Frustum, sphere: Sphere): boolean => {
@@ -113,6 +130,9 @@ export const vec3FromSpherical = (coords: Spherical): Vec3 => {
     zz: sinPhiRadius * Math.cos(coords.theta),
   };
 };
+
+export const vec3FromSphericalCoords = (radius: number, phi: number, theta: number): Vec3 =>
+  vec3FromSpherical({ radius, phi, theta });
 
 export const vec3FromCylindrical = (coords: Cylindrical): Vec3 => ({
   x: coords.radius * Math.sin(coords.theta),

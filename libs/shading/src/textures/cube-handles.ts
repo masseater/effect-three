@@ -1,0 +1,85 @@
+import { ONE, SIX, ZERO } from "@effect-three/core/numbers";
+import { Option, Predicate } from "effect";
+
+import type { TextureDataArray } from "#/types.ts";
+
+import { clampPositiveInt } from "./descriptors.ts";
+import { MutableTextureCore } from "./handle-base.ts";
+import type { MutableTextureHandle, TextureHandleOptions } from "./handle-base.ts";
+import { mipLevelCount } from "./sampling.ts";
+
+/** @hime5 effect-three.textures.cube-handles.texture-options */
+export interface CubeTextureHandleOptions extends TextureHandleOptions {
+  readonly size?: number;
+  readonly faces?: readonly (TextureDataArray | undefined)[];
+  readonly mipLevelCount?: number;
+}
+
+/** @hime5 effect-three.textures.cube-handles.texture-handle */
+export interface CubeTextureHandle extends MutableTextureHandle {
+  readonly kind: "cube";
+  readonly faces: readonly (TextureDataArray | undefined)[];
+  mipLevelCount: number;
+  setFace: (faceIndex: number, data: TextureDataArray | undefined) => void;
+}
+
+const initCubeFaces = (
+  source: readonly (TextureDataArray | undefined)[] | undefined,
+): (TextureDataArray | undefined)[] => {
+  const faces: (TextureDataArray | undefined)[] = [];
+  for (let idx = ZERO; idx < SIX; idx += ONE) {
+    if (Predicate.isNotUndefined(source)) {
+      faces.push(source[idx]);
+    } else {
+      faces.push(Option.getOrUndefined(Option.none()));
+    }
+  }
+  return faces;
+};
+
+class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureHandle {
+  readonly #faces: (TextureDataArray | undefined)[];
+  #mipCountOverride: number | undefined;
+
+  public constructor(options: CubeTextureHandleOptions) {
+    const dim = clampPositiveInt(options.size ?? options.width ?? ONE);
+    super("cube", {
+      ...options,
+      width: clampPositiveInt(options.width ?? dim),
+      height: clampPositiveInt(options.height ?? dim),
+      depth: SIX,
+    });
+    this.#faces = initCubeFaces(options.faces);
+    this.#mipCountOverride = options.mipLevelCount;
+  }
+
+  public get faces(): readonly (TextureDataArray | undefined)[] {
+    return this.#faces;
+  }
+
+  public get mipLevelCount(): number {
+    if (Predicate.isNotUndefined(this.#mipCountOverride)) {
+      return clampPositiveInt(this.#mipCountOverride);
+    }
+    if (!this.mipmaps) {
+      return ONE;
+    }
+    return mipLevelCount(this.width, this.height);
+  }
+
+  public set mipLevelCount(val: number) {
+    this.#mipCountOverride = clampPositiveInt(val);
+  }
+
+  public setFace(faceIndex: number, data: TextureDataArray | undefined): void {
+    const idx = Math.trunc(faceIndex);
+    if (idx >= ZERO && idx < SIX) {
+      this.#faces[idx] = data;
+      this.needsUpdate = true;
+    }
+  }
+}
+
+export const createCubeTextureHandle = (
+  options: CubeTextureHandleOptions = {},
+): CubeTextureHandle => new CubeTextureCore(options);

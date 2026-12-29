@@ -14,4 +14,5 @@ export {
   splineCurve2Point,
   trefoilKnotPoint,
   triangulateContour,
+  triangulateShape,
 } from "@effect-three/math/curves";

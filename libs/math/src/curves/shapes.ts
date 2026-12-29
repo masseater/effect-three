@@ -4,8 +4,8 @@ import { Option } from "effect";
 import { vec2 } from "#/math/index.ts";
 import type { Vec2 } from "#/types.ts";
 
-/** @hime5 effect-three.curves.shapes.face */
-type Face = readonly [number, number, number];
+import type { Face } from "./earcut-ring.ts";
+import { earcutTriangulateShape } from "./earcut.ts";
 
 export const shapeArea = (contour: readonly Vec2[]): number => {
   const count = contour.length;
@@ -139,6 +139,11 @@ export const triangulateContour = (contour: readonly Vec2[]): readonly Face[] =>
   }
   return faces;
 };
+
+export const triangulateShape = (
+  contour: readonly Vec2[],
+  holes: readonly (readonly Vec2[])[] = [],
+): readonly Face[] => earcutTriangulateShape(contour, holes);
 
 export const trefoilKnotPoint = (
   param: number,

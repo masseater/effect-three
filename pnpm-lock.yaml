@@ -567,6 +567,9 @@ importers:
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/tsl':
+        specifier: workspace:*
+        version: link:../tsl
       effect:
         specifier: catalog:stack
         version: 4.2.2(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1)

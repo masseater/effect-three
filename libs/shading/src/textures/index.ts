@@ -1,3 +1,6 @@
+export { createDataArrayTexture } from "./array-handle.ts";
+export { createCubeTextureHandle } from "./cube-handles.ts";
+export { createCubeRenderTarget } from "./cube-target.ts";
 export {
   arrayRenderTarget,
   canvasTexture,
@@ -12,10 +15,17 @@ export {
   mrtRenderTarget,
   msaaRenderTarget,
   renderTarget,
+  storageTexture,
   texture2D,
   videoTexture,
   withSamplerOptions,
 } from "./descriptors.ts";
+export {
+  createCanvasTexture,
+  createDataTextureHandle,
+  createDepthTexture,
+  createStorageTexture,
+} from "./handle-base.ts";
 export {
   createCheckerTexture,
   cubeFaceIndex,

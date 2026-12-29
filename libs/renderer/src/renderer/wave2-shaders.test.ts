@@ -1,0 +1,499 @@
+import { createDirectionalShadowCaster } from "@effect-three/shading/lights";
+import {
+  createMeshStandardNodeMaterial,
+  createNodeMaterial,
+  standardMaterial,
+} from "@effect-three/shading/materials";
+import {
+  createDepthTexture,
+  cubeTexture,
+  dataArrayTexture,
+  texture2D,
+} from "@effect-three/shading/textures";
+import {
+  tslAttribute,
+  tslCubeTexture,
+  tslFloat,
+  tslFn,
+  tslNormalLocal,
+  tslNormalView,
+  tslPositionLocal,
+  tslPositionView,
+  tslScreenSize,
+  tslScreenUV,
+  tslStorageTexture,
+  tslTexture,
+  tslUVec2,
+  tslUniform,
+  tslUniformArray,
+  tslVarying,
+  tslVec2,
+  tslVec3,
+  tslVec4,
+} from "@effect-three/tsl/tsl";
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import type { Observation, Verdict } from "@tanstack/oracles";
+import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
+import { parseGlsl, parseWgsl, validate } from "naga-wasm";
+import type { ShaderStage } from "naga-wasm";
+
+import {
+  compileMaterialShaders,
+  compileShadowMaterialShaders,
+  computeLightShadowMatrix,
+  createCanvasTarget,
+  createPrewarmController,
+  extractVertexLayoutSchema,
+} from "./index.ts";
+import { packUserUniformsBuffer } from "./material-shader-chunks.ts";
+import { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
+
+/** @hime5 effect-three.test.wave2-shaders.nums */
+const NUM = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  eight: 8,
+  ten: 10,
+  fourteen: 14,
+  sixteen: 16,
+  half: 0.5,
+  quarter: 0.25,
+  high: 0.85,
+  twoHalf: 2.5,
+  threeHalf: 3.5,
+  eps: 1e-5,
+  sizeSmall: 64,
+} as const;
+
+type ShaderToneMode = NonNullable<Parameters<typeof compileMaterialShaders>[0]["toneMapping"]>;
+type GeomArg = Parameters<typeof extractVertexLayoutSchema>[0];
+
+/** @hime5 effect-three.test.wave2-shaders.authority */
+const AUTHORITY =
+  "Wave 2b shader compiler emits naga-wasm valid WGSL and GLSL ES 3.00 across custom attributes/varyings, user uniforms/arrays/textures/depth-textures/storage-textures, instancing, shadow maps, fullscreen quads, HDR unclamped toneMapped=false, setupPositionView projection, distinct setup hook keys, and backend-matching shadow matrices.";
+
+/** @hime5 effect-three.test.wave2-shaders.modes */
+const MODES: readonly ShaderToneMode[] = ["none", "aces-filmic", "neutral"];
+
+const validateWgslClean = (source: string): boolean => {
+  const mod = parseWgsl(source);
+  validate(mod).free();
+  mod.free();
+  return true;
+};
+
+const isBareVaryingLine = (line: string): boolean =>
+  EffString.startsWith("in ")(line) ||
+  EffString.startsWith("out ")(line) ||
+  EffString.startsWith("flat ")(line);
+
+/** @hime5 effect-three.test.wave2-shaders.sampler-lift-map */
+const SAMPLER_LIFT_MAP: Readonly<Record<string, readonly [string, string]>> = {
+  sampler2D: ["texture2D", "sampler"],
+  sampler2DArray: ["texture2DArray", "sampler"],
+  samplerCube: ["textureCube", "sampler"],
+  sampler2DShadow: ["texture2D", "samplerShadow"],
+};
+
+class GlslVulkanLifter {
+  readonly #out: string[] = [];
+  readonly #ubo: string[] = [];
+  readonly #samplers: { readonly name: string; readonly kind: string }[] = [];
+  #loc = NUM.zero;
+  #bind = NUM.one;
+
+  #liftSampler(line: string): void {
+    const clean = EffString.replaceAll("highp ", "")(line);
+    const parts = EffString.split(" ")(EffString.replace(";", "")(clean));
+    const kind = parts[NUM.one] ?? "sampler2D";
+    const name = parts[NUM.two] ?? "tex";
+    const [texType, sampType] = SAMPLER_LIFT_MAP[kind] ?? ["texture2D", "sampler"];
+    this.#out.push(
+      `layout(set = 0, binding = ${String(this.#bind)}) uniform ${texType} ${name};`,
+      `layout(set = 0, binding = ${String(this.#bind + NUM.one)}) uniform ${sampType} ${name}_s;`,
+    );
+    this.#bind += NUM.two;
+    this.#samplers.push({ name, kind });
+  }
+
+  #rewriteCalls(line: string): string {
+    let cur = EffString.replaceAll("gl_VertexID", "gl_VertexIndex")(line);
+    for (const item of this.#samplers) {
+      const combo = `${item.kind}(${item.name}, ${item.name}_s)`;
+      cur = EffString.replaceAll(`texture(${item.name}, `, `texture(${combo}, `)(cur);
+      cur = EffString.replaceAll(`textureLod(${item.name}, `, `textureLod(${combo}, `)(cur);
+    }
+    return cur;
+  }
+
+  #pushLine(line: string): void {
+    if (EffString.startsWith("#version")(line)) {
+      this.#out.push("#version 450");
+    } else if (EffString.startsWith("precision ")(line)) {
+      this.#loc += NUM.zero;
+    } else if (EffString.startsWith("uniform ")(line)) {
+      if (EffString.includes("sampler")(line)) {
+        this.#liftSampler(line);
+      } else {
+        this.#ubo.push(`  ${EffString.slice(NUM.eight)(line)}`);
+      }
+    } else if (isBareVaryingLine(line)) {
+      this.#out.push(`layout(location = ${String(this.#loc)}) ${line}`);
+      this.#loc += NUM.one;
+    } else {
+      this.#out.push(this.#rewriteCalls(line));
+    }
+  }
+
+  public lift(glsl300: string): string {
+    for (const line of EffString.split("\n")(glsl300)) {
+      this.#pushLine(line);
+    }
+    if (this.#ubo.length > NUM.zero) {
+      this.#out.splice(
+        NUM.one,
+        NUM.zero,
+        "layout(set = 0, binding = 0) uniform _GlslUbo {",
+        ...this.#ubo,
+        "};",
+      );
+    }
+    return EffArray.join(this.#out, "\n");
+  }
+}
+
+const validateGlslClean = (
+  source: string,
+  stage: Extract<ShaderStage, "vertex" | "fragment">,
+): boolean => {
+  const mod = parseGlsl(new GlslVulkanLifter().lift(source), { stage });
+  validate(mod).free();
+  mod.free();
+  return true;
+};
+
+const validateShaderPair = (
+  compiled: ReturnType<typeof compileMaterialShaders>,
+  includeShadow = true,
+): boolean => {
+  const mainOk =
+    validateWgslClean(compiled.vertexWgsl) &&
+    validateWgslClean(compiled.fragmentWgsl) &&
+    validateGlslClean(compiled.vertexGlsl, "vertex") &&
+    validateGlslClean(compiled.fragmentGlsl, "fragment");
+  if (!includeShadow) {
+    return mainOk;
+  }
+  return (
+    mainOk &&
+    validateWgslClean(compiled.shadowVertexWgsl) &&
+    validateWgslClean(compiled.shadowFragmentWgsl) &&
+    validateGlslClean(compiled.shadowVertexGlsl, "vertex") &&
+    validateGlslClean(compiled.shadowFragmentGlsl, "fragment")
+  );
+};
+
+const makeTestAttr = (
+  array: Float32Array | Uint16Array,
+  itemSize: number,
+  stepMode?: GeomArg["attributes"][string]["stepMode"],
+): GeomArg["attributes"][string] => {
+  const count = Math.trunc(array.length / itemSize);
+  if (Predicate.isNotUndefined(stepMode)) {
+    return { array, itemSize, count, normalized: false, usage: "static-draw", stepMode };
+  }
+  return { array, itemSize, count, normalized: false, usage: "static-draw" };
+};
+
+const buildGeometryWithExtraAttrs = (): GeomArg => ({
+  attributes: {
+    position: makeTestAttr(new Float32Array(NUM.three * NUM.three), NUM.three),
+    normal: makeTestAttr(new Float32Array(NUM.three * NUM.three), NUM.three),
+    uv: makeTestAttr(new Float32Array(NUM.three * NUM.two), NUM.two),
+  },
+  extraAttributes: {
+    skinIndex: makeTestAttr(new Uint16Array(NUM.three * NUM.four), NUM.four),
+    skinWeight: makeTestAttr(new Float32Array(NUM.three * NUM.four), NUM.four),
+    aInstance: makeTestAttr(new Float32Array(NUM.four * NUM.three), NUM.three, "instance"),
+  },
+  index: Option.none(),
+  groups: [],
+  boundingBox: Option.none(),
+  boundingSphere: Option.none(),
+});
+
+const applyBaseSurfaceHooks = (mat: ReturnType<typeof createNodeMaterial>): void => {
+  mat.colorNode = tslVec3(NUM.high, NUM.half, NUM.quarter);
+  mat.emissiveNode = tslVec3(NUM.quarter, NUM.zero, NUM.quarter);
+  mat.opacityNode = tslFloat(NUM.high);
+  mat.roughnessNode = tslFloat(NUM.half);
+  mat.metalnessNode = tslFloat(NUM.quarter);
+  mat.normalNode = tslNormalLocal();
+  mat.positionNode = tslPositionLocal();
+};
+
+const buildFullyHookedMaterial = (): ReturnType<typeof createNodeMaterial> => {
+  const mat = createMeshStandardNodeMaterial({ id: "wave2-hooked-mat", premultipliedAlpha: true });
+  applyBaseSurfaceHooks(mat);
+  mat.maskNode = tslFloat(NUM.one).greaterThan(NUM.quarter);
+  mat.backdropNode = tslVec3(NUM.quarter, NUM.quarter, NUM.half);
+  mat.backdropAlphaNode = tslFloat(NUM.quarter);
+  mat.mrtNode = tslVec4(NUM.half, NUM.half, NUM.one, NUM.one);
+  mat.setupPosition = (): ReturnType<typeof tslPositionLocal> => tslPositionLocal();
+  mat.setupPositionView = (): ReturnType<typeof tslPositionView> => tslPositionView();
+  mat.setupFog = (_ctx, input): typeof input => input;
+  return mat;
+};
+
+const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
+  const layout = extractVertexLayoutSchema(buildGeometryWithExtraAttrs());
+  const mat = buildFullyHookedMaterial();
+  const compiled = compileMaterialShaders({
+    material: mat,
+    toneMapping: mode,
+    vertexLayout: layout,
+    mrtAttachmentCount: NUM.two,
+    hasInstanceMatrix: true,
+    hasShadowMap: true,
+    sceneFogNode: tslVec3(NUM.quarter, NUM.quarter, NUM.quarter),
+  });
+  const shadow = compileShadowMaterialShaders(mat.toDescriptor(), layout.extras, "webgpu");
+  return (
+    validateShaderPair(compiled) &&
+    validateWgslClean(shadow.shadowVertexWgsl) &&
+    compiled.hasMrtNormal &&
+    EffString.includes("uDraw.uProjMatrix * vec4<f32>(_viewPos, 1.0)")(compiled.vertexWgsl) &&
+    EffString.includes("uProjMatrix * vec4(_viewPos, 1.0)")(compiled.vertexGlsl) &&
+    EffString.includes("aInstMat0")(compiled.vertexWgsl) &&
+    EffString.includes("aInstMat0")(compiled.shadowVertexWgsl) &&
+    EffString.includes("uShadowMap")(compiled.fragmentWgsl) &&
+    EffString.includes("uShadowMap")(compiled.fragmentGlsl)
+  );
+};
+
+const checkUserResPackedValues = (compiled: ReturnType<typeof compileMaterialShaders>): boolean => {
+  const packed = new Float32Array(packUserUniformsBuffer(compiled.userUniforms));
+  const first = compiled.userUniforms[NUM.zero];
+  if (Predicate.isNotUndefined(first) && Predicate.isNotUndefined(first.length)) {
+    return (
+      Math.abs((packed[NUM.zero] ?? NUM.zero) - NUM.quarter) < NUM.eps &&
+      Math.abs((packed[NUM.four] ?? NUM.zero) - NUM.half) < NUM.eps &&
+      Math.abs((packed[NUM.sixteen] ?? NUM.zero) - NUM.threeHalf) < NUM.eps
+    );
+  }
+  return Math.abs((packed[NUM.zero] ?? NUM.zero) - NUM.threeHalf) < NUM.eps;
+};
+
+const buildUserResourceMaterial = (
+  uGain: ReturnType<typeof tslUniform<number>>,
+): ReturnType<typeof createNodeMaterial> => {
+  const uArr = tslUniformArray([NUM.quarter, NUM.half, NUM.high, NUM.one], "float");
+  const tex2d = texture2D({ id: "t2d", width: NUM.two, height: NUM.two });
+  const texArr = dataArrayTexture({ id: "tarr", width: NUM.two, height: NUM.two, depth: NUM.two });
+  const texCube = cubeTexture({ id: "tcube", width: NUM.two, height: NUM.two });
+  const texDepthCmp = createDepthTexture({ id: "tdcmp", width: NUM.two, height: NUM.two });
+  const texDepthSamp = createDepthTexture({ id: "tdsamp", width: NUM.two, height: NUM.two });
+  const mat = createNodeMaterial({ id: "wave2-user-res", toneMapped: false, fog: false });
+  mat.positionNode = tslPositionLocal().add(tslAttribute("aOffset", "vec3"));
+  mat.colorNode = tslTexture(tex2d)
+    .xyz.add(tslTexture(texArr).depth(NUM.zero).xyz)
+    .add(tslCubeTexture(texCube).xyz)
+    .add(
+      tslVec3(
+        tslTexture(texDepthCmp).compare(NUM.half),
+        tslTexture(texDepthSamp).x,
+        uArr.element(NUM.one),
+      ),
+    )
+    .add(tslVarying(tslAttribute("aTint", "vec3").mul(uGain), "vCustomTint"))
+    .add(tslVec3(tslScreenUV(), tslScreenSize().x))
+    .add(tslNormalView());
+  return mat;
+};
+
+const verifyUserResourcesAndPacking = (): boolean => {
+  const uGain = tslUniform<number>(NUM.twoHalf, "float");
+  const mat = buildUserResourceMaterial(uGain);
+  const compiled = compileMaterialShaders({ material: mat, toneMapping: "none" });
+  uGain.value = NUM.threeHalf;
+  return (
+    validateShaderPair(compiled) &&
+    compiled.userUniforms.length === NUM.two &&
+    compiled.userTextures.length === NUM.five &&
+    checkUserResPackedValues(compiled) &&
+    EffString.includes("let finalRgb = litColor;")(compiled.fragmentWgsl) &&
+    EffString.includes("vec3 finalRgb = litColor;")(compiled.fragmentGlsl) &&
+    EffString.includes("_sampleDepth_")(compiled.fragmentWgsl) &&
+    EffString.includes("uMaterial.uResolution.xy")(compiled.fragmentWgsl) &&
+    EffString.includes("uResolution")(compiled.fragmentGlsl) &&
+    EffString.includes("vLocalPos")(compiled.fragmentWgsl) &&
+    EffString.includes("uMaterial.uViewMatrix")(compiled.fragmentWgsl)
+  );
+};
+
+const hasStorageTextureBinding = (
+  textures: ReturnType<typeof compileMaterialShaders>["userTextures"],
+): boolean => {
+  for (const item of textures) {
+    if (item.kind === "storage") {
+      return true;
+    }
+  }
+  return false;
+};
+
+const verifyStorageTextureAndFullscreen = (): boolean => {
+  const storeTex = tslStorageTexture(
+    texture2D({ id: "tstore", width: NUM.four, height: NUM.four }),
+    "rgba16float",
+  );
+  const storeMat = createNodeMaterial({ id: "store-mat", toneMapped: false, fog: false });
+  const storeFn = tslFn(() => {
+    storeTex.store(tslUVec2(NUM.zero, NUM.zero), tslVec4(NUM.one, NUM.half, NUM.quarter, NUM.one));
+    return tslVec3(tslFloat(storeTex.size().x), NUM.zero, NUM.zero);
+  });
+  storeMat.colorNode = storeFn();
+  const storeCompiled = compileMaterialShaders({ material: storeMat });
+  const fsMat = createNodeMaterial({ id: "fs-mat", toneMapped: false, fog: false });
+  fsMat.outputNode = tslVec4(tslVec2(tslScreenUV()), NUM.half, NUM.one);
+  const fsCompiled = compileMaterialShaders({ material: fsMat, fullscreenQuad: true });
+  return (
+    validateWgslClean(storeCompiled.vertexWgsl) &&
+    validateWgslClean(storeCompiled.fragmentWgsl) &&
+    hasStorageTextureBinding(storeCompiled.userTextures) &&
+    validateShaderPair(fsCompiled, false) &&
+    EffString.includes("@builtin(vertex_index)")(fsCompiled.vertexWgsl) &&
+    EffString.includes("gl_VertexID")(fsCompiled.vertexGlsl)
+  );
+};
+
+const verifyDistinctSetupKeys = (): boolean => {
+  const matA = createNodeMaterial({ id: "setup-a" });
+  matA.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(NUM.one));
+  matA.setupFog = (_ctx, inp): typeof inp => inp;
+  const matB = createNodeMaterial({ id: "setup-b" });
+  matB.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(NUM.two));
+  matB.setupFog = (): ReturnType<typeof tslVec4> => tslVec4(NUM.zero, NUM.zero, NUM.zero, NUM.one);
+  return computeMaterialHooksKey(matA) !== computeMaterialHooksKey(matB);
+};
+
+const verifyHookKeysAndExports = (): boolean => {
+  const caster = createDirectionalShadowCaster({
+    id: "sun",
+    mapSize: { width: NUM.sizeSmall, height: NUM.sizeSmall },
+  });
+  const gpuMat = computeLightShadowMatrix(caster, "webgpu-zero-to-one");
+  const glMat = computeLightShadowMatrix(caster, "webgl-neg-one-to-one");
+  const canvasTarget = createCanvasTarget(
+    { width: NUM.sizeSmall, height: NUM.sizeSmall, getContext: () => Option.none() },
+    { width: NUM.sizeSmall, height: NUM.sizeSmall, pixelRatio: NUM.one },
+  );
+  const prewarm = createPrewarmController();
+  return (
+    verifyDistinctSetupKeys() &&
+    (gpuMat[NUM.ten] !== glMat[NUM.ten] || gpuMat[NUM.fourteen] !== glMat[NUM.fourteen]) &&
+    canvasTarget.width === NUM.sizeSmall &&
+    !prewarm.isPrewarming()
+  );
+};
+
+const verifyLayoutAndStandardFallback = (): boolean => {
+  const { extras } = extractVertexLayoutSchema(buildGeometryWithExtraAttrs());
+  const [inst, skinIdx] = extras;
+  const stdCompiled = compileMaterialShaders({
+    material: standardMaterial({ id: "plain-std" }),
+    toneMapping: "agx",
+  });
+  return (
+    Predicate.isNotUndefined(skinIdx) &&
+    Predicate.isNotUndefined(inst) &&
+    extras.length === NUM.three &&
+    skinIdx.name === "skinIndex" &&
+    skinIdx.gpuFormat === "uint32x4" &&
+    skinIdx.wgslType === "vec4<u32>" &&
+    skinIdx.glslType === "uvec4" &&
+    skinIdx.isInteger &&
+    inst.name === "aInstance" &&
+    inst.stepMode === "instance" &&
+    validateShaderPair(stdCompiled) &&
+    stdCompiled.onObjectUpdates.length === NUM.zero
+  );
+};
+
+const checkNamedBool = (
+  observations: readonly Observation[],
+  key: string,
+  expected: boolean,
+): Verdict => {
+  let actual: unknown = false;
+  for (const item of observations) {
+    if (item.checkpoint === key) {
+      actual = item.value;
+    }
+  }
+  if (!Predicate.isBoolean(actual) || actual !== expected) {
+    return Option.fromUndefinedOr(differs(key, key, actual, expected)).pipe(
+      Option.getOrElse(() => pass),
+    );
+  }
+  return pass;
+};
+
+/** @hime5 effect-three.test.wave2-shaders.check-keys */
+const SHADER_CHECK_KEYS = [
+  "hookedOk",
+  "userResOk",
+  "storageFsOk",
+  "keysShadowOk",
+  "layoutFallbackOk",
+] as const;
+
+type ShaderCheckKey = (typeof SHADER_CHECK_KEYS)[number];
+
+const checkAllShaderObs = (
+  observations: readonly Observation[],
+  expected: Readonly<Record<ShaderCheckKey, boolean>>,
+): Verdict => {
+  for (const key of SHADER_CHECK_KEYS) {
+    const verdict = checkNamedBool(observations, key, expected[key]);
+    if (verdict !== pass) {
+      return verdict;
+    }
+  }
+  return pass;
+};
+
+oracleProperty({
+  id: "effect-three.renderer.wave2-shaders-validate-wgsl",
+  owns: [
+    "src/renderer/material-shaders.ts#compileMaterialShaders",
+    "src/renderer/material-shadow-shaders.ts#compileShadowMaterialShaders",
+    "src/renderer/vertex-layout.ts#extractVertexLayoutSchema",
+  ],
+  law: {
+    statement: AUTHORITY,
+    authority: AUTHORITY,
+    limits:
+      "Wave 2b TSL hooks, user bindings, instancing, shadows, fullscreen quads, and HDR mode.",
+  },
+  histories: MODES,
+  model: () => ({
+    hookedOk: true,
+    userResOk: true,
+    storageFsOk: true,
+    keysShadowOk: true,
+    layoutFallbackOk: true,
+  }),
+  driver: (mode, observe) => {
+    observe("hookedOk", verifyHookedAndShadowShaders(mode));
+    observe("userResOk", verifyUserResourcesAndPacking());
+    observe("storageFsOk", verifyStorageTextureAndFullscreen());
+    observe("keysShadowOk", verifyHookKeysAndExports());
+    observe("layoutFallbackOk", verifyLayoutAndStandardFallback());
+  },
+  check: (_mode, observations, expected) => checkAllShaderObs(observations, expected),
+});

@@ -10,7 +10,16 @@ import {
 } from "@effect-three/math/math";
 import type { Option } from "effect";
 
-import type { Box3, BufferGeometry, Frustum, Mat4, Quat, Sphere, Vec3 } from "#/types.ts";
+import type {
+  Box3,
+  BufferGeometry,
+  Frustum,
+  Mat4,
+  Quat,
+  SceneNodeKind,
+  Sphere,
+  Vec3,
+} from "#/types.ts";
 
 /** @hime5 effect-three.scene.nodes.layer-mask */
 export type LayerMask = number;
@@ -31,24 +40,6 @@ export const layerTest = (first: LayerMask, second: LayerMask): boolean => {
   }
   return false;
 };
-
-/** @hime5 effect-three.scene.nodes.node-kind */
-export type SceneNodeKind =
-  | "object"
-  | "scene"
-  | "group"
-  | "mesh"
-  | "instanced-mesh"
-  | "batched-mesh"
-  | "skinned-mesh"
-  | "bone"
-  | "lod"
-  | "line"
-  | "line-segments"
-  | "line-loop"
-  | "line2"
-  | "points"
-  | "sprite";
 
 /** @hime5 effect-three.scene.nodes.base-node */
 export interface SceneNode {

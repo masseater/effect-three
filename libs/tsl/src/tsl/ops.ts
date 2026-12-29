@@ -1,6 +1,6 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 
-import type { TslTypeTag } from "#/types.ts";
+import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";
 
 import { exprOf } from "./ast.ts";
 import type {
@@ -189,7 +189,7 @@ export const loopStmt = (
 ): TslStatement => ({ kind: "loop", count: Math.max(ZERO, Math.trunc(count)), indexName, body });
 
 export const switchStmt = (
-  expr: Expr<"int" | "uint">,
+  expr: Expr<TslIntScalarTag>,
   cases: readonly Readonly<{ match: number; body: readonly TslStatement[] }>[],
   fallback: readonly TslStatement[] = [],
 ): TslStatement => ({ kind: "switch", expr: expr.ast, cases, fallback });

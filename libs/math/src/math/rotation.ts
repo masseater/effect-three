@@ -1,4 +1,4 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { EulerOrder, Quat, Vec3 } from "#/types.ts";
@@ -13,7 +13,7 @@ const ANTIPARALLEL_EPS = 1e-8;
 const GIMBAL_EPS = 1e-7;
 
 /** @hime5 effect-three.math.rotation.euler */
-interface Euler {
+export interface Euler {
   readonly x: number;
   readonly y: number;
   readonly zz: number;
@@ -68,6 +68,18 @@ export const quatConjugate = (value: Quat): Quat => ({
   ww: value.ww,
 });
 
+export const quatInvert = (value: Quat): Quat => {
+  const lenSq = quatLengthSq(value);
+  if (lenSq === ZERO) {
+    return quatIdentity();
+  }
+  const inv = ONE / lenSq;
+  return { x: -value.x * inv, y: -value.y * inv, zz: -value.zz * inv, ww: value.ww * inv };
+};
+
+export const quatEquals = (first: Quat, second: Quat): boolean =>
+  first.x === second.x && first.y === second.y && first.zz === second.zz && first.ww === second.ww;
+
 export const quatDot = (first: Quat, second: Quat): number =>
   first.x * second.x + first.y * second.y + first.zz * second.zz + first.ww * second.ww;
 
@@ -76,6 +88,15 @@ export const quatMultiply = (first: Quat, second: Quat): Quat => ({
   y: first.y * second.ww + first.ww * second.y + first.zz * second.x - first.x * second.zz,
   zz: first.zz * second.ww + first.ww * second.zz + first.x * second.y - first.y * second.x,
   ww: first.ww * second.ww - first.x * second.x - first.y * second.y - first.zz * second.zz,
+});
+
+export const quatPremultiply = (first: Quat, second: Quat): Quat => quatMultiply(second, first);
+
+export const quatFromArray = (source: readonly number[] | Float32Array, offset = ZERO): Quat => ({
+  x: source[offset] ?? ZERO,
+  y: source[offset + ONE] ?? ZERO,
+  zz: source[offset + TWO] ?? ZERO,
+  ww: source[offset + THREE] ?? ONE,
 });
 
 export const quatFromAxisAngle = (axis: Vec3, angle: number): Quat => {

@@ -1,20 +1,70 @@
 import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Schema } from "effect";
-import type { Effect, Fiber } from "effect";
+import type { Effect, Fiber, Option } from "effect";
 
-import type { createPipeline } from "#/postprocessing/index.ts";
 import type {
+  BackendInfo,
   BackendKind,
-  CameraState,
-  LightDescriptor,
-  MaterialDescriptor,
+  CubeRenderTargetHandle,
+  DeviceLostInfo,
+  DrawPrimitiveTopology,
+  FrameInfo,
+  MaterialInput,
+  PassTimingEntry,
+  ProfileResult,
   RenderBundleDescriptor,
+  RenderInspector,
   RenderStats,
+  RenderTargetHandle,
   RgbColor,
-  SceneNode,
-  TextureDescriptor,
+  ShadowFilterKind,
+  TextureInput,
+  TextureRegionUpload,
   ToneMappingKind,
+  ViewportRect,
 } from "#/types.ts";
+
+import type {
+  CanvasSurface,
+  CanvasTargetHandle,
+  PixelReadRegion,
+  PmremOptions,
+  SceneRenderInput,
+  WebGpuBufferDescriptor,
+  WebGpuColorTargetState,
+  WebGpuCompareFunction,
+  WebGpuCullMode,
+  WebGpuIndexFormat,
+  WebGpuSamplerDescriptor,
+  WebGpuShaderModuleDescriptor,
+  WebGpuTextureDescriptor,
+  WebGpuTextureFormat,
+  WebGpuTextureViewDescriptor,
+} from "./scene-collect-helpers.ts";
+import type { WebGpuVertexBufferLayout } from "./vertex-layout.ts";
+
+export type {
+  CanvasSurface,
+  CanvasTargetHandle,
+  PixelReadRegion,
+  PmremOptions,
+  SceneRenderInput,
+  WebGpuAddressMode,
+  WebGpuBlendFactor,
+  WebGpuBlendOperation,
+  WebGpuBlendState,
+  WebGpuBufferDescriptor,
+  WebGpuColorTargetState,
+  WebGpuCompareFunction,
+  WebGpuCullMode,
+  WebGpuFilterMode,
+  WebGpuSamplerDescriptor,
+  WebGpuShaderModuleDescriptor,
+  WebGpuTextureDescriptor,
+  WebGpuTextureFormat,
+  WebGpuTextureViewDescriptor,
+} from "./scene-collect-helpers.ts";
+export type { WebGpuVertexBufferLayout } from "./vertex-layout.ts";
 
 const taggedError = Schema.TaggedError;
 
@@ -22,13 +72,6 @@ export class RendererError extends taggedError<RendererError, { readonly brand: 
   "RendererError",
   { backend: Schema.String, message: Schema.String },
 ) {}
-
-/** @hime5 effect-three.renderer.scene-types.canvas-surface */
-export interface CanvasSurface {
-  readonly width: number;
-  readonly height: number;
-  readonly getContext: (contextId: string, options?: Readonly<Record<string, unknown>>) => unknown;
-}
 
 /** @hime5 effect-three.renderer.scene-types.gpu-buffer-like */
 export interface WebGpuBufferLike {
@@ -40,8 +83,37 @@ export interface WebGpuBufferLike {
 
 /** @hime5 effect-three.renderer.scene-types.gpu-texture-like */
 export interface WebGpuTextureLike {
-  readonly createView: (descriptor?: GPUTextureViewDescriptor) => object;
+  readonly createView: (descriptor?: WebGpuTextureViewDescriptor) => object;
   readonly destroy: () => void;
+}
+
+/** @hime5 effect-three.renderer.scene-types.gpu-native-device-like */
+export interface WebGpuNativeDeviceLike {
+  readonly queue: object;
+  readonly createCommandEncoder: () => object;
+  readonly destroy: () => void;
+  readonly lost?: Promise<unknown>;
+  readonly features?: Readonly<{ has: (feature: string) => boolean }>;
+  readonly adapterInfo?: Readonly<{
+    vendor?: string;
+    architecture?: string;
+    description?: string;
+    isFallbackAdapter?: boolean;
+  }>;
+}
+
+/** @hime5 effect-three.renderer.scene-types.gpu-canvas-ctx-like */
+export interface WebGpuCanvasContextLike {
+  readonly configure: (
+    configuration: Readonly<{
+      device: WebGpuNativeDeviceLike;
+      format: WebGpuTextureFormat;
+      usage?: number;
+      alphaMode?: "opaque" | "premultiplied";
+    }>,
+  ) => void;
+  readonly getCurrentTexture: () => WebGpuTextureLike;
+  readonly unconfigure?: () => void;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-pipeline-like */
@@ -53,11 +125,16 @@ export interface WebGpuPipelineLike {
 export interface WebGpuRenderPipelineSpec {
   readonly vertModule: object;
   readonly fragModule: object;
-  readonly vertexBuffers: readonly GPUVertexBufferLayout[];
-  readonly targets: readonly GPUColorTargetState[];
-  readonly cullMode: GPUCullMode;
+  readonly vertexBuffers: readonly WebGpuVertexBufferLayout[];
+  readonly targets: readonly WebGpuColorTargetState[];
+  readonly cullMode: WebGpuCullMode;
   readonly depthWriteEnabled: boolean;
-  readonly depthCompare: GPUCompareFunction;
+  readonly depthCompare: WebGpuCompareFunction;
+  readonly topology?: DrawPrimitiveTopology;
+  readonly depthFormat?: WebGpuTextureFormat;
+  readonly depthBias?: number;
+  readonly depthBiasSlopeScale?: number;
+  readonly hasDepth?: boolean;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-compute-pipe-spec */
@@ -68,12 +145,7 @@ export interface WebGpuComputePipelineSpec {
 
 /** @hime5 effect-three.renderer.scene-types.gpu-bind-entry-spec */
 type WebGpuBindEntryResource =
-  | Readonly<{
-      kind: "buffer";
-      buffer: GPUBuffer | WebGpuBufferLike;
-      offset?: number;
-      size?: number;
-    }>
+  | Readonly<{ kind: "buffer"; buffer: WebGpuBufferLike; offset?: number; size?: number }>
   | Readonly<{ kind: "texture-view"; view: object }>
   | Readonly<{ kind: "sampler"; sampler: object }>;
 
@@ -89,11 +161,20 @@ export interface WebGpuBindGroupSpec {
   readonly entries: readonly WebGpuBindEntry[];
 }
 
+/** @hime5 effect-three.renderer.scene-types.gpu-color-attachment */
+export interface WebGpuColorAttachmentSpec {
+  readonly view: object;
+  readonly clearColor: readonly [number, number, number, number];
+}
+
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pass-spec */
 export interface WebGpuRenderPassSpec {
   readonly colorView: object;
   readonly clearColor: readonly [number, number, number, number];
   readonly depthView: object;
+  readonly colorAttachments?: readonly WebGpuColorAttachmentSpec[];
+  readonly depthOnly?: boolean;
+  readonly hasDepth?: boolean;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pass-like */
@@ -101,16 +182,13 @@ export interface WebGpuRenderPassLike {
   readonly setPipeline: (pipeline: WebGpuPipelineLike) => void;
   readonly setBindGroup: (index: number, bindGroup: object) => void;
   readonly setVertexBuffer: (slot: number, buffer: WebGpuBufferLike) => void;
-  readonly setIndexBuffer: (buffer: WebGpuBufferLike, format: GPUIndexFormat) => void;
-  readonly drawIndexed: (
-    ...args: readonly [
-      indexCount: number,
-      instanceCount?: number,
-      firstIndex?: number,
-      baseVertex?: number,
-      firstInstance?: number,
-    ]
+  readonly setIndexBuffer: (buffer: WebGpuBufferLike, format: WebGpuIndexFormat) => void;
+  readonly setViewport?: (
+    ...args: readonly [number, number, number, number, number, number]
   ) => void;
+  readonly setScissorRect?: (...args: readonly [number, number, number, number]) => void;
+  readonly draw?: (...args: readonly [number, number?, number?, number?]) => void;
+  readonly drawIndexed: (...args: readonly [number, number?, number?, number?, number?]) => void;
   readonly end: () => void;
 }
 
@@ -141,37 +219,55 @@ export interface WebGpuCommandEncoderLike {
 /** @hime5 effect-three.renderer.scene-types.gpu-queue-like */
 export interface WebGpuQueueLike {
   readonly writeBuffer: (
-    ...args: readonly [
-      buffer: WebGpuBufferLike,
-      bufferOffset: number,
-      data: BufferSource | SharedArrayBuffer,
-      dataOffset?: number,
-      size?: number,
-    ]
+    ...args: readonly [WebGpuBufferLike, number, BufferSource | SharedArrayBuffer, number?, number?]
   ) => void;
   readonly writeTexture: (
     ...args: readonly [
-      destination: Readonly<{ texture: WebGpuTextureLike }>,
-      data: BufferSource | SharedArrayBuffer,
-      dataLayout: GPUTexelCopyBufferLayout,
-      size: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
+      Readonly<{
+        texture: WebGpuTextureLike;
+        mipLevel?: number;
+        origin?: readonly [number, number, number];
+      }>,
+      BufferSource | SharedArrayBuffer,
+      Readonly<{ offset?: number; bytesPerRow?: number; rowsPerImage?: number }>,
+      Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
     ]
   ) => void;
   readonly submit: (commandBuffers: Iterable<object>) => void;
+  readonly onSubmittedWorkDone?: () => Promise<void>;
+  readonly copyExternalImageToTexture?: (
+    source: Readonly<{ source: unknown; flipY?: boolean }>,
+    destination: Readonly<{ texture: WebGpuTextureLike; premultipliedAlpha?: boolean }>,
+    copySize: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
+  ) => void;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-device-like */
 export interface WebGpuDeviceLike {
   readonly queue: WebGpuQueueLike;
-  readonly createShaderModule: (descriptor: GPUShaderModuleDescriptor) => object;
-  readonly createBuffer: (descriptor: GPUBufferDescriptor) => WebGpuBufferLike;
-  readonly createTexture: (descriptor: GPUTextureDescriptor) => WebGpuTextureLike;
-  readonly createSampler: (descriptor?: GPUSamplerDescriptor) => object;
+  readonly createShaderModule: (descriptor: WebGpuShaderModuleDescriptor) => object;
+  readonly createBuffer: (descriptor: WebGpuBufferDescriptor) => WebGpuBufferLike;
+  readonly createTexture: (descriptor: WebGpuTextureDescriptor) => WebGpuTextureLike;
+  readonly createSampler: (descriptor?: WebGpuSamplerDescriptor) => object;
   readonly createRenderPipeline: (descriptor: WebGpuRenderPipelineSpec) => WebGpuPipelineLike;
   readonly createComputePipeline: (descriptor: WebGpuComputePipelineSpec) => WebGpuPipelineLike;
+  readonly createRenderPipelineAsync?: (
+    descriptor: WebGpuRenderPipelineSpec,
+  ) => Promise<WebGpuPipelineLike>;
+  readonly createComputePipelineAsync?: (
+    descriptor: WebGpuComputePipelineSpec,
+  ) => Promise<WebGpuPipelineLike>;
   readonly createBindGroup: (descriptor: WebGpuBindGroupSpec) => object;
   readonly createCommandEncoder: () => WebGpuCommandEncoderLike;
   readonly destroy: () => void;
+  readonly lost?: Promise<DeviceLostInfo> | undefined;
+  readonly adapterInfo?: Readonly<{
+    vendor?: string;
+    architecture?: string;
+    description?: string;
+    isFallbackAdapter?: boolean;
+  }>;
+  readonly hasTimestampQueries?: boolean;
 }
 
 /** @hime5 effect-three.renderer.backends.config */
@@ -182,39 +278,44 @@ export interface RendererConfig {
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
   readonly preserveDrawingBuffer: boolean;
+  readonly antialias?: boolean;
+  readonly forceWebGl?: boolean;
+  readonly powerPreference?: "low-power" | "high-performance";
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
-  readonly gpuDevice?: GPUDevice | WebGpuDeviceLike;
-  readonly gpuContext?: GPUCanvasContext;
-  readonly gpuFormat?: GPUTextureFormat;
+  readonly gpuDevice?: WebGpuNativeDeviceLike | WebGpuDeviceLike;
+  readonly gpuContext?: WebGpuCanvasContextLike;
+  readonly gpuFormat?: WebGpuTextureFormat;
 }
 
-/** @hime5 effect-three.renderer.scene-types.scene-render-input */
-export interface SceneRenderInput {
-  readonly scene: SceneNode;
-  readonly camera: CameraState;
-  readonly materials: Readonly<Record<string, MaterialDescriptor>>;
-  readonly lights?: readonly LightDescriptor[];
-  readonly textures?: Readonly<Record<string, TextureDescriptor>>;
-  readonly clearColor?: RgbColor;
-  readonly clearAlpha?: number;
-  readonly postPipeline?: ReturnType<typeof createPipeline>;
-}
-
-/** @hime5 effect-three.renderer.scene-types.pixel-read-region */
-export interface PixelReadRegion {
-  readonly x?: number;
-  readonly y?: number;
-  readonly width?: number;
-  readonly height?: number;
-}
-
-/** @hime5 effect-three.renderer.scene-types.compute-binding */
-export interface ComputeBindingEntry {
+/** @hime5 effect-three.renderer.scene-types.compute-buffer-binding */
+export interface ComputeBufferBinding {
+  readonly kind?: "buffer";
   readonly binding: number;
-  readonly buffer: GPUBuffer | WebGpuBufferLike;
+  readonly buffer: WebGpuBufferLike;
   readonly offset?: number;
   readonly size?: number;
 }
+
+/** @hime5 effect-three.renderer.scene-types.compute-texture-binding */
+export interface ComputeTextureBinding {
+  readonly kind: "storage-texture" | "sampled-texture";
+  readonly binding: number;
+  readonly texture: WebGpuTextureLike | TextureInput;
+  readonly view?: object;
+}
+
+/** @hime5 effect-three.renderer.scene-types.compute-sampler-binding */
+export interface ComputeSamplerBinding {
+  readonly kind: "sampler";
+  readonly binding: number;
+  readonly sampler: object;
+}
+
+/** @hime5 effect-three.renderer.scene-types.compute-binding */
+export type ComputeBindingEntry =
+  | ComputeBufferBinding
+  | ComputeTextureBinding
+  | ComputeSamplerBinding;
 
 /** @hime5 effect-three.renderer.scene-types.compute-dispatch-input */
 export interface ComputeDispatchInput {
@@ -224,13 +325,39 @@ export interface ComputeDispatchInput {
   readonly bindings?: readonly ComputeBindingEntry[];
 }
 
+/** @hime5 effect-three.renderer.scene-types.compute-pass-spec */
+export interface ComputePassSpec {
+  readonly id?: string;
+  readonly wgsl: string;
+  readonly entryPoint?: string;
+  readonly dispatchSize: readonly [number, number, number];
+  readonly bindings?: readonly ComputeBindingEntry[];
+}
+
+/** @hime5 effect-three.renderer.scene-types.compute-pass-handle */
+export interface ComputePassHandle {
+  readonly id: string;
+  readonly wgsl: string;
+  readonly entryPoint: string;
+  readonly dispatchSize: readonly [number, number, number];
+  readonly bindings: readonly ComputeBindingEntry[];
+  readonly disposed: boolean;
+  readonly setDispatchSize: (x: number, y: number, zz: number) => void;
+  readonly setBindings: (bindings: readonly ComputeBindingEntry[]) => void;
+  readonly dispose: () => void;
+}
+
 /** @hime5 effect-three.renderer.backends.service */
 export interface GpuRendererService {
   readonly backend: BackendKind;
+  readonly domElement: Option.Option<HTMLCanvasElement | OffscreenCanvas | CanvasSurface>;
   readonly renderBundle: (bundle: RenderBundleDescriptor) => Effect.Effect<RenderStats>;
   readonly renderScene: (input: SceneRenderInput) => Effect.Effect<RenderStats>;
   readonly readPixels: (region?: PixelReadRegion) => Effect.Effect<Uint8Array>;
   readonly dispatchCompute: (input: ComputeDispatchInput) => Effect.Effect<void>;
+  readonly dispatchComputeBatch: (
+    passes: readonly (ComputeDispatchInput | ComputePassHandle)[],
+  ) => Effect.Effect<void>;
   readonly compileAsync: (shaderSource: string) => Effect.Effect<Fiber.Fiber<number>>;
   readonly toneMapPixel: (
     red: number,
@@ -238,6 +365,59 @@ export interface GpuRendererService {
     blue: number,
   ) => readonly [number, number, number];
   readonly getStats: Effect.Effect<RenderStats>;
+  readonly initTexture: (texture: TextureInput) => Effect.Effect<void>;
+  readonly uploadTextureRegion: (
+    texture: TextureInput,
+    region: TextureRegionUpload,
+  ) => Effect.Effect<void>;
+  readonly setRenderTarget: (target: RenderTargetHandle | null) => Effect.Effect<void>;
+  readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
+  readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;
+  readonly readRenderTargetPixels: (
+    target: RenderTargetHandle,
+    region?: PixelReadRegion,
+  ) => Effect.Effect<Uint8Array>;
+  readonly renderFullscreenQuad: (
+    target: RenderTargetHandle | null,
+    material: MaterialInput,
+  ) => Effect.Effect<void>;
+  readonly pmremFromScene: (
+    sceneInput: SceneRenderInput,
+    options?: PmremOptions,
+  ) => Effect.Effect<CubeRenderTargetHandle>;
+  readonly createCanvasTarget: (
+    canvas: HTMLCanvasElement | OffscreenCanvas | CanvasSurface,
+  ) => Effect.Effect<CanvasTargetHandle>;
+  readonly getCanvasTarget: Effect.Effect<Option.Option<CanvasTargetHandle>>;
+  readonly setCanvasTarget: (target: CanvasTargetHandle | null) => Effect.Effect<void>;
+  readonly setSize: (width: number, height: number, updateStyle?: boolean) => Effect.Effect<void>;
+  readonly setPixelRatio: (ratio: number) => Effect.Effect<void>;
+  readonly getDrawingBufferSize: Effect.Effect<Readonly<{ width: number; height: number }>>;
+  readonly setClearColor: (color: RgbColor, alpha?: number) => Effect.Effect<void>;
+  readonly setFrameAutoUpdate: (enabled: boolean) => Effect.Effect<void>;
+  readonly updateFrame: (delta?: number) => Effect.Effect<number>;
+  readonly getFrameInfo: Effect.Effect<FrameInfo>;
+  readonly setToneMapping: (kind: ToneMappingKind, exposure?: number) => Effect.Effect<void>;
+  readonly setShadowMapEnabled: (
+    enabled: boolean,
+    filter?: ShadowFilterKind,
+  ) => Effect.Effect<void>;
+  readonly getBackendInfo: Effect.Effect<BackendInfo>;
+  readonly waitForGpuIdle: Effect.Effect<void>;
+  readonly onDeviceLost: (handler: (info: DeviceLostInfo) => void) => Effect.Effect<() => void>;
+  readonly setInspector: (inspector: RenderInspector | null) => Effect.Effect<void>;
+  readonly profileFrame: <TVal>(
+    run: Effect.Effect<TVal>,
+  ) => Effect.Effect<Readonly<{ value: TVal; profile: ProfileResult }>>;
+  readonly profilePasses: <TVal>(
+    run: Effect.Effect<TVal>,
+  ) => Effect.Effect<Readonly<{ value: TVal; passes: readonly PassTimingEntry[] }>>;
+  readonly sketchPipelines: (draw: () => Effect.Effect<void>) => Effect.Effect<void>;
+  readonly drawAhead: (
+    draw: (drawn: boolean) => Effect.Effect<void>,
+    sweep?: () => Effect.Effect<void>,
+  ) => Effect.Effect<void>;
+  readonly finishDraws: Effect.Effect<void>;
 }
 
 const flagBit = (val: number, place: number): number => Math.floor(val / place) % TWO;

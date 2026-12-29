@@ -9,6 +9,7 @@ import type {
   RgbColor,
   ShadowConfig,
   ShadowFilterKind,
+  TslHookInput,
 } from "#/types.ts";
 
 /** @hime5 effect-three.lights.descriptors.default-map-size */
@@ -69,6 +70,7 @@ export const shadowConfig = (
       far: number;
       cascadeCount: number;
       customTag: string;
+      shadowNode: TslHookInput | undefined;
     }>
   > = {},
 ): ShadowConfig => ({
@@ -82,6 +84,7 @@ export const shadowConfig = (
   far: options.far ?? DEFAULT_SHADOW_FAR,
   cascadeCount: Math.max(ONE, Math.trunc(options.cascadeCount ?? DEFAULT_CASCADES)),
   customTag: Option.fromUndefinedOr(options.customTag),
+  shadowNode: Option.fromUndefinedOr(options.shadowNode),
 });
 
 const lightCoreDefaults = (

@@ -1,13 +1,50 @@
 import { ZERO } from "@effect-three/core/numbers";
 
-import type { TslStage, TslTypeTag } from "#/types.ts";
+import type { TslIntVec2Tag, TslStage, TslTypeTag } from "#/types.ts";
 
 /** @hime5 effect-three.tsl.ast.barrier-scope */
 export type TslBarrierScope = "workgroup" | "storage";
 
 export type TslVectorTag = Extract<TslTypeTag, "vec2" | "vec3" | "vec4">;
 
+export type TslConstructTag = Extract<
+  TslTypeTag,
+  "vec2" | "vec3" | "vec4" | "ivec2" | "uvec2" | "uvec3" | "mat3" | "mat4"
+>;
+
 export type TslShaderStage = Exclude<TslStage, "compute">;
+
+/** @hime5 effect-three.tsl.ast.builtin-name */
+export type TslBuiltinName =
+  | "positionGeometry"
+  | "positionLocal"
+  | "positionWorld"
+  | "positionView"
+  | "positionViewDirection"
+  | "normalGeometry"
+  | "normalLocal"
+  | "normalWorld"
+  | "normalWorldGeometry"
+  | "normalView"
+  | "normalViewGeometry"
+  | "uv"
+  | "screenUV"
+  | "screenCoordinate"
+  | "screenSize"
+  | "globalId"
+  | "cameraPosition"
+  | "cameraNear"
+  | "cameraFar"
+  | "cameraViewMatrix"
+  | "cameraProjectionMatrix"
+  | "cameraWorldMatrix"
+  | "modelViewProjection"
+  | "output"
+  | "viewportTexture"
+  | "viewportDepthTexture"
+  | "viewportLinearDepth"
+  | "lightPosition"
+  | "lightShadowMatrix";
 
 /** @hime5 effect-three.tsl.ast.binary-op */
 export type TslBinaryOp =
@@ -24,6 +61,7 @@ export type TslBinaryOp =
   | "step"
   | "atan2"
   | "reflect"
+  | "distance"
   | "eq"
   | "neq"
   | "lt"
@@ -31,7 +69,12 @@ export type TslBinaryOp =
   | "gt"
   | "gte"
   | "and"
-  | "or";
+  | "or"
+  | "bitAnd"
+  | "bitOr"
+  | "bitXor"
+  | "shr"
+  | "shl";
 
 /** @hime5 effect-three.tsl.ast.unary-op */
 export type TslUnaryOp =
@@ -66,7 +109,24 @@ export type TslAst =
   | { readonly op: "attribute"; readonly type: TslTypeTag; readonly name: string }
   | { readonly op: "varying"; readonly type: TslTypeTag; readonly name: string }
   | { readonly op: "var"; readonly type: TslTypeTag; readonly name: string }
-  | { readonly op: "construct"; readonly type: TslVectorTag; readonly parts: readonly TslAst[] }
+  | {
+      readonly op: "builtin";
+      readonly type: TslTypeTag;
+      readonly name: TslBuiltinName;
+      readonly key?: string;
+    }
+  | { readonly op: "cast"; readonly type: TslTypeTag; readonly value: TslAst }
+  | {
+      readonly op: "construct";
+      readonly type: TslConstructTag;
+      readonly parts: readonly TslAst[];
+    }
+  | {
+      readonly op: "index";
+      readonly type: TslTypeTag;
+      readonly target: TslAst;
+      readonly index: TslAst;
+    }
   | {
       readonly op: "storage";
       readonly type: TslTypeTag;
@@ -74,6 +134,59 @@ export type TslAst =
       readonly index: TslAst;
     }
   | { readonly op: "texture"; readonly name: string; readonly uv: TslAst }
+  | {
+      readonly op: "texture-level";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly lod: TslAst;
+      readonly isCube?: boolean;
+      readonly layer?: TslAst;
+    }
+  | {
+      readonly op: "texture-grad";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly ddx: TslAst;
+      readonly ddy: TslAst;
+    }
+  | {
+      readonly op: "texture-gather";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly component: number;
+    }
+  | {
+      readonly op: "texture-load";
+      readonly name: string;
+      readonly coord: TslAst;
+      readonly lod?: TslAst;
+    }
+  | {
+      readonly op: "texture-compare";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly ref: TslAst;
+    }
+  | {
+      readonly op: "texture-size";
+      readonly type: TslIntVec2Tag;
+      readonly name: string;
+      readonly lod?: TslAst;
+      readonly isStorage?: boolean;
+    }
+  | {
+      readonly op: "texture-array";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly layer: TslAst;
+      readonly lod?: TslAst;
+    }
+  | {
+      readonly op: "texture-cube";
+      readonly name: string;
+      readonly dir: TslAst;
+      readonly lod?: TslAst;
+    }
   | {
       readonly op: "binary";
       readonly type: TslTypeTag;
@@ -126,6 +239,14 @@ export type TslStatement =
       readonly delta: TslAst;
     }
   | { readonly kind: "barrier"; readonly scope: TslBarrierScope }
+  | { readonly kind: "break" }
+  | { readonly kind: "discard" }
+  | {
+      readonly kind: "texture-store";
+      readonly name: string;
+      readonly coord: TslAst;
+      readonly value: TslAst;
+    }
   | {
       readonly kind: "if";
       readonly cond: TslAst;
@@ -137,6 +258,8 @@ export type TslStatement =
       readonly count: number;
       readonly indexName: string;
       readonly body: readonly TslStatement[];
+      readonly start?: TslAst;
+      readonly end?: TslAst;
     }
   | {
       readonly kind: "switch";
@@ -154,13 +277,28 @@ export interface TslFnDef {
   readonly body: readonly TslStatement[];
 }
 
+/** @hime5 effect-three.tsl.ast.binding-kind */
+export type TslBindingKind =
+  | "uniform"
+  | "uniform-array"
+  | "storage"
+  | "texture"
+  | "texture-array"
+  | "texture-cube"
+  | "texture-depth"
+  | "storage-texture"
+  | "sampler"
+  | "sampler-comparison";
+
 /** @hime5 effect-three.tsl.ast.binding */
 export interface TslBinding {
   readonly name: string;
-  readonly kind: "uniform" | "storage" | "texture" | "sampler";
+  readonly kind: TslBindingKind;
   readonly type: TslTypeTag;
   readonly bindingIndex: number;
   readonly atomic?: boolean;
+  readonly length?: number;
+  readonly format?: string;
 }
 
 /** @hime5 effect-three.tsl.ast.stage-io */

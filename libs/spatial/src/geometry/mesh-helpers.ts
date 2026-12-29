@@ -65,28 +65,63 @@ export const forEachTriangle = (
 export const bufferAttribute = (
   array: NumericTypedArray,
   itemSize: number,
-  options: Readonly<{ normalized?: boolean; usage?: BufferAttribute["usage"] }> = {},
-): BufferAttribute => ({
-  array,
-  itemSize,
-  normalized: options.normalized ?? false,
-  count: Math.floor(array.length / itemSize),
-  usage: options.usage ?? "static-draw",
-});
+  options: Readonly<{
+    normalized?: boolean;
+    usage?: BufferAttribute["usage"];
+    stepMode?: BufferAttribute["stepMode"];
+    dynamic?: boolean;
+  }> = {},
+): BufferAttribute => {
+  const usage = options.usage ?? "static-draw";
+  return {
+    array,
+    itemSize,
+    normalized: options.normalized ?? false,
+    count: Math.floor(array.length / itemSize),
+    usage,
+    stepMode: options.stepMode ?? "vertex",
+    dynamic: options.dynamic ?? usage === "dynamic-draw",
+  };
+};
+
+const mergeExtraAttributes = (
+  attributes: Readonly<Record<string, BufferAttribute>>,
+  extraAttributes?: Readonly<Record<string, BufferAttribute>>,
+): Readonly<Record<string, BufferAttribute>> => {
+  if (Predicate.isUndefined(extraAttributes)) {
+    return attributes;
+  }
+  return { ...attributes, ...extraAttributes };
+};
 
 export const bufferGeometry = (
   attributes: Readonly<Record<string, BufferAttribute>>,
   options: Readonly<{
+    extraAttributes?: Readonly<Record<string, BufferAttribute>>;
     index?: Option.Option<BufferAttribute>;
     groups?: readonly GeometryGroup[];
+    drawRange?: BufferGeometry["drawRange"];
+    instanceCount?: number;
   }> = {},
-): BufferGeometry => ({
-  attributes,
-  index: options.index ?? Option.none(),
-  groups: options.groups ?? [],
-  boundingBox: Option.none(),
-  boundingSphere: Option.none(),
-});
+): BufferGeometry => {
+  let result: BufferGeometry = {
+    attributes: mergeExtraAttributes(attributes, options.extraAttributes),
+    index: options.index ?? Option.none(),
+    groups: options.groups ?? [],
+    boundingBox: Option.none(),
+    boundingSphere: Option.none(),
+  };
+  if (Predicate.isNotUndefined(options.extraAttributes)) {
+    result = { ...result, extraAttributes: options.extraAttributes };
+  }
+  if (Predicate.isNotUndefined(options.drawRange)) {
+    result = { ...result, drawRange: options.drawRange };
+  }
+  if (Predicate.isNotUndefined(options.instanceCount)) {
+    result = { ...result, instanceCount: options.instanceCount };
+  }
+  return result;
+};
 
 export const computeBoundingBox = (geometry: BufferGeometry): ReturnType<typeof box3Empty> => {
   const pos = EffRecord.get(geometry.attributes, "position");

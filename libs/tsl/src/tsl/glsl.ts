@@ -1,19 +1,22 @@
-import { ZERO } from "@effect-three/core/numbers";
-import { Array as EffArray, Option } from "effect";
+import { Array as EffArray, Option, Predicate } from "effect";
 
-import type { TslStage, TslTypeTag } from "#/types.ts";
+import type { TslStage } from "#/types.ts";
 
 import type {
   TslAst,
   TslBarrierScope,
-  TslBinaryOp,
-  TslBinding,
   TslFnDef,
   TslProgram,
   TslStageIo,
   TslStatement,
-  TslUnaryOp,
 } from "./ast.ts";
+import {
+  GLSL_ES300_DIALECT,
+  GLSL_VULKAN_DIALECT,
+  emitGlslBinding,
+  glslType,
+} from "./glsl-dialect.ts";
+import { emitShaderBlockLines, emitShaderIfLines, resolveLoopBounds } from "./shared-texture.ts";
 import { astTypeOf, emitShaderExpr } from "./shared.ts";
 import type { ShaderExprDialect } from "./shared.ts";
 
@@ -21,128 +24,56 @@ import type { ShaderExprDialect } from "./shared.ts";
 interface GlslStmtContext {
   readonly isVulkan: boolean;
   readonly entryStage: Option.Option<TslStage>;
+  readonly dialect: ShaderExprDialect;
 }
 
-/** @hime5 effect-three.tsl.glsl.type-names */
-const GLSL_TYPES: Readonly<Record<TslTypeTag, string>> = {
-  float: "float",
-  int: "int",
-  uint: "uint",
-  bool: "bool",
-  vec2: "vec2",
-  vec3: "vec3",
-  vec4: "vec4",
-  mat3: "mat3",
-  mat4: "mat4",
-  void: "void",
-};
+export const emitGlslExpr = (ast: TslAst): string => emitShaderExpr(ast, GLSL_ES300_DIALECT);
 
-const glslType = (tag: TslTypeTag): string => GLSL_TYPES[tag];
-
-const glslUnaryName = (kind: TslUnaryOp): string => {
-  if (kind === "inverseSqrt") {
-    return "inversesqrt";
-  }
-  if (kind === "dpdx") {
-    return "dFdx";
-  }
-  if (kind === "dpdy") {
-    return "dFdy";
-  }
-  return kind;
-};
-
-const glslBinaryName = (kind: TslBinaryOp): string => {
-  if (kind === "atan2") {
-    return "atan";
-  }
-  return kind;
-};
-
-/** @hime5 effect-three.tsl.glsl.dialect */
-const GLSL_DIALECT: ShaderExprDialect = {
-  typeName: glslType,
-  intSuffix: "",
-  formatTexture: (name, uvCode) => `texture(${name}, ${uvCode})`,
-  formatSelect: (condCode, trueCode, falseCode) =>
-    `((${condCode}) ? (${trueCode}) : (${falseCode}))`,
-  formatVarying: (name) => name,
-  unaryName: glslUnaryName,
-  binaryName: glslBinaryName,
-};
-
-export const emitGlslExpr = (ast: TslAst): string => emitShaderExpr(ast, GLSL_DIALECT);
-
-const emitGlslUniform = (binding: TslBinding, isVulkan: boolean): string => {
+const dialectFor = (isVulkan: boolean): ShaderExprDialect => {
   if (isVulkan) {
-    return `layout(binding = ${binding.bindingIndex}) uniform ${binding.name}_ubo { ${glslType(binding.type)} ${binding.name}; };`;
+    return GLSL_VULKAN_DIALECT;
   }
-  return `uniform ${glslType(binding.type)} ${binding.name};`;
+  return GLSL_ES300_DIALECT;
 };
 
-const emitGlslStorage = (binding: TslBinding, isVulkan: boolean): string => {
-  if (!isVulkan) {
-    return "";
-  }
-  return `layout(std430, binding = ${binding.bindingIndex}) buffer ${binding.name}_buf { ${glslType(binding.type)} ${binding.name}[]; };`;
-};
-
-const emitGlslBinding = (binding: TslBinding, isVulkan: boolean): string => {
-  switch (binding.kind) {
-    case "uniform": {
-      return emitGlslUniform(binding, isVulkan);
-    }
-    case "texture": {
-      let prefix = "";
-      if (isVulkan) {
-        prefix = `layout(binding = ${binding.bindingIndex}) `;
-      }
-      return `${prefix}uniform sampler2D ${binding.name};`;
-    }
-    case "storage": {
-      return emitGlslStorage(binding, isVulkan);
-    }
-    case "sampler": {
-      return "";
-    }
-    default: {
-      return "";
-    }
-  }
-};
-
-const emitGlslBlock = (
-  stmts: readonly TslStatement[],
-  renderStmt: (stmt: TslStatement) => readonly string[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const stmt of stmts) {
-    out.push(...renderStmt(stmt));
-  }
-  return out;
-};
+const emitGlslBlock = emitShaderBlockLines;
 
 const emitGlslIf = (
   stmt: Extract<TslStatement, { readonly kind: "if" }>,
+  ctx: GlslStmtContext,
+  renderStmt: (node: TslStatement) => readonly string[],
+): readonly string[] => emitShaderIfLines(stmt, emitShaderExpr(stmt.cond, ctx.dialect), renderStmt);
+
+const emitGlslDynamicLoopHeader = (
+  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
+  ctx: GlslStmtContext,
+): string => {
+  const bounds = resolveLoopBounds(stmt, "", (node) => emitShaderExpr(node, ctx.dialect));
+  return `for (${glslType(bounds.idxType)} ${stmt.indexName} = ${bounds.startCode}; ${stmt.indexName} < ${bounds.endCode}; ${stmt.indexName}++) {`;
+};
+
+const emitGlslLoop = (
+  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
+  ctx: GlslStmtContext,
   renderStmt: (node: TslStatement) => readonly string[],
 ): readonly string[] => {
-  const inner = emitGlslBlock(stmt.thenBody, renderStmt);
-  const alt = emitGlslBlock(stmt.elseBody, renderStmt);
-  if (alt.length === ZERO) {
-    return [`if (${emitGlslExpr(stmt.cond)}) {`, ...inner, "}"];
+  let header = `for (uint ${stmt.indexName} = 0u; ${stmt.indexName} < ${stmt.count}u; ${stmt.indexName}++) {`;
+  if (Predicate.isNotUndefined(stmt.start) || Predicate.isNotUndefined(stmt.end)) {
+    header = emitGlslDynamicLoopHeader(stmt, ctx);
   }
-  return [`if (${emitGlslExpr(stmt.cond)}) {`, ...inner, "} else {", ...alt, "}"];
+  return [header, ...emitGlslBlock(stmt.body, renderStmt), "}"];
 };
 
 const emitGlslSwitch = (
   stmt: Extract<TslStatement, { readonly kind: "switch" }>,
+  ctx: GlslStmtContext,
   renderStmt: (node: TslStatement) => readonly string[],
 ): readonly string[] => {
   let suffix = "";
   if (astTypeOf(stmt.expr) === "uint") {
     suffix = "u";
   }
-  const lines: string[] = [`switch (${emitGlslExpr(stmt.expr)}) {`];
+  const lines: string[] = [`switch (${emitShaderExpr(stmt.expr, ctx.dialect)}) {`];
   for (const branch of stmt.cases) {
     lines.push(
       `case ${branch.match}${suffix}:`,
@@ -166,56 +97,71 @@ const emitGlslBarrier = (scope: TslBarrierScope, isVulkan: boolean): readonly st
 
 const emitGlslAtomicAdd = (
   stmt: Extract<TslStatement, { readonly kind: "atomic-add" }>,
-  isVulkan: boolean,
+  ctx: GlslStmtContext,
 ): readonly string[] => {
-  if (!isVulkan) {
+  if (!ctx.isVulkan) {
     return [];
   }
-  return [`atomicAdd(${stmt.buffer}[${emitGlslExpr(stmt.index)}], ${emitGlslExpr(stmt.delta)});`];
+  return [
+    `atomicAdd(${stmt.buffer}[${emitShaderExpr(stmt.index, ctx.dialect)}], ${emitShaderExpr(stmt.delta, ctx.dialect)});`,
+  ];
+};
+
+const emitGlslTextureStore = (
+  stmt: Extract<TslStatement, { readonly kind: "texture-store" }>,
+  ctx: GlslStmtContext,
+): readonly string[] => {
+  if (!ctx.isVulkan) {
+    return [];
+  }
+  return [
+    `imageStore(${stmt.name}, ivec2(${emitShaderExpr(stmt.coord, ctx.dialect)}), ${emitShaderExpr(stmt.value, ctx.dialect)});`,
+  ];
 };
 
 const emitGlslReturn = (
   stmt: Extract<TslStatement, { readonly kind: "return" }>,
   ctx: GlslStmtContext,
 ): readonly string[] => {
+  const valCode = emitShaderExpr(stmt.value, ctx.dialect);
   if (Option.isNone(ctx.entryStage)) {
-    return [`return ${emitGlslExpr(stmt.value)};`];
+    return [`return ${valCode};`];
   }
   if (ctx.entryStage.value === "vertex") {
-    return [`gl_Position = ${emitGlslExpr(stmt.value)};`, "return;"];
+    return [`gl_Position = ${valCode};`, "return;"];
   }
   if (ctx.entryStage.value === "fragment") {
-    return [`fragColor = ${emitGlslExpr(stmt.value)};`, "return;"];
+    return [`fragColor = ${valCode};`, "return;"];
   }
   return ["return;"];
 };
 
-const emitGlslStmtLines = (stmt: TslStatement, ctx: GlslStmtContext): readonly string[] => {
+type GlslSimpleStmt = Exclude<TslStatement, { readonly kind: "if" | "loop" | "switch" }>;
+
+const emitGlslSimpleStmt = (stmt: GlslSimpleStmt, ctx: GlslStmtContext): readonly string[] => {
   switch (stmt.kind) {
     case "let": {
-      return [`${glslType(astTypeOf(stmt.value))} ${stmt.name} = ${emitGlslExpr(stmt.value)};`];
-    }
-    case "assign": {
-      return [`${stmt.target} = ${emitGlslExpr(stmt.value)};`];
-    }
-    case "if": {
-      return emitGlslIf(stmt, (node) => emitGlslStmtLines(node, ctx));
-    }
-    case "loop": {
       return [
-        `for (uint ${stmt.indexName} = 0u; ${stmt.indexName} < ${stmt.count}u; ${stmt.indexName}++) {`,
-        ...emitGlslBlock(stmt.body, (node) => emitGlslStmtLines(node, ctx)),
-        "}",
+        `${glslType(astTypeOf(stmt.value))} ${stmt.name} = ${emitShaderExpr(stmt.value, ctx.dialect)};`,
       ];
     }
-    case "switch": {
-      return emitGlslSwitch(stmt, (node) => emitGlslStmtLines(node, ctx));
+    case "assign": {
+      return [`${stmt.target} = ${emitShaderExpr(stmt.value, ctx.dialect)};`];
+    }
+    case "break": {
+      return ["break;"];
+    }
+    case "discard": {
+      return ["discard;"];
+    }
+    case "texture-store": {
+      return emitGlslTextureStore(stmt, ctx);
     }
     case "barrier": {
       return emitGlslBarrier(stmt.scope, ctx.isVulkan);
     }
     case "atomic-add": {
-      return emitGlslAtomicAdd(stmt, ctx.isVulkan);
+      return emitGlslAtomicAdd(stmt, ctx);
     }
     case "return": {
       return emitGlslReturn(stmt, ctx);
@@ -226,16 +172,33 @@ const emitGlslStmtLines = (stmt: TslStatement, ctx: GlslStmtContext): readonly s
   }
 };
 
+const emitGlslStmtLines = (stmt: TslStatement, ctx: GlslStmtContext): readonly string[] => {
+  const render = (node: TslStatement): readonly string[] => emitGlslStmtLines(node, ctx);
+  if (stmt.kind === "if") {
+    return emitGlslIf(stmt, ctx, render);
+  }
+  if (stmt.kind === "loop") {
+    return emitGlslLoop(stmt, ctx, render);
+  }
+  if (stmt.kind === "switch") {
+    return emitGlslSwitch(stmt, ctx, render);
+  }
+  return emitGlslSimpleStmt(stmt, ctx);
+};
+
 const emitGlslHelper = (helper: TslFnDef, isVulkan: boolean): readonly string[] => {
   const params: string[] = [];
   for (const param of helper.params) {
     params.push(`${glslType(param.type)} ${param.name}`);
   }
+  const helperCtx: GlslStmtContext = {
+    isVulkan,
+    entryStage: Option.none(),
+    dialect: dialectFor(isVulkan),
+  };
   return [
     `${glslType(helper.returnType)} ${helper.name}(${EffArray.join(params, ", ")}) {`,
-    ...emitGlslBlock(helper.body, (node) =>
-      emitGlslStmtLines(node, { isVulkan, entryStage: Option.none() }),
-    ),
+    ...emitGlslBlock(helper.body, (node) => emitGlslStmtLines(node, helperCtx)),
     "}",
   ];
 };
@@ -297,20 +260,32 @@ const emitGlslHeaderLines = (program: TslProgram, header: string, isVulkan: bool
   return lines;
 };
 
+const emitGlslOutputLines = (
+  program: TslProgram,
+  dialect: ShaderExprDialect,
+): readonly string[] => {
+  if (program.stage === "vertex") {
+    return [`gl_Position = ${emitShaderExpr(program.output, dialect)};`];
+  }
+  if (program.stage === "fragment") {
+    return [`fragColor = ${emitShaderExpr(program.output, dialect)};`];
+  }
+  return [];
+};
+
 const emitGlslBody = (program: TslProgram, header: string, isVulkan: boolean): string => {
-  const render = (node: TslStatement): readonly string[] =>
-    emitGlslStmtLines(node, { isVulkan, entryStage: Option.some(program.stage) });
+  const dialect = dialectFor(isVulkan);
+  const ctx: GlslStmtContext = { isVulkan, entryStage: Option.some(program.stage), dialect };
   const lines = emitGlslHeaderLines(program, header, isVulkan);
   for (const helper of program.helpers) {
     lines.push(...emitGlslHelper(helper, isVulkan));
   }
-  lines.push("void main() {", ...emitGlslBlock(program.statements, render));
-  if (program.stage === "vertex") {
-    lines.push(`gl_Position = ${emitGlslExpr(program.output)};`);
-  } else if (program.stage === "fragment") {
-    lines.push(`fragColor = ${emitGlslExpr(program.output)};`);
-  }
-  lines.push("}");
+  lines.push(
+    "void main() {",
+    ...emitGlslBlock(program.statements, (node) => emitGlslStmtLines(node, ctx)),
+    ...emitGlslOutputLines(program, dialect),
+    "}",
+  );
   return EffArray.join(lines, "\n");
 };
 

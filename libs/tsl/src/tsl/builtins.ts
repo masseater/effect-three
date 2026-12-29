@@ -1,0 +1,245 @@
+import { FOUR, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { Predicate } from "effect";
+
+import type { TslTypeTag } from "#/types.ts";
+
+import { exprOf } from "./ast.ts";
+import type { TslBuiltinName } from "./ast.ts";
+import type { TslInput } from "./coerce.ts";
+import { ensureFluent, tslFloat, tslUInt, tslVec2, tslVec3 } from "./constructors.ts";
+import type { TslExpr, TslTextureHandle } from "./fluent-types.ts";
+import { tslExpr } from "./fluent.ts";
+import { tslClamp, tslDot, tslExp2, tslFract, tslMax, tslMin } from "./math-fluent.ts";
+import { tslTexture } from "./resources.ts";
+
+/** @hime5 effect-three.tsl.builtins.luma-red */
+const LUMA_RED = 0.2126;
+
+/** @hime5 effect-three.tsl.builtins.luma-green */
+const LUMA_GREEN = 0.7152;
+
+/** @hime5 effect-three.tsl.builtins.luma-blue */
+const LUMA_BLUE = 0.0722;
+
+/** @hime5 effect-three.tsl.builtins.ign-scale */
+const IGN_SCALE = 52.9829189;
+
+/** @hime5 effect-three.tsl.builtins.ign-x */
+const IGN_X = 0.06711056;
+
+/** @hime5 effect-three.tsl.builtins.ign-y */
+const IGN_Y = 0.00583715;
+
+/** @hime5 effect-three.tsl.builtins.pcg-mul-a */
+const PCG_MUL_A = 747_796_405;
+
+/** @hime5 effect-three.tsl.builtins.pcg-inc */
+const PCG_INC = 2_891_336_453;
+
+/** @hime5 effect-three.tsl.builtins.pcg-shift-a */
+const PCG_SHIFT_A = 28;
+
+/** @hime5 effect-three.tsl.builtins.pcg-mul-b */
+const PCG_MUL_B = 277_803_737;
+
+/** @hime5 effect-three.tsl.builtins.pcg-shift-b */
+const PCG_SHIFT_B = 22;
+
+/** @hime5 effect-three.tsl.builtins.pcg-u32-range */
+const PCG_U32_RANGE = 4_294_967_296;
+
+/** @hime5 effect-three.tsl.builtins.pcg-inv-u32 */
+const PCG_INV_U32 = ONE / PCG_U32_RANGE;
+
+/** @hime5 effect-three.tsl.builtins.dfg-c0 */
+const DFG_C0 = NEG_ONE;
+
+/** @hime5 effect-three.tsl.builtins.dfg-c1 */
+const DFG_C1 = -0.0275;
+
+/** @hime5 effect-three.tsl.builtins.dfg-c2 */
+const DFG_C2 = -0.572;
+
+/** @hime5 effect-three.tsl.builtins.dfg-c3 */
+const DFG_C3 = 0.022;
+
+/** @hime5 effect-three.tsl.builtins.dfg-b0 */
+const DFG_B0 = ONE;
+
+/** @hime5 effect-three.tsl.builtins.dfg-b1 */
+const DFG_B1 = 0.0425;
+
+/** @hime5 effect-three.tsl.builtins.dfg-b2 */
+const DFG_B2 = 1.04;
+
+/** @hime5 effect-three.tsl.builtins.dfg-b3 */
+const DFG_B3 = -0.04;
+
+/** @hime5 effect-three.tsl.builtins.dfg-exp */
+const DFG_EXP = -9.28;
+
+/** @hime5 effect-three.tsl.builtins.dfg-min-term */
+const DFG_MIN_TERM = -1.04;
+
+/** @hime5 effect-three.tsl.builtins.dfg-min-rough */
+const DFG_MIN_ROUGH = 0.045;
+
+const stageBuiltin = <TTag extends TslTypeTag>(
+  type: TTag,
+  name: TslBuiltinName,
+  key?: string,
+): TslExpr<TTag> => {
+  if (Predicate.isNotUndefined(key) && key !== "") {
+    return tslExpr(exprOf(type, { op: "builtin", type, name, key }));
+  }
+  return tslExpr(exprOf(type, { op: "builtin", type, name }));
+};
+
+const objectLightKey = (light: Readonly<Record<string, unknown>>): string => {
+  if ("name" in light && Predicate.isString(light["name"]) && light["name"] !== "") {
+    return light["name"];
+  }
+  if ("id" in light && Predicate.isString(light["id"])) {
+    return light["id"];
+  }
+  if ("id" in light && Predicate.isNumber(light["id"])) {
+    return String(light["id"]);
+  }
+  return "";
+};
+
+const lightKeyOf = (light?: unknown): string => {
+  if (Predicate.isString(light) && light !== "") {
+    return light;
+  }
+  if (Predicate.isObject(light)) {
+    return objectLightKey(light);
+  }
+  return "";
+};
+
+export const tslPositionGeometry = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionGeometry");
+
+export const tslPositionLocal = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionLocal");
+
+export const tslPositionWorld = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionWorld");
+
+export const tslPositionView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionView");
+
+export const tslPositionViewDirection = (): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "positionViewDirection");
+
+export const tslNormalGeometry = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normalGeometry");
+
+export const tslNormalLocal = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normalLocal");
+
+export const tslNormalWorld = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normalWorld");
+
+export const tslNormalWorldGeometry = (): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "normalWorldGeometry");
+
+export const tslNormalView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normalView");
+
+export const tslNormalViewGeometry = (): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "normalViewGeometry");
+
+export const tslUv = (): TslExpr<"vec2"> => stageBuiltin("vec2", "uv");
+
+export const tslScreenUV = (): TslExpr<"vec2"> => stageBuiltin("vec2", "screenUV");
+
+export const tslScreenCoordinate = (): TslExpr<"vec4"> => stageBuiltin("vec4", "screenCoordinate");
+
+export const tslScreenSize = (): TslExpr<"vec2"> => stageBuiltin("vec2", "screenSize");
+
+export const tslGlobalId = (): TslExpr<"uvec3"> => stageBuiltin("uvec3", "globalId");
+
+export const tslCameraPosition = (): TslExpr<"vec3"> => stageBuiltin("vec3", "cameraPosition");
+
+export const tslCameraNear = (): TslExpr<"float"> => stageBuiltin("float", "cameraNear");
+
+export const tslCameraFar = (): TslExpr<"float"> => stageBuiltin("float", "cameraFar");
+
+export const tslCameraViewMatrix = (): TslExpr<"mat4"> => stageBuiltin("mat4", "cameraViewMatrix");
+
+export const tslCameraProjectionMatrix = (): TslExpr<"mat4"> =>
+  stageBuiltin("mat4", "cameraProjectionMatrix");
+
+export const tslCameraWorldMatrix = (): TslExpr<"mat4"> =>
+  stageBuiltin("mat4", "cameraWorldMatrix");
+
+export const tslModelViewProjection = (): TslExpr<"vec4"> =>
+  stageBuiltin("vec4", "modelViewProjection");
+
+export const tslOutput = (): TslExpr<"vec4"> => stageBuiltin("vec4", "output");
+
+export const tslViewportTexture = (uv?: TslInput): TslTextureHandle => {
+  let coord: TslInput = tslScreenUV();
+  if (Predicate.isNotUndefined(uv)) {
+    coord = uv;
+  }
+  return tslTexture("tsl_viewport_texture", coord);
+};
+
+export const tslViewportDepthTexture = (uv?: TslInput): TslExpr<"float"> => {
+  let coord: TslInput = tslScreenUV();
+  if (Predicate.isNotUndefined(uv)) {
+    coord = uv;
+  }
+  const sampled = tslTexture("tsl_viewport_depth_texture", coord);
+  return tslExpr(exprOf("float", { op: "swizzle", type: "float", target: sampled.ast, mask: "x" }));
+};
+
+export const tslViewportLinearDepth = (): TslExpr<"float"> =>
+  stageBuiltin("float", "viewportLinearDepth");
+
+export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "lightPosition", lightKeyOf(light));
+
+export const tslLightShadowMatrix = (light?: unknown): TslExpr<"mat4"> =>
+  stageBuiltin("mat4", "lightShadowMatrix", lightKeyOf(light));
+
+export const tslPi = (): TslExpr<"float"> => tslFloat(Math.PI);
+
+export const tslLuminance = (rgb: TslInput, coeffs?: TslInput): TslExpr<"float"> => {
+  let weights: TslInput = tslVec3(LUMA_RED, LUMA_GREEN, LUMA_BLUE);
+  if (Predicate.isNotUndefined(coeffs)) {
+    weights = coeffs;
+  }
+  return tslDot(rgb, weights);
+};
+
+export const tslPackNormalToRGB = (norm: TslInput): TslExpr<"vec3"> =>
+  tslVec3(ensureFluent(norm, "vec3").mul(HALF).add(HALF));
+
+export const tslUnpackRGBToNormal = (rgb: TslInput): TslExpr<"vec3"> =>
+  tslVec3(ensureFluent(rgb, "vec3").mul(TWO).sub(ONE));
+
+export const tslInterleavedGradientNoise = (coord: TslInput): TslExpr<"float"> => {
+  const projected = tslDot(coord, tslVec2(IGN_X, IGN_Y));
+  return tslFloat(tslFract(tslFract(projected).mul(IGN_SCALE)));
+};
+
+export const tslHash = (seed: TslInput): TslExpr<"float"> => {
+  const state = tslUInt(seed).mul(PCG_MUL_A).add(PCG_INC);
+  const shift = state.shiftRight(PCG_SHIFT_A).add(FOUR);
+  const word = state.shiftRight(shift).bitXor(state).mul(PCG_MUL_B);
+  const res = word.shiftRight(PCG_SHIFT_B).bitXor(word);
+  return tslFloat(tslFloat(res).mul(PCG_INV_U32));
+};
+
+export const tslDfgLut = (
+  spec: Readonly<{ roughness: TslInput; dotNV: TslInput }>,
+): TslExpr<"vec2"> => {
+  const rough = tslClamp(tslFloat(spec.roughness), DFG_MIN_ROUGH, ONE);
+  const dotNv = tslClamp(tslFloat(spec.dotNV), ZERO, ONE);
+  const r0 = rough.mul(DFG_C0).add(DFG_B0);
+  const r1 = rough.mul(DFG_C1).add(DFG_B1);
+  const r2 = rough.mul(DFG_C2).add(DFG_B2);
+  const r3 = rough.mul(DFG_C3).add(DFG_B3);
+  const a004 = tslMin(r0.mul(r0), tslExp2(dotNv.mul(DFG_EXP)))
+    .mul(r0)
+    .add(r1);
+  const scale = tslMax(ZERO, a004.mul(DFG_MIN_TERM).add(r2));
+  const bias = tslMax(ZERO, a004.mul(-DFG_MIN_TERM).add(r3));
+  return tslVec2(scale, bias);
+};

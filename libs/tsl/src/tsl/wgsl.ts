@@ -1,21 +1,26 @@
 import { ZERO } from "@effect-three/core/numbers";
-import { Array as EffArray } from "effect";
-
-import type { TslTypeTag } from "#/types.ts";
+import { Array as EffArray, Predicate } from "effect";
 
 import type {
   TslAst,
   TslBarrierScope,
-  TslBinaryOp,
-  TslBinding,
+  TslBuiltinName,
   TslFnDef,
   TslProgram,
   TslStageIo,
   TslStatement,
-  TslUnaryOp,
 } from "./ast.ts";
+import {
+  collectHelperBuiltins,
+  collectProgramBuiltins,
+  emitShaderBlockLines,
+  emitShaderIfLines,
+  resolveLoopBounds,
+  stmtChildBlocks,
+} from "./shared-texture.ts";
 import { collectStageIoNames, emitShaderExpr } from "./shared.ts";
 import type { ShaderExprDialect } from "./shared.ts";
+import { WGSL_DIALECT, emitWgslBinding, wgslType } from "./wgsl-dialect.ts";
 
 /** @hime5 effect-three.tsl.wgsl.stmt-ctx */
 interface WgslStmtContext {
@@ -29,66 +34,7 @@ interface WgslStmtContext {
 /** @hime5 effect-three.tsl.wgsl.empty-set */
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
 
-/** @hime5 effect-three.tsl.wgsl.type-names */
-const WGSL_TYPES: Readonly<Record<TslTypeTag, string>> = {
-  float: "f32",
-  int: "i32",
-  uint: "u32",
-  bool: "bool",
-  vec2: "vec2<f32>",
-  vec3: "vec3<f32>",
-  vec4: "vec4<f32>",
-  mat3: "mat3x3<f32>",
-  mat4: "mat4x4<f32>",
-  void: "void",
-};
-
-const wgslType = (tag: TslTypeTag): string => WGSL_TYPES[tag];
-
-const wgslUnaryName = (kind: TslUnaryOp): string => kind;
-
-const wgslBinaryName = (kind: TslBinaryOp): string => kind;
-
-/** @hime5 effect-three.tsl.wgsl.dialect */
-const WGSL_DIALECT: ShaderExprDialect = {
-  typeName: wgslType,
-  intSuffix: "i",
-  formatTexture: (name, uvCode) => `textureSample(${name}, ${name}_sampler, ${uvCode})`,
-  formatSelect: (condCode, trueCode, falseCode) => `select(${falseCode}, ${trueCode}, ${condCode})`,
-  formatVarying: (name) => name,
-  unaryName: wgslUnaryName,
-  binaryName: wgslBinaryName,
-};
-
 export const emitWgslExpr = (ast: TslAst): string => emitShaderExpr(ast, WGSL_DIALECT);
-
-const wgslStorageElement = (binding: TslBinding): string => {
-  if (binding.atomic === true) {
-    return `atomic<${wgslType(binding.type)}>`;
-  }
-  return wgslType(binding.type);
-};
-
-const emitWgslBinding = (binding: TslBinding): string => {
-  const prefix = `@group(0) @binding(${binding.bindingIndex})`;
-  switch (binding.kind) {
-    case "uniform": {
-      return `${prefix} var<uniform> ${binding.name}: ${wgslType(binding.type)};`;
-    }
-    case "storage": {
-      return `${prefix} var<storage, read_write> ${binding.name}: array<${wgslStorageElement(binding)}>;`;
-    }
-    case "texture": {
-      return `${prefix} var ${binding.name}: texture_2d<f32>;`;
-    }
-    case "sampler": {
-      return `${prefix} var ${binding.name}: sampler;`;
-    }
-    default: {
-      return "";
-    }
-  }
-};
 
 const emitWgslBarrier = (scope: TslBarrierScope): string => {
   if (scope === "workgroup") {
@@ -97,66 +43,45 @@ const emitWgslBarrier = (scope: TslBarrierScope): string => {
   return "storageBarrier();";
 };
 
-const switchBranchLists = (
-  stmt: Extract<TslStatement, { readonly kind: "switch" }>,
-): readonly (readonly TslStatement[])[] => {
-  const out: (readonly TslStatement[])[] = [];
-  for (const branch of stmt.cases) {
-    out.push(branch.body);
-  }
-  out.push(stmt.fallback);
-  return out;
-};
-
-const childStatementLists = (stmt: TslStatement): readonly (readonly TslStatement[])[] => {
-  if (stmt.kind === "if") {
-    return [stmt.thenBody, stmt.elseBody];
-  }
-  if (stmt.kind === "loop") {
-    return [stmt.body];
-  }
-  if (stmt.kind === "switch") {
-    return switchBranchLists(stmt);
-  }
-  return [];
-};
-
 const collectAssignedNames = (stmts: readonly TslStatement[]): readonly string[] => {
   const names: string[] = [];
   for (const stmt of stmts) {
     if (stmt.kind === "assign") {
       names.push(stmt.target);
     }
-    for (const nested of childStatementLists(stmt)) {
+    for (const nested of stmtChildBlocks(stmt)) {
       names.push(...collectAssignedNames(nested));
     }
   }
   return names;
 };
 
-const emitWgslBlock = (
-  stmts: readonly TslStatement[],
-  renderStmt: (stmt: TslStatement) => readonly string[],
-): readonly string[] => {
-  const lines: string[] = [];
-  for (const item of stmts) {
-    lines.push(...renderStmt(item));
-  }
-  return lines;
-};
+const emitWgslBlock = emitShaderBlockLines;
 
 const emitWgslIf = (
   stmt: Extract<TslStatement, { readonly kind: "if" }>,
   ctx: WgslStmtContext,
   renderStmt: (node: TslStatement) => readonly string[],
+): readonly string[] => emitShaderIfLines(stmt, emitShaderExpr(stmt.cond, ctx.dialect), renderStmt);
+
+const emitWgslDynamicLoopHeader = (
+  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
+  ctx: WgslStmtContext,
+): string => {
+  const bounds = resolveLoopBounds(stmt, "i", (node) => emitShaderExpr(node, ctx.dialect));
+  return `for (var ${stmt.indexName}: ${wgslType(bounds.idxType)} = ${bounds.startCode}; ${stmt.indexName} < ${bounds.endCode}; ${stmt.indexName} = ${stmt.indexName} + 1${bounds.suffix}) {`;
+};
+
+const emitWgslLoop = (
+  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
+  ctx: WgslStmtContext,
+  renderStmt: (node: TslStatement) => readonly string[],
 ): readonly string[] => {
-  const inner = emitWgslBlock(stmt.thenBody, renderStmt);
-  const alt = emitWgslBlock(stmt.elseBody, renderStmt);
-  const condCode = emitShaderExpr(stmt.cond, ctx.dialect);
-  if (alt.length === ZERO) {
-    return [`if (${condCode}) {`, ...inner, "}"];
+  let header = `for (var ${stmt.indexName} = 0u; ${stmt.indexName} < ${stmt.count}u; ${stmt.indexName} = ${stmt.indexName} + 1u) {`;
+  if (Predicate.isNotUndefined(stmt.start) || Predicate.isNotUndefined(stmt.end)) {
+    header = emitWgslDynamicLoopHeader(stmt, ctx);
   }
-  return [`if (${condCode}) {`, ...inner, "} else {", ...alt, "}"];
+  return [header, ...emitWgslBlock(stmt.body, renderStmt), "}"];
 };
 
 const emitWgslSwitch = (
@@ -209,6 +134,8 @@ const emitWgslReturn = (
 
 type WgslControlStmt = Extract<TslStatement, { readonly kind: "if" | "loop" | "switch" }>;
 
+type WgslSimpleStmt = Exclude<TslStatement, WgslControlStmt>;
+
 const emitWgslControlStmt = (
   stmt: WgslControlStmt,
   ctx: WgslStmtContext,
@@ -219,11 +146,7 @@ const emitWgslControlStmt = (
       return emitWgslIf(stmt, ctx, render);
     }
     case "loop": {
-      return [
-        `for (var ${stmt.indexName} = 0u; ${stmt.indexName} < ${stmt.count}u; ${stmt.indexName} = ${stmt.indexName} + 1u) {`,
-        ...emitWgslBlock(stmt.body, render),
-        "}",
-      ];
+      return emitWgslLoop(stmt, ctx, render);
     }
     case "switch": {
       return emitWgslSwitch(stmt, ctx, render);
@@ -234,13 +157,24 @@ const emitWgslControlStmt = (
   }
 };
 
-const emitWgslStmtLines = (stmt: TslStatement, ctx: WgslStmtContext): readonly string[] => {
+const emitWgslSimpleStmt = (stmt: WgslSimpleStmt, ctx: WgslStmtContext): readonly string[] => {
   switch (stmt.kind) {
     case "let": {
       return [emitWgslLet(stmt, ctx)];
     }
     case "assign": {
       return [emitWgslAssign(stmt, ctx)];
+    }
+    case "break": {
+      return ["break;"];
+    }
+    case "discard": {
+      return ["discard;"];
+    }
+    case "texture-store": {
+      return [
+        `textureStore(${stmt.name}, ${emitShaderExpr(stmt.coord, ctx.dialect)}, ${emitShaderExpr(stmt.value, ctx.dialect)});`,
+      ];
     }
     case "atomic-add": {
       return [
@@ -250,11 +184,6 @@ const emitWgslStmtLines = (stmt: TslStatement, ctx: WgslStmtContext): readonly s
     case "barrier": {
       return [emitWgslBarrier(stmt.scope)];
     }
-    case "if":
-    case "loop":
-    case "switch": {
-      return emitWgslControlStmt(stmt, ctx, (node) => emitWgslStmtLines(node, ctx));
-    }
     case "return": {
       return emitWgslReturn(stmt, ctx);
     }
@@ -262,6 +191,13 @@ const emitWgslStmtLines = (stmt: TslStatement, ctx: WgslStmtContext): readonly s
       return [];
     }
   }
+};
+
+const emitWgslStmtLines = (stmt: TslStatement, ctx: WgslStmtContext): readonly string[] => {
+  if (stmt.kind === "if" || stmt.kind === "loop" || stmt.kind === "switch") {
+    return emitWgslControlStmt(stmt, ctx, (node) => emitWgslStmtLines(node, ctx));
+  }
+  return emitWgslSimpleStmt(stmt, ctx);
 };
 
 const hasVertexStageIo = (program: TslProgram): boolean => {
@@ -302,27 +238,76 @@ const emitWgslVertexHeader = (program: TslProgram): string => {
   return `@vertex fn ${program.entryName}() -> VertexOutput {`;
 };
 
-const emitWgslFragmentHeader = (program: TslProgram): string => {
-  const varyings = program.varyings ?? [];
-  if (varyings.length === ZERO) {
-    return `@fragment fn ${program.entryName}() -> @location(0) vec4<f32> {`;
-  }
+/** @hime5 effect-three.tsl.wgsl.builtin-sets */
+interface WgslBuiltinSets {
+  readonly all: ReadonlySet<TslBuiltinName>;
+  readonly helpers: ReadonlySet<TslBuiltinName>;
+}
+
+const emitWgslFragmentHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
   const params: string[] = [];
-  for (const item of varyings) {
+  if (sets.all.has("screenCoordinate")) {
+    let paramName = "tsl_screen_coord";
+    if (sets.helpers.has("screenCoordinate")) {
+      paramName = "in_tsl_screen_coord";
+    }
+    params.push(`@builtin(position) ${paramName}: vec4<f32>`);
+  }
+  for (const item of program.varyings ?? []) {
     params.push(`@location(${item.location}) ${item.name}: ${wgslType(item.type)}`);
   }
   return `@fragment fn ${program.entryName}(${EffArray.join(params, ", ")}) -> @location(0) vec4<f32> {`;
 };
 
-const wgslEntryHeader = (program: TslProgram): string => {
+const emitWgslComputeHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
+  const [wx, wy, wz] = program.workgroupSize;
+  let param = "";
+  if (sets.all.has("globalId")) {
+    let paramName = "tsl_global_id";
+    if (sets.helpers.has("globalId")) {
+      paramName = "in_tsl_global_id";
+    }
+    param = `@builtin(global_invocation_id) ${paramName}: vec3<u32>`;
+  }
+  return `@compute @workgroup_size(${wx}, ${wy}, ${wz}) fn ${program.entryName}(${param}) {`;
+};
+
+const wgslEntryHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
   if (program.stage === "compute") {
-    const [wx, wy, wz] = program.workgroupSize;
-    return `@compute @workgroup_size(${wx}, ${wy}, ${wz}) fn ${program.entryName}() {`;
+    return emitWgslComputeHeader(program, sets);
   }
   if (program.stage === "vertex") {
     return emitWgslVertexHeader(program);
   }
-  return emitWgslFragmentHeader(program);
+  return emitWgslFragmentHeader(program, sets);
+};
+
+const wgslPrivateBuiltinDecls = (
+  program: TslProgram,
+  helperBuiltins: ReadonlySet<TslBuiltinName>,
+): readonly string[] => {
+  const decls: string[] = [];
+  if (program.stage === "fragment" && helperBuiltins.has("screenCoordinate")) {
+    decls.push("var<private> tsl_screen_coord: vec4<f32>;");
+  }
+  if (program.stage === "compute" && helperBuiltins.has("globalId")) {
+    decls.push("var<private> tsl_global_id: vec3<u32>;");
+  }
+  return decls;
+};
+
+const wgslPrivateBuiltinInits = (
+  program: TslProgram,
+  helperBuiltins: ReadonlySet<TslBuiltinName>,
+): readonly string[] => {
+  const inits: string[] = [];
+  if (program.stage === "fragment" && helperBuiltins.has("screenCoordinate")) {
+    inits.push("tsl_screen_coord = in_tsl_screen_coord;");
+  }
+  if (program.stage === "compute" && helperBuiltins.has("globalId")) {
+    inits.push("tsl_global_id = in_tsl_global_id;");
+  }
+  return inits;
 };
 
 const makeVertexIoDialect = (varyingTargets: ReadonlySet<string>): ShaderExprDialect => ({
@@ -357,7 +342,10 @@ const collectWgslVertexIoBody = (program: TslProgram): readonly string[] => {
   return lines;
 };
 
-const collectWgslBody = (program: TslProgram): readonly string[] => {
+const collectWgslBody = (
+  program: TslProgram,
+  helperBuiltins: ReadonlySet<TslBuiltinName>,
+): readonly string[] => {
   if (hasVertexStageIo(program)) {
     return collectWgslVertexIoBody(program);
   }
@@ -369,6 +357,7 @@ const collectWgslBody = (program: TslProgram): readonly string[] => {
     dialect: WGSL_DIALECT,
   };
   const lines: string[] = [
+    ...wgslPrivateBuiltinInits(program, helperBuiltins),
     ...emitWgslBlock(program.statements, (node) => emitWgslStmtLines(node, ctx)),
   ];
   if (program.stage !== "compute") {
@@ -396,20 +385,30 @@ const emitWgslHelper = (helper: TslFnDef): readonly string[] => {
   ];
 };
 
-export const compileWgsl = (program: TslProgram): string => {
+const emitWgslModulePrefix = (program: TslProgram, sets: WgslBuiltinSets): string[] => {
   const lines: string[] = [];
   for (const binding of program.bindings) {
     lines.push(emitWgslBinding(binding));
   }
+  lines.push(...wgslPrivateBuiltinDecls(program, sets.helpers));
   if (hasVertexStageIo(program)) {
     lines.push(
       ...emitWgslVertexInputStruct(program.attributes ?? []),
       ...emitWgslVertexOutputStruct(program.varyings ?? []),
     );
   }
+  return lines;
+};
+
+export const compileWgsl = (program: TslProgram): string => {
+  const sets: WgslBuiltinSets = {
+    all: collectProgramBuiltins(program),
+    helpers: collectHelperBuiltins(program.helpers),
+  };
+  const lines = emitWgslModulePrefix(program, sets);
   for (const helper of program.helpers) {
     lines.push(...emitWgslHelper(helper));
   }
-  lines.push(wgslEntryHeader(program), ...collectWgslBody(program), "}");
+  lines.push(wgslEntryHeader(program, sets), ...collectWgslBody(program, sets.helpers), "}");
   return EffArray.join(lines, "\n");
 };

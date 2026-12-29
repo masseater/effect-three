@@ -30,6 +30,7 @@ import type { Mat3, Mat4, MaterialDescriptor, TextureDescriptor, Vec2, Vec3 } fr
 
 import { shadeFragment } from "./headless-shading.ts";
 import type { ShadingEnv } from "./headless-shading.ts";
+import { multiplyInstanceMatrix } from "./scene-collect.ts";
 import type { ExtractedGeometry, SceneDrawItem } from "./scene-utils.ts";
 
 /** @hime5 effect-three.renderer.headless-raster.min-w */
@@ -57,6 +58,7 @@ interface RasterTarget {
   readonly depthBuf: Float32Array;
   readonly isWebGlDepth: boolean;
   readonly env: ShadingEnv;
+  readonly depthOnly?: boolean;
 }
 
 /** @hime5 effect-three.renderer.headless-raster.xform */
@@ -210,6 +212,10 @@ const commitFragment = (
   ) {
     return;
   }
+  if (ctx.target.depthOnly === true) {
+    ctx.target.depthBuf[pixelIdx] = interp.depth;
+    return;
+  }
   const shaded = shadeFragment(
     { ...interp, material: ctx.draw.material, albedoTex: ctx.draw.albedoTex },
     ctx.target.env,
@@ -320,6 +326,131 @@ const resolveDrawIndexCount = (item: SceneDrawItem, geom: ExtractedGeometry): nu
   return geom.indexCount;
 };
 
+const writeLinePixel = (
+  coord: Readonly<{ x: number; y: number }>,
+  draw: TriangleDrawMeta,
+  target: RasterTarget,
+): void => {
+  if (coord.x < ZERO || coord.x >= target.width || coord.y < ZERO || coord.y >= target.height) {
+    return;
+  }
+  const off = (coord.y * target.width + coord.x) * FOUR;
+  target.linearBuf.set(
+    [
+      draw.material.color.red,
+      draw.material.color.green,
+      draw.material.color.blue,
+      draw.material.opacity,
+    ],
+    off,
+  );
+};
+
+const rasterizeLineSegment = (
+  ends: readonly [ProjectedVertex, ProjectedVertex],
+  draw: TriangleDrawMeta,
+  target: RasterTarget,
+): void => {
+  const [first, second] = ends;
+  const dx = second.sx - first.sx;
+  const dy = second.sy - first.sy;
+  const span = Math.max(Math.abs(dx), Math.abs(dy));
+  const steps = Math.max(ONE, Math.ceil(span));
+  for (let step = ZERO; step <= steps; step += ONE) {
+    const frac = step / steps;
+    const px = Math.round(first.sx + dx * frac);
+    const py = Math.round(first.sy + dy * frac);
+    writeLinePixel({ x: px, y: py }, draw, target);
+  }
+};
+
+const rasterizeLineRange = (
+  geom: ExtractedGeometry,
+  range: Readonly<{ start: number; end: number }>,
+  spec: Readonly<{ xform: ProjectTransform; draw: TriangleDrawMeta; target: RasterTarget }>,
+): number => {
+  let lines = ZERO;
+  for (let idx = range.start; idx + ONE < range.end; idx += TWO) {
+    const p0 = projectVertAt(geom, idx, spec.xform);
+    const p1 = projectVertAt(geom, idx + ONE, spec.xform);
+    if (Option.isSome(p0) && Option.isSome(p1)) {
+      rasterizeLineSegment([p0.value, p1.value], spec.draw, spec.target);
+      lines += ONE;
+    }
+  }
+  return lines;
+};
+
+const rasterizeSingleRange = (
+  geom: ExtractedGeometry,
+  range: Readonly<{ start: number; count: number; topology: SceneDrawItem["topology"] }>,
+  spec: Readonly<{ xform: ProjectTransform; draw: TriangleDrawMeta; target: RasterTarget }>,
+): number => {
+  const end = range.start + range.count;
+  if (range.topology === "line-list") {
+    return rasterizeLineRange(geom, { start: range.start, end }, spec);
+  }
+  let triangles = ZERO;
+  for (let idx = range.start; idx + TWO < end; idx += THREE) {
+    const tri = projectTriAt(geom, idx, spec.xform);
+    if (Option.isSome(tri)) {
+      rasterizeTriangle(tri.value, spec.draw, spec.target);
+      triangles += ONE;
+    }
+  }
+  return triangles;
+};
+
+const buildProjectTransform = (
+  model: Mat4,
+  viewProj: Mat4,
+  target: RasterTarget,
+): ProjectTransform => ({
+  model,
+  viewProj,
+  normalMat: mat3NormalMatrix(model),
+  width: target.width,
+  height: target.height,
+  isWebGlDepth: target.isWebGlDepth,
+});
+
+const rasterizeForModel = (
+  item: SceneDrawItem,
+  geom: ExtractedGeometry,
+  spec: Readonly<{ model: Mat4; viewProj: Mat4; draw: TriangleDrawMeta; target: RasterTarget }>,
+): number => {
+  const xform = buildProjectTransform(spec.model, spec.viewProj, spec.target);
+  if (Predicate.isNotUndefined(item.multiRanges) && item.multiRanges.length > ZERO) {
+    let total = ZERO;
+    for (const slice of item.multiRanges) {
+      const cnt = EffNumber.clamp(geom.indexCount - slice.start, {
+        minimum: ZERO,
+        maximum: slice.count,
+      });
+      total += rasterizeSingleRange(
+        geom,
+        { start: slice.start, count: cnt, topology: item.topology },
+        {
+          xform,
+          draw: spec.draw,
+          target: spec.target,
+        },
+      );
+    }
+    return total;
+  }
+  const count = resolveDrawIndexCount(item, geom);
+  return rasterizeSingleRange(
+    geom,
+    { start: item.indexStart, count, topology: item.topology },
+    {
+      xform,
+      draw: spec.draw,
+      target: spec.target,
+    },
+  );
+};
+
 export const rasterizeDrawItem = (
   item: SceneDrawItem,
   geom: ExtractedGeometry,
@@ -329,23 +460,24 @@ export const rasterizeDrawItem = (
     target: RasterTarget;
   }>,
 ): number => {
-  const count = resolveDrawIndexCount(item, geom);
-  const xform: ProjectTransform = {
+  const draw: TriangleDrawMeta = { material: item.material, albedoTex: ctx.albedoTex };
+  if (Predicate.isNotUndefined(item.instanceMatrices) && item.instanceCount > ZERO) {
+    let total = ZERO;
+    for (let inst = ZERO; inst < item.instanceCount; inst += ONE) {
+      const model = multiplyInstanceMatrix(item.modelMatrix, item.instanceMatrices, inst);
+      total += rasterizeForModel(item, geom, {
+        model,
+        viewProj: ctx.viewProj,
+        draw,
+        target: ctx.target,
+      });
+    }
+    return total;
+  }
+  return rasterizeForModel(item, geom, {
     model: item.modelMatrix,
     viewProj: ctx.viewProj,
-    normalMat: mat3NormalMatrix(item.modelMatrix),
-    width: ctx.target.width,
-    height: ctx.target.height,
-    isWebGlDepth: ctx.target.isWebGlDepth,
-  };
-  const draw: TriangleDrawMeta = { material: item.material, albedoTex: ctx.albedoTex };
-  let triangles = ZERO;
-  for (let idx = item.indexStart; idx + TWO < item.indexStart + count; idx += THREE) {
-    const tri = projectTriAt(geom, idx, xform);
-    if (Option.isSome(tri)) {
-      rasterizeTriangle(tri.value, draw, ctx.target);
-      triangles += ONE;
-    }
-  }
-  return triangles;
+    draw,
+    target: ctx.target,
+  });
 };

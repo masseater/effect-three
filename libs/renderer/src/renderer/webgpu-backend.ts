@@ -1,385 +1,378 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
-import { Effect, Number as EffNumber, Option, Predicate } from "effect";
+import { ONE, ZERO } from "@effect-three/core/numbers";
+import { Effect, Option, Predicate } from "effect";
 import type { Fiber, Scope } from "effect";
 
+import {
+  collectSceneDrawItems,
+  countDrawItemInstances,
+  createRendererRuntimeState,
+  makeBackendService,
+  makeTrackedTextureOps,
+  normalizeCameraInput,
+  packSceneLights,
+  resolveClearRgbaTuple,
+} from "./backend-shared.ts";
+import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
 import { createHeadlessRendererService } from "./headless-backend.ts";
-import { RendererError, combineFlags } from "./scene-types.ts";
 import type {
   CanvasSurface,
   GpuRendererService,
+  PixelReadRegion,
   RendererConfig,
+  RendererError,
   SceneRenderInput,
   WebGpuBufferLike,
-  WebGpuCommandEncoderLike,
+  WebGpuCanvasContextLike,
   WebGpuDeviceLike,
-  WebGpuPipelineLike,
   WebGpuRenderPassLike,
+  WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { collectSceneDrawItems, packSceneLights, resolveAlbedoTexture } from "./scene-utils.ts";
-import type { PackedLights, SceneDrawItem } from "./scene-utils.ts";
-import { makeBackendService } from "./service-shell.ts";
-import { isNativeGpuDevice, wrapNativeGpuDevice } from "./webgpu-native-bridge.ts";
-import { executeComputePass, readGpuTexturePixels } from "./webgpu-ops.ts";
 import {
-  GPU_TEX_COPY_SRC,
-  GPU_TEX_RENDER_ATTACHMENT,
-  computeGpuViewProj,
-  packDrawUniforms,
-  packLightUniforms,
-  packMaterialUniforms,
-} from "./webgpu-pack.ts";
-import { createWebGpuTracker } from "./webgpu-resources.ts";
-import type { WebGpuResourceTracker } from "./webgpu-resources.ts";
+  acquireWebGpu,
+  configureGpuContext,
+  isGpuCanvasContext,
+  listenDeviceLost,
+  readGpuBackendInfo,
+} from "./webgpu-acquire.ts";
+import { executeComputeBatch, executeComputePass, readGpuTexturePixels } from "./webgpu-ops.ts";
+import { computeGpuViewProj, packLightUniforms } from "./webgpu-pack.ts";
+import {
+  beginTargetRenderPass,
+  bindMainDrawGroups,
+  bindMeshVertexBuffers,
+  buildScenePipelineReq,
+  createWebGpuTracker,
+  emitGpuIndexedOrMultiDraw,
+  invokeDrawHooks,
+  runGpuFullscreenQuad,
+  runGpuShadowPasses,
+} from "./webgpu-pass.ts";
+import type {
+  ActiveGpuShadowInfo,
+  GpuPassHelperHost,
+  SceneDrawEncodeSpec,
+  WebGpuResourceTracker,
+} from "./webgpu-pass.ts";
 
 /** @hime5 effect-three.renderer.webgpu.ctx */
 interface GpuRenderContext {
   readonly device: WebGpuDeviceLike;
-  readonly wrapSwapTexture: (tex: GPUTexture) => WebGpuTextureLike;
+  readonly wrapSwapTexture: (tex: WebGpuTextureLike) => WebGpuTextureLike;
   readonly tracker: WebGpuResourceTracker;
-  readonly config: RendererConfig;
-  readonly format: GPUTextureFormat;
-  readonly gpuContext: Option.Option<GPUCanvasContext>;
-  readonly canvasOpt: Option.Option<HTMLCanvasElement | OffscreenCanvas | CanvasSurface>;
-  readonly fallbackWidth: number;
-  readonly fallbackHeight: number;
+  readonly state: RendererRuntimeState;
+  readonly format: WebGpuTextureFormat;
+  readonly nativeDevice: Option.Option<GPUDevice>;
+  readonly homeGpuCtx: Option.Option<WebGpuCanvasContextLike>;
+  readonly canvasCtxCache: WeakMap<object, WebGpuCanvasContextLike>;
+  readonly getGpuContext: () => Option.Option<WebGpuCanvasContextLike>;
+  readonly setGpuContext: (next: Option.Option<WebGpuCanvasContextLike>) => void;
 }
-
-/** @hime5 effect-three.renderer.webgpu.acquired */
-interface AcquiredWebGpu {
-  readonly device: WebGpuDeviceLike;
-  readonly wrapSwapTexture: (tex: GPUTexture) => WebGpuTextureLike;
-  readonly gpuContext: Option.Option<GPUCanvasContext>;
-  readonly format: GPUTextureFormat;
-}
-
-const isGpuCanvasContext = (value: unknown): value is GPUCanvasContext =>
-  Predicate.isObject(value) && "configure" in value && "getCurrentTexture" in value;
 
 const currentGpuSize = (ctx: GpuRenderContext): Readonly<{ width: number; height: number }> => {
-  if (Option.isSome(ctx.canvasOpt)) {
-    const { width, height } = ctx.canvasOpt.value;
-    if (width > ZERO && height > ZERO) {
-      return { width: Math.max(ONE, Math.trunc(width)), height: Math.max(ONE, Math.trunc(height)) };
+  const activeRt = ctx.state.getActiveRenderTarget();
+  if (Option.isSome(activeRt)) {
+    return { width: activeRt.value.width, height: activeRt.value.height };
+  }
+  const activeCanvas = ctx.state.getActiveCanvasTarget();
+  if (Option.isSome(activeCanvas)) {
+    const { domElement } = activeCanvas.value;
+    if (domElement.width > ZERO && domElement.height > ZERO) {
+      return {
+        width: Math.max(ONE, Math.trunc(domElement.width)),
+        height: Math.max(ONE, Math.trunc(domElement.height)),
+      };
     }
   }
-  return { width: ctx.fallbackWidth, height: ctx.fallbackHeight };
-};
-
-const configureGpuContext = (
-  ctx: GPUCanvasContext,
-  device: GPUDevice | WebGpuDeviceLike,
-  format: GPUTextureFormat,
-): void => {
-  if (isNativeGpuDevice(device)) {
-    ctx.configure({
-      device,
-      format,
-      usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC]),
-      alphaMode: "opaque",
-    });
-  }
-};
-
-const resolveCanvasGpuContext = (
-  config: RendererConfig,
-  device: GPUDevice | WebGpuDeviceLike,
-  format: GPUTextureFormat,
-): Option.Option<GPUCanvasContext> => {
-  if (Predicate.isNotUndefined(config.gpuContext)) {
-    configureGpuContext(config.gpuContext, device, format);
-    return Option.some(config.gpuContext);
-  }
-  if (Predicate.isNotUndefined(config.canvas)) {
-    const raw: unknown = config.canvas.getContext("webgpu");
-    if (isGpuCanvasContext(raw)) {
-      configureGpuContext(raw, device, format);
-      return Option.some(raw);
-    }
-  }
-  return Option.none();
-};
-
-const readNavigatorGpu = (): Option.Option<GPU> => {
-  if (
-    typeof navigator !== "undefined" &&
-    "gpu" in navigator &&
-    Predicate.isNotUndefined(navigator.gpu)
-  ) {
-    return Option.some(navigator.gpu);
-  }
-  return Option.none();
-};
-
-const acquireOwnedDevice = (
-  adapter: GPUAdapter,
-): Effect.Effect<GPUDevice, RendererError, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.tryPromise({
-      try: () => adapter.requestDevice(),
-      catch: (cause) => RendererError.make({ backend: "webgpu", message: String(cause) }),
-    }),
-    (device) =>
-      Effect.sync(() => {
-        device.destroy();
-      }),
-  );
-
-const buildAcquiredWebGpu = (
-  config: RendererConfig,
-  nativeDevice: GPUDevice,
-  format: GPUTextureFormat,
-): AcquiredWebGpu => ({
-  ...wrapNativeGpuDevice(nativeDevice),
-  gpuContext: resolveCanvasGpuContext(config, nativeDevice, format),
-  format,
-});
-
-const requestBrowserDevice = (
-  config: RendererConfig,
-): Effect.Effect<Option.Option<AcquiredWebGpu>, RendererError, Scope.Scope> =>
-  Effect.gen(function* reqGpu() {
-    const gpuOpt = readNavigatorGpu();
-    if (Option.isNone(gpuOpt)) {
-      return Option.none();
-    }
-    const gpu = gpuOpt.value;
-    const adapter = yield* Effect.tryPromise({
-      try: () => gpu.requestAdapter(),
-      catch: (cause) => RendererError.make({ backend: "webgpu", message: String(cause) }),
-    });
-    if (Predicate.isNull(adapter)) {
-      return Option.none();
-    }
-    const nativeDevice = yield* acquireOwnedDevice(adapter);
-    const format = config.gpuFormat ?? gpu.getPreferredCanvasFormat();
-    return Option.some(buildAcquiredWebGpu(config, nativeDevice, format));
-  });
-
-const acquireWebGpu = (
-  config: RendererConfig,
-): Effect.Effect<Option.Option<AcquiredWebGpu>, RendererError, Scope.Scope> => {
-  if (Predicate.isNotUndefined(config.gpuDevice)) {
-    const format = config.gpuFormat ?? "rgba8unorm";
-    const bridged = wrapNativeGpuDevice(config.gpuDevice);
-    return Effect.succeedSome({
-      device: bridged.device,
-      wrapSwapTexture: bridged.wrapSwapTexture,
-      gpuContext: resolveCanvasGpuContext(config, config.gpuDevice, format),
-      format,
-    });
-  }
-  return requestBrowserDevice(config);
-};
-
-const resolveClearColor = (input: SceneRenderInput): readonly [number, number, number, number] => {
-  let red = ZERO;
-  let green = ZERO;
-  let blue = ZERO;
-  if (Predicate.isNotUndefined(input.clearColor)) {
-    ({ red, green, blue } = input.clearColor);
-  }
-  return [red, green, blue, input.clearAlpha ?? ONE];
-};
-
-const resolveGpuIndexCount = (item: SceneDrawItem, totalIndices: number): number => {
-  if (item.hasExplicitRange) {
-    return EffNumber.clamp(totalIndices - item.indexStart, {
-      minimum: ZERO,
-      maximum: item.indexCount,
-    });
-  }
-  return totalIndices;
-};
-
-const buildDrawBindGroup = (
-  ctx: GpuRenderContext,
-  pipeline: WebGpuPipelineLike,
-  spec: Readonly<{
-    drawBuf: WebGpuBufferLike;
-    matBuf: WebGpuBufferLike;
-    lightBuf: WebGpuBufferLike;
-    albedoTex: WebGpuTextureLike;
-  }>,
-): object =>
-  ctx.device.createBindGroup({
-    layout: pipeline.getBindGroupLayout(ZERO),
-    entries: [
-      { binding: ZERO, resource: { kind: "buffer", buffer: spec.drawBuf } },
-      { binding: ONE, resource: { kind: "buffer", buffer: spec.matBuf } },
-      { binding: TWO, resource: { kind: "buffer", buffer: spec.lightBuf } },
-      { binding: THREE, resource: { kind: "texture-view", view: spec.albedoTex.createView() } },
-      { binding: FOUR, resource: { kind: "sampler", sampler: ctx.tracker.getSampler() } },
-    ],
-  });
-
-const resolveAlbedoGpuTex = (
-  ctx: GpuRenderContext,
-  input: SceneRenderInput,
-  materialId: string,
-): Readonly<{ texture: WebGpuTextureLike; hasAlbedoMap: number }> => {
-  const texOpt = resolveAlbedoTexture(input.textures, materialId);
-  if (Option.isSome(texOpt)) {
-    return { texture: ctx.tracker.getTexture(texOpt.value), hasAlbedoMap: ONE };
-  }
-  return { texture: ctx.tracker.getWhiteTexture(), hasAlbedoMap: ZERO };
-};
-
-const submitDrawCommands = (
-  pass: WebGpuRenderPassLike,
-  pipeline: WebGpuPipelineLike,
-  spec: Readonly<{
-    bindGroup: object;
-    vertexBuffer: WebGpuBufferLike;
-    indexBuffer: WebGpuBufferLike;
-    count: number;
-    start: number;
-  }>,
-): number => {
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(ZERO, spec.bindGroup);
-  pass.setVertexBuffer(ZERO, spec.vertexBuffer);
-  pass.setIndexBuffer(spec.indexBuffer, "uint32");
-  pass.drawIndexed(spec.count, ONE, spec.start, ZERO, ZERO);
-  return Math.floor(spec.count / THREE);
-};
-
-const encodeGpuDraw = (
-  ctx: GpuRenderContext,
-  pass: WebGpuRenderPassLike,
-  spec: Readonly<{
-    slot: number;
-    item: SceneDrawItem;
-    input: SceneRenderInput;
-    viewProj: ReturnType<typeof computeGpuViewProj>;
-    lights: PackedLights;
-    lightBuf: WebGpuBufferLike;
-  }>,
-): number => {
-  const { slot, item, input } = spec;
-  const pipeline = ctx.tracker.getPipeline(item.material, ctx.config.toneMapping, ctx.format);
-  const geomBufs = ctx.tracker.getGeometryBuffers(item.geometry);
-  const albedo = resolveAlbedoGpuTex(ctx, input, item.material.id);
-  const drawBuf = ctx.tracker.writeDrawUniform(
-    slot,
-    packDrawUniforms(item.modelMatrix, spec.viewProj, input.camera),
-  );
-  const matBuf = ctx.tracker.writeMaterialUniform(
-    slot,
-    packMaterialUniforms({
-      material: item.material,
-      camera: input.camera,
-      lights: spec.lights,
-      exposure: ctx.config.toneMappingExposure,
-      hasAlbedoMap: albedo.hasAlbedoMap,
-    }),
-  );
-  const bindGroup = buildDrawBindGroup(ctx, pipeline, {
-    drawBuf,
-    matBuf,
-    lightBuf: spec.lightBuf,
-    albedoTex: albedo.texture,
-  });
-  return submitDrawCommands(pass, pipeline, {
-    bindGroup,
-    vertexBuffer: geomBufs.vertexBuffer,
-    indexBuffer: geomBufs.indexBuffer,
-    count: resolveGpuIndexCount(item, geomBufs.indexCount),
-    start: item.indexStart,
-  });
+  return ctx.state.drawingBufferSize();
 };
 
 const activeColorTexture = (
   ctx: GpuRenderContext,
   size: Readonly<{ width: number; height: number }>,
 ): WebGpuTextureLike => {
-  if (Option.isSome(ctx.gpuContext)) {
-    return ctx.wrapSwapTexture(ctx.gpuContext.value.getCurrentTexture());
+  const activeRt = ctx.state.getActiveRenderTarget();
+  if (Option.isSome(activeRt)) {
+    const first = ctx.tracker.ensureRenderTarget(activeRt.value).colorTextures[ZERO];
+    if (Predicate.isNotUndefined(first)) {
+      return first;
+    }
+  }
+  const gpuCtx = ctx.getGpuContext();
+  if (Option.isSome(gpuCtx)) {
+    return ctx.wrapSwapTexture(gpuCtx.value.getCurrentTexture());
   }
   return ctx.tracker.ensureTargets(size.width, size.height, ctx.format).colorTexture;
 };
 
-const beginSceneRenderPass = (
-  encoder: WebGpuCommandEncoderLike,
+const makePassHost = (ctx: GpuRenderContext): GpuPassHelperHost => ({
+  device: ctx.device,
+  tracker: ctx.tracker,
+  state: ctx.state,
+  format: ctx.format,
+  activeColorTexture: (size) => activeColorTexture(ctx, size),
+  currentSize: () => currentGpuSize(ctx),
+});
+
+const resolveMainInstBuf = (
   ctx: GpuRenderContext,
-  input: SceneRenderInput,
-): WebGpuRenderPassLike => {
-  const size = currentGpuSize(ctx);
-  const targets = ctx.tracker.ensureTargets(size.width, size.height, ctx.format);
-  return encoder.beginRenderPass({
-    colorView: activeColorTexture(ctx, size).createView(),
-    clearColor: resolveClearColor(input),
-    depthView: targets.depthTexture.createView(),
-  });
+  slot: number,
+  mats: Float32Array | undefined,
+): Option.Option<WebGpuBufferLike> => {
+  if (Predicate.isNotUndefined(mats) && mats.byteLength > ZERO) {
+    return Option.some(ctx.tracker.writeInstanceBuffer(`inst:${String(slot)}`, mats));
+  }
+  return Option.none();
 };
 
-const encodeDrawList = (
+const encodeGpuDraw = (
+  ctx: GpuRenderContext,
+  pass: WebGpuRenderPassLike,
+  spec: Readonly<{ host: GpuPassHelperHost; draw: SceneDrawEncodeSpec }>,
+): number => {
+  const geomBufs = ctx.tracker.getGeometryBuffers(
+    spec.draw.item.geometry,
+    spec.draw.item.geometryKey,
+  );
+  const instBuf = resolveMainInstBuf(ctx, spec.draw.slot, spec.draw.item.instanceMatrices);
+  const pipeOpt = ctx.tracker.getPipeline(
+    buildScenePipelineReq(spec.host, {
+      item: spec.draw.item,
+      input: spec.draw.input,
+      layout: geomBufs.schema,
+      hasInstanceMatrix: Option.isSome(instBuf),
+      hasShadowMap: Option.isSome(spec.draw.shadowOpt),
+    }),
+  );
+  if (Option.isNone(pipeOpt)) {
+    return ZERO;
+  }
+  invokeDrawHooks(spec.host, spec.draw.item.material, {
+    onObjectUpdates: pipeOpt.value.onObjectUpdates,
+    sourceObject: spec.draw.item.sourceObject,
+  });
+  bindMainDrawGroups(spec.host, pass, { pipe: pipeOpt.value, draw: spec.draw });
+  bindMeshVertexBuffers(pass, geomBufs, instBuf);
+  return emitGpuIndexedOrMultiDraw(pass, spec.draw.item, geomBufs.getIndexCount());
+};
+
+const encodeAllGpuDraws = (
   ctx: GpuRenderContext,
   pass: WebGpuRenderPassLike,
   spec: Readonly<{
+    host: GpuPassHelperHost;
     draws: readonly SceneDrawItem[];
     input: SceneRenderInput;
+    camera: ReturnType<typeof normalizeCameraInput>["state"];
     lights: PackedLights;
+    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
   }>,
 ): number => {
-  const viewProj = computeGpuViewProj(spec.input.camera);
-  const lightBuf = ctx.tracker.writeLightUniform(packLightUniforms(spec.lights));
+  const viewProj = computeGpuViewProj(spec.camera);
+  const lightBuf = ctx.tracker.writeUniform("light", packLightUniforms(spec.lights));
+  const size = currentGpuSize(ctx);
   let triangles = ZERO;
   for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
     const item = spec.draws[slot];
     if (Predicate.isNotUndefined(item)) {
       triangles += encodeGpuDraw(ctx, pass, {
-        slot,
-        item,
-        input: spec.input,
-        viewProj,
-        lights: spec.lights,
-        lightBuf,
+        host: spec.host,
+        draw: {
+          slot,
+          item,
+          input: spec.input,
+          camera: spec.camera,
+          viewProj,
+          lights: spec.lights,
+          lightBuf,
+          size,
+          shadowOpt: spec.shadowOpt,
+        },
       });
     }
   }
   return triangles;
 };
 
+const encodeAndSubmitScene = (
+  ctx: GpuRenderContext,
+  spec: Readonly<{
+    draws: readonly SceneDrawItem[];
+    input: SceneRenderInput;
+    camera: ReturnType<typeof normalizeCameraInput>["state"];
+    lights: PackedLights;
+  }>,
+): number => {
+  const encoder = ctx.device.createCommandEncoder();
+  const host = makePassHost(ctx);
+  const shadowOpt = runGpuShadowPasses(encoder, host, spec.input);
+  const pass = beginTargetRenderPass(encoder, host, {
+    target: ctx.state.getActiveRenderTarget(),
+    clearColor: resolveClearRgbaTuple(ctx.state, spec.input),
+    attachDefaultDepth: true,
+  });
+  const triangles = encodeAllGpuDraws(ctx, pass, { ...spec, host, shadowOpt });
+  pass.end();
+  ctx.device.queue.submit([encoder.finish()]);
+  return triangles;
+};
+
 const executeGpuFrame = (
   ctx: GpuRenderContext,
   input: SceneRenderInput,
-): Readonly<{ drawCalls: number; triangles: number }> => {
+): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const draws = collectSceneDrawItems(input);
   const lights = packSceneLights(input.lights);
-  const encoder = ctx.device.createCommandEncoder();
-  const pass = beginSceneRenderPass(encoder, ctx, input);
-  const triangles = encodeDrawList(ctx, pass, { draws, input, lights });
-  pass.end();
-  ctx.device.queue.submit([encoder.finish()]);
-  return { drawCalls: draws.length, triangles };
+  const camera = normalizeCameraInput(input.camera, input.cameraLayers).state;
+  const triangles = encodeAndSubmitScene(ctx, { draws, input, camera, lights });
+  return { drawCalls: draws.length, triangles, instances: countDrawItemInstances(draws) };
 };
 
-const makeWebGpuService = (ctx: GpuRenderContext): Effect.Effect<GpuRendererService> =>
-  makeBackendService({
+const readGpuScreenPixels = (
+  ctx: GpuRenderContext,
+  region?: PixelReadRegion,
+): Effect.Effect<Uint8Array> => {
+  const size = currentGpuSize(ctx);
+  return readGpuTexturePixels(
+    { device: ctx.device, texture: activeColorTexture(ctx, size), ...size },
+    region,
+  );
+};
+
+const readGpuRtPixels = (
+  ctx: GpuRenderContext,
+  target: Parameters<WebGpuResourceTracker["ensureRenderTarget"]>[0],
+  region?: PixelReadRegion,
+): Effect.Effect<Uint8Array> => {
+  const rtGpu = ctx.tracker.ensureRenderTarget(target);
+  const tex = rtGpu.colorTextures[ZERO] ?? ctx.tracker.getWhiteTexture();
+  const firstAtt = target.attachments[ZERO];
+  let fmt = target.format;
+  if (Predicate.isNotUndefined(firstAtt)) {
+    fmt = firstAtt.format;
+  }
+  return readGpuTexturePixels(
+    { device: ctx.device, texture: tex, width: rtGpu.width, height: rtGpu.height, format: fmt },
+    region,
+  );
+};
+
+const resolveOrConfigureCanvasCtx = (
+  ctx: GpuRenderContext,
+  domElement: HTMLCanvasElement | OffscreenCanvas | CanvasSurface,
+): Option.Option<WebGpuCanvasContextLike> => {
+  const cached = ctx.canvasCtxCache.get(domElement);
+  if (Predicate.isNotUndefined(cached)) {
+    return Option.some(cached);
+  }
+  if (Option.isSome(ctx.nativeDevice)) {
+    const raw: unknown = domElement.getContext("webgpu");
+    if (isGpuCanvasContext(raw)) {
+      configureGpuContext(raw, ctx.nativeDevice.value, ctx.format);
+      ctx.canvasCtxCache.set(domElement, raw);
+      return Option.some(raw);
+    }
+  }
+  return Option.none();
+};
+
+const handleGpuCanvasSwitch = (
+  ctx: GpuRenderContext,
+  targetOpt: Parameters<
+    NonNullable<Parameters<typeof makeBackendService>[0]["onCanvasTargetChange"]>
+  >[0],
+): void => {
+  if (Option.isNone(targetOpt)) {
+    ctx.setGpuContext(ctx.homeGpuCtx);
+    return;
+  }
+  ctx.setGpuContext(resolveOrConfigureCanvasCtx(ctx, targetOpt.value.domElement));
+};
+
+const buildGpuOpsCore = (
+  ctx: GpuRenderContext,
+): Omit<
+  Parameters<typeof makeBackendService>[0],
+  "backend" | "state" | "dispatchCompute" | "dispatchComputeBatch"
+> => ({
+  renderScene: (input) => Effect.sync(() => executeGpuFrame(ctx, input)),
+  readPixels: (region) => readGpuScreenPixels(ctx, region),
+  readRenderTargetPixels: (target, region) => readGpuRtPixels(ctx, target, region),
+  compileAsync: (shaderSource): Effect.Effect<Fiber.Fiber<number>> =>
+    Effect.forkChild(
+      Effect.sync(() => {
+        ctx.device.createShaderModule({ code: shaderSource });
+        return shaderSource.length;
+      }),
+    ),
+  ...makeTrackedTextureOps(ctx.tracker, ctx.state),
+  renderFullscreenQuad: (target, material) =>
+    Effect.sync(() => {
+      runGpuFullscreenQuad(makePassHost(ctx), target, material);
+    }),
+  getBackendInfo: () => readGpuBackendInfo(ctx.device),
+  waitForGpuIdle: Effect.suspend(() => {
+    const onDone = ctx.device.queue.onSubmittedWorkDone;
+    if (Predicate.isNotUndefined(onDone)) {
+      return Effect.promise(() => onDone());
+    }
+    return Effect.void;
+  }),
+  onDeviceLost: (handler) => listenDeviceLost(ctx.device.lost, handler),
+  onCanvasTargetChange: (targetOpt): void => {
+    handleGpuCanvasSwitch(ctx, targetOpt);
+  },
+});
+
+const makeWebGpuService = (ctx: GpuRenderContext): Effect.Effect<GpuRendererService> => {
+  const computeCtx = {
+    device: ctx.device,
+    pipelineCache: ctx.tracker.computePipelines,
+    resolveTexture: (
+      input: Parameters<WebGpuResourceTracker["getTexture"]>[0],
+    ): WebGpuTextureLike => ctx.tracker.getTexture(input),
+    prewarm: ctx.state.prewarm,
+  };
+  return makeBackendService({
     backend: "webgpu",
-    toneMapping: ctx.config.toneMapping,
-    toneMappingExposure: ctx.config.toneMappingExposure,
-    renderScene: (input) => Effect.sync(() => executeGpuFrame(ctx, input)),
-    readPixels: (region) => {
-      const size = currentGpuSize(ctx);
-      return readGpuTexturePixels(
-        { device: ctx.device, texture: activeColorTexture(ctx, size), ...size },
-        region,
-      );
-    },
+    state: ctx.state,
+    ...buildGpuOpsCore(ctx),
     dispatchCompute: (input) =>
       Effect.sync(() => {
-        executeComputePass(ctx.device, input);
+        executeComputePass(computeCtx, input);
       }),
-    compileAsync: (shaderSource): Effect.Effect<Fiber.Fiber<number>> =>
-      Effect.forkChild(
-        Effect.sync(() => {
-          ctx.device.createShaderModule({ code: shaderSource });
-          return shaderSource.length;
-        }),
-      ),
+    dispatchComputeBatch: (passes) =>
+      Effect.sync(() => {
+        executeComputeBatch(computeCtx, passes);
+      }),
   });
+};
+
+const makeRuntimeStateForGpu = (config: RendererConfig): RendererRuntimeState => {
+  const base = {
+    backend: "webgpu" as const,
+    width: config.width,
+    height: config.height,
+    pixelRatio: config.pixelRatio,
+    toneMapping: config.toneMapping,
+    toneMappingExposure: config.toneMappingExposure,
+  };
+  if (Predicate.isNotUndefined(config.canvas)) {
+    return createRendererRuntimeState({ ...base, canvas: config.canvas });
+  }
+  return createRendererRuntimeState(base);
+};
+
+const initCanvasCtxCache = (
+  canvas: RendererConfig["canvas"],
+  gpuContext: Option.Option<WebGpuCanvasContextLike>,
+): WeakMap<object, WebGpuCanvasContextLike> => {
+  const cache = new WeakMap<object, WebGpuCanvasContextLike>();
+  if (Predicate.isNotUndefined(canvas) && Option.isSome(gpuContext)) {
+    cache.set(canvas, gpuContext.value);
+  }
+  return cache;
+};
 
 export const createWebGpuRendererService = (
   config: RendererConfig,
@@ -389,7 +382,8 @@ export const createWebGpuRendererService = (
     if (Option.isNone(acquiredOpt)) {
       return yield* createHeadlessRendererService("webgpu", config);
     }
-    const { device, wrapSwapTexture, gpuContext, format } = acquiredOpt.value;
+    const { device, wrapSwapTexture, format, nativeDevice, gpuContext } = acquiredOpt.value;
+    let currentGpuCtx = gpuContext;
     const tracker = createWebGpuTracker(device);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -400,11 +394,14 @@ export const createWebGpuRendererService = (
       device,
       wrapSwapTexture,
       tracker,
-      config,
+      state: makeRuntimeStateForGpu(config),
       format,
-      gpuContext,
-      canvasOpt: Option.fromUndefinedOr(config.canvas),
-      fallbackWidth: Math.max(ONE, Math.round(config.width * config.pixelRatio)),
-      fallbackHeight: Math.max(ONE, Math.round(config.height * config.pixelRatio)),
+      nativeDevice,
+      homeGpuCtx: gpuContext,
+      canvasCtxCache: initCanvasCtxCache(config.canvas, gpuContext),
+      getGpuContext: () => currentGpuCtx,
+      setGpuContext: (next) => {
+        currentGpuCtx = next;
+      },
     });
   });
