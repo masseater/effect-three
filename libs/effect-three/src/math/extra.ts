@@ -391,13 +391,13 @@ export const sphericalHarmonics3Eval = (coeffs: readonly Vec3[], normal: Vec3): 
   const pick = (index: number): Vec3 => coeffs[index] ?? vec3();
   const terms: readonly Vec3[] = [
     vec3Scale(pick(ZERO), SH_C0),
-    vec3Scale(pick(ONE), -SH_C1 * normal.y),
+    vec3Scale(pick(ONE), SH_C1 * normal.y),
     vec3Scale(pick(TWO), SH_C1 * normal.zz),
-    vec3Scale(pick(THREE), -SH_C1 * normal.x),
+    vec3Scale(pick(THREE), SH_C1 * normal.x),
     vec3Scale(pick(FOUR), SH_C2 * normal.x * normal.y),
-    vec3Scale(pick(FIVE), -SH_C2 * normal.y * normal.zz),
+    vec3Scale(pick(FIVE), SH_C2 * normal.y * normal.zz),
     vec3Scale(pick(SIX), SH_C3 * (THREE * normal.zz * normal.zz - ONE)),
-    vec3Scale(pick(SEVEN), -SH_C2 * normal.x * normal.zz),
+    vec3Scale(pick(SEVEN), SH_C2 * normal.x * normal.zz),
     vec3Scale(pick(EIGHT), SH_C4 * (normal.x * normal.x - normal.y * normal.y)),
   ];
   let acc = vec3();
