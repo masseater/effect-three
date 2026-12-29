@@ -1,0 +1,73 @@
+packages:
+  - libs/*
+
+registry: https://npm.flatt.tech/
+networkConcurrency: 8
+fetchRetries: 6
+fetchRetryMintimeout: 10000
+fetchRetryMaxtimeout: 120000
+
+catalogMode: prefer
+
+catalog:
+  "@r_masseater/msch": 0.213.4
+  "@tanstack/oracles": 0.0.11
+  "@types/node": 26.6.12
+  "@types/three": 0.188.0
+  "@vitest/browser-playwright": 5.1.2
+  "@webgpu/types": 0.1.74
+  dejavu-fonts-ttf: 2.37.3
+  draco3dgltf: 1.5.9
+  fast-check: 4.11.1
+  fflate: 0.8.4
+  ktx-parse: 2.0.0
+  meshoptimizer: 1.3.0
+  naga-wasm: 31.1.0
+  playwright: 1.66.1
+  publint: 0.3.25
+  three: 0.188.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vitest: 5.1.2
+catalogs:
+  stack:
+    "@effect/tsgo": 0.80.0
+    effect: 4.2.2
+    fallow: 4.1.0
+    fallow-type-aware: 4.1.0
+    tsrs: 7.1.0
+    typescript: 7.1.2
+    vite-plus: 1.12.0
+overrides:
+  vite@*: "catalog:" # exit: unused
+  glob@>=13.0.5 <=14.0.5: ^14.0.6 # exit: unused
+permissions:
+  "@r_masseater/effect-three":
+    skills: true
+  "@r_masseater/msch":
+    skills: true
+  "@r_masseater/node-repo":
+    skills: true
+  "@r_masseater/quinvaro":
+    skills: true
+  fallow:
+    skills: true
+audit:
+  ignorePrune: true
+patchedDependencies:
+  "effect@^4.2.2": patches/effect.patch # exit: npm:effect@>=4.3.0
+minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  - "@r_masseater/*"
+  - effect
+  - "@effect/*"
+  - vite-plus
+  - oxlint
+  - oxfmt
+  - tsrs
+  - vitest
+  - "@voidzero-dev/*"
+  - "@oxlint/*"
+  - "@oxfmt/*"
+  - "@oxc-project/*"
+  - "@tsrs/*"
+  - "@vitest/*"

@@ -1,0 +1,128 @@
+{
+  "name": "@r_masseater/effect-three",
+  "version": "0.1.0",
+  "description": "Implements three.js (0.188.0) capabilities in Effect 4 with WebGPU and WebGL2 backends, typed TSL shaders, and upstream parity verification.",
+  "keywords": [
+    "3d",
+    "effect",
+    "glsl",
+    "pbr",
+    "tanstack-intent",
+    "three",
+    "tsl",
+    "webgl2",
+    "webgpu",
+    "wgsl"
+  ],
+  "homepage": "https://github.com/masseater/effect-three/tree/main/libs/effect-three#readme",
+  "bugs": {
+    "url": "https://github.com/masseater/masseater.dev/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/masseater/effect-three.git",
+    "directory": "libs/effect-three"
+  },
+  "files": [
+    "LICENSE",
+    "dist",
+    "skills"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./math": "./src/math/index.ts",
+    "./curves": "./src/curves/index.ts",
+    "./geometry": "./src/geometry/index.ts",
+    "./scene": "./src/scene/index.ts",
+    "./cameras": "./src/cameras/index.ts",
+    "./tsl": "./src/tsl/index.ts",
+    "./materials": "./src/materials/index.ts",
+    "./lights": "./src/lights/index.ts",
+    "./textures": "./src/textures/index.ts",
+    "./renderer": "./src/renderer/index.ts",
+    "./postprocessing": "./src/postprocessing/index.ts",
+    "./animation": "./src/animation/index.ts",
+    "./interaction": "./src/interaction/index.ts",
+    "./controls": "./src/controls/index.ts",
+    "./loaders": "./src/loaders/index.ts",
+    "./exporters": "./src/exporters/index.ts",
+    "./audio": "./src/audio/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.mjs",
+      "./math": "./dist/math.mjs",
+      "./curves": "./dist/curves.mjs",
+      "./geometry": "./dist/geometry.mjs",
+      "./scene": "./dist/scene.mjs",
+      "./cameras": "./dist/cameras.mjs",
+      "./tsl": "./dist/tsl.mjs",
+      "./materials": "./dist/materials.mjs",
+      "./lights": "./dist/lights.mjs",
+      "./textures": "./dist/textures.mjs",
+      "./renderer": "./dist/renderer.mjs",
+      "./postprocessing": "./dist/postprocessing.mjs",
+      "./animation": "./dist/animation.mjs",
+      "./interaction": "./dist/interaction.mjs",
+      "./controls": "./dist/controls.mjs",
+      "./loaders": "./dist/loaders.mjs",
+      "./exporters": "./dist/exporters.mjs",
+      "./audio": "./dist/audio.mjs",
+      "./package.json": "./package.json"
+    },
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/node": "catalog:",
+    "@types/three": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@webgpu/types": "catalog:",
+    "dejavu-fonts-ttf": "catalog:",
+    "draco3dgltf": "catalog:",
+    "effect": "catalog:stack",
+    "fast-check": "catalog:",
+    "fflate": "catalog:",
+    "ktx-parse": "catalog:",
+    "meshoptimizer": "catalog:",
+    "naga-wasm": "catalog:",
+    "playwright": "catalog:",
+    "publint": "catalog:",
+    "three": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "draco3dgltf": ">=1.5.0",
+    "effect": "^4.1.0",
+    "fflate": ">=0.8.0",
+    "ktx-parse": ">=2.0.0",
+    "meshoptimizer": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "draco3dgltf": {
+      "optional": true
+    },
+    "fflate": {
+      "optional": true
+    },
+    "ktx-parse": {
+      "optional": true
+    },
+    "meshoptimizer": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=26.13.1"
+  }
+}

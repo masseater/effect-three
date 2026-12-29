@@ -1,0 +1,3 @@
+- Imports domain subpaths from `@r_masseater/effect-three` without importing `three` or `@types/three` at runtime.
+- Uses the explicit projection helper (`perspectiveWebGpu` or `perspectiveWebGl`) matching the active backend.
+- Keeps renderer and frame loop lifecycle inside an Effect `Scope`.

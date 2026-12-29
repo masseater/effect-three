@@ -1,0 +1,17 @@
+export { ANIMATION_DOMAIN } from "./animation/index.ts";
+export { AUDIO_DOMAIN } from "./audio/index.ts";
+export { CAMERAS_DOMAIN } from "./cameras/index.ts";
+export { CONTROLS_DOMAIN } from "./controls/index.ts";
+export { CURVES_DOMAIN } from "./curves/index.ts";
+export { EXPORTERS_DOMAIN } from "./exporters/index.ts";
+export { GEOMETRY_DOMAIN } from "./geometry/index.ts";
+export { INTERACTION_DOMAIN } from "./interaction/index.ts";
+export { LIGHTS_DOMAIN } from "./lights/index.ts";
+export { LOADERS_DOMAIN } from "./loaders/index.ts";
+export { MATERIALS_DOMAIN } from "./materials/index.ts";
+export { MATH_DOMAIN } from "./math/index.ts";
+export { POSTPROCESSING_DOMAIN } from "./postprocessing/index.ts";
+export { RENDERER_DOMAIN } from "./renderer/index.ts";
+export { SCENE_DOMAIN } from "./scene/index.ts";
+export { TEXTURES_DOMAIN } from "./textures/index.ts";
+export { TSL_DOMAIN } from "./tsl/index.ts";
