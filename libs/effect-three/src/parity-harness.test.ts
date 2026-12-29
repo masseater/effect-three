@@ -1,10 +1,11 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
+import { Option, Predicate } from "effect";
 import { double, record } from "fast-check";
 import { parseGlsl, parseWgsl, validate } from "naga-wasm";
 import { Vector3 } from "three";
 
-import { MATH_DOMAIN } from "./index.ts";
+import { vec3 } from "./index.ts";
 
 /** @hime5 effect-three.test.parity-harness.empty-wgsl */
 const EMPTY_WGSL = "@compute @workgroup_size(1) fn main() {}";
@@ -42,18 +43,18 @@ const planArb = record({
   y: double({ min: COORD_MIN, max: COORD_MAX, noNaN: true }),
 });
 
-const observedAt = (observations: readonly Observation[], checkpoint: string): unknown => {
+const readSlot = (observations: readonly Observation[], key: string): unknown => {
   for (const entry of observations) {
-    if (entry.checkpoint === checkpoint) {
+    if (entry.checkpoint === key) {
       return entry.value;
     }
   }
-  return { missingCheckpoint: checkpoint };
+  return { missingCheckpoint: key };
 };
 
 oracleProperty({
   id: "effect-three.parity-harness.connects-oracles",
-  owns: ["src/index.ts#MATH_DOMAIN"],
+  owns: ["src/index.ts#vec3"],
   law: {
     statement:
       "Vector3 squared length agrees with the algebraic formula and naga-wasm validates baseline WGSL and Vulkan GLSL shaders.",
@@ -76,23 +77,22 @@ oracleProperty({
     wgslInfo.free();
     glslInfo.free();
     observe("lengthSq", vector.lengthSq());
-    observe("shadersValid", MATH_DOMAIN.length > ZERO);
+    observe("shadersValid", vec3(plan.x, plan.y, ZERO).x === plan.x);
   },
   check: (_plan, observations, expected) => {
-    const actualLengthSq = observedAt(observations, "lengthSq");
-    const close =
-      typeof actualLengthSq === "number" &&
-      Math.abs(actualLengthSq - expected.lengthSq) <= TOLERANCE;
-    if (!close) {
-      return differs("lengthSq", "squared length", actualLengthSq, expected.lengthSq) ?? pass;
+    const actualLen = readSlot(observations, "lengthSq");
+    if (!Predicate.isNumber(actualLen) || Math.abs(actualLen - expected.lengthSq) > TOLERANCE) {
+      return Option.getOrElse(
+        Option.fromUndefinedOr(differs("lengthSq", "squared length", actualLen, expected.lengthSq)),
+        () => pass,
+      );
     }
-    return (
-      differs(
-        "shadersValid",
-        "shader validation",
-        observedAt(observations, "shadersValid"),
-        expected.shadersValid,
-      ) ?? pass
+    const valid = readSlot(observations, "shadersValid");
+    return Option.getOrElse(
+      Option.fromUndefinedOr(
+        differs("shadersValid", "shader validation", valid, expected.shadersValid),
+      ),
+      () => pass,
     );
   },
 });

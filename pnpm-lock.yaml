@@ -183,6 +183,9 @@ settings:
 
 catalogs:
   default:
+    '@effect/platform-node-shared':
+      specifier: 4.2.2
+      version: 4.2.2
     '@r_masseater/msch':
       specifier: 0.213.4
       version: 0.213.4
@@ -301,6 +304,9 @@ importers:
 
   libs/effect-three:
     devDependencies:
+      '@effect/platform-node-shared':
+        specifier: 'catalog:'
+        version: 4.2.2(effect@4.2.2(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1))
       '@tanstack/oracles':
         specifier: 'catalog:'
         version: 0.0.11(fast-check@4.11.1)(vitest@5.1.2)

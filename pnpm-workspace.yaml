@@ -10,6 +10,7 @@ fetchRetryMaxtimeout: 120000
 catalogMode: prefer
 
 catalog:
+  "@effect/platform-node-shared": 4.2.2
   "@r_masseater/msch": 0.213.4
   "@tanstack/oracles": 0.0.11
   "@types/node": 26.6.12
