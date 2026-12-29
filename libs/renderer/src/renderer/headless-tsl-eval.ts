@@ -1,6 +1,6 @@
 import { BYTE_MAX, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { evalAst } from "@effect-three/tsl/tsl";
-import { Number as EffNumber, Option, Predicate, Record as EffRecord } from "effect";
+import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, MaterialInput, ToneMappingKind, ViewportRect } from "#/types.ts";
 
@@ -16,6 +16,7 @@ import {
 } from "./backend-shared.ts";
 import type { HeadlessSampleableTex } from "./backend-shared.ts";
 import { finalizeHeadlessRgba } from "./headless-shading.ts";
+import { hasTextureSubtree } from "./headless-tsl-cache.ts";
 import { compileMaterialShaders } from "./material-shaders.ts";
 import { extractAttachedStatements, extractHookAstNode, isAstNode } from "./material-tsl-hooks.ts";
 import type { TslAstParam, TslStatementLike } from "./material-tsl-hooks.ts";
@@ -34,12 +35,18 @@ export interface HeadlessQuadSurface {
   readonly colorBuf: Uint8Array;
 }
 
+/** @hime5 effect-three.renderer.headless-tsl.eval-env */
+type EvalEnvMap = Readonly<{
+  uniforms: Readonly<Record<string, readonly number[]>>;
+  builtins: Readonly<Record<string, readonly number[]>>;
+  locals: Readonly<Record<string, readonly number[]>>;
+}>;
+
 /** @hime5 effect-three.renderer.headless-tsl.eval-ctx */
 interface PixelEvalCtx {
-  readonly uniforms: Readonly<Record<string, readonly number[]>>;
-  readonly builtins: Readonly<Record<string, readonly number[]>>;
+  readonly env: EvalEnvMap;
   readonly textures: ReadonlyMap<string, HeadlessSampleableTex>;
-  readonly getLocals: () => Readonly<Record<string, readonly number[]>>;
+  readonly hasTexture: (node: TslAstParam) => boolean;
   readonly setLocal: (name: string, val: readonly number[]) => void;
   readonly isBroken: () => boolean;
   readonly setBroken: (flag: boolean) => void;
@@ -52,15 +59,18 @@ const makeEvalCtx = (
     uniforms: Readonly<Record<string, readonly number[]>>;
     builtins: Readonly<Record<string, readonly number[]>>;
     textures: ReadonlyMap<string, HeadlessSampleableTex>;
+    texCache: WeakMap<object, boolean>;
   }>,
 ): PixelEvalCtx => {
-  let locals: Readonly<Record<string, readonly number[]>> = {};
+  const locals: Record<string, readonly number[]> = {};
+  const env: EvalEnvMap = { uniforms: base.uniforms, builtins: base.builtins, locals };
   let broken = false;
   return {
-    ...base,
-    getLocals: (): Readonly<Record<string, readonly number[]>> => locals,
+    env,
+    textures: base.textures,
+    hasTexture: (node: TslAstParam): boolean => hasTextureSubtree(node, base.texCache),
     setLocal: (name: string, val: readonly number[]): void => {
-      locals = EffRecord.set(locals, name, val);
+      locals[name] = val;
     },
     isBroken: (): boolean => broken,
     setBroken: (flag: boolean): void => {
@@ -205,16 +215,15 @@ const rewriteChildrenForEval = (
 };
 
 const evalAstWithTex = (ast: TslAstParam, ctx: PixelEvalCtx): readonly number[] => {
+  if (!ctx.hasTexture(ast)) {
+    return evalAst(ast, ctx.env);
+  }
   const evalChild = (node: TslAstParam): readonly number[] => evalAstWithTex(node, ctx);
   const texRes = evalTextureOp(ast, ctx, evalChild);
   if (Option.isSome(texRes)) {
     return texRes.value;
   }
-  return evalAst(rewriteChildrenForEval(ast, evalChild), {
-    uniforms: ctx.uniforms,
-    builtins: ctx.builtins,
-    locals: ctx.getLocals(),
-  });
+  return evalAst(rewriteChildrenForEval(ast, evalChild), ctx.env);
 };
 
 const resolveLoopBounds = (
@@ -351,6 +360,7 @@ type QuadHookSpec = Readonly<{ ast: TslAstParam; stmts: readonly TslStatementLik
 type QuadEvalResources = Readonly<{
   uniforms: Readonly<Record<string, readonly number[]>>;
   textures: ReadonlyMap<string, HeadlessSampleableTex>;
+  texCache: WeakMap<object, boolean>;
 }>;
 
 const evalHookAtPixel = (
@@ -400,7 +410,7 @@ const collectQuadUniformsAndTex = (
       textures.set(entry.name, resolved.value);
     }
   }
-  return { uniforms, textures };
+  return { uniforms, textures, texCache: new WeakMap<object, boolean>() };
 };
 
 const prepareQuadResources = (
