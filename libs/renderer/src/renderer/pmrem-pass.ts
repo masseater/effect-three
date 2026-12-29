@@ -17,7 +17,7 @@ import {
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
-import { Effect, Number as EffNumber, Option, Predicate } from "effect";
+import { Boolean as EffBoolean, Effect, Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
   CubeRenderTargetHandle,
@@ -360,6 +360,29 @@ const renderSingleMipLevel = (
   );
 };
 
+const copyRawMipZero = (
+  host: PmremRenderHost,
+  cubeTarget: CubeRenderTargetHandle,
+  sourceCube: CubeTextureHandle,
+): Effect.Effect<void> => {
+  const bpp = bytesPerPixelForFormat(cubeTarget.format);
+  return Effect.gen(function* copyFaces() {
+    for (let faceIdx = ZERO; faceIdx < SIX; faceIdx += ONE) {
+      const typed = sourceCube.faces[faceIdx];
+      if (Predicate.isNotUndefined(typed)) {
+        cubeTarget.texture.setFace(faceIdx, typed);
+        yield* host.uploadTextureRegion(cubeTarget.texture, {
+          mipLevel: ZERO,
+          origin: [ZERO, ZERO, faceIdx],
+          size: [cubeTarget.size, cubeTarget.size, ONE],
+          data: typed,
+          bytesPerRow: cubeTarget.size * bpp,
+        });
+      }
+    }
+  });
+};
+
 const prefilterCubeMipChain = (
   host: PmremRenderHost,
   cubeTarget: CubeRenderTargetHandle,
@@ -379,7 +402,10 @@ const prefilterCubeMipChain = (
         minimum: ZERO,
         maximum: ONE,
       });
-      yield* renderSingleMipLevel(host, cubeTarget, { mip, mipSize, roughness, rig });
+      yield* EffBoolean.match(mip === ZERO && roughness <= MIN_GGX_ALPHA, {
+        onTrue: () => copyRawMipZero(host, cubeTarget, spec.sourceCube),
+        onFalse: () => renderSingleMipLevel(host, cubeTarget, { mip, mipSize, roughness, rig }),
+      });
     }
   }).pipe(
     Effect.ensuring(
