@@ -4,7 +4,7 @@ Follow `mstyle`, a skill in the `mstyle` plugin of [masseater/agent-plugins](git
 
 Each workspace has its own AGENTS.md describing it and the rules that apply only there. Read it before changing that workspace.
 
-This repository holds the 3D spatial, shader and GPU engine in Effect 4 with WebGPU and WebGL2 backends. Other repositories use it only through npm.
+This repository holds the 3D graphics, shader and GPU engine in Effect 4 with WebGPU and WebGL2 backends. Other repositories use it only through npm.
 
 ## Tech stack
 
@@ -22,5 +22,5 @@ The base stack is TypeScript 7, Effect 4, WebGPU, WebGL2 and Vite+.
 
 - Build every check of the repository into msch. Do not create checks anywhere else.
 - Do not write the owner's email address in this repository.
-- A directory under `libs/` is named after its npm package, so `libs/<name>` is `@r_masseater/<name>`.
+- A single public package under `libs/` re-exports the private internal domain workspaces and bundles them cleanly (`dist/*.{mjs,d.mts}` must not leak internal workspace imports).
 - `three` and `@types/three` live only in `devDependencies` for parity tests and coverage verification.

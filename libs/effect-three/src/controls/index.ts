@@ -1,2 +1,26 @@
-/** @hime5 effect-three.controls.domain */
-export const CONTROLS_DOMAIN = "controls" as const;
+export {
+  applyTransformDrag,
+  createArcballControls,
+  createDragControls,
+  createFirstPersonControls,
+  createFlyControls,
+  createMapControls,
+  createOrbitControls,
+  createPointerLockControls,
+  createTrackballControls,
+  createTransformControls,
+  movePointerLockForward,
+  movePointerLockRight,
+  panOrbitControls,
+  projectArcballVec3,
+  projectDragPlanePoint,
+  rotateOrbitControls,
+  rotatePointerLockEuler,
+  updateArcballControls,
+  updateFirstPersonControls,
+  updateFlyControls,
+  updateMapControls,
+  updateOrbitControls,
+  updateTrackballControls,
+  zoomOrbitControls,
+} from "@effect-three/runtime/controls";

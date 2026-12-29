@@ -1,0 +1,29 @@
+{
+  "name": "@effect-three/shading",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Textures, texel sampling, materials, PBR BSDF, lights, shadows, fog, and LTC for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./textures": "./src/textures/index.ts",
+    "./materials": "./src/materials/index.ts",
+    "./lights": "./src/lights/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/three": "catalog:",
+    "fast-check": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

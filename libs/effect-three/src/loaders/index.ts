@@ -1,2 +1,20 @@
-/** @hime5 effect-three.loaders.domain */
-export const LOADERS_DOMAIN = "loaders" as const;
+export {
+  createLoadingManager,
+  createTextGeometry,
+  decodeMeshoptBuffer,
+  inflateFbxStream,
+  loadDracoDecoderModule,
+  parseColladaXml,
+  parseFbxAscii,
+  parseGlbBinary,
+  parseGltfJson,
+  parseKtx2Container,
+  parseMtl,
+  parseObj,
+  parsePly,
+  parseRgbeHdr,
+  parseStl,
+  parseSvgPathData,
+  parseTypefaceJson,
+  parseUncompressedExr,
+} from "@effect-three/io/loaders";

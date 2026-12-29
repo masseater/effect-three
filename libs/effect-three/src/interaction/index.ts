@@ -1,2 +1,21 @@
-/** @hime5 effect-three.interaction.domain */
-export const INTERACTION_DOMAIN = "interaction" as const;
+export {
+  buildGeometryBvh,
+  countGeometryFaces,
+  createRay,
+  ndcFromPointer,
+  pointerNormalizedStream,
+  rayAt,
+  rayDistanceToPoint,
+  rayFromCamera,
+  rayFromOrthographicCamera,
+  rayIntersectBox3,
+  rayIntersectPlane,
+  rayIntersectSphere,
+  rayIntersectTriangle,
+  raycastBvh,
+  raycastGeometry,
+  raycastInstancedMesh,
+  raycastLine,
+  raycastMesh,
+  raycastPoints,
+} from "@effect-three/runtime/interaction";

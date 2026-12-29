@@ -1,0 +1,25 @@
+{
+  "name": "@effect-three/tsl",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed TSL shader AST, CPU evaluator, WGSL compiler, and GLSL 300es/Vulkan compiler for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./tsl": "./src/tsl/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "fast-check": "catalog:",
+    "naga-wasm": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

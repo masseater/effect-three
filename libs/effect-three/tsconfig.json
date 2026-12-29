@@ -4,5 +4,32 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node", "@webgpu/types", "@r_masseater/msch/vite"]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "../core/src",
+    "../math/src",
+    "../spatial/src",
+    "../tsl/src",
+    "../shading/src",
+    "../renderer/src",
+    "../runtime/src",
+    "../io/src"
+  ],
+  "exclude": [
+    "../math/**/*.test.ts",
+    "../math/**/*.boundary.test.ts",
+    "../spatial/**/*.test.ts",
+    "../spatial/**/*.boundary.test.ts",
+    "../tsl/**/*.test.ts",
+    "../tsl/**/*.boundary.test.ts",
+    "../shading/**/*.test.ts",
+    "../shading/**/*.boundary.test.ts",
+    "../renderer/**/*.test.ts",
+    "../renderer/**/*.boundary.test.ts",
+    "../runtime/**/*.test.ts",
+    "../runtime/**/*.boundary.test.ts",
+    "../io/**/*.test.ts",
+    "../io/**/*.boundary.test.ts"
+  ]
 }

@@ -1,2 +1,23 @@
-/** @hime5 effect-three.textures.domain */
-export const TEXTURES_DOMAIN = "textures" as const;
+export {
+  arrayRenderTarget,
+  canvasTexture,
+  compressedTexture,
+  createCheckerTexture,
+  cubeFaceIndex,
+  cubeRenderTarget,
+  cubeTexture,
+  data3DRenderTarget,
+  data3DTexture,
+  dataArrayTexture,
+  dataTexture,
+  depthTexture,
+  mipLevelCount,
+  mrtRenderTarget,
+  msaaRenderTarget,
+  renderTarget,
+  sampleTexture2D,
+  texelFetch,
+  texture2D,
+  videoTexture,
+  withSamplerOptions,
+} from "@effect-three/shading/textures";

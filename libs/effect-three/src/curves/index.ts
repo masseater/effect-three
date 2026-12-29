@@ -1,2 +1,17 @@
-/** @hime5 effect-three.curves.domain */
-export const CURVES_DOMAIN = "curves" as const;
+export {
+  catmullRomCurve3Point,
+  cubicBezier2Point,
+  cubicBezier3Point,
+  curveArcLengths,
+  curveFrenetFrames,
+  ellipseCurvePoint,
+  isClockWise,
+  lineCurve2Point,
+  lineCurve3Point,
+  quadraticBezier2Point,
+  quadraticBezier3Point,
+  shapeArea,
+  splineCurve2Point,
+  trefoilKnotPoint,
+  triangulateContour,
+} from "@effect-three/math/curves";

@@ -7,22 +7,32 @@ export default defineConfig({
     oracles: true,
     publish: { installSize: "0 B" },
     devDependencies: {
-      "three and @types/three are used only for upstream parity tests and export coverage verification":
+      "three and @types/three are used only for upstream parity harness and export coverage verification":
         { dependencies: ["three", "@types/three"] },
-      "naga-wasm validates generated WGSL shaders in tests": { dependencies: ["naga-wasm"] },
-      "fast-check runs seeded differential property tests against three@0.188.0": {
+      "fast-check runs seeded differential parity harness tests against three@0.188.0": {
         dependencies: ["fast-check"],
       },
-      "browser parity tests launch headless Chromium through Playwright and @vitest/browser-playwright":
-        {
-          dependencies: ["@vitest/browser-playwright", "dejavu-fonts-ttf", "playwright", "vitest"],
-        },
-      "WebGPU type definitions are used only during type-checking and tests": {
+      "naga-wasm validates WGSL and GLSL shaders in the parity harness test": {
+        dependencies: ["naga-wasm"],
+      },
+      "WebGPU type definitions are used only during declaration bundling and type-checking": {
         dependencies: ["@webgpu/types"],
+      },
+      "Type definitions for optional peer dependency draco3dgltf during type-checking": {
+        dependencies: ["@types/draco3dgltf"],
       },
     },
   },
-  pack: await library({ directory: import.meta.dirname, platform: "browser" }),
+  pack: await library({
+    directory: import.meta.dirname,
+    platform: "browser",
+    deps: {
+      alwaysBundle: [
+        /^@effect-three\/(?:core|io|math|renderer|runtime|shading|spatial|tsl)(?:\/|$)/u,
+      ],
+      onlyBundle: false,
+    },
+  }),
   run: {
     tasks: {
       test: { command: "vp test run", cache: lockedCache() },

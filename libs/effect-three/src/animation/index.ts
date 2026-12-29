@@ -1,2 +1,18 @@
-/** @hime5 effect-three.animation.domain */
-export const ANIMATION_DOMAIN = "animation" as const;
+export {
+  animationAction,
+  animationClip,
+  booleanKeyframeTrack,
+  colorKeyframeTrack,
+  createAnimationMixer,
+  crossFadeActions,
+  evaluateClipAt,
+  evaluateKeyframeTrackAt,
+  evaluateMorphTargets,
+  evaluateStringTrackAt,
+  numberKeyframeTrack,
+  quaternionKeyframeTrack,
+  stepAnimationMixer,
+  stringKeyframeTrack,
+  trimClip,
+  vectorKeyframeTrack,
+} from "@effect-three/runtime/animation";

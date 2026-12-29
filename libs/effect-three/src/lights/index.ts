@@ -1,2 +1,20 @@
-/** @hime5 effect-three.lights.domain */
-export const LIGHTS_DOMAIN = "lights" as const;
+export {
+  ambientLight,
+  computeCsmSplits,
+  directionalLight,
+  distanceAttenuation,
+  evaluateFogFactor,
+  evaluateLightContribution,
+  evaluateLightProbeSh3,
+  evaluateRectAreaLtc,
+  fog,
+  fogExp2,
+  hemisphereLight,
+  lightProbe,
+  pmremConfig,
+  pointLight,
+  rectAreaLight,
+  shadowConfig,
+  spotAttenuation,
+  spotLight,
+} from "@effect-three/shading/lights";

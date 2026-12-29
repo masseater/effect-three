@@ -1,0 +1,27 @@
+{
+  "name": "@effect-three/math",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Math primitives, color spaces, spherical harmonics, interpolants, and 2D/3D curves for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./math": "./src/math/index.ts",
+    "./curves": "./src/curves/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/three": "catalog:",
+    "fast-check": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

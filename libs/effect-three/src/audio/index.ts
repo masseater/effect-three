@@ -1,2 +1,7 @@
-/** @hime5 effect-three.audio.domain */
-export const AUDIO_DOMAIN = "audio" as const;
+export {
+  computeAudioFrequencySummary,
+  createAudioListener,
+  createAudioSource,
+  createPositionalAudio,
+  evaluatePositionalGain,
+} from "@effect-three/runtime/audio";
