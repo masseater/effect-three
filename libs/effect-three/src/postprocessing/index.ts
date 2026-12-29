@@ -1,8 +1,15 @@
 export {
+  addPass,
   bloomPass,
   colorGradingPass,
+  compilePassGlsl,
+  compilePassWgsl,
+  countEnabledPasses,
+  createPipeline,
   customShaderPass,
   dofPass,
+  evaluateMrtScenePass,
+  evaluatePipelineBuffer,
   filmPass,
   fxaaPass,
   gtaoPass,
@@ -14,15 +21,7 @@ export {
   ssaoPass,
   ssrPass,
   taaPass,
+  togglePass,
   traaPass,
   vignettePass,
-} from "./passes.ts";
-export {
-  addPass,
-  countEnabledPasses,
-  createPipeline,
-  evaluateMrtScenePass,
-  evaluatePipelineBuffer,
-  togglePass,
-} from "./pipeline.ts";
-export { compilePassGlsl, compilePassWgsl } from "./shaders.ts";
+} from "@effect-three/renderer/postprocessing";

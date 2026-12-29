@@ -1,0 +1,55 @@
+{
+  "name": "@effect-three/io",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Asset loaders and exporters (glTF/GLB, OBJ/MTL, STL, PLY, FBX, Collada, SVG, HDR/EXR, Typeface, USDZ) for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./loaders": "./src/loaders/index.ts",
+    "./exporters": "./src/exporters/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "@effect-three/shading": "workspace:*",
+    "@effect-three/spatial": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/draco3dgltf": "catalog:",
+    "@types/three": "catalog:",
+    "draco3dgltf": "catalog:",
+    "fast-check": "catalog:",
+    "fflate": "catalog:",
+    "ktx-parse": "catalog:",
+    "meshoptimizer": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "draco3dgltf": ">=1.5.0",
+    "fflate": ">=0.8.0",
+    "ktx-parse": ">=2.0.0",
+    "meshoptimizer": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "draco3dgltf": {
+      "optional": true
+    },
+    "fflate": {
+      "optional": true
+    },
+    "ktx-parse": {
+      "optional": true
+    },
+    "meshoptimizer": {
+      "optional": true
+    }
+  }
+}

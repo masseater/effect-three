@@ -1,0 +1,36 @@
+{
+  "name": "@effect-three/renderer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "GpuRenderer Effect service, backend layers, FrameClock, tone mapping, and postprocessing pipeline for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./renderer": "./src/renderer/index.ts",
+    "./postprocessing": "./src/postprocessing/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "@effect-three/shading": "workspace:*",
+    "@effect-three/tsl": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@effect/platform-node-shared": "catalog:",
+    "@tanstack/oracles": "catalog:",
+    "@types/three": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@webgpu/types": "catalog:",
+    "dejavu-fonts-ttf": "catalog:",
+    "fast-check": "catalog:",
+    "naga-wasm": "catalog:",
+    "playwright": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

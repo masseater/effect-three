@@ -14,4 +14,4 @@ export {
   skinnedMeshNode,
   traverseScene,
   updateWorldMatrices,
-} from "./nodes.ts";
+} from "@effect-three/spatial/scene";

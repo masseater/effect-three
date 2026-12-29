@@ -1,0 +1,25 @@
+export {
+  arrayRenderTarget,
+  canvasTexture,
+  compressedTexture,
+  cubeRenderTarget,
+  cubeTexture,
+  data3DRenderTarget,
+  data3DTexture,
+  dataArrayTexture,
+  dataTexture,
+  depthTexture,
+  mrtRenderTarget,
+  msaaRenderTarget,
+  renderTarget,
+  texture2D,
+  videoTexture,
+  withSamplerOptions,
+} from "./descriptors.ts";
+export {
+  createCheckerTexture,
+  cubeFaceIndex,
+  mipLevelCount,
+  sampleTexture2D,
+  texelFetch,
+} from "./sampling.ts";

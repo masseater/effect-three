@@ -1,47 +1,40 @@
 export {
-  edgesGeometry,
-  extrudeGeometry,
-  shapeGeometry,
-  tessellateGeometry,
-  wireframeGeometry,
-} from "./advanced.ts";
-export { edgeSplitGeometry } from "./edge-split.ts";
-export {
   applyMatrix4ToGeometry,
-  centerGeometry,
-  computeTangents,
-  computeVertexNormals,
-  interleavedBuffer,
-  mergeGeometries,
-  toNonIndexed,
-  translateGeometry,
-} from "./attributes.ts";
-export { dodecahedronGeometry } from "./dodecahedron.ts";
-export {
+  boxGeometry,
   bufferAttribute,
   bufferGeometry,
+  capsuleGeometry,
+  centerGeometry,
+  circleGeometry,
   computeBoundingBox,
   computeBoundingSphere,
-  withBounds,
-} from "./mesh-helpers.ts";
-export {
+  computeTangents,
+  computeVertexNormals,
+  coneGeometry,
+  cylinderGeometry,
+  dodecahedronGeometry,
+  edgeSplitGeometry,
+  edgesGeometry,
+  extrudeGeometry,
   icosahedronGeometry,
-  octahedronGeometry,
-  polyhedronGeometry,
-  tetrahedronGeometry,
-} from "./polyhedra.ts";
-export {
-  boxGeometry,
-  circleGeometry,
-  planeGeometry,
-  ringGeometry,
-  sphereGeometry,
-} from "./primitives.ts";
-export { capsuleGeometry, coneGeometry, cylinderGeometry, torusGeometry } from "./solids.ts";
-export {
+  interleavedBuffer,
   latheGeometry,
+  mergeGeometries,
+  octahedronGeometry,
   parametricGeometry,
+  planeGeometry,
+  polyhedronGeometry,
+  ringGeometry,
   roundedBoxGeometry,
+  shapeGeometry,
+  sphereGeometry,
+  tessellateGeometry,
+  tetrahedronGeometry,
+  toNonIndexed,
+  torusGeometry,
   torusKnotGeometry,
+  translateGeometry,
   tubeGeometry,
-} from "./swept.ts";
+  wireframeGeometry,
+  withBounds,
+} from "@effect-three/spatial/geometry";

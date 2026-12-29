@@ -4,4 +4,4 @@ export {
   perspectiveCamera,
   perspectiveProjection,
   stereoEyeMatrices,
-} from "./cameras.ts";
+} from "@effect-three/spatial/cameras";

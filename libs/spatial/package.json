@@ -1,0 +1,29 @@
+{
+  "name": "@effect-three/spatial",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BufferGeometry, primitives, modifiers, immutable scene graph nodes, and cameras for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./geometry": "./src/geometry/index.ts",
+    "./scene": "./src/scene/index.ts",
+    "./cameras": "./src/cameras/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/three": "catalog:",
+    "fast-check": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

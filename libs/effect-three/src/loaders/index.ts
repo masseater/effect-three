@@ -1,1 +1,20 @@
-export const loadersDomain = (): string => "loaders";
+export {
+  createLoadingManager,
+  createTextGeometry,
+  decodeMeshoptBuffer,
+  inflateFbxStream,
+  loadDracoDecoderModule,
+  parseColladaXml,
+  parseFbxAscii,
+  parseGlbBinary,
+  parseGltfJson,
+  parseKtx2Container,
+  parseMtl,
+  parseObj,
+  parsePly,
+  parseRgbeHdr,
+  parseStl,
+  parseSvgPathData,
+  parseTypefaceJson,
+  parseUncompressedExr,
+} from "@effect-three/io/loaders";

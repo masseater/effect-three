@@ -2,6 +2,8 @@ export {
   arrayRenderTarget,
   canvasTexture,
   compressedTexture,
+  createCheckerTexture,
+  cubeFaceIndex,
   cubeRenderTarget,
   cubeTexture,
   data3DRenderTarget,
@@ -9,17 +11,13 @@ export {
   dataArrayTexture,
   dataTexture,
   depthTexture,
+  mipLevelCount,
   mrtRenderTarget,
   msaaRenderTarget,
   renderTarget,
+  sampleTexture2D,
+  texelFetch,
   texture2D,
   videoTexture,
   withSamplerOptions,
-} from "./descriptors.ts";
-export {
-  createCheckerTexture,
-  cubeFaceIndex,
-  mipLevelCount,
-  sampleTexture2D,
-  texelFetch,
-} from "./sampling.ts";
+} from "@effect-three/shading/textures";

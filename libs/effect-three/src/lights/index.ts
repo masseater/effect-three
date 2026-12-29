@@ -1,6 +1,12 @@
 export {
   ambientLight,
+  computeCsmSplits,
   directionalLight,
+  distanceAttenuation,
+  evaluateFogFactor,
+  evaluateLightContribution,
+  evaluateLightProbeSh3,
+  evaluateRectAreaLtc,
   fog,
   fogExp2,
   hemisphereLight,
@@ -9,14 +15,6 @@ export {
   pointLight,
   rectAreaLight,
   shadowConfig,
-  spotLight,
-} from "./descriptors.ts";
-export {
-  computeCsmSplits,
-  distanceAttenuation,
-  evaluateFogFactor,
-  evaluateLightContribution,
-  evaluateLightProbeSh3,
-  evaluateRectAreaLtc,
   spotAttenuation,
-} from "./evaluation.ts";
+  spotLight,
+} from "@effect-three/shading/lights";

@@ -1,0 +1,31 @@
+{
+  "name": "@effect-three/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Animation clips/mixers, raycasting/BVH interaction, camera controls, and spatial audio for @r_masseater/effect-three.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "exports": {
+    "./animation": "./src/animation/index.ts",
+    "./interaction": "./src/interaction/index.ts",
+    "./controls": "./src/controls/index.ts",
+    "./audio": "./src/audio/index.ts"
+  },
+  "dependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "@effect-three/spatial": "workspace:*",
+    "effect": "catalog:stack"
+  },
+  "devDependencies": {
+    "@tanstack/oracles": "catalog:",
+    "@types/three": "catalog:",
+    "fast-check": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

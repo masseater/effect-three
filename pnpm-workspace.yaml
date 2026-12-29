@@ -13,6 +13,7 @@ catalog:
   "@effect/platform-node-shared": 4.2.2
   "@r_masseater/msch": 0.213.4
   "@tanstack/oracles": 0.0.11
+  "@types/draco3dgltf": 1.4.3
   "@types/node": 26.6.12
   "@types/three": 0.188.0
   "@vitest/browser-playwright": 5.1.2
