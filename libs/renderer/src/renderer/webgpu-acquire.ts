@@ -1,40 +1,24 @@
-import { BYTE_MAX, FOUR, ONE, SIX, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import { Effect, Function as EffFunction, Option, Predicate } from "effect";
 import type { Scope } from "effect";
 
-import type {
-  BackendInfo,
-  DeviceLostInfo,
-  RenderTargetHandle,
-  TextureDescriptor,
-} from "#/types.ts";
+import type { BackendInfo, DeviceLostInfo, RenderTargetHandle } from "#/types.ts";
 
 import { detectEmulatedRenderer } from "./backend-shared.ts";
 import { RendererError, combineFlags } from "./scene-types.ts";
 import type {
   RendererConfig,
-  WebGpuAddressMode,
   WebGpuCanvasContextLike,
   WebGpuDeviceLike,
-  WebGpuFilterMode,
   WebGpuNativeDeviceLike,
-  WebGpuSamplerDescriptor,
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import {
-  isDepthTextureFormat,
-  resolveGpuCompareFunc,
-  resolveGpuFilterParts,
-  resolveGpuTextureFormat,
-} from "./texture-formats.ts";
+import { isDepthTextureFormat, resolveGpuTextureFormat } from "./texture-formats.ts";
 import { isNativeGpuDevice, wrapNativeGpuDevice } from "./webgpu-native-bridge.ts";
-import {
-  GPU_TEX_BINDING,
-  GPU_TEX_COPY_DST,
-  GPU_TEX_COPY_SRC,
-  GPU_TEX_RENDER_ATTACHMENT,
-} from "./webgpu-pack.ts";
+import { GPU_TEX_BINDING, GPU_TEX_COPY_SRC, GPU_TEX_RENDER_ATTACHMENT } from "./webgpu-pack.ts";
+
+export { createFallbackTextureByKind, createGpuSamplerForDescriptor } from "./webgpu-samplers.ts";
 
 /** @hime5 effect-three.renderer.webgpu-acquire.acquired */
 export interface AcquiredWebGpu {
@@ -61,6 +45,7 @@ export interface GpuCustomRenderTarget {
   readonly width: number;
   readonly height: number;
   readonly colorTextures: readonly WebGpuTextureLike[];
+  readonly colorFormats: readonly WebGpuTextureFormat[];
   readonly depthTexture: Option.Option<WebGpuTextureLike>;
   readonly depthFormat: Option.Option<WebGpuTextureFormat>;
   readonly registeredIds: readonly string[];
@@ -285,7 +270,7 @@ export const createColorAndDepthTextures = (
   depthTexture: device.createTexture({
     size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
     format: "depth24plus",
-    usage: GPU_TEX_RENDER_ATTACHMENT,
+    usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
   }),
 });
 
@@ -309,7 +294,7 @@ const buildCustomRtDepth = (
       device.createTexture({
         size: { width: rt.width, height: rt.height, depthOrArrayLayers: ONE },
         format: fmt,
-        usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_BINDING]),
+        usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
       }),
     ),
   };
@@ -341,11 +326,14 @@ export const buildCustomGpuRt = (
   rt: RenderTargetHandle,
 ): GpuCustomRenderTarget => {
   const colorTextures: WebGpuTextureLike[] = [];
+  const colorFormats: WebGpuTextureFormat[] = [];
   for (const att of rt.attachments) {
+    const fmt = resolveGpuTextureFormat(att.format);
+    colorFormats.push(fmt);
     colorTextures.push(
       device.createTexture({
         size: { width: rt.width, height: rt.height, depthOrArrayLayers: ONE },
-        format: resolveGpuTextureFormat(att.format),
+        format: fmt,
         usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
       }),
     );
@@ -358,6 +346,7 @@ export const buildCustomGpuRt = (
     width: rt.width,
     height: rt.height,
     colorTextures,
+    colorFormats,
     depthTexture: depth.depthTexture,
     depthFormat: depth.depthFormat,
     registeredIds: collectRtRegisteredIds(
@@ -381,117 +370,18 @@ export const buildCustomGpuRt = (
   };
 };
 
-/** @hime5 effect-three.renderer.webgpu-acquire.white-rgba */
-const FALLBACK_WHITE_RGBA = new Uint8Array([BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX]);
-
-const gpuAddressMode = (mode: TextureDescriptor["wrapS"]): WebGpuAddressMode => {
-  if (mode === "mirrored-repeat") {
-    return "mirror-repeat";
-  }
-  return mode;
-};
-
-const resolveSamplerFilters = (
-  desc: TextureDescriptor,
-): Readonly<{
-  minFilter: WebGpuFilterMode;
-  magFilter: WebGpuFilterMode;
-  mipmapFilter: WebGpuFilterMode;
-  maxAnisotropy: number;
-}> => {
-  if (isDepthTextureFormat(desc.format) && Option.isNone(desc.compareFunction)) {
-    return {
-      minFilter: "nearest",
-      magFilter: "nearest",
-      mipmapFilter: "nearest",
-      maxAnisotropy: ONE,
-    };
-  }
-  const minParts = resolveGpuFilterParts(desc.minFilter);
-  const magParts = resolveGpuFilterParts(desc.magFilter);
-  let maxAnisotropy = ONE;
-  if (
-    minParts.filter === "linear" &&
-    magParts.filter === "linear" &&
-    minParts.mipmap === "linear"
-  ) {
-    maxAnisotropy = Math.max(ONE, Math.trunc(desc.anisotropy));
-  }
-  return {
-    minFilter: minParts.filter,
-    magFilter: magParts.filter,
-    mipmapFilter: minParts.mipmap,
-    maxAnisotropy,
-  };
-};
-
-export const createGpuSamplerForDescriptor = (
-  device: WebGpuDeviceLike,
-  desc: TextureDescriptor,
-): object => {
-  const base: WebGpuSamplerDescriptor = {
-    addressModeU: gpuAddressMode(desc.wrapS),
-    addressModeV: gpuAddressMode(desc.wrapT),
-    addressModeW: gpuAddressMode(desc.wrapR),
-    ...resolveSamplerFilters(desc),
-  };
-  if (Option.isSome(desc.compareFunction)) {
-    return device.createSampler({
-      ...base,
-      compare: resolveGpuCompareFunc(desc.compareFunction.value),
-    });
-  }
-  return device.createSampler(base);
-};
-
-const createFallbackLayeredGpuTexture = (
-  device: WebGpuDeviceLike,
-  layers: number,
-): WebGpuTextureLike => {
-  const texture = device.createTexture({
-    size: { width: ONE, height: ONE, depthOrArrayLayers: layers },
-    format: "rgba8unorm",
-    usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_COPY_DST]),
-  });
-  for (let layer = ZERO; layer < layers; layer += ONE) {
-    device.queue.writeTexture(
-      { texture, origin: [ZERO, ZERO, layer] },
-      FALLBACK_WHITE_RGBA.buffer,
-      { bytesPerRow: FOUR, rowsPerImage: ONE },
-      { width: ONE, height: ONE, depthOrArrayLayers: ONE },
-    );
-  }
-  return texture;
-};
-
 export const makeDisposedRtStub = (rt: RenderTargetHandle): GpuCustomRenderTarget => ({
   id: rt.id,
   version: rt.version,
   width: rt.width,
   height: rt.height,
   colorTextures: [],
+  colorFormats: [],
   depthTexture: Option.none(),
   depthFormat: Option.none(),
   registeredIds: [],
   isDestroyed: (): boolean => true,
   destroy: EffFunction.constVoid,
 });
-
-export const createFallbackTextureByKind = (
-  device: WebGpuDeviceLike,
-  key: string,
-): WebGpuTextureLike => {
-  if (key === "cube") {
-    return createFallbackLayeredGpuTexture(device, SIX);
-  }
-  if (key === "depth-compare") {
-    return device.createTexture({
-      size: { width: ONE, height: ONE, depthOrArrayLayers: ONE },
-      format: "depth24plus",
-      usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_RENDER_ATTACHMENT]),
-    });
-  }
-  return createFallbackLayeredGpuTexture(device, ONE);
-};
 
 export type { ComputePipelineStore } from "./webgpu-ops.ts";

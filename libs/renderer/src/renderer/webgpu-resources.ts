@@ -96,6 +96,10 @@ export interface WebGpuResourceTracker {
     format: WebGpuTextureFormat,
   ) => GpuRenderTargets;
   readonly ensureRenderTarget: (rt: RenderTargetHandle) => GpuCustomRenderTarget;
+  readonly ensureViewportCopyTexture: (
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+  ) => WebGpuTextureLike;
   readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
   readonly setViewportTextures: (
     color: Option.Option<WebGpuTextureLike>,
@@ -390,6 +394,11 @@ class GpuResourcePool implements WebGpuResourceTracker {
 
   public readonly ensureRenderTarget = (rt: RenderTargetHandle): GpuCustomRenderTarget =>
     this.#rtStore.ensureRenderTarget(rt);
+
+  public readonly ensureViewportCopyTexture = (
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+  ): WebGpuTextureLike => this.#rtStore.ensureViewportCopyTexture(kind, spec);
 
   public readonly getViewportTexture = (
     kind: ViewportTextureKind,

@@ -10,8 +10,10 @@ import {
   glslVertVaryingAssignLines,
 } from "./material-glsl-builder.ts";
 import {
+  emitVertexSlotLines,
   glslUserBindingHeader,
   rewriteWgslDepthSamples,
+  syncMutatedVertLocals,
   wgslUserBindingHeader,
   wgslUserUniformLocals,
 } from "./material-shader-slots.ts";
@@ -25,8 +27,9 @@ import {
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
-import { compileHookInput, isAstNode, resolveSetupHookOption } from "./material-tsl-hooks.ts";
+import { compileHookInput, isAstNode } from "./material-tsl-hooks.ts";
 import type { ShaderDialect, TslAstParam, UserTextureKind } from "./material-tsl-hooks.ts";
+import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
   WGSL_DRAW_UNIFORM_HEADER,
   WGSL_MATERIAL_UNIFORM_STRUCT,
@@ -175,29 +178,6 @@ export const resolveTexOpKind = (
   return resolveSpecialTexOpKind(ast);
 };
 
-const shadowPositionHook = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-  coord: CoordinateSystemKind,
-): Option.Option<Readonly<{ statements: readonly string[]; code: string }>> => {
-  const candidates: readonly Option.Option<
-    ReturnType<typeof compileHookInput> extends Option.Option<infer TVal> ? TVal : never
-  >[] = [
-    compileHookInput(material.hooks.castShadowPositionNode, dialect),
-    compileHookInput(
-      resolveSetupHookOption(material.hooks.setupPosition, coord, "vertex"),
-      dialect,
-    ),
-    compileHookInput(material.hooks.positionNode, dialect),
-  ];
-  for (const item of candidates) {
-    if (Option.isSome(item)) {
-      return Option.some({ statements: item.value.statements, code: item.value.code });
-    }
-  }
-  return Option.none();
-};
-
 const shadowMaskHook = (
   material: MaterialDescriptor,
   dialect: ShaderDialect,
@@ -243,11 +223,15 @@ const emitShadowVertLines = (
   dialect: ShaderDialect,
   coord: CoordinateSystemKind,
 ): readonly string[] => {
-  const posHook = shadowPositionHook(material, dialect, coord);
-  if (Option.isSome(posHook)) {
-    return [...posHook.value.statements, `  localPos = ${posHook.value.code};`];
+  const castPos = compileHookInput(material.hooks.castShadowPositionNode, dialect);
+  if (Option.isSome(castPos)) {
+    const lines = [...castPos.value.statements];
+    if (castPos.value.code !== "" && castPos.value.code !== "0.0") {
+      lines.push(`  localPos = ${castPos.value.code};`);
+    }
+    return lines;
   }
-  return [];
+  return emitVertexSlotLines(material, dialect, coord);
 };
 
 const formatCastShadowLine = (code: string, dialect: ShaderDialect): string => {
@@ -286,12 +270,15 @@ const buildShadowVertexWgsl = (plan: ShadowShaderCompilePlan): string => {
       ...wgslVertexAttrLocals(plan.resources.extraVertAttrs, corpus),
       ...emitReferencedAliases(corpus, "wgsl", "vertex"),
       "  var localPos = inVert.aPosition;",
+      "  var localNorm = inVert.aNormal;",
       ...bodyLines,
+      ...syncMutatedVertLocals(bodyLines),
       "  let worldPos = modelMat * vec4<f32>(localPos, 1.0);",
+      ...emitVertPostPositionUpdates(corpus, "wgsl"),
       "  var outVert: VertexOutput;",
       "  outVert.position = uDraw.uViewProjMatrix * worldPos;",
       "  outVert.vWorldPos = worldPos.xyz;",
-      "  outVert.vNormal = normalize(vertNormMat * inVert.aNormal);",
+      "  outVert.vNormal = normalize(vertNormMat * localNorm);",
       "  outVert.vUv = inVert.aUv;",
       "  outVert.vLocalPos = localPos;",
       ...varyAssign,
@@ -338,6 +325,7 @@ const buildShadowVertexGlsl = (plan: ShadowShaderCompilePlan): string => {
       "uniform mat3 uNormalMatrix;",
       "uniform mat4 uViewMatrix;",
       "uniform mat4 uProjMatrix;",
+      "uniform mat4 uCameraWorldMatrix;",
       "uniform vec3 uCameraPos;",
       ...glslUserBindingHeader(scopedRes, "vertex"),
       ...glslVaryingDecls(plan.resources.varyings, true),
@@ -345,10 +333,13 @@ const buildShadowVertexGlsl = (plan: ShadowShaderCompilePlan): string => {
       ...glslModelMatLines(plan.hasInstanceMatrix),
       ...emitReferencedAliases(corpus, "glsl", "vertex"),
       "  vec3 localPos = aPosition;",
+      "  vec3 localNorm = aNormal;",
       ...bodyLines,
+      ...syncMutatedVertLocals(bodyLines),
       "  vec4 worldPos = modelMat * vec4(localPos, 1.0);",
+      ...emitVertPostPositionUpdates(corpus, "glsl"),
       "  vWorldPos = worldPos.xyz;",
-      "  vNormal = normalize(vertNormMat * aNormal);",
+      "  vNormal = normalize(vertNormMat * localNorm);",
       "  vUv = aUv;",
       "  vLocalPos = localPos;",
       ...varyAssign,
@@ -406,6 +397,8 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
       "uniform float uFarPlane;",
       "uniform vec2 uResolution;",
       "uniform mat4 uViewMatrix;",
+      "uniform mat4 uProjMatrix;",
+      "uniform mat4 uCameraWorldMatrix;",
       ...glslUserBindingHeader(scopedRes, "fragment"),
       "void main() {",
       ...glslFragAttrVaryingLocals(plan.resources.varyings),

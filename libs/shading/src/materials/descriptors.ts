@@ -13,6 +13,7 @@ import type {
   SetupFogHook,
   SetupPositionHook,
   TslHookInput,
+  TslMrtHookInput,
 } from "#/types.ts";
 
 /** @hime5 effect-three.materials.descriptors.node-hooks */
@@ -30,7 +31,7 @@ export interface NodeMaterialHooks {
   readonly clearcoatNode: Option.Option<TslHookInput>;
   readonly clearcoatRoughnessNode: Option.Option<TslHookInput>;
   readonly outputNode: Option.Option<TslHookInput>;
-  readonly mrtNode: Option.Option<TslHookInput>;
+  readonly mrtNode: Option.Option<TslMrtHookInput>;
   readonly maskNode: Option.Option<TslHookInput>;
   readonly maskShadowNode: Option.Option<TslHookInput>;
   readonly castShadowPositionNode: Option.Option<TslHookInput>;

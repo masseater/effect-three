@@ -35,13 +35,8 @@ import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
-export {
-  beginTargetRenderPass,
-  createWebGpuTracker,
-  recordGpuViewportTextures,
-  runGpuFullscreenQuad,
-} from "./webgpu-quad.ts";
-export type { WebGpuResourceTracker } from "./webgpu-quad.ts";
+export { beginGpuSceneSession, createWebGpuTracker, runGpuFullscreenQuad } from "./webgpu-quad.ts";
+export type { GpuScenePassSession, WebGpuResourceTracker } from "./webgpu-quad.ts";
 export {
   bindMainDrawGroups,
   bindMeshVertexBuffers,

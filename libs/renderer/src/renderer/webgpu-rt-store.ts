@@ -3,6 +3,8 @@ import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle, TextureDescriptor, TextureHandleLike } from "#/types.ts";
 
+import { matchesCachedViewportSpec } from "./flag-bits.ts";
+import { combineFlags } from "./scene-types.ts";
 import type {
   ViewportTextureKind,
   WebGpuDeviceLike,
@@ -15,6 +17,7 @@ import {
   makeDisposedRtStub,
 } from "./webgpu-acquire.ts";
 import type { GpuCustomRenderTarget, GpuRenderTargets } from "./webgpu-acquire.ts";
+import { GPU_TEX_BINDING, GPU_TEX_COPY_DST } from "./webgpu-pack.ts";
 
 export { createFallbackTextureByKind, createGpuSamplerForDescriptor } from "./webgpu-acquire.ts";
 export type {
@@ -101,6 +104,14 @@ export interface WebGpuRtStoreHooks {
   readonly onHookDispose: (rt: RenderTargetHandle, onDispose: () => void) => void;
 }
 
+/** @hime5 effect-three.renderer.webgpu-rt-store.viewport-copy */
+interface CachedViewportGpuTex {
+  readonly width: number;
+  readonly height: number;
+  readonly format: WebGpuTextureFormat;
+  readonly texture: WebGpuTextureLike;
+}
+
 /** @hime5 effect-three.renderer.webgpu-rt-store.handle */
 export interface WebGpuRtStore {
   readonly ensureTargets: (
@@ -109,6 +120,10 @@ export interface WebGpuRtStore {
     format: WebGpuTextureFormat,
   ) => GpuRenderTargets;
   readonly ensureRenderTarget: (rt: RenderTargetHandle) => GpuCustomRenderTarget;
+  readonly ensureViewportCopyTexture: (
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+  ) => WebGpuTextureLike;
   readonly getRtTextureById: (id: string) => WebGpuTextureLike | undefined;
   readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
   readonly setViewportTextures: (
@@ -124,6 +139,8 @@ class GpuRtStoreImpl implements WebGpuRtStore {
   readonly #customRts = new Map<string, GpuCustomRenderTarget>();
   readonly #rtTexById = new Map<string, WebGpuTextureLike>();
   #targets: Option.Option<GpuRenderTargets> = Option.none();
+  #viewportColorCopy: Option.Option<CachedViewportGpuTex> = Option.none();
+  #viewportDepthCopy: Option.Option<CachedViewportGpuTex> = Option.none();
   #viewportColor: Option.Option<WebGpuTextureLike> = Option.none();
   #viewportDepth: Option.Option<WebGpuTextureLike> = Option.none();
 
@@ -238,6 +255,44 @@ class GpuRtStoreImpl implements WebGpuRtStore {
     return this.#createAndRegisterRt(rt);
   }
 
+  #getViewportCopySlot(kind: ViewportTextureKind): Option.Option<CachedViewportGpuTex> {
+    if (kind === "depth") {
+      return this.#viewportDepthCopy;
+    }
+    return this.#viewportColorCopy;
+  }
+
+  #setViewportCopySlot(
+    kind: ViewportTextureKind,
+    entry: Option.Option<CachedViewportGpuTex>,
+  ): void {
+    if (kind === "depth") {
+      this.#viewportDepthCopy = entry;
+      return;
+    }
+    this.#viewportColorCopy = entry;
+  }
+
+  public ensureViewportCopyTexture(
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+  ): WebGpuTextureLike {
+    const current = this.#getViewportCopySlot(kind);
+    if (matchesCachedViewportSpec(current, spec) && Option.isSome(current)) {
+      return current.value.texture;
+    }
+    if (Option.isSome(current)) {
+      current.value.texture.destroy();
+    }
+    const texture = this.#device.createTexture({
+      size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
+      format: spec.format,
+      usage: combineFlags([GPU_TEX_COPY_DST, GPU_TEX_BINDING]),
+    });
+    this.#setViewportCopySlot(kind, Option.some({ ...spec, texture }));
+    return texture;
+  }
+
   public getRtTextureById(id: string): WebGpuTextureLike | undefined {
     return this.#rtTexById.get(id);
   }
@@ -257,6 +312,19 @@ class GpuRtStoreImpl implements WebGpuRtStore {
     this.#viewportDepth = depth;
   }
 
+  #disposeViewportCopies(): void {
+    if (Option.isSome(this.#viewportColorCopy)) {
+      this.#viewportColorCopy.value.texture.destroy();
+      this.#viewportColorCopy = Option.none();
+    }
+    if (Option.isSome(this.#viewportDepthCopy)) {
+      this.#viewportDepthCopy.value.texture.destroy();
+      this.#viewportDepthCopy = Option.none();
+    }
+    this.#viewportColor = Option.none();
+    this.#viewportDepth = Option.none();
+  }
+
   public dispose(): void {
     destroyAll(this.#customRts.values());
     if (Option.isSome(this.#targets)) {
@@ -264,8 +332,7 @@ class GpuRtStoreImpl implements WebGpuRtStore {
       this.#targets.value.depthTexture.destroy();
       this.#targets = Option.none();
     }
-    this.#viewportColor = Option.none();
-    this.#viewportDepth = Option.none();
+    this.#disposeViewportCopies();
     this.#customRts.clear();
     this.#rtTexById.clear();
   }

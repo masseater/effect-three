@@ -1,4 +1,3 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Schema } from "effect";
 import type { Effect, Fiber, Option } from "effect";
 
@@ -167,6 +166,9 @@ export interface WebGpuColorAttachmentSpec {
   readonly clearColor: readonly [number, number, number, number];
 }
 
+/** @hime5 effect-three.renderer.scene-types.gpu-load-op */
+export type WebGpuLoadOp = "clear" | "load";
+
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pass-spec */
 export interface WebGpuRenderPassSpec {
   readonly colorView: object;
@@ -175,6 +177,8 @@ export interface WebGpuRenderPassSpec {
   readonly colorAttachments?: readonly WebGpuColorAttachmentSpec[];
   readonly depthOnly?: boolean;
   readonly hasDepth?: boolean;
+  readonly loadOp?: WebGpuLoadOp;
+  readonly depthLoadOp?: WebGpuLoadOp;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pass-like */
@@ -211,6 +215,19 @@ export interface WebGpuCommandEncoderLike {
   readonly copyTextureToBuffer: (
     source: Readonly<{ texture: WebGpuTextureLike; origin: readonly [number, number, number] }>,
     destination: Readonly<{ buffer: WebGpuBufferLike; bytesPerRow: number; rowsPerImage: number }>,
+    copySize: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
+  ) => void;
+  readonly copyTextureToTexture?: (
+    source: Readonly<{
+      texture: WebGpuTextureLike;
+      mipLevel?: number;
+      origin?: readonly [number, number, number];
+    }>,
+    destination: Readonly<{
+      texture: WebGpuTextureLike;
+      mipLevel?: number;
+      origin?: readonly [number, number, number];
+    }>,
     copySize: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
   ) => void;
   readonly finish: () => object;
@@ -422,28 +439,7 @@ export interface GpuRendererService {
   readonly finishDraws: Effect.Effect<void>;
 }
 
-const flagBit = (val: number, place: number): number => Math.floor(val / place) % TWO;
-
-const mergeFlagPair = (acc: number, flag: number): number => {
-  const limA = Math.max(ZERO, Math.trunc(acc));
-  const limB = Math.max(ZERO, Math.trunc(flag));
-  const bound = Math.max(limA, limB);
-  let out = ZERO;
-  for (let place = ONE; place <= bound; place *= TWO) {
-    if (flagBit(limA, place) === ONE || flagBit(limB, place) === ONE) {
-      out += place;
-    }
-  }
-  return out;
-};
-
-export const combineFlags = (flags: readonly number[]): number => {
-  let acc = ZERO;
-  for (const flag of flags) {
-    acc = mergeFlagPair(acc, flag);
-  }
-  return acc;
-};
+export { combineFlags } from "./flag-bits.ts";
 
 /** @hime5 effect-three.renderer.scene-types.viewport-tex-kind */
 export type ViewportTextureKind = "color" | "depth";

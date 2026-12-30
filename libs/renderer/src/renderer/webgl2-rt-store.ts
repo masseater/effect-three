@@ -1,8 +1,9 @@
 import { Option, Predicate } from "effect";
 
-import type { RenderTargetHandle } from "#/types.ts";
+import type { RenderTargetHandle, TextureFormat } from "#/types.ts";
 
 import { registerRenderTargetDisposeListener } from "./backend-shared.ts";
+import { matchesCachedViewportSpec } from "./flag-bits.ts";
 import type { ViewportTextureKind } from "./scene-types.ts";
 import {
   allocPostPair,
@@ -12,9 +13,17 @@ import {
 } from "./webgl2-alloc.ts";
 import type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-alloc.ts";
 import { buildFullscreenVao, createWhiteGlTex } from "./webgl2-programs.ts";
+import {
+  allocGlViewportCopySlot,
+  createGlCopyQuadProgram,
+  deleteGlViewportCopySlot,
+} from "./webgl2-viewport-copy.ts";
+import type { GlViewportCopySlot } from "./webgl2-viewport-copy.ts";
 
 export { syncGlBaseBuffers, syncGlExtraRanges, uploadVaoBuffers } from "./webgl2-alloc.ts";
 export type { GlCustomRenderTarget, GlPostTargets, GlVaoEntry } from "./webgl2-alloc.ts";
+export type { GlViewportCopyHost, GlViewportCopySlot } from "./webgl2-viewport-copy.ts";
+export type { ViewportTextureKind } from "./scene-types.ts";
 
 /** @hime5 effect-three.renderer.webgl2-rt-store.tex-id-hooks */
 interface TexIdHooks {
@@ -28,9 +37,12 @@ export class GlRtTargetStore {
   readonly #customRts = new Map<string, GlCustomRenderTarget>();
   readonly #rtTexById = new Map<string, WebGLTexture>();
   #postTargets: Option.Option<GlPostTargets> = Option.none();
+  #viewportColorCopy: Option.Option<GlViewportCopySlot> = Option.none();
+  #viewportDepthCopy: Option.Option<GlViewportCopySlot> = Option.none();
   #viewportColor: Option.Option<WebGLTexture> = Option.none();
   #viewportDepth: Option.Option<WebGLTexture> = Option.none();
   #whiteTex: Option.Option<WebGLTexture> = Option.none();
+  #copyProg: Option.Option<WebGLProgram> = Option.none();
   #fsVao: Option.Option<Readonly<{ vao: WebGLVertexArrayObject; buf: WebGLBuffer }>> =
     Option.none();
   #instBuf: Option.Option<WebGLBuffer> = Option.none();
@@ -57,11 +69,51 @@ export class GlRtTargetStore {
     return this.#whiteTex;
   }
 
+  public getCopyQuadProgram(): Option.Option<WebGLProgram> {
+    if (Option.isNone(this.#copyProg)) {
+      this.#copyProg = createGlCopyQuadProgram(this.#gl);
+    }
+    return this.#copyProg;
+  }
+
   public getFullscreenVao(): Option.Option<WebGLVertexArrayObject> {
     if (Option.isNone(this.#fsVao)) {
       this.#fsVao = buildFullscreenVao(this.#gl);
     }
     return this.#fsVao.pipe(Option.map((entry) => entry.vao));
+  }
+
+  #getCopySlot(kind: ViewportTextureKind): Option.Option<GlViewportCopySlot> {
+    if (kind === "depth") {
+      return this.#viewportDepthCopy;
+    }
+    return this.#viewportColorCopy;
+  }
+
+  #setCopySlot(kind: ViewportTextureKind, slot: Option.Option<GlViewportCopySlot>): void {
+    if (kind === "depth") {
+      this.#viewportDepthCopy = slot;
+      return;
+    }
+    this.#viewportColorCopy = slot;
+  }
+
+  public ensureViewportCopy(
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: TextureFormat }>,
+  ): Option.Option<GlViewportCopySlot> {
+    const current = this.#getCopySlot(kind);
+    if (matchesCachedViewportSpec(current, spec)) {
+      return current;
+    }
+    const created = allocGlViewportCopySlot(this.#gl, kind, spec);
+    if (Option.isSome(created)) {
+      if (Option.isSome(current)) {
+        deleteGlViewportCopySlot(this.#gl, current.value);
+      }
+      this.#setCopySlot(kind, created);
+    }
+    return created;
   }
 
   public setViewportTextures(
@@ -150,11 +202,7 @@ export class GlRtTargetStore {
     return this.#buildAndRegisterRt(rt);
   }
 
-  #disposeSingletons(): void {
-    if (Option.isSome(this.#whiteTex)) {
-      this.#gl.deleteTexture(this.#whiteTex.value);
-      this.#whiteTex = Option.none();
-    }
+  #disposeGeometrySingletons(): void {
     if (Option.isSome(this.#fsVao)) {
       this.#gl.deleteVertexArray(this.#fsVao.value.vao);
       this.#gl.deleteBuffer(this.#fsVao.value.buf);
@@ -166,12 +214,36 @@ export class GlRtTargetStore {
     }
   }
 
+  #disposeSingletons(): void {
+    if (Option.isSome(this.#whiteTex)) {
+      this.#gl.deleteTexture(this.#whiteTex.value);
+      this.#whiteTex = Option.none();
+    }
+    if (Option.isSome(this.#copyProg)) {
+      this.#gl.deleteProgram(this.#copyProg.value);
+      this.#copyProg = Option.none();
+    }
+    this.#disposeGeometrySingletons();
+  }
+
+  #disposeCopySlots(): void {
+    if (Option.isSome(this.#viewportColorCopy)) {
+      deleteGlViewportCopySlot(this.#gl, this.#viewportColorCopy.value);
+      this.#viewportColorCopy = Option.none();
+    }
+    if (Option.isSome(this.#viewportDepthCopy)) {
+      deleteGlViewportCopySlot(this.#gl, this.#viewportDepthCopy.value);
+      this.#viewportDepthCopy = Option.none();
+    }
+  }
+
   #disposeTargets(): void {
     if (Option.isSome(this.#postTargets)) {
       deleteOffscreenTarget(this.#gl, this.#postTargets.value.scene);
       deleteOffscreenTarget(this.#gl, this.#postTargets.value.ping);
       this.#postTargets = Option.none();
     }
+    this.#disposeCopySlots();
     for (const rt of this.#customRts.values()) {
       deleteCustomGlRt(this.#gl, rt);
     }

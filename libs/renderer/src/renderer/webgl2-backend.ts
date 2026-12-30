@@ -1,5 +1,5 @@
 import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
-import { Effect, Option, Predicate } from "effect";
+import { Effect, Option } from "effect";
 import type { Fiber, Scope } from "effect";
 
 import type { MrtAttachmentSpec } from "#/types.ts";
@@ -14,7 +14,6 @@ import {
   noopDispatchCompute,
   normalizeCameraInput,
   packSceneLights,
-  readSceneFogNode,
   resolveAlbedoTexture,
   resolveClearRgbaTuple,
   syncCanvasPixelDimensions,
@@ -39,15 +38,17 @@ import {
 } from "./webgl2-acquire.ts";
 import type { GlExtensions } from "./webgl2-acquire.ts";
 import {
+  bindFrameSceneTarget,
   bindGlProgramUserResources,
-  bindGlSceneFramebuffer,
   collectCustomLightNodes,
   collectEnabledPasses,
+  createGlViewportSnapSession,
   finishGlPostAndPresent,
   invokeGlMaterialHooks,
   issueGlDraw,
   readGlPixelsOptionalRegion,
   readGlRtPixels,
+  resolveGlMatProgram,
   resolvePendingGlTimers,
   runGlFullscreenQuad,
   runGlShadowPasses,
@@ -58,14 +59,11 @@ import type {
   GlBoundSceneTarget,
   GlPassHelperContext,
   GlShadowRunResult,
+  GlViewportSnapSession,
   PendingGlTimerQuery,
 } from "./webgl2-post.ts";
 import { createWebGl2Tracker } from "./webgl2-resources.ts";
-import type {
-  GlMaterialProgramEntry,
-  GlMaterialProgramReq,
-  WebGl2ResourceTracker,
-} from "./webgl2-resources.ts";
+import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-resources.ts";
 import {
   GL_NULL,
   applyGlViewportRect,
@@ -101,6 +99,7 @@ interface GlSceneFrame {
   readonly lights: PackedLights;
   readonly customLightNodes: readonly CustomLightNodeEntry[];
   readonly shadow: GlShadowRunResult;
+  readonly snapSession: GlViewportSnapSession;
   readonly mrtCount: number;
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly size: Readonly<{ width: number; height: number }>;
@@ -155,35 +154,6 @@ const bindAlbedoTexture = (
   return ZERO;
 };
 
-const resolveGlMatProgram = (
-  ctx: GlRenderContext,
-  spec: Readonly<{
-    item: SceneDrawItem;
-    frame: GlSceneFrame;
-    layout: GlMaterialProgramReq["layout"];
-  }>,
-): Option.Option<GlMaterialProgramEntry> => {
-  let req: GlMaterialProgramReq = {
-    material: spec.item.material,
-    toneMapping: ctx.state.getToneMapping(),
-    layout: spec.layout,
-    mrtAttachmentCount: spec.frame.mrtCount,
-    hasInstanceMatrix: Predicate.isNotUndefined(spec.item.instanceMatrices),
-    hasShadowMap: Option.isSome(spec.frame.shadow.activeShadow),
-  };
-  const fogNode = readSceneFogNode(spec.frame.input.scene, spec.frame.input.sceneFogNode);
-  if (Predicate.isNotUndefined(fogNode)) {
-    req = { ...req, sceneFogNode: fogNode };
-  }
-  if (Option.isSome(spec.frame.shadow.customShadowNode)) {
-    req = { ...req, customShadowNode: spec.frame.shadow.customShadowNode.value };
-  }
-  if (spec.frame.customLightNodes.length > ZERO) {
-    req = { ...req, customLightNodes: spec.frame.customLightNodes };
-  }
-  return ctx.tracker.getMaterialProgram(req);
-};
-
 const bindAndIssueGlItem = (
   ctx: GlRenderContext,
   item: SceneDrawItem,
@@ -220,6 +190,26 @@ const bindAndIssueGlItem = (
   });
 };
 
+const runResolvedGlDraw = (
+  ctx: GlRenderContext,
+  item: SceneDrawItem,
+  spec: Readonly<{
+    progEntry: GlMaterialProgramEntry;
+    vao: WebGLVertexArrayObject;
+    indexCount: number;
+    frame: GlSceneFrame;
+  }>,
+): number => {
+  spec.frame.snapSession.ensureSnapshotFor(spec.progEntry.userTextures);
+  invokeGlMaterialHooks(spec.progEntry, item.material, {
+    object: item.sourceObject,
+    frameId: ctx.state.getFrameId(),
+  });
+  const tris = bindAndIssueGlItem(ctx, item, spec);
+  spec.frame.snapSession.markDrawn(item.material.depthWrite);
+  return tris;
+};
+
 const drawSingleGlItem = (
   ctx: GlRenderContext,
   item: SceneDrawItem,
@@ -229,15 +219,18 @@ const drawSingleGlItem = (
   if (Option.isNone(vaoEntry)) {
     return ZERO;
   }
-  const progEntry = resolveGlMatProgram(ctx, { item, frame, layout: vaoEntry.value.schema });
+  const progEntry = resolveGlMatProgram(frame.helperCtx, {
+    item,
+    input: frame.input,
+    shadow: frame.shadow,
+    customLightNodes: frame.customLightNodes,
+    mrtCount: frame.mrtCount,
+    layout: vaoEntry.value.schema,
+  });
   if (Option.isNone(progEntry)) {
     return ZERO;
   }
-  invokeGlMaterialHooks(progEntry.value, item.material, {
-    object: item.sourceObject,
-    frameId: ctx.state.getFrameId(),
-  });
-  return bindAndIssueGlItem(ctx, item, {
+  return runResolvedGlDraw(ctx, item, {
     progEntry: progEntry.value,
     vao: vaoEntry.value.vao,
     indexCount: vaoEntry.value.getIndexCount(),
@@ -282,6 +275,7 @@ const buildGlSceneFrame = (
   spec: Readonly<{
     input: SceneRenderInput;
     shadow: GlShadowRunResult;
+    customLightNodes: readonly CustomLightNodeEntry[];
     bound: GlBoundSceneTarget;
     size: Readonly<{ width: number; height: number }>;
   }>,
@@ -293,12 +287,41 @@ const buildGlSceneFrame = (
     camera,
     viewProj: computeGlViewProj(camera),
     lights: packSceneLights(spec.input.lights),
-    customLightNodes: collectCustomLightNodes(spec.input.lights),
+    customLightNodes: spec.customLightNodes,
     shadow: spec.shadow,
+    snapSession: createGlViewportSnapSession(helperCtx.gl, helperCtx.tracker, spec.bound),
     mrtCount: spec.bound.mrtCount,
     attachments: spec.bound.attachments,
     size: spec.size,
   };
+};
+
+const prepareGlFrameSetup = (
+  ctx: GlRenderContext,
+  helperCtx: GlPassHelperContext,
+  input: SceneRenderInput,
+): Readonly<{
+  draws: readonly SceneDrawItem[];
+  enabledPasses: ReturnType<typeof collectEnabledPasses>;
+  size: Readonly<{ width: number; height: number }>;
+  bound: GlBoundSceneTarget;
+  frame: GlSceneFrame;
+}> => {
+  const shadow = runGlShadowPasses(helperCtx, input);
+  const enabledPasses = collectEnabledPasses(input);
+  const size = currentGlSize(ctx);
+  const draws = collectSceneDrawItems(input);
+  const customLightNodes = collectCustomLightNodes(input.lights);
+  const bound = bindFrameSceneTarget(helperCtx, {
+    size,
+    draws,
+    input,
+    shadow,
+    customLightNodes,
+    hasPost: enabledPasses.length > ZERO,
+  });
+  const frame = buildGlSceneFrame(helperCtx, { input, shadow, customLightNodes, bound, size });
+  return { draws, enabledPasses, size, bound, frame };
 };
 
 const executeGlFrame = (
@@ -307,18 +330,23 @@ const executeGlFrame = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   ctx.tracker.sweepDisposed();
   const helperCtx = makePassHelperCtx(ctx);
-  const shadow = runGlShadowPasses(helperCtx, input);
-  const enabledPasses = collectEnabledPasses(input);
-  const size = currentGlSize(ctx);
-  const bound = bindGlSceneFramebuffer(helperCtx, size, enabledPasses.length > ZERO);
-  const draws = collectSceneDrawItems(input);
+  const setup = prepareGlFrameSetup(ctx, helperCtx, input);
   const triangles = runTimedGlPass(
     helperCtx,
-    { name: "scene", width: size.width, height: size.height },
-    () => drawGlScenePass(ctx, draws, buildGlSceneFrame(helperCtx, { input, shadow, bound, size })),
+    { name: "scene", width: setup.size.width, height: setup.size.height },
+    () => drawGlScenePass(ctx, setup.draws, setup.frame),
   );
-  finishGlPostAndPresent(helperCtx, { bound, enabledPasses, size });
-  return { drawCalls: draws.length, triangles, instances: countDrawItemInstances(draws) };
+  finishGlPostAndPresent(helperCtx, {
+    bound: setup.bound,
+    enabledPasses: setup.enabledPasses,
+    size: setup.size,
+    snapSession: setup.frame.snapSession,
+  });
+  return {
+    drawCalls: setup.draws.length,
+    triangles,
+    instances: countDrawItemInstances(setup.draws),
+  };
 };
 
 const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererService> => {

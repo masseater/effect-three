@@ -233,7 +233,7 @@ const checkTextureAndUniformArrayShaders = (plan: ResourcePlan): boolean => {
     EffString.includes("var<storage, read> uWeights: array<f32, 4>;")(wgsl) &&
     EffString.includes("var<storage, read> uOffsets: array<vec2<f32>, 4>;")(wgsl) &&
     EffString.includes("var<uniform> uColors: array<vec4<f32>, 2>;")(wgsl) &&
-    EffString.includes("textureSampleCompare(uDepthTex, uDepthTex_sampler")(wgsl) &&
+    EffString.includes("textureSampleCompareLevel(uDepthTex, uDepthTex_sampler")(wgsl) &&
     EffString.includes("textureSampleLevel(uArrTex, uArrTex_sampler")(wgsl);
   const glslOk =
     EffString.includes("uniform sampler2DArray uArrTex;")(glsl300) &&

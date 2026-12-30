@@ -23,7 +23,6 @@ import type {
 import {
   beginNativeRenderPass,
   buildNativeRenderPipelineDesc,
-  deviceHasTimestampQuery,
   makeTables,
   readDeviceLostPromise,
   toNativeBindEntries,
@@ -35,8 +34,28 @@ import {
 } from "./webgpu-native-helpers.ts";
 import type { NativeHandleTables } from "./webgpu-native-helpers.ts";
 
+const deviceHasTimestampQuery = (device: GPUDevice): boolean =>
+  "features" in device &&
+  Predicate.isObject(device.features) &&
+  "has" in device.features &&
+  device.features.has("timestamp-query");
+
 const isNativeGpuTexture = (tex: WebGpuTextureLike): tex is GPUTexture =>
   "width" in tex && "height" in tex && "format" in tex;
+
+const toNativeCopyTexInfo = (
+  texture: GPUTexture,
+  spec: Readonly<{ mipLevel?: number; origin?: readonly [number, number, number] }>,
+): GPUTexelCopyTextureInfo => {
+  const desc: GPUTexelCopyTextureInfo = { texture };
+  if (Predicate.isNotUndefined(spec.mipLevel)) {
+    desc.mipLevel = spec.mipLevel;
+  }
+  if (Predicate.isNotUndefined(spec.origin)) {
+    desc.origin = [...spec.origin];
+  }
+  return desc;
+};
 
 class NativeWebGpuBridge implements WebGpuDeviceLike {
   readonly #device: GPUDevice;
@@ -184,6 +203,17 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
               rowsPerImage: destination.rowsPerImage,
             },
             copySize,
+          );
+        }
+      },
+      copyTextureToTexture: (source, destination, copySize): void => {
+        const srcTex = tables.textures.get(source.texture);
+        const dstTex = tables.textures.get(destination.texture);
+        if (Predicate.isNotUndefined(srcTex) && Predicate.isNotUndefined(dstTex)) {
+          enc.copyTextureToTexture(
+            toNativeCopyTexInfo(srcTex, source),
+            toNativeCopyTexInfo(dstTex, destination),
+            toNativeExtent3D(copySize),
           );
         }
       },

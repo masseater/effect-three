@@ -7,6 +7,7 @@ import type {
   MaterialDescriptor,
   PostPassDescriptor,
   RenderTargetHandle,
+  TextureFormat,
   TextureHandleLike,
   TextureInput,
   TextureRegionUpload,
@@ -46,7 +47,14 @@ import {
   syncGlExtraRanges,
   uploadVaoBuffers,
 } from "./webgl2-rt-store.ts";
-import type { GlCustomRenderTarget, GlPostTargets, GlVaoEntry } from "./webgl2-rt-store.ts";
+import type {
+  GlCustomRenderTarget,
+  GlPostTargets,
+  GlVaoEntry,
+  GlViewportCopyHost,
+  GlViewportCopySlot,
+  ViewportTextureKind,
+} from "./webgl2-rt-store.ts";
 
 export type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-programs.ts";
 
@@ -57,7 +65,7 @@ export interface WebGl2TrackerOptions {
 }
 
 /** @hime5 effect-three.renderer.webgl2-res.tracker */
-export interface WebGl2ResourceTracker {
+export interface WebGl2ResourceTracker extends GlViewportCopyHost {
   readonly getMaterialProgram: (req: GlMaterialProgramReq) => Option.Option<GlMaterialProgramEntry>;
   readonly getShadowProgram: (
     material: MaterialDescriptor,
@@ -73,12 +81,9 @@ export interface WebGl2ResourceTracker {
   readonly getTexture: (input: TextureInput) => Option.Option<WebGLTexture>;
   readonly initTexture: (input: TextureInput) => Option.Option<WebGLTexture>;
   readonly resolveAnyTexture: (raw: unknown) => Option.Option<WebGLTexture>;
-  readonly setViewportTextures: (
-    color: Option.Option<WebGLTexture>,
-    depth: Option.Option<WebGLTexture>,
-  ) => void;
   readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly getWhiteTexture: () => Option.Option<WebGLTexture>;
+  readonly getCopyQuadProgram: () => Option.Option<WebGLProgram>;
   readonly getFullscreenVao: () => Option.Option<WebGLVertexArrayObject>;
   readonly ensurePostTargets: (width: number, height: number) => Option.Option<GlPostTargets>;
   readonly ensureRenderTarget: (rt: RenderTargetHandle) => Option.Option<GlCustomRenderTarget>;
@@ -346,12 +351,20 @@ class GlResourcePool implements WebGl2ResourceTracker {
     return this.initTexture(input);
   }
 
-  public setViewportTextures(
+  public ensureViewportCopy = (
+    kind: ViewportTextureKind,
+    spec: Readonly<{ width: number; height: number; format: TextureFormat }>,
+  ): Option.Option<GlViewportCopySlot> => this.#rtStore.ensureViewportCopy(kind, spec);
+
+  public getViewportTexture = (kind: ViewportTextureKind): Option.Option<WebGLTexture> =>
+    this.#rtStore.getViewportTexture(kind);
+
+  public setViewportTextures = (
     color: Option.Option<WebGLTexture>,
     depth: Option.Option<WebGLTexture>,
-  ): void {
+  ): void => {
     this.#rtStore.setViewportTextures(color, depth);
-  }
+  };
 
   public resolveAnyTexture(raw: unknown): Option.Option<WebGLTexture> {
     if (raw === "tsl_viewport_depth_texture") {
@@ -381,21 +394,14 @@ class GlResourcePool implements WebGl2ResourceTracker {
     }
   }
 
-  public getWhiteTexture(): Option.Option<WebGLTexture> {
-    return this.#rtStore.getWhiteTexture();
-  }
-
-  public getFullscreenVao(): Option.Option<WebGLVertexArrayObject> {
-    return this.#rtStore.getFullscreenVao();
-  }
-
-  public ensurePostTargets(width: number, height: number): Option.Option<GlPostTargets> {
-    return this.#rtStore.ensurePostTargets(width, height);
-  }
-
-  public ensureRenderTarget(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
-    return this.#rtStore.ensureRenderTarget(rt);
-  }
+  public getWhiteTexture = (): Option.Option<WebGLTexture> => this.#rtStore.getWhiteTexture();
+  public getCopyQuadProgram = (): Option.Option<WebGLProgram> => this.#rtStore.getCopyQuadProgram();
+  public getFullscreenVao = (): Option.Option<WebGLVertexArrayObject> =>
+    this.#rtStore.getFullscreenVao();
+  public ensurePostTargets = (width: number, height: number): Option.Option<GlPostTargets> =>
+    this.#rtStore.ensurePostTargets(width, height);
+  public ensureRenderTarget = (rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> =>
+    this.#rtStore.ensureRenderTarget(rt);
 
   public sweepDisposed(): void {
     for (const handle of this.#texHandles) {
@@ -417,12 +423,16 @@ class GlResourcePool implements WebGl2ResourceTracker {
       programs: this.#programs,
     });
     this.#rtStore.dispose();
-    this.#matProgs.clear();
-    this.#shadowProgs.clear();
-    this.#postProgs.clear();
-    this.#texById.clear();
-    this.#textures.clear();
-    this.#texHandles.clear();
+    for (const col of [
+      this.#matProgs,
+      this.#shadowProgs,
+      this.#postProgs,
+      this.#texById,
+      this.#textures,
+      this.#texHandles,
+    ]) {
+      col.clear();
+    }
   }
 }
 

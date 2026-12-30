@@ -5,15 +5,8 @@ import { Option, Predicate } from "effect";
 import type { MaterialDescriptor, MaterialInput, RenderTargetHandle } from "#/types.ts";
 
 import { normalizeMaterialInput, packSceneLights } from "./backend-shared.ts";
-import type { WebGpuCommandEncoderLike, WebGpuRenderPassLike } from "./scene-types.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
-import {
-  applyGpuViewportIfSet,
-  bindUserGroupIfPresent,
-  buildColorAttachmentViews,
-  buildGroup0Entries,
-  invokeDrawHooks,
-} from "./webgpu-draw.ts";
+import { bindUserGroupIfPresent, buildGroup0Entries, invokeDrawHooks } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
 import {
   makeIdentityCameraState,
@@ -22,9 +15,13 @@ import {
   packMaterialUniforms,
 } from "./webgpu-pack.ts";
 import type { CachedGpuPipeline, GpuPipelineRequest } from "./webgpu-resources.ts";
+import { beginTargetRenderPass } from "./webgpu-viewport-copy.ts";
+import type { WebGpuRenderPassLike } from "./webgpu-viewport-copy.ts";
 
 export { createWebGpuTracker } from "./webgpu-resources.ts";
 export type { GpuPipelineRequest, WebGpuResourceTracker } from "./webgpu-resources.ts";
+export { beginGpuSceneSession } from "./webgpu-viewport-copy.ts";
+export type { GpuScenePassSession } from "./webgpu-viewport-copy.ts";
 
 const buildQuadTargetReq = (
   host: GpuPassHelperHost,
@@ -121,85 +118,6 @@ const bindAndDrawQuad = (
     pass.draw(THREE, ONE, ZERO, ZERO);
   }
   pass.end();
-};
-
-const beginCustomRtPass = (
-  encoder: WebGpuCommandEncoderLike,
-  host: GpuPassHelperHost,
-  spec: Readonly<{
-    rt: RenderTargetHandle;
-    clearColor: readonly [number, number, number, number];
-  }>,
-): WebGpuRenderPassLike => {
-  const rtGpu = host.tracker.ensureRenderTarget(spec.rt);
-  const attachments = buildColorAttachmentViews(rtGpu.colorTextures, spec.clearColor);
-  const depthView = Option.match(rtGpu.depthTexture, {
-    onNone: (): object => ({}),
-    onSome: (tex): object => tex.createView({ dimension: "2d" }),
-  });
-  const colorView = Option.getOrElse(Option.fromUndefinedOr(attachments[ZERO]), () => ({
-    view: depthView,
-    clearColor: spec.clearColor,
-  })).view;
-  const pass = encoder.beginRenderPass({
-    colorView,
-    clearColor: spec.clearColor,
-    depthView,
-    colorAttachments: attachments,
-    depthOnly: attachments.length === ZERO,
-  });
-  applyGpuViewportIfSet(pass, host.state.getActiveViewport());
-  return pass;
-};
-
-export const beginTargetRenderPass = (
-  encoder: WebGpuCommandEncoderLike,
-  host: GpuPassHelperHost,
-  spec: Readonly<{
-    target: Option.Option<RenderTargetHandle>;
-    clearColor: readonly [number, number, number, number];
-    attachDefaultDepth: boolean;
-  }>,
-): WebGpuRenderPassLike => {
-  if (Option.isSome(spec.target)) {
-    return beginCustomRtPass(encoder, host, {
-      rt: spec.target.value,
-      clearColor: spec.clearColor,
-    });
-  }
-  const size = host.currentSize();
-  let depthView: object = {};
-  if (spec.attachDefaultDepth) {
-    const targets = host.tracker.ensureTargets(size.width, size.height, host.format);
-    depthView = targets.depthTexture.createView({ dimension: "2d" });
-  }
-  const pass = encoder.beginRenderPass({
-    colorView: host.activeColorTexture(size).createView({ dimension: "2d" }),
-    clearColor: spec.clearColor,
-    depthView,
-  });
-  applyGpuViewportIfSet(pass, host.state.getActiveViewport());
-  return pass;
-};
-
-export const recordGpuViewportTextures = (
-  host: GpuPassHelperHost,
-  target: Option.Option<RenderTargetHandle>,
-): void => {
-  if (Option.isSome(target)) {
-    const rtGpu = host.tracker.ensureRenderTarget(target.value);
-    host.tracker.setViewportTextures(
-      Option.fromUndefinedOr(rtGpu.colorTextures[ZERO]),
-      rtGpu.depthTexture,
-    );
-    return;
-  }
-  const size = host.currentSize();
-  const targets = host.tracker.ensureTargets(size.width, size.height, host.format);
-  host.tracker.setViewportTextures(
-    Option.some(host.activeColorTexture(size)),
-    Option.some(targets.depthTexture),
-  );
 };
 
 const encodeQuadDraw = (

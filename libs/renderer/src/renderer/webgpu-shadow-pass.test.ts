@@ -10,9 +10,9 @@ import { Function as EffFunction, Option, Predicate } from "effect";
 import { createRendererRuntimeState } from "./backend-shared.ts";
 import { createRenderTarget } from "./targets.ts";
 import {
+  beginGpuSceneSession,
   buildScenePipelineReq,
   createWebGpuTracker,
-  recordGpuViewportTextures,
   runGpuShadowPasses,
 } from "./webgpu-pass.ts";
 import type { GpuPassHelperHost } from "./webgpu-pass.ts";
@@ -188,12 +188,10 @@ const verifyDistinctDefaultHandles = (tracker: ReturnType<typeof createWebGpuTra
 
 const verifyViewportDepthMatch = (
   tracker: ReturnType<typeof createWebGpuTracker>,
-  expectedDepth: Option.Option<SpyTexture>,
+  liveDepth: Option.Option<SpyTexture>,
 ): boolean => {
   const stored = tracker.getViewportTexture("depth");
-  return (
-    Option.isSome(stored) && Option.isSome(expectedDepth) && stored.value === expectedDepth.value
-  );
+  return Option.isSome(stored) && Option.isSome(liveDepth) && stored.value !== liveDepth.value;
 };
 
 const buildDepthOnlyRt = (): Readonly<{
@@ -238,6 +236,19 @@ const checkDepthHandleBinding = (
   };
 };
 
+const snapshotRtViaSession = (
+  device: SpyDevice,
+  tracker: ReturnType<typeof createWebGpuTracker>,
+  rt: ReturnType<typeof createRenderTarget>,
+): void => {
+  const session = beginGpuSceneSession(
+    device.createCommandEncoder(),
+    makePassHost(device, tracker, makeTestState()),
+    { target: Option.some(rt), clearColor: [NUM.zero, NUM.zero, NUM.zero, NUM.one] },
+  );
+  session.finish();
+};
+
 const verifyRtDepthHandleAndViewportTextures = (): boolean => {
   let texCount: number = NUM.zero;
   const device = makeSpyDevice(() => {
@@ -251,7 +262,7 @@ const verifyRtDepthHandleAndViewportTextures = (): boolean => {
     depthHandle,
   });
   const distinctHandles = verifyDistinctDefaultHandles(tracker);
-  recordGpuViewportTextures(makePassHost(device, tracker, makeTestState()), Option.some(rt));
+  snapshotRtViaSession(device, tracker, rt);
   const vpDepthOk = verifyViewportDepthMatch(tracker, depthCheck.rtGpu.depthTexture);
   tracker.dispose();
   return (

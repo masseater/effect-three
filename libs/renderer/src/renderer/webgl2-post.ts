@@ -4,25 +4,29 @@ import { Number as EffNumber, Option, Predicate } from "effect";
 import {
   collectSceneDrawItems,
   collectShadowPassPlan,
+  readSceneFogNode,
   resolveDrawIndexRangeCount,
   resolvePrimitiveDivisor,
   shouldRunShadowPass,
 } from "./backend-shared.ts";
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
+import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 import { resolveCombinedShadowNode, resolveEffectiveShadowBias } from "./shadow-light-hooks.ts";
+import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-alloc.ts";
 import {
   bindGlProgramUserResources,
+  bindGlSceneFramebuffer,
   invokeGlMaterialHooks,
   runTimedGlPass,
 } from "./webgl2-quad.ts";
-import type { GlPassHelperContext } from "./webgl2-quad.ts";
-import type { GlMaterialProgramEntry } from "./webgl2-resources.ts";
+import type { GlBoundSceneTarget, GlPassHelperContext } from "./webgl2-quad.ts";
+import type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-resources.ts";
 import {
   GL_NULL,
   applyMaterialGlState,
-  bindGlTransformUniforms,
+  bindGlShadowCameraUniforms,
   resolveGlDepthFunc,
   toGlShadowMatrix,
 } from "./webgl2-state.ts";
@@ -32,8 +36,8 @@ export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 export {
   bindGlProgramUserResources,
-  bindGlSceneFramebuffer,
   collectEnabledPasses,
+  createGlViewportSnapSession,
   finishGlPostAndPresent,
   invokeGlMaterialHooks,
   readGlPixelsOptionalRegion,
@@ -45,6 +49,7 @@ export {
 export type {
   GlBoundSceneTarget,
   GlPassHelperContext,
+  GlViewportSnapSession,
   PendingGlTimerQuery,
 } from "./webgl2-quad.ts";
 
@@ -172,6 +177,9 @@ const bindAndDrawShadow = (
     vao: WebGLVertexArrayObject;
     totalIndices: number;
     lightMatrix: ShadowPassEntry["lightShadowMatrix"];
+    shadowCamera: ShadowPassEntry["shadowCamera"];
+    width: number;
+    height: number;
   }>,
 ): void => {
   invokeGlMaterialHooks(spec.progEntry, spec.item.material, {
@@ -180,9 +188,12 @@ const bindAndDrawShadow = (
   });
   ctx.gl.useProgram(spec.progEntry.program);
   applyMaterialGlState(ctx.gl, spec.item.material, spec.item.topology);
-  bindGlTransformUniforms(ctx.gl, spec.progEntry.program, {
+  bindGlShadowCameraUniforms(ctx.gl, spec.progEntry.program, {
     modelMatrix: spec.item.modelMatrix,
-    viewProjMatrix: spec.lightMatrix,
+    lightMatrix: spec.lightMatrix,
+    camera: spec.shadowCamera,
+    width: spec.width,
+    height: spec.height,
   });
   bindGlProgramUserResources(ctx, spec.progEntry);
   issueGlDraw(ctx.gl, spec.vao, {
@@ -195,7 +206,12 @@ const bindAndDrawShadow = (
 const drawGlShadowItem = (
   ctx: GlPassHelperContext,
   item: SceneDrawItem,
-  lightMatrix: ShadowPassEntry["lightShadowMatrix"],
+  spec: Readonly<{
+    lightMatrix: ShadowPassEntry["lightShadowMatrix"];
+    shadowCamera: ShadowPassEntry["shadowCamera"];
+    width: number;
+    height: number;
+  }>,
 ): void => {
   const vao = ctx.tracker.getGeometryVao(item.geometry, item.geometryKey);
   if (Option.isNone(vao)) {
@@ -212,7 +228,7 @@ const drawGlShadowItem = (
       progEntry: progEntry.value,
       vao: vao.value.vao,
       totalIndices: vao.value.getIndexCount(),
-      lightMatrix,
+      ...spec,
     });
   }
 };
@@ -238,7 +254,12 @@ const encodeShadowDepthFbo = (
       castShadowOnly: true,
       layerMaskOverride: entry.layerMask,
     })) {
-      drawGlShadowItem(ctx, item, spec.glMatrix);
+      drawGlShadowItem(ctx, item, {
+        lightMatrix: spec.glMatrix,
+        shadowCamera: entry.shadowCamera,
+        width: spec.width,
+        height: spec.height,
+      });
     }
     ctx.gl.bindVertexArray(GL_NULL);
   });
@@ -318,4 +339,90 @@ export const runGlShadowPasses = (
     }
   }
   return finalizeGlShadowResult(ready);
+};
+
+export const resolveGlMatProgram = (
+  ctx: GlPassHelperContext,
+  spec: Readonly<{
+    item: SceneDrawItem;
+    input: SceneRenderInput;
+    shadow: GlShadowRunResult;
+    customLightNodes: readonly CustomLightNodeEntry[];
+    mrtCount: number;
+    layout: GlMaterialProgramReq["layout"];
+  }>,
+): Option.Option<GlMaterialProgramEntry> => {
+  let req: GlMaterialProgramReq = {
+    material: spec.item.material,
+    toneMapping: ctx.state.getToneMapping(),
+    layout: spec.layout,
+    mrtAttachmentCount: spec.mrtCount,
+    hasInstanceMatrix: Predicate.isNotUndefined(spec.item.instanceMatrices),
+    hasShadowMap: Option.isSome(spec.shadow.activeShadow),
+  };
+  const fogNode = readSceneFogNode(spec.input.scene, spec.input.sceneFogNode);
+  if (Predicate.isNotUndefined(fogNode)) {
+    req = { ...req, sceneFogNode: fogNode };
+  }
+  if (Option.isSome(spec.shadow.customShadowNode)) {
+    req = { ...req, customShadowNode: spec.shadow.customShadowNode.value };
+  }
+  if (spec.customLightNodes.length > ZERO) {
+    req = { ...req, customLightNodes: spec.customLightNodes };
+  }
+  return ctx.tracker.getMaterialProgram(req);
+};
+
+const drawsNeedDefaultViewportTarget = (
+  ctx: GlPassHelperContext,
+  draws: readonly SceneDrawItem[],
+  spec: Readonly<{
+    input: SceneRenderInput;
+    shadow: GlShadowRunResult;
+    customLightNodes: readonly CustomLightNodeEntry[];
+  }>,
+): boolean => {
+  for (const item of draws) {
+    const vao = ctx.tracker.getGeometryVao(item.geometry, item.geometryKey);
+    if (Option.isSome(vao)) {
+      const prog = resolveGlMatProgram(ctx, {
+        item,
+        ...spec,
+        mrtCount: ONE,
+        layout: vao.value.schema,
+      });
+      if (Option.isSome(prog)) {
+        const needs = inspectViewportTexNeeds(prog.value.userTextures);
+        if (needs.color || needs.depth) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+};
+
+export const bindFrameSceneTarget = (
+  helperCtx: GlPassHelperContext,
+  spec: Readonly<{
+    size: Readonly<{ width: number; height: number }>;
+    draws: readonly SceneDrawItem[];
+    input: SceneRenderInput;
+    shadow: GlShadowRunResult;
+    customLightNodes: readonly CustomLightNodeEntry[];
+    hasPost: boolean;
+  }>,
+): GlBoundSceneTarget => {
+  const needsOffscreenViewport =
+    Option.isNone(helperCtx.state.getActiveRenderTarget()) &&
+    !spec.hasPost &&
+    drawsNeedDefaultViewportTarget(helperCtx, spec.draws, {
+      input: spec.input,
+      shadow: spec.shadow,
+      customLightNodes: spec.customLightNodes,
+    });
+  return bindGlSceneFramebuffer(helperCtx, spec.size, {
+    hasPost: spec.hasPost,
+    needsOffscreenViewport,
+  });
 };
