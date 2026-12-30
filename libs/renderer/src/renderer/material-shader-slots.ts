@@ -326,12 +326,26 @@ const wgslTextureDeclType = (tex: UserTextureBinding): string => {
   return "texture_2d<f32>";
 };
 
+const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
+  if (tex.isDepthSampled === true) {
+    return [
+      `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0), 0.0, 0.0, 1.0); }`,
+      `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod)), 0.0, 0.0, 1.0); }`,
+    ];
+  }
+  if (tex.name !== "tsl_viewport_texture") {
+    return [];
+  }
+  return [
+    `fn _sampleViewport_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0.0); }`,
+  ];
+};
+
 const wgslSingleTexDecls = (tex: UserTextureBinding): readonly string[] => {
-  const out: string[] = [
+  const out = [
     `@group(1) @binding(${String(tex.binding)}) var ${tex.name}: ${wgslTextureDeclType(tex)};`,
   ];
-  const needsSampler = tex.needsSampler ?? tex.kind !== "storage";
-  if (needsSampler) {
+  if (tex.needsSampler ?? tex.kind !== "storage") {
     let sampType = "sampler";
     if (tex.kind === "depth-compare") {
       sampType = "sampler_comparison";
@@ -340,21 +354,13 @@ const wgslSingleTexDecls = (tex: UserTextureBinding): readonly string[] => {
       `@group(1) @binding(${String(tex.binding + ONE)}) var ${tex.name}_sampler: ${sampType};`,
     );
   }
-  if (tex.isDepthSampled === true) {
-    out.push(
-      `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSample(${tex.name}, ${tex.name}_sampler, uv), 0.0, 0.0, 1.0); }`,
-      `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod)), 0.0, 0.0, 1.0); }`,
-    );
-  }
+  out.push(...wgslTexSampleHelpers(tex));
   return out;
 };
 
-const stageNeedsUniforms = (res: MaterialTslResources, stage: HookStage): boolean => {
-  if (stage === "vertex") {
-    return res.vertHasUniforms && res.userUniforms.length > ZERO;
-  }
-  return res.fragHasUniforms && res.userUniforms.length > ZERO;
-};
+const stageNeedsUniforms = (res: MaterialTslResources, stage: HookStage): boolean =>
+  res.userUniforms.length > ZERO &&
+  ((stage === "vertex" && res.vertHasUniforms) || (stage !== "vertex" && res.fragHasUniforms));
 
 const stageTexNameSet = (res: MaterialTslResources, stage: HookStage): ReadonlySet<string> => {
   if (stage === "vertex") {

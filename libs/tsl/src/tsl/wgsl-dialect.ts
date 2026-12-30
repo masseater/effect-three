@@ -148,7 +148,7 @@ export const WGSL_DIALECT: ShaderExprDialect = {
     `textureGather(${Math.trunc(ast.component)}i, ${ast.name}, ${ast.name}_sampler, ${render(ast.uv)})`,
   formatTextureLoad: formatWgslTextureLoad,
   formatTextureCompare: (ast, render) =>
-    `textureSampleCompare(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)}, ${render(ast.ref)})`,
+    `textureSampleCompareLevel(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)}, ${render(ast.ref)})`,
   formatTextureSize: formatWgslTextureSize,
   formatTextureArray: formatWgslTextureArray,
   formatTextureCube: formatWgslTextureCube,

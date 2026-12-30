@@ -272,25 +272,34 @@ const hasAttachmentsRecord = (
 ): val is Readonly<{ attachments: Readonly<Record<string, unknown>> }> =>
   Predicate.isObject(val) && Predicate.isObject(val["attachments"]);
 
+const extractNormalProp = (rec: Readonly<Record<string, unknown>>): Option.Option<TslHookInput> => {
+  if ("normal" in rec && isTslHookValue(rec["normal"])) {
+    return Option.some(rec["normal"]);
+  }
+  return Option.none();
+};
+
 export const extractMrtNormalHookInput = (
-  mrtOpt: Option.Option<TslHookInput>,
+  mrtOpt: MaterialDescriptor["hooks"]["mrtNode"],
 ): Option.Option<TslHookInput> => {
   if (Option.isNone(mrtOpt)) {
     return Option.none();
   }
   const raw: unknown = mrtOpt.value;
   if (hasAttachmentsRecord(raw)) {
-    const { attachments } = raw;
-    if ("normal" in attachments && isTslHookValue(attachments["normal"])) {
-      return Option.some(attachments["normal"]);
-    }
-    return Option.none();
+    return extractNormalProp(raw.attachments);
   }
-  return mrtOpt;
+  if (Predicate.isObject(raw) && !isTslHookValue(raw)) {
+    return extractNormalProp(raw);
+  }
+  if (isTslHookValue(raw)) {
+    return Option.some(raw);
+  }
+  return Option.none();
 };
 
 export const extractMrtNormalHook = (
-  mrtOpt: Option.Option<TslHookInput>,
+  mrtOpt: MaterialDescriptor["hooks"]["mrtNode"],
   dialect: ShaderDialect,
 ): Option.Option<CompiledHookExpr> => compileHookInput(extractMrtNormalHookInput(mrtOpt), dialect);
 

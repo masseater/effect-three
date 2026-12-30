@@ -28,6 +28,13 @@ import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type { Mat3, Mat4, MaterialDescriptor, TextureDescriptor, Vec2, Vec3 } from "#/types.ts";
 
+import {
+  edgeFn,
+  normalizeClipDepth,
+  passesDepthTest,
+  rasterizeLineRange,
+  writeShadedFragment,
+} from "./headless-line-raster.ts";
 import { shadeFragment } from "./headless-shading.ts";
 import type { ShadingEnv } from "./headless-shading.ts";
 import { multiplyInstanceMatrix } from "./scene-collect.ts";
@@ -71,18 +78,25 @@ interface ProjectTransform {
   readonly isWebGlDepth: boolean;
 }
 
+/** @hime5 effect-three.renderer.headless-raster.tsl-eval */
+export type HeadlessTslFragmentEval = (
+  frag: Readonly<{
+    px: number;
+    py: number;
+    width: number;
+    height: number;
+    worldPos: Vec3;
+    normal: Vec3;
+    uv: Vec2;
+  }>,
+) => readonly [number, number, number, number];
+
 /** @hime5 effect-three.renderer.headless-raster.tri-draw */
 interface TriangleDrawMeta {
   readonly material: MaterialDescriptor;
   readonly albedoTex: Option.Option<TextureDescriptor>;
+  readonly evalTslFragment?: HeadlessTslFragmentEval;
 }
-
-const normalizeClipDepth = (ndcZ: number, isWebGlDepth: boolean): number => {
-  if (isWebGlDepth) {
-    return ndcZ * HALF + HALF;
-  }
-  return ndcZ;
-};
 
 const projectClip = (
   world: Vec3,
@@ -132,40 +146,6 @@ const projectVertex = (
   });
 };
 
-const edgeFn = (
-  first: Readonly<{ sx: number; sy: number }>,
-  second: Readonly<{ sx: number; sy: number }>,
-  pt: Readonly<{ x: number; y: number }>,
-): number =>
-  (second.sx - first.sx) * (pt.y - first.sy) - (second.sy - first.sy) * (pt.x - first.sx);
-
-const blendNormalPixel = (
-  buf: Float32Array,
-  off: number,
-  rgba: readonly [number, number, number, number],
-): void => {
-  const srcA = rgba[THREE];
-  const invA = ONE - srcA;
-  buf[off] = rgba[ZERO] * srcA + (buf[off] ?? ZERO) * invA;
-  buf[off + ONE] = rgba[ONE] * srcA + (buf[off + ONE] ?? ZERO) * invA;
-  buf[off + TWO] = rgba[TWO] * srcA + (buf[off + TWO] ?? ZERO) * invA;
-  buf[off + THREE] = Math.min(ONE, srcA + (buf[off + THREE] ?? ZERO));
-};
-
-const writePixel = (
-  target: RasterTarget,
-  pixelIdx: number,
-  sample: Readonly<{ rgba: readonly [number, number, number, number]; blending: string }>,
-): void => {
-  const off = pixelIdx * FOUR;
-  const { rgba, blending } = sample;
-  if (blending === "normal" && rgba[THREE] < ONE) {
-    blendNormalPixel(target.linearBuf, off, rgba);
-    return;
-  }
-  target.linearBuf.set(rgba, off);
-};
-
 const interpFrag = (
   tri: readonly [ProjectedVertex, ProjectedVertex, ProjectedVertex],
   bary: readonly [number, number, number],
@@ -201,30 +181,51 @@ const interpFrag = (
   };
 };
 
+const shadeFragmentOrTsl = (
+  interp: Readonly<{ worldPos: Vec3; normal: Vec3; uv: Vec2; depth: number }>,
+  coord: Readonly<{ px: number; py: number }>,
+  ctx: Readonly<{ draw: TriangleDrawMeta; target: RasterTarget }>,
+): Option.Option<readonly [number, number, number, number]> => {
+  if (Predicate.isNotUndefined(ctx.draw.evalTslFragment)) {
+    return Option.some(
+      ctx.draw.evalTslFragment({
+        px: coord.px,
+        py: coord.py,
+        width: ctx.target.width,
+        height: ctx.target.height,
+        worldPos: interp.worldPos,
+        normal: interp.normal,
+        uv: interp.uv,
+      }),
+    );
+  }
+  return shadeFragment(
+    { ...interp, material: ctx.draw.material, albedoTex: ctx.draw.albedoTex },
+    ctx.target.env,
+  );
+};
+
 const commitFragment = (
   interp: Readonly<{ worldPos: Vec3; normal: Vec3; uv: Vec2; depth: number }>,
-  pixelIdx: number,
+  coord: Readonly<{ px: number; py: number }>,
   ctx: Readonly<{ draw: TriangleDrawMeta; target: RasterTarget }>,
 ): void => {
-  if (
-    !EffNumber.between(interp.depth, { minimum: ZERO, maximum: ONE }) ||
-    (ctx.draw.material.depthTest && interp.depth >= (ctx.target.depthBuf[pixelIdx] ?? ONE))
-  ) {
+  const pixelIdx = coord.py * ctx.target.width + coord.px;
+  if (!passesDepthTest(interp.depth, ctx.target.depthBuf[pixelIdx], ctx.draw.material.depthTest)) {
     return;
   }
   if (ctx.target.depthOnly === true) {
     ctx.target.depthBuf[pixelIdx] = interp.depth;
     return;
   }
-  const shaded = shadeFragment(
-    { ...interp, material: ctx.draw.material, albedoTex: ctx.draw.albedoTex },
-    ctx.target.env,
-  );
+  const shaded = shadeFragmentOrTsl(interp, coord, ctx);
   if (Option.isSome(shaded)) {
-    writePixel(ctx.target, pixelIdx, { rgba: shaded.value, blending: ctx.draw.material.blending });
-    if (ctx.draw.material.depthWrite) {
-      ctx.target.depthBuf[pixelIdx] = interp.depth;
-    }
+    writeShadedFragment(ctx.target, pixelIdx, {
+      rgba: shaded.value,
+      depth: interp.depth,
+      blending: ctx.draw.material.blending,
+      depthWrite: ctx.draw.material.depthWrite,
+    });
   }
 };
 
@@ -245,7 +246,7 @@ const rasterizePixel = (
     [e0 * pixel.invArea, e1 * pixel.invArea, e2 * pixel.invArea],
     pixel.sign,
   );
-  commitFragment(interp, pixel.py * ctx.target.width + pixel.px, ctx);
+  commitFragment(interp, { px: pixel.px, py: pixel.py }, ctx);
 };
 
 const triBounds = (
@@ -326,61 +327,6 @@ const resolveDrawIndexCount = (item: SceneDrawItem, geom: ExtractedGeometry): nu
   return geom.indexCount;
 };
 
-const writeLinePixel = (
-  coord: Readonly<{ x: number; y: number }>,
-  draw: TriangleDrawMeta,
-  target: RasterTarget,
-): void => {
-  if (coord.x < ZERO || coord.x >= target.width || coord.y < ZERO || coord.y >= target.height) {
-    return;
-  }
-  const off = (coord.y * target.width + coord.x) * FOUR;
-  target.linearBuf.set(
-    [
-      draw.material.color.red,
-      draw.material.color.green,
-      draw.material.color.blue,
-      draw.material.opacity,
-    ],
-    off,
-  );
-};
-
-const rasterizeLineSegment = (
-  ends: readonly [ProjectedVertex, ProjectedVertex],
-  draw: TriangleDrawMeta,
-  target: RasterTarget,
-): void => {
-  const [first, second] = ends;
-  const dx = second.sx - first.sx;
-  const dy = second.sy - first.sy;
-  const span = Math.max(Math.abs(dx), Math.abs(dy));
-  const steps = Math.max(ONE, Math.ceil(span));
-  for (let step = ZERO; step <= steps; step += ONE) {
-    const frac = step / steps;
-    const px = Math.round(first.sx + dx * frac);
-    const py = Math.round(first.sy + dy * frac);
-    writeLinePixel({ x: px, y: py }, draw, target);
-  }
-};
-
-const rasterizeLineRange = (
-  geom: ExtractedGeometry,
-  range: Readonly<{ start: number; end: number }>,
-  spec: Readonly<{ xform: ProjectTransform; draw: TriangleDrawMeta; target: RasterTarget }>,
-): number => {
-  let lines = ZERO;
-  for (let idx = range.start; idx + ONE < range.end; idx += TWO) {
-    const p0 = projectVertAt(geom, idx, spec.xform);
-    const p1 = projectVertAt(geom, idx + ONE, spec.xform);
-    if (Option.isSome(p0) && Option.isSome(p1)) {
-      rasterizeLineSegment([p0.value, p1.value], spec.draw, spec.target);
-      lines += ONE;
-    }
-  }
-  return lines;
-};
-
 const rasterizeSingleRange = (
   geom: ExtractedGeometry,
   range: Readonly<{ start: number; count: number; topology: SceneDrawItem["topology"] }>,
@@ -388,7 +334,14 @@ const rasterizeSingleRange = (
 ): number => {
   const end = range.start + range.count;
   if (range.topology === "line-list") {
-    return rasterizeLineRange(geom, { start: range.start, end }, spec);
+    return rasterizeLineRange(
+      { start: range.start, end },
+      {
+        projectAt: (indexPos) => projectVertAt(geom, indexPos, spec.xform),
+        material: spec.draw.material,
+        target: spec.target,
+      },
+    );
   }
   let triangles = ZERO;
   for (let idx = range.start; idx + TWO < end; idx += THREE) {
@@ -451,6 +404,17 @@ const rasterizeForModel = (
   );
 };
 
+const makeTriangleDrawMeta = (
+  material: MaterialDescriptor,
+  albedoTex: Option.Option<TextureDescriptor>,
+  evalTslFragment?: HeadlessTslFragmentEval,
+): TriangleDrawMeta => {
+  if (Predicate.isNotUndefined(evalTslFragment)) {
+    return { material, albedoTex, evalTslFragment };
+  }
+  return { material, albedoTex };
+};
+
 export const rasterizeDrawItem = (
   item: SceneDrawItem,
   geom: ExtractedGeometry,
@@ -458,9 +422,10 @@ export const rasterizeDrawItem = (
     viewProj: Mat4;
     albedoTex: Option.Option<TextureDescriptor>;
     target: RasterTarget;
+    evalTslFragment?: HeadlessTslFragmentEval;
   }>,
 ): number => {
-  const draw: TriangleDrawMeta = { material: item.material, albedoTex: ctx.albedoTex };
+  const draw = makeTriangleDrawMeta(item.material, ctx.albedoTex, ctx.evalTslFragment);
   if (Predicate.isNotUndefined(item.instanceMatrices) && item.instanceCount > ZERO) {
     let total = ZERO;
     for (let inst = ZERO; inst < item.instanceCount; inst += ONE) {

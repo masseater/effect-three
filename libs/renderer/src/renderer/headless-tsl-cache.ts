@@ -103,20 +103,33 @@ export const hasTextureSubtree = (ast: TslAstParam, cache: WeakMap<object, boole
 
 const linearizeViewportDepth = (
   textures: ReadonlyMap<string, HeadlessSampleableTex>,
-  uVal: number,
-  vVal: number,
+  spec: Readonly<{ uVal: number; vVal: number; near: number; far: number }>,
 ): number => {
   const depthTex = textures.get("tsl_viewport_depth_texture");
-  const rawDepth = sampleHeadless2D(depthTex, { uVal, vVal, layer: ZERO })[ZERO];
-  const denom = Math.max(
-    DEFAULT_QUAD_CAM.far - rawDepth * (DEFAULT_QUAD_CAM.far - DEFAULT_QUAD_CAM.near),
-    DEFAULT_QUAD_CAM.minDenom,
-  );
-  return EffNumber.clamp((DEFAULT_QUAD_CAM.near * rawDepth) / denom, {
+  const rawDepth = sampleHeadless2D(depthTex, {
+    uVal: spec.uVal,
+    vVal: spec.vVal,
+    layer: ZERO,
+  })[ZERO];
+  const denom = Math.max(spec.far - rawDepth * (spec.far - spec.near), DEFAULT_QUAD_CAM.minDenom);
+  return EffNumber.clamp((spec.near * rawDepth) / denom, {
     minimum: ZERO,
     maximum: ONE,
   });
 };
+
+/** @hime5 effect-three.renderer.headless-tsl.frag-overrides */
+export interface HeadlessFragBuiltinOverrides {
+  readonly worldPos?: readonly [number, number, number];
+  readonly normal?: readonly [number, number, number];
+  readonly uv?: readonly [number, number];
+  readonly cameraPos?: readonly [number, number, number];
+  readonly cameraNear?: number;
+  readonly cameraFar?: number;
+  readonly cameraViewMatrix?: readonly number[];
+  readonly cameraProjectionMatrix?: readonly number[];
+  readonly cameraWorldMatrix?: readonly number[];
+}
 
 export const buildQuadPixelBuiltins = (
   res: QuadEvalResources,
@@ -128,27 +141,34 @@ export const buildQuadPixelBuiltins = (
     vpW: number;
     vpH: number;
   }>,
-): Readonly<Record<string, readonly number[]>> => ({
-  ...res.uniforms,
-  uv: [coords.uVal, coords.vVal],
-  screenUV: [coords.uVal, coords.vVal],
-  screenCoordinate: [coords.px + HALF, coords.py + HALF, ZERO, ONE],
-  screenSize: [coords.vpW, coords.vpH],
-  positionWorld: [coords.uVal * TWO - ONE, coords.vVal * TWO - ONE, ZERO],
-  normalWorld: [ZERO, ZERO, ONE],
-  cameraPosition: [ZERO, ZERO, ZERO],
-  cameraNear: [DEFAULT_QUAD_CAM.near],
-  cameraFar: [DEFAULT_QUAD_CAM.far],
-  cameraViewMatrix: mat4Identity(),
-  cameraProjectionMatrix: mat4Identity(),
-  cameraWorldMatrix: mat4Identity(),
-  lightPosition: [ZERO, ZERO, ZERO],
-  lightShadowMatrix: mat4Identity(),
-  shadowFactor: [ONE],
-  viewportLinearDepth: [linearizeViewportDepth(res.textures, coords.uVal, coords.vVal)],
-});
+  overrides: HeadlessFragBuiltinOverrides = {},
+): Readonly<Record<string, readonly number[]>> => {
+  const near = overrides.cameraNear ?? DEFAULT_QUAD_CAM.near;
+  const far = overrides.cameraFar ?? DEFAULT_QUAD_CAM.far;
+  return {
+    ...res.uniforms,
+    uv: overrides.uv ?? [coords.uVal, coords.vVal],
+    screenUV: [coords.uVal, coords.vVal],
+    screenCoordinate: [coords.px + HALF, coords.py + HALF, ZERO, ONE],
+    screenSize: [coords.vpW, coords.vpH],
+    positionWorld: overrides.worldPos ?? [coords.uVal * TWO - ONE, coords.vVal * TWO - ONE, ZERO],
+    normalWorld: overrides.normal ?? [ZERO, ZERO, ONE],
+    cameraPosition: overrides.cameraPos ?? [ZERO, ZERO, ZERO],
+    cameraNear: [near],
+    cameraFar: [far],
+    cameraViewMatrix: overrides.cameraViewMatrix ?? mat4Identity(),
+    cameraProjectionMatrix: overrides.cameraProjectionMatrix ?? mat4Identity(),
+    cameraWorldMatrix: overrides.cameraWorldMatrix ?? mat4Identity(),
+    lightPosition: [ZERO, ZERO, ZERO],
+    lightShadowMatrix: mat4Identity(),
+    shadowFactor: [ONE],
+    viewportLinearDepth: [
+      linearizeViewportDepth(res.textures, { uVal: coords.uVal, vVal: coords.vVal, near, far }),
+    ],
+  };
+};
 
-const collectQuadUniformsAndTex = (
+export const collectQuadUniformsAndTex = (
   compiled: ReturnType<typeof compileMaterialShaders>,
   resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>,
 ): QuadEvalResources => {

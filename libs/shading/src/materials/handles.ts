@@ -8,6 +8,7 @@ import type {
   SetupFogHook,
   SetupPositionHook,
   TslHookInput,
+  TslMrtHookInput,
 } from "#/types.ts";
 
 import { makeMaterial } from "./descriptors.ts";
@@ -28,7 +29,7 @@ export interface MutableNodeHookSlots {
   clearcoatNode: TslHookInput | undefined;
   clearcoatRoughnessNode: TslHookInput | undefined;
   outputNode: TslHookInput | undefined;
-  mrtNode: TslHookInput | undefined;
+  mrtNode: TslMrtHookInput | undefined;
   maskNode: TslHookInput | undefined;
   maskShadowNode: TslHookInput | undefined;
   castShadowPositionNode: TslHookInput | undefined;

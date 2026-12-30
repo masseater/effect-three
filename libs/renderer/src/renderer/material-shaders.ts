@@ -119,7 +119,7 @@ export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMateri
     ...shadows,
     userUniforms: resources.userUniforms,
     userTextures: resources.userTextures,
-    onObjectUpdates: collectMaterialObjectUpdates(material),
+    onObjectUpdates: collectMaterialObjectUpdates(material, spec),
     hasMrtNormal,
   };
 };

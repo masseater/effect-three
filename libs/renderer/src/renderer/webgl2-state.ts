@@ -350,6 +350,33 @@ export const bindGlMaterialUniforms = (
   }
 };
 
+export const bindGlShadowCameraUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  spec: Readonly<{
+    modelMatrix: Mat4;
+    lightMatrix: Mat4;
+    camera: CameraState;
+    width: number;
+    height: number;
+  }>,
+): void => {
+  bindGlTransformUniforms(gl, program, {
+    modelMatrix: spec.modelMatrix,
+    viewProjMatrix: spec.lightMatrix,
+    viewMatrix: spec.camera.viewMatrix,
+    projMatrix: computeGlProj(spec.camera),
+    cameraWorldMatrix: spec.camera.worldMatrix,
+  });
+  setUniform3f(gl, program, {
+    name: "uCameraPos",
+    values: [spec.camera.position.x, spec.camera.position.y, spec.camera.position.zz],
+  });
+  setUniform1f(gl, program, { name: "uNearPlane", value: spec.camera.near });
+  setUniform1f(gl, program, { name: "uFarPlane", value: spec.camera.far });
+  bindGlResolutionUniform(gl, program, { width: spec.width, height: spec.height });
+};
+
 export const bindGlLightUniforms = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,

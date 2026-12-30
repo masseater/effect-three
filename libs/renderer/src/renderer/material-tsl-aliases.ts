@@ -1,13 +1,20 @@
 import { emitGlslExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate } from "effect";
 
-import type { MaterialDescriptor, MaterialInput, TslHookInput } from "#/types.ts";
+import type {
+  CoordinateSystemKind,
+  MaterialDescriptor,
+  MaterialInput,
+  TslHookInput,
+} from "#/types.ts";
 
 import {
   compileHookInput,
   extractAttachedUpdates,
   extractMrtNormalHook,
+  extractMrtNormalHookInput,
   isTslHookValue,
+  resolveFogHookOption,
   resolveSetupHookOption,
 } from "./material-tsl-hooks.ts";
 import type {
@@ -19,6 +26,7 @@ import type {
   VaryingSourceKind,
 } from "./material-tsl-hooks.ts";
 import { hashSetupFogHook, hasShaderIdent } from "./material-tsl-light-bindings.ts";
+import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 import { normalizeMaterialInput } from "./targets.ts";
 import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
@@ -26,6 +34,27 @@ export { normalizeMaterialInput } from "./targets.ts";
 export { buildMergedExtraAttrs } from "./scene-collect-helpers.ts";
 export { emitReferencedAliases, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 export type { ExtraVertexAttribute, VertexLayoutSchema } from "./vertex-layout.ts";
+
+/** @hime5 effect-three.renderer.material-aliases.viewport-needs */
+export interface ViewportTextureNeeds {
+  readonly color: boolean;
+  readonly depth: boolean;
+}
+
+export const inspectViewportTexNeeds = (
+  userTextures: readonly Readonly<{ name: string }>[],
+): ViewportTextureNeeds => {
+  let color = false;
+  let depth = false;
+  for (const tex of userTextures) {
+    if (tex.name === "tsl_viewport_texture") {
+      color = true;
+    } else if (tex.name === "tsl_viewport_depth_texture") {
+      depth = true;
+    }
+  }
+  return { color, depth };
+};
 
 const hashMrtHook = (hookOpt: Option.Option<TslHookInput>): string => {
   const mrtNorm = extractMrtNormalHook(hookOpt, "wgsl");
@@ -76,7 +105,7 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.clearcoatNode,
   material.hooks.clearcoatRoughnessNode,
   material.hooks.outputNode,
-  material.hooks.mrtNode,
+  extractMrtNormalHookInput(material.hooks.mrtNode),
   material.hooks.maskNode,
   material.hooks.maskShadowNode,
   material.hooks.castShadowPositionNode,
@@ -102,15 +131,50 @@ export const computeMaterialHooksKey = (
   return EffArray.join(parts, "|");
 };
 
+/** @hime5 effect-three.renderer.material-aliases.update-spec */
+export interface MaterialUpdateCollectSpec {
+  readonly coordinateSystem?: CoordinateSystemKind;
+  readonly sceneFogNode?: TslHookInput;
+  readonly customShadowNode?: TslHookInput;
+  readonly customLightNodes?: readonly CustomLightNodeSpec[];
+}
+
+const collectSpecHookSlots = (
+  material: MaterialDescriptor,
+  spec: MaterialUpdateCollectSpec = {},
+): readonly Option.Option<TslHookInput>[] => {
+  const {
+    coordinateSystem = "webgpu",
+    sceneFogNode,
+    customShadowNode,
+    customLightNodes = [],
+  } = spec;
+  const slots: Option.Option<TslHookInput>[] = [
+    ...allHookSlots(material),
+    resolveSetupHookOption(material.hooks.setupPosition, coordinateSystem, "vertex"),
+    resolveSetupHookOption(material.hooks.setupPositionView, coordinateSystem, "vertex"),
+    resolveFogHookOption(material, sceneFogNode, coordinateSystem),
+    Option.fromUndefinedOr(customShadowNode),
+  ];
+  for (const entry of customLightNodes) {
+    slots.push(Option.some(entry.node));
+  }
+  return slots;
+};
+
 export const collectMaterialObjectUpdates = (
   material: MaterialDescriptor,
+  spec?: MaterialUpdateCollectSpec,
 ): readonly ObjectUpdateCallback[] => {
-  const out: ObjectUpdateCallback[] = [];
-  for (const slot of allHookSlots(material)) {
+  const seen = new Set<ObjectUpdateCallback>();
+  for (const slot of collectSpecHookSlots(material, spec)) {
     if (Option.isSome(slot)) {
-      out.push(...extractAttachedUpdates(slot.value));
+      for (const cb of extractAttachedUpdates(slot.value)) {
+        seen.add(cb);
+      }
     }
   }
+  const out = [...seen];
   if (Option.isSome(material.hooks.onBeforeDraw)) {
     const before = material.hooks.onBeforeDraw.value;
     out.push((ev) => {

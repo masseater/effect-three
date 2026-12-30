@@ -20,7 +20,7 @@ import {
   hasTextureSubtree,
   prepareQuadResources,
 } from "./headless-tsl-cache.ts";
-import type { QuadEvalResources } from "./headless-tsl-cache.ts";
+import type { HeadlessFragBuiltinOverrides, QuadEvalResources } from "./headless-tsl-cache.ts";
 import { extractAttachedStatements, extractHookAstNode, isAstNode } from "./material-tsl-hooks.ts";
 import type { TslAstParam, TslStatementLike } from "./material-tsl-hooks.ts";
 
@@ -310,7 +310,7 @@ const runStmtBlock = (stmts: readonly TslStatementLike[], ctx: PixelEvalCtx): vo
   }
 };
 
-const pickQuadHook = (
+export const pickQuadHook = (
   mat: MaterialDescriptor,
 ): Option.Option<Readonly<{ ast: TslAstParam; stmts: readonly TslStatementLike[] }>> => {
   for (const slot of [mat.hooks.outputNode, mat.hooks.fragmentNode, mat.hooks.colorNode]) {
@@ -357,29 +357,34 @@ const writeQuadPixel = (
 };
 
 /** @hime5 effect-three.renderer.headless-tsl.hook-spec */
-type QuadHookSpec = Readonly<{ ast: TslAstParam; stmts: readonly TslStatementLike[] }>;
+export type QuadHookSpec = Readonly<{ ast: TslAstParam; stmts: readonly TslStatementLike[] }>;
 
-const evalHookAtPixel = (
+export const evalHookAtPixel = (
   hook: QuadHookSpec,
   base: QuadEvalResources,
   coords: Readonly<{
     px: number;
     py: number;
     bounds: ReturnType<typeof resolveHeadlessQuadBounds>;
+    overrides?: HeadlessFragBuiltinOverrides;
   }>,
 ): readonly [number, number, number, number] => {
   const uVal = (coords.px + HALF - coords.bounds.minX) / coords.bounds.vpW;
   const vVal = (coords.py + HALF - coords.bounds.minY) / coords.bounds.vpH;
   const ctx = makeEvalCtx({
     ...base,
-    builtins: buildQuadPixelBuiltins(base, {
-      px: coords.px,
-      py: coords.py,
-      uVal,
-      vVal,
-      vpW: coords.bounds.vpW,
-      vpH: coords.bounds.vpH,
-    }),
+    builtins: buildQuadPixelBuiltins(
+      base,
+      {
+        px: coords.px,
+        py: coords.py,
+        uVal,
+        vVal,
+        vpW: coords.bounds.vpW,
+        vpH: coords.bounds.vpH,
+      },
+      coords.overrides,
+    ),
   });
   runStmtBlock(hook.stmts, ctx);
   const vals = evalAstWithTex(hook.ast, ctx);

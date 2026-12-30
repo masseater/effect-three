@@ -45,7 +45,11 @@ import type {
 } from "./backend-shared.ts";
 import { rasterizeDrawItem } from "./headless-raster.ts";
 import type { HeadlessShadowMap, ShadingEnv } from "./headless-shading.ts";
-import { HeadlessSurfacePool, renderHeadlessFullscreenQuad } from "./headless-surface-pool.ts";
+import {
+  HeadlessSurfacePool,
+  createHeadlessDrawTslSession,
+  renderHeadlessFullscreenQuad,
+} from "./headless-surface-pool.ts";
 import type { HeadlessPoolApi } from "./headless-surface-pool.ts";
 import type {
   CanvasSurface,
@@ -204,10 +208,50 @@ const normalizeLightsList = (lights?: readonly LightInput[]): readonly LightDesc
   return out;
 };
 
+const invokeHeadlessRaster = (
+  item: ReturnType<typeof collectSceneDrawItems>[number],
+  baseCtx: Readonly<{
+    viewProj: ReturnType<typeof mat4Multiply>;
+    albedoTex: ReturnType<typeof resolveAlbedoTexture>;
+    target: Parameters<typeof rasterizeDrawItem>[2]["target"];
+  }>,
+  evalOpt: ReturnType<ReturnType<typeof createHeadlessDrawTslSession>["prepareDraw"]>,
+): number => {
+  const geom = extractGeometryData(item.geometry);
+  if (Option.isSome(evalOpt)) {
+    return rasterizeDrawItem(item, geom, { ...baseCtx, evalTslFragment: evalOpt.value });
+  }
+  return rasterizeDrawItem(item, geom, baseCtx);
+};
+
+const rasterizeOneHeadlessDraw = (
+  item: ReturnType<typeof collectSceneDrawItems>[number],
+  spec: Readonly<{
+    viewProj: ReturnType<typeof mat4Multiply>;
+    input: SceneRenderInput;
+    target: Parameters<typeof rasterizeDrawItem>[2]["target"];
+    session: ReturnType<typeof createHeadlessDrawTslSession>;
+  }>,
+): number => {
+  const evalOpt = spec.session.prepareDraw(item);
+  const tris = invokeHeadlessRaster(
+    item,
+    {
+      viewProj: spec.viewProj,
+      albedoTex: resolveAlbedoTexture(spec.input.textures, item.material.id),
+      target: spec.target,
+    },
+    evalOpt,
+  );
+  spec.session.markDrawn(item.material.depthWrite);
+  return tris;
+};
+
 const rasterizeHeadlessDraws = (
   buffers: HeadlessBuffers,
   spec: Readonly<{
     state: RendererRuntimeState;
+    pool: HeadlessPoolApi;
     input: SceneRenderInput;
     shadowMaps: readonly HeadlessShadowMap[];
   }>,
@@ -231,13 +275,15 @@ const rasterizeHeadlessDraws = (
       shadowMaps: spec.shadowMaps,
     },
   };
+  const session = createHeadlessDrawTslSession({
+    buffers,
+    pool: spec.pool,
+    state: spec.state,
+    camera,
+  });
   let triangles = ZERO;
   for (const item of draws) {
-    triangles += rasterizeDrawItem(item, extractGeometryData(item.geometry), {
-      viewProj,
-      albedoTex: resolveAlbedoTexture(spec.input.textures, item.material.id),
-      target,
-    });
+    triangles += rasterizeOneHeadlessDraw(item, { viewProj, input: spec.input, target, session });
   }
   return { drawCalls: draws.length, triangles, instances: countDrawItemInstances(draws) };
 };
@@ -250,7 +296,7 @@ const renderHeadlessScene = (
   const shadowMaps = runHeadlessShadowPasses(state, pool, input);
   const buffers = resolveHeadlessTarget(state, pool);
   clearCpuBuffers(buffers, resolveClearRgbaTuple(state, input));
-  const counts = rasterizeHeadlessDraws(buffers, { state, input, shadowMaps });
+  const counts = rasterizeHeadlessDraws(buffers, { state, pool, input, shadowMaps });
   applyPostPassesCpu(buffers, input);
   flushCpuLinearToBytes(buffers);
   pool.recordViewportSnapshot(buffers);

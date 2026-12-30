@@ -1,7 +1,13 @@
-import { ONE, SIX, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
-import type { RenderTargetHandle, TextureInput, TextureRegionUpload } from "#/types.ts";
+import type {
+  CameraState,
+  MaterialDescriptor,
+  RenderTargetHandle,
+  TextureInput,
+  TextureRegionUpload,
+} from "#/types.ts";
 
 import {
   buildHeadlessStoredTex,
@@ -12,9 +18,19 @@ import {
   rawTextureViewFromBytes,
   registerRenderTargetDisposeListener,
 } from "./backend-shared.ts";
-import type { HeadlessCpuBuffers as HeadlessBuffers, HeadlessStoredTex } from "./backend-shared.ts";
-import { extractSampleableFromRaw } from "./headless-tsl-eval.ts";
-import type { HeadlessSampleableTex } from "./headless-tsl-eval.ts";
+import type {
+  HeadlessCpuBuffers as HeadlessBuffers,
+  HeadlessStoredTex,
+  RendererRuntimeState,
+  SceneDrawItem,
+} from "./backend-shared.ts";
+import type { HeadlessTslFragmentEval } from "./headless-raster.ts";
+import { finalizeHeadlessRgba } from "./headless-shading.ts";
+import { collectQuadUniformsAndTex } from "./headless-tsl-cache.ts";
+import { evalHookAtPixel, extractSampleableFromRaw, pickQuadHook } from "./headless-tsl-eval.ts";
+import type { HeadlessSampleableTex, QuadHookSpec } from "./headless-tsl-eval.ts";
+import { compileMaterialShaders } from "./material-shaders.ts";
+import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 
 export { renderHeadlessFullscreenQuad } from "./headless-tsl-eval.ts";
 
@@ -26,6 +42,12 @@ export interface HeadlessPoolApi {
   readonly storeTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly recordViewportSnapshot: (bufs: HeadlessBuffers) => void;
   readonly resolveSampleable: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
+}
+
+/** @hime5 effect-three.renderer.headless-pool.tsl-session */
+export interface HeadlessDrawTslSession {
+  readonly prepareDraw: (item: SceneDrawItem) => Option.Option<HeadlessTslFragmentEval>;
+  readonly markDrawn: (depthWrite: boolean) => void;
 }
 
 const sampleableFromStored = (stored: HeadlessStoredTex): Option.Option<HeadlessSampleableTex> => {
@@ -199,3 +221,107 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
     return extractSampleableFromRaw(raw);
   }
 }
+
+const runHeadlessDrawHooks = (
+  compiled: ReturnType<typeof compileMaterialShaders>,
+  item: SceneDrawItem,
+  frameId: number,
+): void => {
+  for (const upd of compiled.onObjectUpdates) {
+    upd({ object: item.sourceObject, frameId });
+  }
+  if (Option.isSome(item.material.hooks.onBeforeDraw)) {
+    item.material.hooks.onBeforeDraw.value({ object: item.sourceObject, frameId });
+  }
+};
+
+const makeHeadlessPixelEvaluator = (
+  hook: QuadHookSpec,
+  res: ReturnType<typeof collectQuadUniformsAndTex>,
+  spec: Readonly<{
+    material: MaterialDescriptor;
+    state: RendererRuntimeState;
+    camera: CameraState;
+  }>,
+): HeadlessTslFragmentEval => {
+  const toneMapping = spec.state.getToneMapping();
+  const exposure = spec.state.getToneMappingExposure();
+  const camOverrides = {
+    cameraPos: [spec.camera.position.x, spec.camera.position.y, spec.camera.position.zz] as const,
+    cameraNear: spec.camera.near,
+    cameraFar: spec.camera.far,
+    cameraViewMatrix: spec.camera.viewMatrix,
+    cameraProjectionMatrix: spec.camera.projectionMatrix,
+    cameraWorldMatrix: spec.camera.worldMatrix,
+  };
+  return (frag) => {
+    const raw = evalHookAtPixel(hook, res, {
+      px: frag.px,
+      py: frag.py,
+      bounds: {
+        minX: ZERO,
+        minY: ZERO,
+        maxX: frag.width,
+        maxY: frag.height,
+        vpW: frag.width,
+        vpH: frag.height,
+      },
+      overrides: {
+        ...camOverrides,
+        worldPos: [frag.worldPos.x, frag.worldPos.y, frag.worldPos.zz],
+        normal: [frag.normal.x, frag.normal.y, frag.normal.zz],
+        uv: [frag.uv.x, frag.uv.y],
+      },
+    });
+    return finalizeHeadlessRgba({ red: raw[ZERO], green: raw[ONE], blue: raw[TWO] }, raw[THREE], {
+      toneMapped: spec.material.toneMapped,
+      toneMapping,
+      exposure,
+    });
+  };
+};
+
+export const createHeadlessDrawTslSession = (
+  spec: Readonly<{
+    buffers: HeadlessBuffers;
+    pool: HeadlessPoolApi;
+    state: RendererRuntimeState;
+    camera: CameraState;
+  }>,
+): HeadlessDrawTslSession => {
+  let colorSnapValid = false;
+  let depthSnapValid = false;
+  const ensureSnapshot = (userTextures: readonly Readonly<{ name: string }>[]): void => {
+    const needs = inspectViewportTexNeeds(userTextures);
+    if ((needs.color && !colorSnapValid) || (needs.depth && !depthSnapValid)) {
+      spec.pool.recordViewportSnapshot(spec.buffers);
+      colorSnapValid = true;
+      depthSnapValid = true;
+    }
+  };
+  return {
+    prepareDraw: (item): Option.Option<HeadlessTslFragmentEval> => {
+      const hookOpt = pickQuadHook(item.material);
+      if (Option.isNone(hookOpt)) {
+        return Option.none();
+      }
+      const compiled = compileMaterialShaders({ material: item.material });
+      ensureSnapshot(compiled.userTextures);
+      runHeadlessDrawHooks(compiled, item, spec.state.getFrameId());
+      const res = collectQuadUniformsAndTex(compiled, (raw) => spec.pool.resolveSampleable(raw));
+      return Option.some(
+        makeHeadlessPixelEvaluator(hookOpt.value, res, {
+          material: item.material,
+          state: spec.state,
+          camera: spec.camera,
+        }),
+      );
+    },
+    markDrawn: (depthWrite): void => {
+      colorSnapValid = false;
+      if (depthWrite) {
+        depthSnapValid = false;
+      }
+    },
+  };
+};

@@ -16,6 +16,8 @@ import type { GlExtensions, GlTimerQueryExt } from "./webgl2-acquire.ts";
 import { readGlPixelsOptionalRegion, runGlPostChain } from "./webgl2-fbo.ts";
 import type { GlPostTargets, collectEnabledPasses } from "./webgl2-fbo.ts";
 import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-resources.ts";
+import { presentGlTexToDefaultCanvas } from "./webgl2-scene-bind.ts";
+import type { GlBoundSceneTarget, GlViewportSnapSession } from "./webgl2-scene-bind.ts";
 import {
   GL_NULL,
   applyGlViewportRect,
@@ -28,6 +30,8 @@ import {
 } from "./webgl2-state.ts";
 
 export { collectEnabledPasses, readGlPixelsOptionalRegion } from "./webgl2-fbo.ts";
+export { bindGlSceneFramebuffer, createGlViewportSnapSession } from "./webgl2-scene-bind.ts";
+export type { GlBoundSceneTarget, GlViewportSnapSession } from "./webgl2-scene-bind.ts";
 
 /** @hime5 effect-three.renderer.webgl2-quad.nanos-per-ms */
 const NANOS_PER_MS = 1_000_000;
@@ -53,16 +57,6 @@ export interface GlPassHelperContext extends GlTimerHost {
   readonly extensions: GlExtensions;
   readonly getSize: () => Readonly<{ width: number; height: number }>;
   readonly presentToCanvasTarget: () => void;
-}
-
-/** @hime5 effect-three.renderer.webgl2-quad.bound-target */
-export interface GlBoundSceneTarget {
-  readonly postTargets: Option.Option<GlPostTargets>;
-  readonly mrtCount: number;
-  readonly attachments: readonly MrtAttachmentSpec[];
-  readonly toDefault: boolean;
-  readonly viewportColor: Option.Option<WebGLTexture>;
-  readonly viewportDepth: Option.Option<WebGLTexture>;
 }
 
 const beginGlTimer = (
@@ -318,70 +312,16 @@ export const runGlFullscreenQuad = (
   }
 };
 
-const bindActiveCustomRt = (ctx: GlPassHelperContext): Option.Option<GlBoundSceneTarget> =>
-  ctx.state.getActiveRenderTarget().pipe(
-    Option.flatMap((activeRt) => ctx.tracker.ensureRenderTarget(activeRt)),
-    Option.map((rtGl) => {
-      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, rtGl.framebuffer);
-      if (rtGl.drawBuffers.length > ZERO) {
-        ctx.gl.drawBuffers(rtGl.drawBuffers);
-      }
-      return {
-        postTargets: Option.none(),
-        mrtCount: Math.max(ONE, rtGl.drawBuffers.length),
-        attachments: rtGl.attachments,
-        toDefault: false,
-        viewportColor: Option.fromUndefinedOr(rtGl.colorTextures[ZERO]),
-        viewportDepth: rtGl.depthTexture,
-      };
-    }),
-  );
-
-export const bindGlSceneFramebuffer = (
-  ctx: GlPassHelperContext,
-  size: Readonly<{ width: number; height: number }>,
-  hasPost: boolean,
-): GlBoundSceneTarget => {
-  const custom = bindActiveCustomRt(ctx);
-  if (Option.isSome(custom)) {
-    return custom.value;
-  }
-  if (hasPost) {
-    const postTargets = ctx.tracker.ensurePostTargets(size.width, size.height);
-    if (Option.isSome(postTargets)) {
-      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, postTargets.value.scene.framebuffer);
-      return {
-        postTargets,
-        mrtCount: ONE,
-        attachments: [],
-        toDefault: true,
-        viewportColor: Option.some(postTargets.value.scene.colorTexture),
-        viewportDepth: Option.none(),
-      };
-    }
-  }
-  ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, GL_NULL);
-  return {
-    postTargets: Option.none(),
-    mrtCount: ONE,
-    attachments: [],
-    toDefault: true,
-    viewportColor: Option.none(),
-    viewportDepth: Option.none(),
-  };
-};
-
-export const finishGlPostAndPresent = (
+const presentGlOffscreenTarget = (
   ctx: GlPassHelperContext,
   spec: Readonly<{
-    bound: GlBoundSceneTarget;
+    targets: GlPostTargets;
     enabledPasses: ReturnType<typeof collectEnabledPasses>;
+    blitSceneToCanvas: boolean;
     size: Readonly<{ width: number; height: number }>;
   }>,
 ): void => {
-  ctx.tracker.setViewportTextures(spec.bound.viewportColor, spec.bound.viewportDepth);
-  if (Option.isSome(spec.bound.postTargets)) {
-    const targets = spec.bound.postTargets.value;
+  if (spec.enabledPasses.length > ZERO) {
     runTimedGlPass(ctx, { name: "post", width: spec.size.width, height: spec.size.height }, () => {
       runGlPostChain(
         {
@@ -391,8 +331,42 @@ export const finishGlPostAndPresent = (
           getSize: ctx.getSize,
         },
         spec.enabledPasses,
-        targets,
+        spec.targets,
       );
+    });
+    return;
+  }
+  if (!spec.blitSceneToCanvas) {
+    return;
+  }
+  const copyProg = ctx.tracker.getCopyQuadProgram();
+  const fsVao = ctx.tracker.getFullscreenVao();
+  if (Option.isSome(copyProg) && Option.isSome(fsVao)) {
+    presentGlTexToDefaultCanvas(ctx.gl, {
+      colorTexture: spec.targets.scene.colorTexture,
+      program: copyProg.value,
+      vao: fsVao.value,
+      size: spec.size,
+    });
+  }
+};
+
+export const finishGlPostAndPresent = (
+  ctx: GlPassHelperContext,
+  spec: Readonly<{
+    bound: GlBoundSceneTarget;
+    enabledPasses: ReturnType<typeof collectEnabledPasses>;
+    size: Readonly<{ width: number; height: number }>;
+    snapSession: GlViewportSnapSession;
+  }>,
+): void => {
+  spec.snapSession.finishSnapshot();
+  if (Option.isSome(spec.bound.postTargets)) {
+    presentGlOffscreenTarget(ctx, {
+      targets: spec.bound.postTargets.value,
+      enabledPasses: spec.enabledPasses,
+      blitSceneToCanvas: spec.bound.blitSceneToCanvas,
+      size: spec.size,
     });
   }
   if (spec.bound.toDefault) {

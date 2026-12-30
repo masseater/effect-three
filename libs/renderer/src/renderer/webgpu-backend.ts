@@ -24,7 +24,6 @@ import type {
   WebGpuBufferLike,
   WebGpuCanvasContextLike,
   WebGpuDeviceLike,
-  WebGpuRenderPassLike,
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
@@ -38,7 +37,7 @@ import {
 import { executeComputeBatch, executeComputePass, readGpuTexturePixels } from "./webgpu-ops.ts";
 import { computeGpuViewProj, packLightUniforms } from "./webgpu-pack.ts";
 import {
-  beginTargetRenderPass,
+  beginGpuSceneSession,
   bindMainDrawGroups,
   bindMeshVertexBuffers,
   buildScenePipelineReq,
@@ -46,7 +45,6 @@ import {
   createWebGpuTracker,
   emitGpuIndexedOrMultiDraw,
   invokeDrawHooks,
-  recordGpuViewportTextures,
   runGpuFullscreenQuad,
   runGpuShadowPasses,
 } from "./webgpu-pass.ts";
@@ -54,6 +52,7 @@ import type {
   ActiveGpuShadowInfo,
   CustomLightNodeEntry,
   GpuPassHelperHost,
+  GpuScenePassSession,
   SceneDrawEncodeSpec,
   WebGpuResourceTracker,
 } from "./webgpu-pass.ts";
@@ -128,11 +127,32 @@ const resolveMainInstBuf = (
   return Option.none();
 };
 
+const emitCompiledGpuDraw = (
+  session: GpuScenePassSession,
+  spec: Readonly<{
+    pipe: NonNullable<Option.Option.Value<ReturnType<WebGpuResourceTracker["getPipeline"]>>>;
+    draw: SceneDrawEncodeSpec;
+    geomBufs: ReturnType<WebGpuResourceTracker["getGeometryBuffers"]>;
+    instBuf: Option.Option<WebGpuBufferLike>;
+  }>,
+): number => {
+  session.ensureSnapshotFor(spec.pipe.userTextures);
+  invokeDrawHooks(session.host, spec.draw.item.material, {
+    onObjectUpdates: spec.pipe.onObjectUpdates,
+    sourceObject: spec.draw.item.sourceObject,
+  });
+  const pass = session.getPass();
+  bindMainDrawGroups(session.host, pass, { pipe: spec.pipe, draw: spec.draw });
+  bindMeshVertexBuffers(pass, spec.geomBufs, spec.instBuf);
+  const tris = emitGpuIndexedOrMultiDraw(pass, spec.draw.item, spec.geomBufs.getIndexCount());
+  session.markDrawn(spec.draw.item.material.depthWrite);
+  return tris;
+};
+
 const encodeGpuDraw = (
   ctx: GpuRenderContext,
-  pass: WebGpuRenderPassLike,
+  session: GpuScenePassSession,
   spec: Readonly<{
-    host: GpuPassHelperHost;
     draw: SceneDrawEncodeSpec;
     customLightNodes: readonly CustomLightNodeEntry[];
   }>,
@@ -143,7 +163,7 @@ const encodeGpuDraw = (
   );
   const instBuf = resolveMainInstBuf(ctx, spec.draw.slot, spec.draw.item.instanceMatrices);
   const pipeOpt = ctx.tracker.getPipeline(
-    buildScenePipelineReq(spec.host, {
+    buildScenePipelineReq(session.host, {
       item: spec.draw.item,
       input: spec.draw.input,
       layout: geomBufs.schema,
@@ -155,20 +175,18 @@ const encodeGpuDraw = (
   if (Option.isNone(pipeOpt)) {
     return ZERO;
   }
-  invokeDrawHooks(spec.host, spec.draw.item.material, {
-    onObjectUpdates: pipeOpt.value.onObjectUpdates,
-    sourceObject: spec.draw.item.sourceObject,
+  return emitCompiledGpuDraw(session, {
+    pipe: pipeOpt.value,
+    draw: spec.draw,
+    geomBufs,
+    instBuf,
   });
-  bindMainDrawGroups(spec.host, pass, { pipe: pipeOpt.value, draw: spec.draw });
-  bindMeshVertexBuffers(pass, geomBufs, instBuf);
-  return emitGpuIndexedOrMultiDraw(pass, spec.draw.item, geomBufs.getIndexCount());
 };
 
 const encodeAllGpuDraws = (
   ctx: GpuRenderContext,
-  pass: WebGpuRenderPassLike,
+  session: GpuScenePassSession,
   spec: Readonly<{
-    host: GpuPassHelperHost;
     draws: readonly SceneDrawItem[];
     input: SceneRenderInput;
     camera: ReturnType<typeof normalizeCameraInput>["state"];
@@ -184,8 +202,7 @@ const encodeAllGpuDraws = (
   for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
     const item = spec.draws[slot];
     if (Predicate.isNotUndefined(item)) {
-      triangles += encodeGpuDraw(ctx, pass, {
-        host: spec.host,
+      triangles += encodeGpuDraw(ctx, session, {
         customLightNodes,
         draw: {
           slot,
@@ -204,6 +221,16 @@ const encodeAllGpuDraws = (
   return triangles;
 };
 
+const resolveSwapColorOpt = (
+  ctx: GpuRenderContext,
+  activeTarget: ReturnType<RendererRuntimeState["getActiveRenderTarget"]>,
+): Option.Option<WebGpuTextureLike> => {
+  if (Option.isSome(activeTarget)) {
+    return Option.none();
+  }
+  return Option.some(activeColorTexture(ctx, currentGpuSize(ctx)));
+};
+
 const encodeAndSubmitScene = (
   ctx: GpuRenderContext,
   spec: Readonly<{
@@ -217,15 +244,14 @@ const encodeAndSubmitScene = (
   const host = makePassHost(ctx);
   const shadowOpt = runGpuShadowPasses(encoder, host, spec.input);
   const activeTarget = ctx.state.getActiveRenderTarget();
-  const pass = beginTargetRenderPass(encoder, host, {
+  const session = beginGpuSceneSession(encoder, host, {
     target: activeTarget,
     clearColor: resolveClearRgbaTuple(ctx.state, spec.input),
-    attachDefaultDepth: true,
+    swapColorTex: resolveSwapColorOpt(ctx, activeTarget),
   });
-  const triangles = encodeAllGpuDraws(ctx, pass, { ...spec, host, shadowOpt });
-  pass.end();
+  const triangles = encodeAllGpuDraws(ctx, session, { ...spec, shadowOpt });
+  session.finish();
   ctx.device.queue.submit([encoder.finish()]);
-  recordGpuViewportTextures(host, activeTarget);
   return triangles;
 };
 

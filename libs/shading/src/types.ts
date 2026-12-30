@@ -30,6 +30,12 @@ export interface TslExprLike {
 /** @hime5 effect-three.types.tsl-hook-input */
 export type TslHookInput = string | TslExprLike | TslAstRef;
 
+/** @hime5 effect-three.types.tsl-mrt-hook-input */
+export type TslMrtHookInput =
+  | TslHookInput
+  | Readonly<{ readonly attachments: Readonly<Record<string, unknown>> }>
+  | Readonly<{ readonly normal?: TslHookInput }>;
+
 /** @hime5 effect-three.types.material-setup-context */
 export interface MaterialSetupContext {
   readonly coordinateSystem?: string;

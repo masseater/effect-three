@@ -215,6 +215,7 @@ interface DepthSampledTexRef {
 const rewriteOneWgslDepthLine = (
   line: string,
   depthTexs: readonly DepthSampledTexRef[],
+  hasViewportColor: boolean,
 ): string => {
   let cur = line;
   for (const tex of depthTexs) {
@@ -227,25 +228,41 @@ const rewriteOneWgslDepthLine = (
       `_sampleDepthLod_${tex.name}(`,
     )(cur);
   }
+  if (hasViewportColor) {
+    cur = EffString.replaceAll(
+      "textureSample(tsl_viewport_texture, tsl_viewport_texture_sampler, ",
+      "_sampleViewport_tsl_viewport_texture(",
+    )(cur);
+  }
   return cur;
+};
+
+const collectDepthAndViewportRefs = (
+  textures: readonly DepthSampledTexRef[],
+): Readonly<{ depthTexs: readonly DepthSampledTexRef[]; hasViewportColor: boolean }> => {
+  const depthTexs: DepthSampledTexRef[] = [];
+  let hasViewportColor = false;
+  for (const tex of textures) {
+    if (tex.isDepthSampled === true) {
+      depthTexs.push(tex);
+    } else if (tex.name === "tsl_viewport_texture") {
+      hasViewportColor = true;
+    }
+  }
+  return { depthTexs, hasViewportColor };
 };
 
 export const rewriteWgslDepthSamples = (
   lines: readonly string[],
   textures: readonly DepthSampledTexRef[],
 ): readonly string[] => {
-  const depthTexs: DepthSampledTexRef[] = [];
-  for (const tex of textures) {
-    if (tex.isDepthSampled === true) {
-      depthTexs.push(tex);
-    }
-  }
-  if (depthTexs.length === ZERO) {
+  const { depthTexs, hasViewportColor } = collectDepthAndViewportRefs(textures);
+  if (depthTexs.length === ZERO && !hasViewportColor) {
     return lines;
   }
   const out: string[] = [];
   for (const line of lines) {
-    out.push(rewriteOneWgslDepthLine(line, depthTexs));
+    out.push(rewriteOneWgslDepthLine(line, depthTexs, hasViewportColor));
   }
   return out;
 };
@@ -399,7 +416,7 @@ export const WGSL_SHADOW_HELPER: readonly string[] = [
   "  let suv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);",
   "  let bias = select(uMaterial.uHemiDir.w, 0.002, uMaterial.uHemiDir.w <= 0.0);",
   "  let cmpDepth = clamp(ndc.z - bias, 0.0, 1.0);",
-  "  let raw = textureSampleCompare(uShadowMap, uShadowSampler, clamp(suv, vec2<f32>(0.0), vec2<f32>(1.0)), cmpDepth);",
+  "  let raw = textureSampleCompareLevel(uShadowMap, uShadowSampler, clamp(suv, vec2<f32>(0.0), vec2<f32>(1.0)), cmpDepth);",
   "  let inBounds = suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && ndc.z >= 0.0 && ndc.z <= 1.0;",
   "  return select(1.0, raw, inBounds);",
   "}",

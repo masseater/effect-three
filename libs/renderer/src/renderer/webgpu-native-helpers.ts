@@ -208,15 +208,37 @@ const createNoopRenderPass = (): WebGpuRenderPassLike => ({
   end: EffFunction.constVoid,
 });
 
-const mapExplicitColorAttachments = (
+const toNativeColorAtt = (
+  view: GPUTextureView,
+  clearColor: readonly [number, number, number, number],
+  loadOp: NonNullable<WebGpuRenderPassSpec["loadOp"]>,
+): GPURenderPassColorAttachment => {
+  if (loadOp === "load") {
+    return { view, loadOp: "load", storeOp: "store" };
+  }
+  return { view, clearValue: [...clearColor], loadOp: "clear", storeOp: "store" };
+};
+
+const toNativeDepthAtt = (
+  view: GPUTextureView,
+  depthLoadOp: NonNullable<WebGpuRenderPassSpec["depthLoadOp"]>,
+): GPURenderPassDepthStencilAttachment => {
+  if (depthLoadOp === "load") {
+    return { view, depthLoadOp: "load", depthStoreOp: "store" };
+  }
+  return { view, depthClearValue: ONE, depthLoadOp: "clear", depthStoreOp: "store" };
+};
+
+const collectExplicitColorAtts = (
   list: NonNullable<WebGpuRenderPassSpec["colorAttachments"]>,
+  loadOp: NonNullable<WebGpuRenderPassSpec["loadOp"]>,
   tables: NativeHandleTables,
 ): GPURenderPassColorAttachment[] => {
   const out: GPURenderPassColorAttachment[] = [];
   for (const att of list) {
     const view = tables.views.get(att.view);
     if (Predicate.isNotUndefined(view)) {
-      out.push({ view, clearValue: [...att.clearColor], loadOp: "clear", storeOp: "store" });
+      out.push(toNativeColorAtt(view, att.clearColor, loadOp));
     }
   }
   return out;
@@ -229,14 +251,15 @@ const resolveNativeColorAttachments = (
   if (spec.depthOnly === true) {
     return [];
   }
+  const loadOp = spec.loadOp ?? "clear";
   if (Predicate.isNotUndefined(spec.colorAttachments) && spec.colorAttachments.length > ZERO) {
-    return mapExplicitColorAttachments(spec.colorAttachments, tables);
+    return collectExplicitColorAtts(spec.colorAttachments, loadOp, tables);
   }
   const primary = tables.views.get(spec.colorView);
   if (Predicate.isUndefined(primary)) {
     return [];
   }
-  return [{ view: primary, clearValue: [...spec.clearColor], loadOp: "clear", storeOp: "store" }];
+  return [toNativeColorAtt(primary, spec.clearColor, loadOp)];
 };
 
 export const beginNativeRenderPass = (
@@ -252,18 +275,8 @@ export const beginNativeRenderPass = (
   if (Predicate.isUndefined(depthView)) {
     return wrapRenderPass(enc.beginRenderPass({ colorAttachments }), tables);
   }
-  return wrapRenderPass(
-    enc.beginRenderPass({
-      colorAttachments,
-      depthStencilAttachment: {
-        view: depthView,
-        depthClearValue: ONE,
-        depthLoadOp: "clear",
-        depthStoreOp: "store",
-      },
-    }),
-    tables,
-  );
+  const depthStencilAttachment = toNativeDepthAtt(depthView, spec.depthLoadOp ?? "clear");
+  return wrapRenderPass(enc.beginRenderPass({ colorAttachments, depthStencilAttachment }), tables);
 };
 
 const toNativeVertexBuffers = (
@@ -432,9 +445,3 @@ export const readDeviceLostPromise = (device: GPUDevice): Promise<DeviceLostInfo
     ),
   );
 };
-
-export const deviceHasTimestampQuery = (device: GPUDevice): boolean =>
-  "features" in device &&
-  Predicate.isObject(device.features) &&
-  "has" in device.features &&
-  device.features.has("timestamp-query");
