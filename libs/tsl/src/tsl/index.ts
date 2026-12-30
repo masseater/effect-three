@@ -51,6 +51,7 @@ export {
   tslUnpackRGBToNormal,
   tslUv,
   tslViewportDepthTexture,
+  tslShadowFactor,
   tslViewportLinearDepth,
   tslViewportTexture,
 } from "./builtins.ts";

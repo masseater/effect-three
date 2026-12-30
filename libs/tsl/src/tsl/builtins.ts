@@ -10,7 +10,7 @@ import { ensureFluent, tslFloat, tslUInt, tslVec2, tslVec3 } from "./constructor
 import type { TslExpr, TslTextureHandle } from "./fluent-types.ts";
 import { tslExpr } from "./fluent.ts";
 import { tslClamp, tslDot, tslExp2, tslFract, tslMax, tslMin } from "./math-fluent.ts";
-import { tslTexture } from "./resources.ts";
+import { registerLightBuiltin, resolveLightKey, tslTexture } from "./resources.ts";
 
 /** @hime5 effect-three.tsl.builtins.luma-red */
 const LUMA_RED = 0.2126;
@@ -95,29 +95,6 @@ const stageBuiltin = <TTag extends TslTypeTag>(
   return tslExpr(exprOf(type, { op: "builtin", type, name }));
 };
 
-const objectLightKey = (light: Readonly<Record<string, unknown>>): string => {
-  if ("name" in light && Predicate.isString(light["name"]) && light["name"] !== "") {
-    return light["name"];
-  }
-  if ("id" in light && Predicate.isString(light["id"])) {
-    return light["id"];
-  }
-  if ("id" in light && Predicate.isNumber(light["id"])) {
-    return String(light["id"]);
-  }
-  return "";
-};
-
-const lightKeyOf = (light?: unknown): string => {
-  if (Predicate.isString(light) && light !== "") {
-    return light;
-  }
-  if (Predicate.isObject(light)) {
-    return objectLightKey(light);
-  }
-  return "";
-};
-
 export const tslPositionGeometry = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionGeometry");
 
 export const tslPositionLocal = (): TslExpr<"vec3"> => stageBuiltin("vec3", "positionLocal");
@@ -186,17 +163,27 @@ export const tslViewportDepthTexture = (uv?: TslInput): TslExpr<"float"> => {
     coord = uv;
   }
   const sampled = tslTexture("tsl_viewport_depth_texture", coord);
-  return tslExpr(exprOf("float", { op: "swizzle", type: "float", target: sampled.ast, mask: "x" }));
+  return tslFloat(sampled.x);
 };
 
 export const tslViewportLinearDepth = (): TslExpr<"float"> =>
   stageBuiltin("float", "viewportLinearDepth");
 
-export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> =>
-  stageBuiltin("vec3", "lightPosition", lightKeyOf(light));
+export const tslShadowFactor = (): TslExpr<"float"> => stageBuiltin("float", "shadowFactor");
 
-export const tslLightShadowMatrix = (light?: unknown): TslExpr<"mat4"> =>
-  stageBuiltin("mat4", "lightShadowMatrix", lightKeyOf(light));
+export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> => {
+  const key = resolveLightKey(light);
+  const expr = stageBuiltin("vec3", "lightPosition", key);
+  registerLightBuiltin(expr.ast, "lightPosition", { key, light });
+  return expr;
+};
+
+export const tslLightShadowMatrix = (light?: unknown): TslExpr<"mat4"> => {
+  const key = resolveLightKey(light);
+  const expr = stageBuiltin("mat4", "lightShadowMatrix", key);
+  registerLightBuiltin(expr.ast, "lightShadowMatrix", { key, light });
+  return expr;
+};
 
 export const tslPi = (): TslExpr<"float"> => tslFloat(Math.PI);
 

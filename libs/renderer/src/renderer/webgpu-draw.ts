@@ -6,14 +6,12 @@ import type {
   CameraState,
   Mat4,
   MaterialDescriptor,
-  RenderTargetHandle,
   TextureDescriptor,
-  TextureInput,
+  TslHookInput,
   ViewportRect,
 } from "#/types.ts";
 
 import {
-  normalizeTextureInput,
   resolveAlbedoTexture,
   resolveDrawIndexRangeCount,
   resolvePrimitiveDivisor,
@@ -32,7 +30,7 @@ import type {
   WebGpuTextureViewDescriptor,
 } from "./scene-types.ts";
 import { isDepthTextureFormat } from "./texture-formats.ts";
-import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
+import { packDrawUniforms, packMaterialUniforms, resolveUserTextureTarget } from "./webgpu-pack.ts";
 import type {
   CachedGpuPipeline,
   GpuUserTextureKind,
@@ -57,6 +55,7 @@ export interface ActiveGpuShadowInfo {
   readonly depthTexture: WebGpuTextureLike;
   readonly depthDescriptor: Option.Option<TextureDescriptor>;
   readonly bias: number;
+  readonly customShadowNode?: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.renderer.webgpu-draw.user-pipe */
@@ -150,46 +149,6 @@ export const bindMeshVertexBuffers = (
     pass.setVertexBuffer(ONE + geomBufs.extraBuffers.length, instanceBuf.value);
   }
   pass.setIndexBuffer(geomBufs.getIndexBuffer(), "uint32");
-};
-
-const isRenderTargetHandleLike = (val: unknown): val is RenderTargetHandle =>
-  Predicate.isObject(val) && "attachments" in val && "texture" in val && "setSize" in val;
-
-const isTextureHandleProp = (val: Readonly<Record<string, unknown>>): boolean =>
-  "toDescriptor" in val && Predicate.isFunction(val["toDescriptor"]);
-
-const isTextureDescProps = (val: Readonly<Record<string, unknown>>): boolean =>
-  "id" in val && "kind" in val && "format" in val && "width" in val && "height" in val;
-
-const isTextureInputLike = (val: unknown): val is TextureInput =>
-  Predicate.isObject(val) && (isTextureHandleProp(val) || isTextureDescProps(val));
-
-const unwrapCubeRt = (val: unknown): unknown => {
-  if (Predicate.isObject(val) && "size" in val && "texture" in val && !("attachments" in val)) {
-    return val["texture"];
-  }
-  return val;
-};
-
-const resolveUserTextureTarget = (
-  tracker: WebGpuResourceTracker,
-  raw: unknown,
-  kind: GpuUserTextureKind,
-): Readonly<{ texture: WebGpuTextureLike; descOpt: Option.Option<TextureDescriptor> }> => {
-  const unwrapped = unwrapCubeRt(raw);
-  if (isRenderTargetHandleLike(unwrapped)) {
-    const first = tracker.ensureRenderTarget(unwrapped).colorTextures[ZERO];
-    if (Predicate.isNotUndefined(first)) {
-      return { texture: first, descOpt: Option.some(unwrapped.texture) };
-    }
-  }
-  if (isTextureInputLike(unwrapped)) {
-    return {
-      texture: tracker.getTexture(unwrapped),
-      descOpt: Option.some(normalizeTextureInput(unwrapped)),
-    };
-  }
-  return { texture: tracker.getFallbackTexture(kind), descOpt: Option.none() };
 };
 
 const viewDimForUserKind = (

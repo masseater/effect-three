@@ -64,6 +64,7 @@ export interface ActiveGlShadow {
   readonly compareFunc: number;
   readonly mapWidth: number;
   readonly mapHeight: number;
+  readonly bias?: number;
 }
 
 const applySideState = (
@@ -260,7 +261,13 @@ export const toGlShadowMatrix = (entry: ShadowPassEntry): Mat4 => {
 export const bindGlTransformUniforms = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-  mats: Readonly<{ modelMatrix: Mat4; viewProjMatrix: Mat4; viewMatrix?: Mat4; projMatrix?: Mat4 }>,
+  mats: Readonly<{
+    modelMatrix: Mat4;
+    viewProjMatrix: Mat4;
+    viewMatrix?: Mat4;
+    projMatrix?: Mat4;
+    cameraWorldMatrix?: Mat4;
+  }>,
 ): void => {
   setUniformMat4(gl, program, { name: "uModelMatrix", matrix: mats.modelMatrix });
   setUniformMat4(gl, program, { name: "uViewProjMatrix", matrix: mats.viewProjMatrix });
@@ -269,6 +276,9 @@ export const bindGlTransformUniforms = (
   }
   if (Predicate.isNotUndefined(mats.projMatrix)) {
     setUniformMat4(gl, program, { name: "uProjMatrix", matrix: mats.projMatrix });
+  }
+  if (Predicate.isNotUndefined(mats.cameraWorldMatrix)) {
+    setUniformMat4(gl, program, { name: "uCameraWorldMatrix", matrix: mats.cameraWorldMatrix });
   }
   withUniformLoc(gl, { program, name: "uNormalMatrix" }, (loc) => {
     gl.uniformMatrix3fv(loc, false, new Float32Array(mat3NormalMatrix(mats.modelMatrix)));
@@ -328,6 +338,7 @@ export const bindGlMaterialUniforms = (
     viewProjMatrix: spec.viewProjMatrix,
     viewMatrix: spec.camera.viewMatrix,
     projMatrix: computeGlProj(spec.camera),
+    cameraWorldMatrix: spec.camera.worldMatrix,
   });
   bindPbrScalarUniforms(gl, spec);
   bindCameraAndColorUniforms(gl, spec);
@@ -381,7 +392,7 @@ export const bindGlShadowUniforms = (
     gl.uniform1i(loc, ONE);
   });
   setUniformMat4(gl, program, { name: "uLightShadowMatrix", matrix: shadow.lightShadowMatrix });
-  setUniform1f(gl, program, { name: "uShadowBias", value: DEFAULT_SHADOW_BIAS });
+  setUniform1f(gl, program, { name: "uShadowBias", value: shadow.bias ?? DEFAULT_SHADOW_BIAS });
 };
 
 export const applyGlViewportRect = (

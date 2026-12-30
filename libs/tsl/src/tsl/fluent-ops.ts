@@ -15,8 +15,10 @@ import {
   swizzleTypeTag,
 } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
-import { hoistExprDependencies } from "./scope-state.ts";
+import { attachExprDeps, hoistExprDependencies } from "./scope-state.ts";
 import { astTypeOf } from "./shared.ts";
+
+export { attachExprDeps, retagExpr } from "./scope-state.ts";
 
 export const buildBinaryExpr = (
   kind: TslBinaryOp,
@@ -26,13 +28,16 @@ export const buildBinaryExpr = (
   hoistExprDependencies(left);
   const rightAst = coerceAst(rhs, left.type);
   const spec = broadcastBinaryAst(kind, left.ast, rightAst);
-  return exprOf(spec.type, {
-    op: "binary",
-    type: spec.type,
-    kind,
-    left: spec.left,
-    right: spec.right,
-  });
+  return attachExprDeps(
+    exprOf(spec.type, {
+      op: "binary",
+      type: spec.type,
+      kind,
+      left: spec.left,
+      right: spec.right,
+    }),
+    [left, rhs],
+  );
 };
 
 export const buildUnaryExpr = <TTag extends TslTypeTag>(
@@ -40,16 +45,18 @@ export const buildUnaryExpr = <TTag extends TslTypeTag>(
   arg: Expr<TTag>,
 ): Expr<TTag> => {
   hoistExprDependencies(arg);
-  return exprOf(arg.type, { op: "unary", type: arg.type, kind, arg: arg.ast });
+  return attachExprDeps(exprOf(arg.type, { op: "unary", type: arg.type, kind, arg: arg.ast }), [
+    arg,
+  ]);
 };
 
 export const buildTernaryExpr = (
   kind: TslTernaryOp,
   first: TslAst,
-  rest: Readonly<{ second: TslAst; third: TslAst }>,
+  rest: Readonly<{ second: TslAst; third: TslAst; deps?: readonly unknown[] }>,
 ): Expr<TslTypeTag> => {
   const spec = broadcastTernaryAst(kind, first, rest);
-  return exprOf(spec.type, {
+  const built = exprOf(spec.type, {
     op: "ternary",
     type: spec.type,
     kind,
@@ -57,6 +64,10 @@ export const buildTernaryExpr = (
     second: spec.second,
     third: spec.third,
   });
+  if (Predicate.isNotUndefined(rest.deps)) {
+    return attachExprDeps(built, rest.deps);
+  }
+  return built;
 };
 
 const buildOneOpExpr = <TTag extends TslTypeTag>(
@@ -65,13 +76,16 @@ const buildOneOpExpr = <TTag extends TslTypeTag>(
 ): Expr<TTag> => {
   hoistExprDependencies(arg);
   const oneAst = splatAst(coerceAst(ONE, arg.type), arg.type);
-  return exprOf(arg.type, {
-    op: "binary",
-    type: arg.type,
-    kind,
-    left: oneAst,
-    right: arg.ast,
-  });
+  return attachExprDeps(
+    exprOf(arg.type, {
+      op: "binary",
+      type: arg.type,
+      kind,
+      left: oneAst,
+      right: arg.ast,
+    }),
+    [arg],
+  );
 };
 
 export const buildOneMinusExpr = <TTag extends TslTypeTag>(arg: Expr<TTag>): Expr<TTag> =>
@@ -87,13 +101,16 @@ export const buildSelectExpr = (
 ): Expr<TslTypeTag> => {
   hoistExprDependencies(cond);
   const pair = coercePairAst(whenTrue, whenFalse);
-  return exprOf(pair.common, {
-    op: "select",
-    type: pair.common,
-    cond: cond.ast,
-    whenTrue: pair.first,
-    whenFalse: pair.second,
-  });
+  return attachExprDeps(
+    exprOf(pair.common, {
+      op: "select",
+      type: pair.common,
+      cond: cond.ast,
+      whenTrue: pair.first,
+      whenFalse: pair.second,
+    }),
+    [cond, whenTrue, whenFalse],
+  );
 };
 
 const normalizeMat4Dir = (matAst: TslAst, dirAst: TslAst): Expr<"vec3"> => {
@@ -121,22 +138,31 @@ export const buildTransformDirectionExpr = (
   const { matAst, dirAst } = resolveMatAndDir(receiver, coerceAst(other));
   if (astTypeOf(matAst) === "mat3") {
     const mul3: TslAst = { op: "binary", type: "vec3", kind: "mul", left: matAst, right: dirAst };
-    return exprOf("vec3", { op: "unary", type: "vec3", kind: "normalize", arg: mul3 });
+    return attachExprDeps(
+      exprOf("vec3", { op: "unary", type: "vec3", kind: "normalize", arg: mul3 }),
+      [receiver, other],
+    );
   }
-  return normalizeMat4Dir(matAst, dirAst);
+  return attachExprDeps(normalizeMat4Dir(matAst, dirAst), [receiver, other]);
 };
 
 export const buildElementExpr = (receiver: Expr<TslTypeTag>, idx: TslInput): Expr<TslTypeTag> => {
   hoistExprDependencies(receiver);
   const outType = elementResultTag(receiver.type);
   const idxAst = coerceAst(idx, "int");
-  return exprOf(outType, { op: "index", type: outType, target: receiver.ast, index: idxAst });
+  return attachExprDeps(
+    exprOf(outType, { op: "index", type: outType, target: receiver.ast, index: idxAst }),
+    [receiver, idx],
+  );
 };
 
 export const buildSwizzleExpr = (target: Expr<TslTypeTag>, mask: string): Expr<TslTypeTag> => {
   hoistExprDependencies(target);
   const outType = swizzleTypeTag(target.type, mask);
-  return exprOf(outType, { op: "swizzle", type: outType, target: target.ast, mask });
+  return attachExprDeps(
+    exprOf(outType, { op: "swizzle", type: outType, target: target.ast, mask }),
+    [target],
+  );
 };
 
 const textureNameOf = (ast: TslAst): string => {
@@ -158,11 +184,14 @@ const textureUvOf = (ast: TslAst): TslAst => {
 
 export const buildSampleExpr = (receiver: Expr<TslTypeTag>, uv: TslInput): Expr<"vec4"> => {
   hoistExprDependencies(receiver);
-  return exprOf("vec4", {
-    op: "texture",
-    name: textureNameOf(receiver.ast),
-    uv: coerceAst(uv, "vec2"),
-  });
+  return attachExprDeps(
+    exprOf("vec4", {
+      op: "texture",
+      name: textureNameOf(receiver.ast),
+      uv: coerceAst(uv, "vec2"),
+    }),
+    [receiver, uv],
+  );
 };
 
 export const buildLoadExpr = (
@@ -174,14 +203,20 @@ export const buildLoadExpr = (
   const name = textureNameOf(receiver.ast);
   const coordAst = coerceAst(coord, "ivec2");
   if (Predicate.isNotUndefined(lod)) {
-    return exprOf("vec4", {
-      op: "texture-load",
-      name,
-      coord: coordAst,
-      lod: coerceAst(lod, "int"),
-    });
+    return attachExprDeps(
+      exprOf("vec4", {
+        op: "texture-load",
+        name,
+        coord: coordAst,
+        lod: coerceAst(lod, "int"),
+      }),
+      [receiver, coord, lod],
+    );
   }
-  return exprOf("vec4", { op: "texture-load", name, coord: coordAst });
+  return attachExprDeps(exprOf("vec4", { op: "texture-load", name, coord: coordAst }), [
+    receiver,
+    coord,
+  ]);
 };
 
 export const buildLevelExpr = (receiver: Expr<TslTypeTag>, lod: TslInput): Expr<"vec4"> => {
@@ -189,14 +224,17 @@ export const buildLevelExpr = (receiver: Expr<TslTypeTag>, lod: TslInput): Expr<
   const lodAst = coerceAst(lod, "float");
   const { ast } = receiver;
   if (ast.op === "texture-array" || ast.op === "texture-cube" || ast.op === "texture-level") {
-    return exprOf("vec4", { ...ast, lod: lodAst });
+    return attachExprDeps(exprOf("vec4", { ...ast, lod: lodAst }), [receiver, lod]);
   }
-  return exprOf("vec4", {
-    op: "texture-level",
-    name: textureNameOf(ast),
-    uv: textureUvOf(ast),
-    lod: lodAst,
-  });
+  return attachExprDeps(
+    exprOf("vec4", {
+      op: "texture-level",
+      name: textureNameOf(ast),
+      uv: textureUvOf(ast),
+      lod: lodAst,
+    }),
+    [receiver, lod],
+  );
 };
 
 export const buildGradExpr = (
@@ -205,23 +243,30 @@ export const buildGradExpr = (
   ddy: TslInput,
 ): Expr<"vec4"> => {
   hoistExprDependencies(receiver);
-  return exprOf("vec4", {
-    op: "texture-grad",
-    name: textureNameOf(receiver.ast),
-    uv: textureUvOf(receiver.ast),
-    ddx: coerceAst(ddx, "vec2"),
-    ddy: coerceAst(ddy, "vec2"),
-  });
+  return attachExprDeps(
+    exprOf("vec4", {
+      op: "texture-grad",
+      name: textureNameOf(receiver.ast),
+      uv: textureUvOf(receiver.ast),
+      ddx: coerceAst(ddx, "vec2"),
+      ddy: coerceAst(ddy, "vec2"),
+    }),
+    [receiver, ddx, ddy],
+  );
 };
 
 export const buildGatherExpr = (receiver: Expr<TslTypeTag>, component: number): Expr<"vec4"> => {
   hoistExprDependencies(receiver);
-  return exprOf("vec4", {
-    op: "texture-gather",
-    name: textureNameOf(receiver.ast),
-    uv: textureUvOf(receiver.ast),
-    component: Math.max(ZERO, Math.trunc(component)),
-  });
+  const compIdx = Math.max(ZERO, Math.trunc(component));
+  return attachExprDeps(
+    exprOf("vec4", {
+      op: "texture-gather",
+      name: textureNameOf(receiver.ast),
+      uv: textureUvOf(receiver.ast),
+      component: compIdx,
+    }),
+    [receiver],
+  );
 };
 
 export const buildDepthExpr = (receiver: Expr<TslTypeTag>, layer: TslInput): Expr<"vec4"> => {
@@ -229,28 +274,37 @@ export const buildDepthExpr = (receiver: Expr<TslTypeTag>, layer: TslInput): Exp
   const { ast } = receiver;
   const layerAst = coerceAst(layer, "int");
   if (ast.op === "texture-level") {
-    return exprOf("vec4", {
-      op: "texture-array",
-      name: ast.name,
-      uv: ast.uv,
-      layer: layerAst,
-      lod: ast.lod,
-    });
+    return attachExprDeps(
+      exprOf("vec4", {
+        op: "texture-array",
+        name: ast.name,
+        uv: ast.uv,
+        layer: layerAst,
+        lod: ast.lod,
+      }),
+      [receiver, layer],
+    );
   }
-  return exprOf("vec4", {
-    op: "texture-array",
-    name: textureNameOf(ast),
-    uv: textureUvOf(ast),
-    layer: layerAst,
-  });
+  return attachExprDeps(
+    exprOf("vec4", {
+      op: "texture-array",
+      name: textureNameOf(ast),
+      uv: textureUvOf(ast),
+      layer: layerAst,
+    }),
+    [receiver, layer],
+  );
 };
 
 export const buildCompareExpr = (receiver: Expr<TslTypeTag>, refDepth: TslInput): Expr<"float"> => {
   hoistExprDependencies(receiver);
-  return exprOf("float", {
-    op: "texture-compare",
-    name: textureNameOf(receiver.ast),
-    uv: textureUvOf(receiver.ast),
-    ref: coerceAst(refDepth, "float"),
-  });
+  return attachExprDeps(
+    exprOf("float", {
+      op: "texture-compare",
+      name: textureNameOf(receiver.ast),
+      uv: textureUvOf(receiver.ast),
+      ref: coerceAst(refDepth, "float"),
+    }),
+    [receiver, refDepth],
+  );
 };

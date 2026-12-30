@@ -6,7 +6,6 @@ import type {
   CameraInput,
   NodeMaterialHandle,
   RenderTargetHandle,
-  RendererHostLike,
   TextureColorSpace,
   TextureFormat,
   ToneMappingKind,
@@ -23,24 +22,34 @@ import {
   compileRenderOutputGlsl,
   compileRenderOutputWgsl,
   createRenderOutputMatCache,
-  resolveVec4TslExpr,
 } from "./display-shaders.ts";
 import {
   buildFxaaTslExpr,
   buildGtaoTslExpr,
+  invokeCustomHook,
+  makeGtaoRefs,
+  makeGtaoUniforms,
+  resolveVec4TslExpr,
+  snapGtaoParams,
+  syncGtaoUniforms,
+} from "./gtao-expr.ts";
+import type { MutableScalarRef } from "./gtao-expr.ts";
+import {
   createPassRenderTarget,
   createQuadMat,
   registerAstOwner,
+  registerNodeExtraDeps,
   registerOwnedTex,
   runOffscreenQuadStep,
   unregisterTexNameOwner,
 } from "./pass-target.ts";
+import type { NodeFrameContext } from "./pass-target.ts";
+
+export type { NodeFrameContext } from "./pass-target.ts";
 
 type TslVec4Expr = ReturnType<typeof tslVec4>;
 type TslTexHandle = ReturnType<typeof tslTexture>;
 type TslFloatUniform = ReturnType<typeof tslUniform<number>>;
-/** @hime5 effect-three.post.display-nodes.gtao-ref-key */
-type GtaoRefKey = "radius" | "thickness" | "distanceExponent" | "scale" | "samples";
 
 /** @hime5 effect-three.post.display-nodes.counter */
 const DISPLAY_COUNTER = { id: ZERO };
@@ -51,28 +60,11 @@ const DISPLAY_DEFAULTS = {
   bloomRadius: 0.34,
   bloomThreshold: 1.35,
   bloomMipLevels: 5,
-  gtaoRadius: 3.2,
-  gtaoThickness: 2,
-  gtaoDistExp: 1.4,
-  gtaoScale: 1.25,
-  gtaoSamples: 8,
-  gtaoTemporal: 0.1,
   fxaaInitStep: 0.001,
 } as const;
 
 /** @hime5 effect-three.post.display-nodes.node-update-mode */
 export type NodeUpdateMode = "none" | "frame" | "render" | "object";
-
-/** @hime5 effect-three.post.display-nodes.frame-context */
-export interface NodeFrameContext {
-  readonly renderer: RendererHostLike;
-  readonly frameId?: number;
-}
-
-/** @hime5 effect-three.post.display-nodes.scalar-ref */
-export interface MutableScalarRef {
-  value: number;
-}
 
 /** @hime5 effect-three.post.display-nodes.bloom-options */
 export interface BloomNodeOptions {
@@ -319,45 +311,16 @@ export const tslBloom = (
   return node;
 };
 
-const makeGtaoRefs = (): Readonly<Record<GtaoRefKey, MutableScalarRef>> => ({
-  radius: { value: DISPLAY_DEFAULTS.gtaoRadius },
-  thickness: { value: DISPLAY_DEFAULTS.gtaoThickness },
-  distanceExponent: { value: DISPLAY_DEFAULTS.gtaoDistExp },
-  scale: { value: DISPLAY_DEFAULTS.gtaoScale },
-  samples: { value: DISPLAY_DEFAULTS.gtaoSamples },
-});
-
-const snapGtaoParams = (
-  refs: Readonly<Record<GtaoRefKey, Readonly<MutableScalarRef>>>,
-  temporalOn: boolean,
-): Parameters<typeof compileGtaoWgsl>[0] => {
-  let temporalBlend = ZERO;
-  if (temporalOn) {
-    temporalBlend = DISPLAY_DEFAULTS.gtaoTemporal;
-  }
-  return {
-    radius: refs.radius.value,
-    thickness: refs.thickness.value,
-    distanceExponent: refs.distanceExponent.value,
-    scale: refs.scale.value,
-    samples: refs.samples.value,
-    temporalBlend,
-  };
+const registerGtaoDeps = (owner: object, texNode: TslTexHandle, gtaoExpr: TslVec4Expr): void => {
+  registerOwnedTex(texNode, owner);
+  registerNodeExtraDeps(owner, gtaoExpr);
 };
 
-const makeGtaoUniforms = (
-  refs: Readonly<Record<GtaoRefKey, Readonly<MutableScalarRef>>>,
-): Readonly<{
-  uRadius: TslFloatUniform;
-  uThickness: TslFloatUniform;
-  uDistExp: TslFloatUniform;
-  uScale: TslFloatUniform;
-}> => ({
-  uRadius: tslUniform(refs.radius.value, "float", "uRadius"),
-  uThickness: tslUniform(refs.thickness.value, "float", "uThickness"),
-  uDistExp: tslUniform(refs.distanceExponent.value, "float", "uDistExp"),
-  uScale: tslUniform(refs.scale.value, "float", "uScale"),
-});
+const gtaoIsTemporal = (selfRef: Readonly<{ current: Option.Option<GtaoGraphNode> }>): boolean =>
+  Option.exists(selfRef.current, (it) => it.useTemporalFiltering);
+
+const gtaoScale = (selfRef: Readonly<{ current: Option.Option<GtaoGraphNode> }>): number =>
+  Option.match(selfRef.current, { onNone: () => ONE, onSome: (it) => it.resolutionScale });
 
 export const tslGtao = (
   depthNode: unknown,
@@ -368,18 +331,14 @@ export const tslGtao = (
   const refs = makeGtaoRefs();
   const selfRef: { current: Option.Option<GtaoGraphNode> } = { current: Option.none() };
   const uniforms = makeGtaoUniforms(refs);
-  const quadMat = createQuadMat(`${id}-quad`, buildGtaoTslExpr(depthNode, normalNode, uniforms));
-  const isTemporal = (): boolean => Option.exists(selfRef.current, (it) => it.useTemporalFiltering);
+  const gtaoExpr = buildGtaoTslExpr(depthNode, normalNode, uniforms);
+  const quadMat = createQuadMat(`${id}-quad`, gtaoExpr);
   const node: GtaoGraphNode = {
     ...resolveVec4TslExpr(texNode),
     ...makeQuadLifecycle(rt, texNode, {
-      getScale: () =>
-        Option.match(selfRef.current, { onNone: () => ONE, onSome: (it) => it.resolutionScale }),
+      getScale: () => gtaoScale(selfRef),
       prepare: (): NodeMaterialHandle => {
-        uniforms.uRadius.value = refs.radius.value;
-        uniforms.uThickness.value = refs.thickness.value;
-        uniforms.uDistExp.value = refs.distanceExponent.value;
-        uniforms.uScale.value = refs.scale.value;
+        syncGtaoUniforms(uniforms, refs, gtaoIsTemporal(selfRef));
         return quadMat;
       },
       onDispose: () => {
@@ -393,11 +352,11 @@ export const tslGtao = (
     resolutionScale: ONE,
     useTemporalFiltering: false,
     ...refs,
-    compileWgsl: (): string => compileGtaoWgsl(snapGtaoParams(refs, isTemporal())),
-    compileGlsl: (): string => compileGtaoGlsl(snapGtaoParams(refs, isTemporal())),
+    compileWgsl: (): string => compileGtaoWgsl(snapGtaoParams(refs, gtaoIsTemporal(selfRef))),
+    compileGlsl: (): string => compileGtaoGlsl(snapGtaoParams(refs, gtaoIsTemporal(selfRef))),
   };
   selfRef.current = Option.some(node);
-  registerOwnedTex(texNode, node);
+  registerGtaoDeps(node, texNode, gtaoExpr);
   return node;
 };
 
@@ -428,20 +387,6 @@ export const tslFxaa = (textureNode: unknown): FxaaGraphNode => {
   };
   registerOwnedTex(texNode, node);
   return node;
-};
-
-const invokeCustomHook = (
-  hookFn: CustomNodeSpec["updateBefore"],
-  frame: NodeFrameContext,
-): Effect.Effect<void> => {
-  if (Predicate.isUndefined(hookFn)) {
-    return Effect.void;
-  }
-  const res = hookFn(frame);
-  if (Effect.isEffect(res)) {
-    return res;
-  }
-  return Effect.void;
 };
 
 export const createCustomNode = (spec: CustomNodeSpec = {}): CustomGraphNode => {

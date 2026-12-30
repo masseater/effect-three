@@ -1,23 +1,27 @@
-import { ZERO } from "@effect-three/core/numbers";
 import { normalizeTslHook } from "@effect-three/shading/materials";
-import { emitGlslExpr, emitWgslExpr, tslOutput } from "@effect-three/tsl/tsl";
+import { tslOutput } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
+
+import { emitTslStatements, isAstNode } from "./material-tsl-stmts.ts";
+import type { ShaderDialect, TslAstParam, TslStatementLike } from "./material-tsl-stmts.ts";
 
 export type {
   UserTextureBinding,
   UserTextureKind,
   UserUniformBinding,
 } from "./material-shader-chunks.ts";
-
-export type TslAstParam = Parameters<typeof emitWgslExpr>[0];
+export { isAstNode } from "./material-tsl-stmts.ts";
+export type {
+  ShaderDialect,
+  TslAstParam,
+  TslStatementLike,
+  VaryingSourceKind,
+} from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-tsl.update-cb */
 export type ObjectUpdateCallback = (event: Readonly<{ object: unknown; frameId: number }>) => void;
-
-/** @hime5 effect-three.renderer.material-tsl.dialect */
-export type ShaderDialect = "wgsl" | "glsl";
 
 /** @hime5 effect-three.renderer.material-tsl.stage */
 export type HookStage = "vertex" | "fragment";
@@ -40,33 +44,6 @@ export interface ResolvedStageHook {
   readonly clipExpr: Option.Option<string>;
   readonly updates: readonly ObjectUpdateCallback[];
 }
-
-/** @hime5 effect-three.renderer.material-tsl.stmt-like */
-export interface TslStatementLike {
-  readonly kind: string;
-  readonly name?: string;
-  readonly target?: string;
-  readonly value?: TslAstParam;
-  readonly coord?: TslAstParam;
-  readonly cond?: TslAstParam;
-  readonly thenBody?: readonly TslStatementLike[];
-  readonly elseBody?: readonly TslStatementLike[];
-  readonly count?: number;
-  readonly indexName?: string;
-  readonly body?: readonly TslStatementLike[];
-  readonly start?: TslAstParam;
-  readonly end?: TslAstParam;
-}
-
-/** @hime5 effect-three.renderer.material-tsl.block-emitter */
-type StmtBlockEmitter = (
-  stmts: readonly TslStatementLike[],
-  dialect: ShaderDialect,
-  indent: string,
-) => readonly string[];
-
-export const isAstNode = (val: unknown): val is TslAstParam =>
-  Predicate.isObject(val) && Predicate.isString(val["op"]);
 
 const isStmtLike = (val: unknown): val is TslStatementLike =>
   Predicate.isObject(val) && Predicate.isString(val["kind"]);
@@ -119,179 +96,12 @@ export const extractAttachedUpdates = (hook: TslHookInput): readonly ObjectUpdat
   return out;
 };
 
-const emitExprForDialect = (ast: TslAstParam, dialect: ShaderDialect): string => {
-  if (dialect === "wgsl") {
-    return emitWgslExpr(ast);
-  }
-  return emitGlslExpr(ast);
-};
-
-/** @hime5 effect-three.renderer.material-tsl.glsl-type-map */
-const GLSL_TYPE_MAP: Readonly<Record<string, string>> = {
-  float: "float",
-  int: "int",
-  uint: "uint",
-  bool: "bool",
-  vec2: "vec2",
-  vec3: "vec3",
-  vec4: "vec4",
-  ivec2: "ivec2",
-  uvec2: "uvec2",
-  uvec3: "uvec3",
-  mat3: "mat3",
-  mat4: "mat4",
-};
-
-const glslTypeForAst = (ast: TslAstParam): string => {
-  if ("type" in ast && Predicate.isString(ast.type)) {
-    return GLSL_TYPE_MAP[ast.type] ?? "float";
-  }
-  return "vec4";
-};
-
-const emitLetLine = (
-  stmt: TslStatementLike,
-  dialect: ShaderDialect,
-  indent: string,
-): readonly string[] => {
-  if (Predicate.isUndefined(stmt.name) || !isAstNode(stmt.value)) {
-    return [];
-  }
-  const exprCode = emitExprForDialect(stmt.value, dialect);
-  if (dialect === "wgsl") {
-    return [`${indent}var ${stmt.name} = ${exprCode};`];
-  }
-  return [`${indent}${glslTypeForAst(stmt.value)} ${stmt.name} = ${exprCode};`];
-};
-
-const emitIfLines = (
-  stmt: TslStatementLike,
-  ctx: Readonly<{ dialect: ShaderDialect; indent: string; emitBlock: StmtBlockEmitter }>,
-): readonly string[] => {
-  if (!isAstNode(stmt.cond)) {
-    return [];
-  }
-  const condCode = emitExprForDialect(stmt.cond, ctx.dialect);
-  const innerIndent = `${ctx.indent}  `;
-  const thenLines = ctx.emitBlock(stmt.thenBody ?? [], ctx.dialect, innerIndent);
-  const elseLines = ctx.emitBlock(stmt.elseBody ?? [], ctx.dialect, innerIndent);
-  if (elseLines.length === ZERO) {
-    return [`${ctx.indent}if (${condCode}) {`, ...thenLines, `${ctx.indent}}`];
-  }
-  return [
-    `${ctx.indent}if (${condCode}) {`,
-    ...thenLines,
-    `${ctx.indent}} else {`,
-    ...elseLines,
-    `${ctx.indent}}`,
-  ];
-};
-
-const resolveLoopBoundCode = (
-  node: TslAstParam | undefined,
-  fallback: string,
-  dialect: ShaderDialect,
-): string => {
-  if (isAstNode(node)) {
-    return emitExprForDialect(node, dialect);
-  }
-  return fallback;
-};
-
-const emitLoopLines = (
-  stmt: TslStatementLike,
-  ctx: Readonly<{ dialect: ShaderDialect; indent: string; emitBlock: StmtBlockEmitter }>,
-): readonly string[] => {
-  const idxName = stmt.indexName ?? "tsl_idx";
-  const bodyLines = ctx.emitBlock(stmt.body ?? [], ctx.dialect, `${ctx.indent}  `);
-  const count = Math.max(ZERO, Math.trunc(stmt.count ?? ZERO));
-  const startCode = resolveLoopBoundCode(stmt.start, "0", ctx.dialect);
-  const endCode = resolveLoopBoundCode(stmt.end, String(count), ctx.dialect);
-  if (ctx.dialect === "wgsl") {
-    return [
-      `${ctx.indent}for (var ${idxName}: i32 = i32(${startCode}); ${idxName} < i32(${endCode}); ${idxName} = ${idxName} + 1i) {`,
-      ...bodyLines,
-      `${ctx.indent}}`,
-    ];
-  }
-  return [
-    `${ctx.indent}for (int ${idxName} = int(${startCode}); ${idxName} < int(${endCode}); ${idxName}++) {`,
-    ...bodyLines,
-    `${ctx.indent}}`,
-  ];
-};
-
-const emitTextureStoreStmt = (
-  stmt: TslStatementLike,
-  dialect: ShaderDialect,
-  indent: string,
-): readonly string[] => {
-  if (
-    dialect !== "wgsl" ||
-    Predicate.isUndefined(stmt.name) ||
-    !isAstNode(stmt.coord) ||
-    !isAstNode(stmt.value)
-  ) {
-    return [];
-  }
-  const coordCode = emitWgslExpr(stmt.coord);
-  const valCode = emitWgslExpr(stmt.value);
-  return [`${indent}textureStore(${stmt.name}, vec2<u32>(${coordCode}), ${valCode});`];
-};
-
-const emitKeywordStmt = (kind: string, indent: string): readonly string[] => {
-  if (kind === "break") {
-    return [`${indent}break;`];
-  }
-  if (kind === "discard") {
-    return [`${indent}discard;`];
-  }
-  return [];
-};
-
-const emitSimpleStmt = (
-  stmt: TslStatementLike,
-  dialect: ShaderDialect,
-  indent: string,
-): readonly string[] => {
-  if (stmt.kind === "let") {
-    return emitLetLine(stmt, dialect, indent);
-  }
-  if (stmt.kind === "assign" && Predicate.isNotUndefined(stmt.target) && isAstNode(stmt.value)) {
-    return [`${indent}${stmt.target} = ${emitExprForDialect(stmt.value, dialect)};`];
-  }
-  if (stmt.kind === "texture-store") {
-    return emitTextureStoreStmt(stmt, dialect, indent);
-  }
-  return emitKeywordStmt(stmt.kind, indent);
-};
-
-const emitStatements: StmtBlockEmitter = (stmts, dialect, indent): readonly string[] => {
-  const out: string[] = [];
-  const ctx = { dialect, indent, emitBlock: emitStatements };
-  for (const stmt of stmts) {
-    if (stmt.kind === "if") {
-      out.push(...emitIfLines(stmt, ctx));
-    } else if (stmt.kind === "loop") {
-      out.push(...emitLoopLines(stmt, ctx));
-    } else {
-      out.push(...emitSimpleStmt(stmt, dialect, indent));
-    }
-  }
-  return out;
-};
-
 const isVec4Hook = (hook: TslHookInput): boolean => {
-  if (!Predicate.isObject(hook)) {
-    return false;
-  }
-  if ("type" in hook && hook.type === "vec4") {
+  const astOpt = extractHookAstNode(hook);
+  if (Option.isSome(astOpt) && "type" in astOpt.value && astOpt.value.type === "vec4") {
     return true;
   }
-  if ("ast" in hook && Predicate.isObject(hook.ast)) {
-    return hook.ast["type"] === "vec4";
-  }
-  return false;
+  return Predicate.isObject(hook) && "type" in hook && hook.type === "vec4";
 };
 
 const compileAstHook = (
@@ -306,7 +116,7 @@ const compileAstHook = (
   return {
     isRaw: false,
     code,
-    statements: emitStatements(extractAttachedStatements(hook), dialect, "  "),
+    statements: emitTslStatements(extractAttachedStatements(hook), dialect, "  "),
     isVec4: isVec4Hook(hook),
     updates: extractAttachedUpdates(hook),
   };
@@ -362,6 +172,21 @@ const resolveInlineHookLine = (src: string, stage: HookStage): string => {
   return `  litColor = ${src};`;
 };
 
+const resolveVec4FragmentLines = (code: string, dialect: ShaderDialect): readonly string[] => {
+  if (dialect === "wgsl") {
+    return [
+      `  let tsl_frag_hook = ${code};`,
+      "  litColor = tsl_frag_hook.xyz;",
+      "  outAlpha = tsl_frag_hook.w;",
+    ];
+  }
+  return [
+    `  vec4 tsl_frag_hook = ${code};`,
+    "  litColor = tsl_frag_hook.rgb;",
+    "  outAlpha = tsl_frag_hook.a;",
+  ];
+};
+
 const emptyResolvedStage = (): ResolvedStageHook => ({
   fullOverride: Option.none(),
   inlineLines: [],
@@ -387,16 +212,11 @@ const resolveRawStageHook = (
   };
 };
 
-export const resolveStageHook = (
-  hookOpt: Option.Option<TslHookInput>,
+const resolveCompiledStageHook = (
+  item: CompiledHookExpr,
   dialect: ShaderDialect,
   stage: HookStage,
 ): ResolvedStageHook => {
-  const compiled = compileHookInput(hookOpt, dialect);
-  if (Option.isNone(compiled)) {
-    return emptyResolvedStage();
-  }
-  const item = compiled.value;
   if (item.isRaw) {
     return resolveRawStageHook(item, dialect, stage);
   }
@@ -409,12 +229,28 @@ export const resolveStageHook = (
       updates: item.updates,
     };
   }
+  let inlineLines: readonly string[] = [resolveInlineHookLine(item.code, stage)];
+  if (stage === "fragment" && item.isVec4) {
+    inlineLines = resolveVec4FragmentLines(item.code, dialect);
+  }
   return {
     ...emptyResolvedStage(),
     statements: item.statements,
-    inlineLines: [resolveInlineHookLine(item.code, stage)],
+    inlineLines,
     updates: item.updates,
   };
+};
+
+export const resolveStageHook = (
+  hookOpt: Option.Option<TslHookInput>,
+  dialect: ShaderDialect,
+  stage: HookStage,
+): ResolvedStageHook => {
+  const compiled = compileHookInput(hookOpt, dialect);
+  if (Option.isNone(compiled)) {
+    return emptyResolvedStage();
+  }
+  return resolveCompiledStageHook(compiled.value, dialect, stage);
 };
 
 export const isTslHookValue = (val: unknown): val is TslHookInput => {
@@ -479,6 +315,14 @@ export const resolveFogHookOption = (
   }
   const baseInput: TslHookInput = tslOutput();
   if (Option.isSome(material.hooks.setupFog)) {
+    if (Predicate.isNotUndefined(sceneFogNode)) {
+      return Option.some(
+        material.hooks.setupFog.value(
+          { coordinateSystem: coord, stage: "fragment", sceneFogNode },
+          baseInput,
+        ),
+      );
+    }
     return Option.some(
       material.hooks.setupFog.value({ coordinateSystem: coord, stage: "fragment" }, baseInput),
     );

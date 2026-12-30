@@ -42,14 +42,17 @@ import {
   bindMainDrawGroups,
   bindMeshVertexBuffers,
   buildScenePipelineReq,
+  collectCustomLightNodes,
   createWebGpuTracker,
   emitGpuIndexedOrMultiDraw,
   invokeDrawHooks,
+  recordGpuViewportTextures,
   runGpuFullscreenQuad,
   runGpuShadowPasses,
 } from "./webgpu-pass.ts";
 import type {
   ActiveGpuShadowInfo,
+  CustomLightNodeEntry,
   GpuPassHelperHost,
   SceneDrawEncodeSpec,
   WebGpuResourceTracker,
@@ -128,7 +131,11 @@ const resolveMainInstBuf = (
 const encodeGpuDraw = (
   ctx: GpuRenderContext,
   pass: WebGpuRenderPassLike,
-  spec: Readonly<{ host: GpuPassHelperHost; draw: SceneDrawEncodeSpec }>,
+  spec: Readonly<{
+    host: GpuPassHelperHost;
+    draw: SceneDrawEncodeSpec;
+    customLightNodes: readonly CustomLightNodeEntry[];
+  }>,
 ): number => {
   const geomBufs = ctx.tracker.getGeometryBuffers(
     spec.draw.item.geometry,
@@ -141,7 +148,8 @@ const encodeGpuDraw = (
       input: spec.draw.input,
       layout: geomBufs.schema,
       hasInstanceMatrix: Option.isSome(instBuf),
-      hasShadowMap: Option.isSome(spec.draw.shadowOpt),
+      shadowOpt: spec.draw.shadowOpt,
+      customLightNodes: spec.customLightNodes,
     }),
   );
   if (Option.isNone(pipeOpt)) {
@@ -171,12 +179,14 @@ const encodeAllGpuDraws = (
   const viewProj = computeGpuViewProj(spec.camera);
   const lightBuf = ctx.tracker.writeUniform("light", packLightUniforms(spec.lights));
   const size = currentGpuSize(ctx);
+  const customLightNodes = collectCustomLightNodes(spec.input.lights);
   let triangles = ZERO;
   for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
     const item = spec.draws[slot];
     if (Predicate.isNotUndefined(item)) {
       triangles += encodeGpuDraw(ctx, pass, {
         host: spec.host,
+        customLightNodes,
         draw: {
           slot,
           item,
@@ -206,14 +216,16 @@ const encodeAndSubmitScene = (
   const encoder = ctx.device.createCommandEncoder();
   const host = makePassHost(ctx);
   const shadowOpt = runGpuShadowPasses(encoder, host, spec.input);
+  const activeTarget = ctx.state.getActiveRenderTarget();
   const pass = beginTargetRenderPass(encoder, host, {
-    target: ctx.state.getActiveRenderTarget(),
+    target: activeTarget,
     clearColor: resolveClearRgbaTuple(ctx.state, spec.input),
     attachDefaultDepth: true,
   });
   const triangles = encodeAllGpuDraws(ctx, pass, { ...spec, host, shadowOpt });
   pass.end();
   ctx.device.queue.submit([encoder.finish()]);
+  recordGpuViewportTextures(host, activeTarget);
   return triangles;
 };
 

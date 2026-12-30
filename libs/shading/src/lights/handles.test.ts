@@ -165,12 +165,24 @@ const verifyLightDefaultBranches = (): boolean => {
   const plainCaster = createDirectionalShadowCaster({ filter: "pcf" });
   plainCaster.setMapSize(TWO ** MIN_MAP_POW);
   const defaultCaster = createDirectionalShadowCaster();
-  const rangedPoint = createCustomPointLight({ rangeSquared: TEN, intensity: ZERO });
+  const hookedCaster = createDirectionalShadowCaster({
+    depthBiasLift: HALF / TEN,
+    normalOffsetSwell: HALF,
+    softness: TWO,
+    setupShadowCoord: (): TslHookInput => vec3Node(ZERO, ONE, ZERO),
+  });
+  const hookedDesc = hookedCaster.toDescriptor();
+  const rangedPoint = createCustomPointLight({ rangeSquared: TEN * TEN, intensity: ZERO });
   const idlePoint = createCustomPointLight({ intensity: ZERO, distance: POINT_REACH });
   return (
     plainCaster.toDescriptor().shadow.filter === "pcf" &&
     defaultCaster.toDescriptor().shadow.filter === "pcf-soft" &&
-    rangedPoint.rangeSquared === TEN &&
+    hookedDesc.shadow.filter === "custom" &&
+    hookedDesc.shadow.bias === HALF / TEN &&
+    hookedDesc.shadow.normalBias === HALF &&
+    hookedDesc.shadow.radius === TWO &&
+    rangedPoint.rangeSquared === TEN * TEN &&
+    rangedPoint.toDescriptor().distance === TEN &&
     idlePoint.rangeSquared === ZERO
   );
 };

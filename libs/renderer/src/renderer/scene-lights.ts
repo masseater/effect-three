@@ -10,7 +10,7 @@ import type { SceneRenderInput } from "./scene-types.ts";
 import { normalizeLightInput, normalizeTextureInput } from "./targets.ts";
 
 /** @hime5 effect-three.renderer.scene-lights.max-lights */
-export const MAX_SCENE_LIGHTS = 4;
+export const MAX_SCENE_LIGHTS = 8;
 
 /** @hime5 effect-three.renderer.scene-lights.stride */
 const LIGHT_VEC4_STRIDE = 4;

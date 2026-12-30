@@ -9,10 +9,12 @@ import { coerceAst, coercePairAst } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
 import { ensureFluent } from "./constructors.ts";
 import {
+  attachExprDeps,
   buildBinaryExpr,
   buildSelectExpr,
   buildTernaryExpr,
   buildUnaryExpr,
+  retagExpr,
 } from "./fluent-ops.ts";
 import type { TslExpr } from "./fluent-types.ts";
 import { tslExpr } from "./fluent.ts";
@@ -61,6 +63,7 @@ export const tslClamp = (val: TslInput, low: TslInput, high: TslInput): TslExpr<
     buildTernaryExpr("clamp", valAst, {
       second: coerceAst(low, tag),
       third: coerceAst(high, tag),
+      deps: [val, low, high],
     }),
   );
 };
@@ -68,20 +71,20 @@ export const tslClamp = (val: TslInput, low: TslInput, high: TslInput): TslExpr<
 export const tslCos = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("cos", val);
 
 export const tslCross = (left: TslInput, right: TslInput): TslExpr<"vec3"> =>
-  tslExpr(exprOf("vec3", binaryOp("cross", left, right).ast));
+  tslExpr(retagExpr("vec3", binaryOp("cross", left, right)));
 
 export const tslDFdx = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("dpdx", val);
 
 export const tslDFdy = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("dpdy", val);
 
 export const tslDistance = (left: TslInput, right: TslInput): TslExpr<"float"> =>
-  tslExpr(exprOf("float", binaryOp("distance", left, right).ast));
+  tslExpr(retagExpr("float", binaryOp("distance", left, right)));
 
 export const tslDot = (left: TslInput, right: TslInput): TslExpr<"float"> =>
-  tslExpr(exprOf("float", binaryOp("dot", left, right).ast));
+  tslExpr(retagExpr("float", binaryOp("dot", left, right)));
 
 export const tslEqual = (left: TslInput, right: TslInput): TslExpr<"bool"> =>
-  tslExpr(exprOf("bool", binaryOp("eq", left, right).ast));
+  tslExpr(retagExpr("bool", binaryOp("eq", left, right)));
 
 export const tslExp = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("exp", val);
 
@@ -97,7 +100,11 @@ export const tslInverseSqrt = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("i
 
 export const tslLength = (val: TslInput): TslExpr<"float"> => {
   const base = ensureFluent(val);
-  return tslExpr(exprOf("float", { op: "unary", type: "float", kind: "length", arg: base.ast }));
+  return tslExpr(
+    attachExprDeps(exprOf("float", { op: "unary", type: "float", kind: "length", arg: base.ast }), [
+      base,
+    ]),
+  );
 };
 
 export const tslLog2 = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("log2", val);
@@ -114,6 +121,7 @@ export const tslMix = (first: TslInput, second: TslInput, alpha: TslInput): TslE
     buildTernaryExpr("mix", pair.first, {
       second: pair.second,
       third: coerceAst(alpha, "float"),
+      deps: [first, second, alpha],
     }),
   );
 };
@@ -140,6 +148,7 @@ export const tslRefract = (
     buildTernaryExpr("refract", incAst, {
       second: coerceAst(normal, tag),
       third: coerceAst(eta, "float"),
+      deps: [incident, normal, eta],
     }),
   );
 };
@@ -165,6 +174,7 @@ export const tslSmoothstep = (
     buildTernaryExpr("smoothstep", coerceAst(edge0, tag), {
       second: coerceAst(edge1, tag),
       third: valAst,
+      deps: [edge0, edge1, val],
     }),
   );
 };
@@ -174,7 +184,8 @@ export const tslSqrt = (val: TslInput): TslExpr<TslTypeTag> => unaryOp("sqrt", v
 export const tslStep = (edge: TslInput, val: TslInput): TslExpr<TslTypeTag> => {
   const valExpr = ensureFluent(val);
   const edgeAst = coerceAst(edge, valExpr.type);
-  const built = buildBinaryExpr("step", exprOf(astTypeOf(edgeAst), edgeAst), valExpr);
+  const edgeExpr = attachExprDeps(exprOf(astTypeOf(edgeAst), edgeAst), [edge]);
+  const built = buildBinaryExpr("step", edgeExpr, valExpr);
   return tslExpr(built);
 };
 

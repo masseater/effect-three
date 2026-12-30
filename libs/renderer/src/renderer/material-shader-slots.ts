@@ -8,7 +8,7 @@ import type {
   TslHookInput,
 } from "#/types.ts";
 
-import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE } from "./material-tsl-aliases.ts";
+import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE, hasShaderIdent } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
 import {
   compileHookInput,
@@ -21,6 +21,9 @@ import type {
   UserTextureBinding,
   UserUniformBinding,
 } from "./material-tsl-hooks.ts";
+import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+
+export { rewriteWgslDepthSamples } from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-slots.vert-ctx */
 export interface VertCompileContext {
@@ -40,6 +43,7 @@ export interface FragCompileContext {
   readonly hasShadowMap: boolean;
   readonly sceneFogNode?: TslHookInput;
   readonly customShadowNode?: TslHookInput;
+  readonly customLightNodes?: readonly CustomLightNodeSpec[];
   readonly coord: CoordinateSystemKind;
   readonly resources: MaterialTslResources;
 }
@@ -399,54 +403,9 @@ export const wgslUserUniformLocals = (
     out.push(`  _ = uUserUniforms._u_${first.name};`);
   }
   for (const entry of res.userUniforms) {
-    if (EffString.includes(entry.name)(corpus)) {
+    if (hasShaderIdent(corpus, entry.name)) {
       out.push(...wgslUniformUnpackLines(entry));
     }
-  }
-  return out;
-};
-
-const rewriteOneWgslDepthLine = (
-  line: string,
-  depthTexs: readonly UserTextureBinding[],
-): string => {
-  let cur = line;
-  for (const tex of depthTexs) {
-    cur = EffString.replaceAll(
-      `textureSample(${tex.name}, ${tex.name}_sampler, `,
-      `_sampleDepth_${tex.name}(`,
-    )(cur);
-    cur = EffString.replaceAll(
-      `textureSampleLevel(${tex.name}, ${tex.name}_sampler, `,
-      `_sampleDepthLod_${tex.name}(`,
-    )(cur);
-  }
-  return cur;
-};
-
-const collectDepthTextures = (
-  textures: readonly UserTextureBinding[],
-): readonly UserTextureBinding[] => {
-  const out: UserTextureBinding[] = [];
-  for (const tex of textures) {
-    if (tex.isDepthSampled === true) {
-      out.push(tex);
-    }
-  }
-  return out;
-};
-
-export const rewriteWgslDepthSamples = (
-  lines: readonly string[],
-  textures: readonly UserTextureBinding[],
-): readonly string[] => {
-  const depthTexs = collectDepthTextures(textures);
-  if (depthTexs.length === ZERO) {
-    return lines;
-  }
-  const out: string[] = [];
-  for (const line of lines) {
-    out.push(rewriteOneWgslDepthLine(line, depthTexs));
   }
   return out;
 };

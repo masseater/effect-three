@@ -6,6 +6,7 @@ import {
   mat4MakeRotationX,
   mat4MakeRotationY,
   mat4MakeRotationZ,
+  mat4MakeTranslation,
 } from "@effect-three/math/math";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
@@ -250,6 +251,10 @@ class MutableBufferGeometryImpl implements MutableBufferGeometry {
 
   public rotateZ(rad: number): MutableBufferGeometry {
     return this.applyMatrix4(mat4MakeRotationZ(rad));
+  }
+
+  public translate(x: number, y: number, zz: number): MutableBufferGeometry {
+    return this.applyMatrix4(mat4MakeTranslation({ x, y, zz }));
   }
 
   public toNonIndexed(): MutableBufferGeometry {

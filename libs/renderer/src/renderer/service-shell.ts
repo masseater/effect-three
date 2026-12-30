@@ -16,11 +16,8 @@ import type {
   RenderStats,
   RenderTargetHandle,
   RgbColor,
-  ShadowFilterKind,
   TextureInput,
   TextureRegionUpload,
-  ToneMappingKind,
-  ViewportRect,
 } from "#/types.ts";
 
 import { computePassToDispatch, createCanvasTargetHandle } from "./canvas-targets.ts";
@@ -93,12 +90,19 @@ const notifyBackendResize = (ops: BackendOps): void => {
   }
 };
 
-const makeCanvasSizing = (
-  ops: BackendOps,
-): Pick<
+type CanvasSizingSlice = Pick<
   GpuRendererService,
   "setSize" | "setPixelRatio" | "getDrawingBufferSize" | "setClearColor"
-> => ({
+>;
+
+/** @hime5 effect-three.renderer.service-shell.canvas-control-slice */
+type CanvasControlSlice = Pick<
+  GpuRendererService,
+  "domElement" | "createCanvasTarget" | "getCanvasTarget" | "setCanvasTarget"
+> &
+  CanvasSizingSlice;
+
+const makeCanvasSizing = (ops: BackendOps): CanvasSizingSlice => ({
   setSize: (width, height, updateStyle = true): Effect.Effect<void> =>
     Effect.sync(() => {
       ops.state.setSize(width, height);
@@ -124,19 +128,7 @@ const makeCanvasSizing = (
     }),
 });
 
-const buildCanvasControls = (
-  ops: BackendOps,
-): Pick<
-  GpuRendererService,
-  | "domElement"
-  | "createCanvasTarget"
-  | "getCanvasTarget"
-  | "setCanvasTarget"
-  | "setSize"
-  | "setPixelRatio"
-  | "getDrawingBufferSize"
-  | "setClearColor"
-> => ({
+const buildCanvasControls = (ops: BackendOps): CanvasControlSlice => ({
   get domElement(): Option.Option<HTMLCanvasElement | OffscreenCanvas | CanvasSurface> {
     return ops.state.getActiveCanvasTarget().pipe(Option.map((target) => target.domElement));
   },
@@ -231,6 +223,8 @@ const buildTelemetryControls = (
   | "updateFrame"
   | "getFrameInfo"
   | "setToneMapping"
+  | "getToneMapping"
+  | "getToneMappingExposure"
   | "setShadowMapEnabled"
   | "getBackendInfo"
   | "waitForGpuIdle"
@@ -239,12 +233,11 @@ const buildTelemetryControls = (
   | "profileFrame"
   | "profilePasses"
 > => ({
-  setFrameAutoUpdate: (enabled): Effect.Effect<void> =>
+  setFrameAutoUpdate: (enabled) =>
     Effect.sync(() => {
       ops.state.setFrameAutoUpdate(enabled);
     }),
-  updateFrame: (delta = ZERO): Effect.Effect<number> =>
-    Effect.sync(() => ops.state.advanceFrame(delta)),
+  updateFrame: (delta = ZERO) => Effect.sync(() => ops.state.advanceFrame(delta)),
   getFrameInfo: Ref.get(statsRef).pipe(
     Effect.map((stats): FrameInfo => ({
       frame: Math.max(stats.frame, ops.state.getFrameId()),
@@ -254,11 +247,13 @@ const buildTelemetryControls = (
       resourceLog: ops.state.getResourceLog(),
     })),
   ),
-  setToneMapping: (kind: ToneMappingKind, exposure?: number): Effect.Effect<void> =>
+  setToneMapping: (kind, exposure) =>
     Effect.sync(() => {
       ops.state.setToneMapping(kind, exposure);
     }),
-  setShadowMapEnabled: (enabled: boolean, filter?: ShadowFilterKind): Effect.Effect<void> =>
+  getToneMapping: Effect.sync(() => ops.state.getToneMapping()),
+  getToneMappingExposure: Effect.sync(() => ops.state.getToneMappingExposure()),
+  setShadowMapEnabled: (enabled, filter) =>
     Effect.sync(() => {
       ops.state.setShadowMapEnabled(enabled, filter);
     }),
@@ -290,22 +285,22 @@ const makeFullscreenQuadRunner =
     return runPassWithInspector(ops.state, spec, ops.renderFullscreenQuad(target, material));
   };
 
-const buildBaseTargetControls = (
-  ops: BackendOps,
-): Pick<
+type BaseTargetSlice = Pick<
   GpuRendererService,
   | "setRenderTarget"
   | "getRenderTarget"
   | "setViewport"
   | "readRenderTargetPixels"
   | "renderFullscreenQuad"
-> => ({
-  setRenderTarget: (target: RenderTargetHandle | null): Effect.Effect<void> =>
+>;
+
+const buildBaseTargetControls = (ops: BackendOps): BaseTargetSlice => ({
+  setRenderTarget: (target) =>
     Effect.sync(() => {
       ops.state.setActiveRenderTarget(Option.fromNullishOr(target));
     }),
   getRenderTarget: Effect.sync(() => ops.state.getActiveRenderTarget()),
-  setViewport: (rect: ViewportRect | null): Effect.Effect<void> =>
+  setViewport: (rect) =>
     Effect.sync(() => {
       ops.state.setActiveViewport(Option.fromNullishOr(rect));
     }),
@@ -317,15 +312,7 @@ const buildTargetControls = (
   ops: BackendOps,
   renderSceneFn: (input: SceneRenderInput) => Effect.Effect<RenderStats>,
   streaming: Pick<GpuRendererService, "initTexture" | "uploadTextureRegion">,
-): Pick<
-  GpuRendererService,
-  | "setRenderTarget"
-  | "getRenderTarget"
-  | "setViewport"
-  | "readRenderTargetPixels"
-  | "renderFullscreenQuad"
-  | "pmremFromScene"
-> => {
+): BaseTargetSlice & Pick<GpuRendererService, "pmremFromScene"> => {
   const base = buildBaseTargetControls(ops);
   const host = {
     ...base,

@@ -1,5 +1,5 @@
-import { emitGlslExpr, emitWgslExpr, tslOutput } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
+import { emitGlslExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, MaterialInput, TslHookInput } from "#/types.ts";
 
@@ -13,179 +13,19 @@ import {
 import type {
   HookStage,
   ObjectUpdateCallback,
-  ShaderDialect,
   TslAstParam,
   UserTextureBinding,
   UserUniformBinding,
+  VaryingSourceKind,
 } from "./material-tsl-hooks.ts";
+import { hashSetupFogHook, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { normalizeMaterialInput } from "./targets.ts";
 import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
 export { normalizeMaterialInput } from "./targets.ts";
 export { buildMergedExtraAttrs } from "./scene-collect-helpers.ts";
+export { emitReferencedAliases, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 export type { ExtraVertexAttribute, VertexLayoutSchema } from "./vertex-layout.ts";
-
-/** @hime5 effect-three.renderer.material-aliases.wgsl-vert */
-const WGSL_VERT_ALIASES: readonly (readonly [string, string])[] = [
-  ["tsl_positionGeometry", "  let tsl_positionGeometry = inVert.aPosition;"],
-  ["tsl_positionLocal", "  var tsl_positionLocal = inVert.aPosition;"],
-  [
-    "tsl_positionWorld",
-    "  let tsl_positionWorld = (modelMat * vec4<f32>(inVert.aPosition, 1.0)).xyz;",
-  ],
-  [
-    "tsl_positionView",
-    "  let tsl_positionView = (uDraw.uViewMatrix * modelMat * vec4<f32>(inVert.aPosition, 1.0)).xyz;",
-  ],
-  ["tsl_normalGeometry", "  let tsl_normalGeometry = inVert.aNormal;"],
-  ["tsl_normalLocal", "  var tsl_normalLocal = inVert.aNormal;"],
-  ["tsl_normalWorld", "  let tsl_normalWorld = normalize(vertNormMat * inVert.aNormal);"],
-  [
-    "tsl_normalView",
-    "  let tsl_normalView = normalize((uDraw.uViewMatrix * vec4<f32>(normalize(vertNormMat * inVert.aNormal), 0.0)).xyz);",
-  ],
-  ["tsl_uv", "  let tsl_uv = inVert.aUv;"],
-  ["tsl_cameraPosition", "  let tsl_cameraPosition = uDraw.uCameraPos.xyz;"],
-  ["tsl_cameraViewMatrix", "  let tsl_cameraViewMatrix = uDraw.uViewMatrix;"],
-  ["tsl_cameraProjectionMatrix", "  let tsl_cameraProjectionMatrix = uDraw.uProjMatrix;"],
-  [
-    "tsl_modelViewProjection",
-    "  let tsl_modelViewProjection = uDraw.uViewProjMatrix * modelMat * vec4<f32>(inVert.aPosition, 1.0);",
-  ],
-];
-
-/** @hime5 effect-three.renderer.material-aliases.glsl-vert */
-const GLSL_VERT_ALIASES: readonly (readonly [string, string])[] = [
-  ["tsl_positionGeometry", "  vec3 tsl_positionGeometry = aPosition;"],
-  ["tsl_positionLocal", "  vec3 tsl_positionLocal = aPosition;"],
-  ["tsl_positionWorld", "  vec3 tsl_positionWorld = (modelMat * vec4(aPosition, 1.0)).xyz;"],
-  [
-    "tsl_positionView",
-    "  vec3 tsl_positionView = (uViewMatrix * modelMat * vec4(aPosition, 1.0)).xyz;",
-  ],
-  ["tsl_normalGeometry", "  vec3 tsl_normalGeometry = aNormal;"],
-  ["tsl_normalLocal", "  vec3 tsl_normalLocal = aNormal;"],
-  ["tsl_normalWorld", "  vec3 tsl_normalWorld = normalize(vertNormMat * aNormal);"],
-  [
-    "tsl_normalView",
-    "  vec3 tsl_normalView = normalize((uViewMatrix * vec4(normalize(vertNormMat * aNormal), 0.0)).xyz);",
-  ],
-  ["tsl_uv", "  vec2 tsl_uv = aUv;"],
-  ["tsl_cameraPosition", "  vec3 tsl_cameraPosition = uCameraPos;"],
-  ["tsl_cameraViewMatrix", "  mat4 tsl_cameraViewMatrix = uViewMatrix;"],
-  ["tsl_cameraProjectionMatrix", "  mat4 tsl_cameraProjectionMatrix = uProjMatrix;"],
-  [
-    "tsl_modelViewProjection",
-    "  vec4 tsl_modelViewProjection = uViewProjMatrix * modelMat * vec4(aPosition, 1.0);",
-  ],
-];
-
-/** @hime5 effect-three.renderer.material-aliases.wgsl-frag */
-const WGSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
-  ["tsl_positionWorld", "  let tsl_positionWorld = vWorldPos;"],
-  ["tsl_positionGeometry", "  let tsl_positionGeometry = vLocalPos;"],
-  ["tsl_positionLocal", "  let tsl_positionLocal = vLocalPos;"],
-  [
-    "tsl_positionView",
-    "  let tsl_positionView = (uMaterial.uViewMatrix * vec4<f32>(vWorldPos, 1.0)).xyz;",
-  ],
-  [
-    "tsl_positionViewDirection",
-    "  let tsl_positionViewDirection = normalize(uMaterial.uCameraAndDepth.xyz - vWorldPos);",
-  ],
-  ["tsl_normalWorld", "  let tsl_normalWorld = normalize(vNormal);"],
-  ["tsl_normalWorldGeometry", "  let tsl_normalWorldGeometry = normalize(vNormal);"],
-  [
-    "tsl_normalView",
-    "  let tsl_normalView = normalize((uMaterial.uViewMatrix * vec4<f32>(normalize(vNormal), 0.0)).xyz);",
-  ],
-  [
-    "tsl_normalViewGeometry",
-    "  let tsl_normalViewGeometry = normalize((uMaterial.uViewMatrix * vec4<f32>(normalize(vNormal), 0.0)).xyz);",
-  ],
-  ["tsl_normalGeometry", "  let tsl_normalGeometry = normalize(vNormal);"],
-  ["tsl_normalLocal", "  let tsl_normalLocal = normalize(vNormal);"],
-  ["tsl_uv", "  let tsl_uv = vUv;"],
-  ["tsl_cameraPosition", "  let tsl_cameraPosition = uMaterial.uCameraAndDepth.xyz;"],
-  ["tsl_cameraViewMatrix", "  let tsl_cameraViewMatrix = uMaterial.uViewMatrix;"],
-  ["tsl_cameraNear", "  let tsl_cameraNear = uMaterial.uRenderParams.w;"],
-  ["tsl_cameraFar", "  let tsl_cameraFar = uMaterial.uCameraAndDepth.w;"],
-  [
-    "tsl_screenUV",
-    "  let tsl_screenUV = fragCoord.xy / max(uMaterial.uResolution.xy, vec2<f32>(1.0, 1.0));",
-  ],
-  ["tsl_screen_coord", "  let tsl_screen_coord = fragCoord;"],
-  ["tsl_screenSize", "  let tsl_screenSize = uMaterial.uResolution.xy;"],
-  ["tsl_lightShadowMatrix", "  let tsl_lightShadowMatrix = uMaterial.uLightShadowMatrix;"],
-  [
-    "tsl_viewportLinearDepth",
-    "  let tsl_viewportLinearDepth = length(uMaterial.uCameraAndDepth.xyz - vWorldPos);",
-  ],
-];
-
-/** @hime5 effect-three.renderer.material-aliases.glsl-frag */
-const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
-  ["tsl_positionWorld", "  vec3 tsl_positionWorld = vWorldPos;"],
-  ["tsl_positionGeometry", "  vec3 tsl_positionGeometry = vLocalPos;"],
-  ["tsl_positionLocal", "  vec3 tsl_positionLocal = vLocalPos;"],
-  ["tsl_positionView", "  vec3 tsl_positionView = (uViewMatrix * vec4(vWorldPos, 1.0)).xyz;"],
-  [
-    "tsl_positionViewDirection",
-    "  vec3 tsl_positionViewDirection = normalize(uCameraPos - vWorldPos);",
-  ],
-  ["tsl_normalWorld", "  vec3 tsl_normalWorld = normalize(vNormal);"],
-  ["tsl_normalWorldGeometry", "  vec3 tsl_normalWorldGeometry = normalize(vNormal);"],
-  [
-    "tsl_normalView",
-    "  vec3 tsl_normalView = normalize((uViewMatrix * vec4(normalize(vNormal), 0.0)).xyz);",
-  ],
-  [
-    "tsl_normalViewGeometry",
-    "  vec3 tsl_normalViewGeometry = normalize((uViewMatrix * vec4(normalize(vNormal), 0.0)).xyz);",
-  ],
-  ["tsl_normalGeometry", "  vec3 tsl_normalGeometry = normalize(vNormal);"],
-  ["tsl_normalLocal", "  vec3 tsl_normalLocal = normalize(vNormal);"],
-  ["tsl_uv", "  vec2 tsl_uv = vUv;"],
-  ["tsl_cameraPosition", "  vec3 tsl_cameraPosition = uCameraPos;"],
-  ["tsl_cameraViewMatrix", "  mat4 tsl_cameraViewMatrix = uViewMatrix;"],
-  ["tsl_cameraNear", "  float tsl_cameraNear = uNearPlane;"],
-  ["tsl_cameraFar", "  float tsl_cameraFar = uFarPlane;"],
-  ["tsl_screenUV", "  vec2 tsl_screenUV = gl_FragCoord.xy / max(uResolution, vec2(1.0, 1.0));"],
-  ["tsl_screenSize", "  vec2 tsl_screenSize = uResolution;"],
-  ["tsl_lightShadowMatrix", "  mat4 tsl_lightShadowMatrix = uLightShadowMatrix;"],
-  ["tsl_viewportLinearDepth", "  float tsl_viewportLinearDepth = length(uCameraPos - vWorldPos);"],
-];
-
-const selectAliasTable = (
-  dialect: ShaderDialect,
-  stage: HookStage,
-): readonly (readonly [string, string])[] => {
-  if (dialect === "wgsl" && stage === "vertex") {
-    return WGSL_VERT_ALIASES;
-  }
-  if (dialect === "glsl" && stage === "vertex") {
-    return GLSL_VERT_ALIASES;
-  }
-  if (dialect === "wgsl") {
-    return WGSL_FRAG_ALIASES;
-  }
-  return GLSL_FRAG_ALIASES;
-};
-
-export const emitReferencedAliases = (
-  codeCorpus: string,
-  dialect: ShaderDialect,
-  stage: HookStage,
-): readonly string[] => {
-  const table = selectAliasTable(dialect, stage);
-  const out: string[] = [];
-  for (const [token, decl] of table) {
-    if (EffString.includes(token)(codeCorpus)) {
-      out.push(decl);
-    }
-  }
-  return out;
-};
 
 const hashMrtHook = (hookOpt: Option.Option<TslHookInput>): string => {
   const mrtNorm = extractMrtNormalHook(hookOpt, "wgsl");
@@ -222,20 +62,6 @@ const hashSetupClosure = (
   return `${gpuOut}~${glOut}`;
 };
 
-const hashSetupFogClosure = (setupFogOpt: MaterialDescriptor["hooks"]["setupFog"]): string => {
-  if (Option.isNone(setupFogOpt)) {
-    return "";
-  }
-  const sentinel = tslOutput();
-  const gpuFog = hookKeyFragment(
-    Option.some(setupFogOpt.value({ coordinateSystem: "webgpu", stage: "fragment" }, sentinel)),
-  );
-  const glFog = hookKeyFragment(
-    Option.some(setupFogOpt.value({ coordinateSystem: "webgl2", stage: "fragment" }, sentinel)),
-  );
-  return `${gpuFog}~${glFog}`;
-};
-
 const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => [
   material.hooks.positionNode,
   material.hooks.vertexNode,
@@ -259,7 +85,10 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.backdropAlphaNode,
 ];
 
-export const computeMaterialHooksKey = (materialInput: MaterialInput): string => {
+export const computeMaterialHooksKey = (
+  materialInput: MaterialInput,
+  sceneFogNode?: TslHookInput,
+): string => {
   const mat = normalizeMaterialInput(materialInput);
   const parts: string[] = [];
   for (const slot of allHookSlots(mat)) {
@@ -268,7 +97,7 @@ export const computeMaterialHooksKey = (materialInput: MaterialInput): string =>
   parts.push(
     hashSetupClosure(mat.hooks.setupPosition, "vertex"),
     hashSetupClosure(mat.hooks.setupPositionView, "vertex"),
-    hashSetupFogClosure(mat.hooks.setupFog),
+    hashSetupFogHook(mat.hooks.setupFog, hookKeyFragment, sceneFogNode),
   );
   return EffArray.join(parts, "|");
 };
@@ -298,7 +127,7 @@ export interface CustomVaryingSpec {
   readonly wgslType: string;
   readonly glslType: string;
   readonly isInteger: boolean;
-  readonly sourceKind: "attribute" | "varying";
+  readonly sourceKind: VaryingSourceKind;
   readonly wgslSourceExpr: string;
   readonly glslSourceExpr: string;
 }
@@ -388,7 +217,7 @@ export const wgslVertexAttrLocals = (
 ): readonly string[] => {
   const out: string[] = [];
   for (const attr of extras) {
-    if (EffString.includes(attr.name)(corpus)) {
+    if (hasShaderIdent(corpus, attr.name)) {
       out.push(`  let ${attr.name} = inVert.${attr.name};`);
     }
   }

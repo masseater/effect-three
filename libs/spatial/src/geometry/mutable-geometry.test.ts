@@ -161,6 +161,28 @@ const checkGeometryExtraAttrsAndDrawRange = (): boolean => {
   );
 };
 
+const checkGeometryTranslate = (): boolean => {
+  const handle = createBufferGeometryHandle(planeGeometry({ width: TWO, height: TWO }));
+  const chained = handle.rotateX(Math.PI / TWO).translate(ONE, TWO, FIVE);
+  const posAttr = handle.getAttribute("position");
+  const shiftedOk = posAttr.pipe(
+    Option.map((attr) => {
+      const box = handle.computeBoundingBox();
+      return (
+        Math.abs(box.min.x - ZERO) <= TOL &&
+        Math.abs(box.max.x - TWO) <= TOL &&
+        Math.abs(box.min.y - TWO) <= TOL &&
+        Math.abs(box.max.y - TWO) <= TOL &&
+        Math.abs(box.min.zz - FOUR) <= TOL &&
+        Math.abs(box.max.zz - SIX) <= TOL &&
+        attr.count > ZERO
+      );
+    }),
+    Option.getOrElse(() => false),
+  );
+  return chained === handle && shiftedOk;
+};
+
 const checkGeometryTransformAndDispose = (): boolean => {
   const handle = createBufferGeometryHandle(planeGeometry({ width: TWO, height: TWO }));
   handle.rotateX(Math.PI / TWO);
@@ -172,6 +194,7 @@ const checkGeometryTransformAndDispose = (): boolean => {
   handle.dispose();
   return (
     posY <= TOL &&
+    checkGeometryTranslate() &&
     handle.disposed &&
     !handle.hasAttribute("position") &&
     cloned.hasAttribute("position")

@@ -1,13 +1,11 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
-import { mat4Identity } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import { Option, Predicate } from "effect";
 
-import type { MaterialDescriptor, MaterialInput, RenderTargetHandle } from "#/types.ts";
+import type { RenderTargetHandle } from "#/types.ts";
 
 import {
   collectSceneDrawItems,
   collectShadowPassPlan,
-  normalizeMaterialInput,
   packSceneLights,
   readSceneFogNode,
   shouldRunShadowPass,
@@ -20,26 +18,43 @@ import type {
   WebGpuPipelineLike,
   WebGpuRenderPassLike,
   WebGpuTextureFormat,
+  WebGpuTextureLike,
 } from "./scene-types.ts";
+import { resolveCombinedShadowNode, resolveEffectiveShadowBias } from "./shadow-light-hooks.ts";
+import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import {
-  applyGpuViewportIfSet,
   bindMeshVertexBuffers,
   bindUserGroupIfPresent,
-  buildColorAttachmentViews,
-  buildGroup0Entries,
   emitGpuIndexedOrMultiDraw,
   invokeDrawHooks,
 } from "./webgpu-draw.ts";
 import type { ActiveGpuShadowInfo, GpuPassHelperHost } from "./webgpu-draw.ts";
-import {
-  DEFAULT_SHADOW_BIAS,
-  makeIdentityCameraState,
-  packDrawUniforms,
-  packLightUniforms,
-  packMaterialUniforms,
-} from "./webgpu-pack.ts";
-import type { CachedGpuPipeline, GpuPipelineRequest } from "./webgpu-resources.ts";
+import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
+import type { GpuPipelineRequest } from "./webgpu-quad.ts";
+
+export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
+export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
+export {
+  beginTargetRenderPass,
+  createWebGpuTracker,
+  recordGpuViewportTextures,
+  runGpuFullscreenQuad,
+} from "./webgpu-quad.ts";
+export type { WebGpuResourceTracker } from "./webgpu-quad.ts";
+export {
+  bindMainDrawGroups,
+  bindMeshVertexBuffers,
+  emitGpuIndexedOrMultiDraw,
+  invokeDrawHooks,
+} from "./webgpu-draw.ts";
+export type { ActiveGpuShadowInfo, GpuPassHelperHost, SceneDrawEncodeSpec } from "./webgpu-draw.ts";
+
+/** @hime5 effect-three.renderer.webgpu-pass.ready-shadow */
+interface ReadyGpuShadowEntry {
+  readonly entry: ShadowPassEntry;
+  readonly depthTexture: WebGpuTextureLike;
+}
 
 const resolveShadowDepthFormat = (rt: RenderTargetHandle): WebGpuTextureFormat => {
   if (Option.isSome(rt.depthTexture)) {
@@ -114,7 +129,7 @@ const encodeShadowDrawItem = (
     hasInstanceMatrix: Option.isSome(instBuf),
   });
   invokeDrawHooks(host, spec.item.material, {
-    onObjectUpdates: [],
+    onObjectUpdates: shadowPipe.onObjectUpdates,
     sourceObject: spec.item.sourceObject,
   });
   pass.setPipeline(shadowPipe.pipeline);
@@ -151,7 +166,7 @@ const encodeAllShadowEntryDraws = (
 
 const beginShadowDepthPass = (
   encoder: WebGpuCommandEncoderLike,
-  depthTex: ReturnType<GpuPassHelperHost["tracker"]["getWhiteTexture"]>,
+  depthTex: WebGpuTextureLike,
 ): WebGpuRenderPassLike => {
   const depthView = depthTex.createView({ dimension: "2d" });
   return encoder.beginRenderPass({
@@ -188,19 +203,23 @@ const runSingleShadowEntry = (
   return spec.slotBase + draws.length;
 };
 
-const buildShadowInfoIfReady = (
-  host: GpuPassHelperHost,
-  entry: ShadowPassEntry,
-  rtGpu: ReturnType<GpuPassHelperHost["tracker"]["ensureRenderTarget"]>,
+const finalizeActiveGpuShadow = (
+  ready: readonly ReadyGpuShadowEntry[],
 ): Option.Option<ActiveGpuShadowInfo> => {
-  if (Option.isNone(rtGpu.depthTexture) || !host.tracker.isShadowRendered(entry.id)) {
+  const primary = ready[ZERO];
+  if (Predicate.isUndefined(primary)) {
     return Option.none();
   }
+  const entries: ShadowPassEntry[] = [];
+  for (const item of ready) {
+    entries.push(item.entry);
+  }
   return Option.some({
-    lightShadowMatrix: entry.lightShadowMatrix,
-    depthTexture: rtGpu.depthTexture.value,
-    depthDescriptor: entry.renderTarget.depthTexture,
-    bias: DEFAULT_SHADOW_BIAS,
+    lightShadowMatrix: primary.entry.lightShadowMatrix,
+    depthTexture: primary.depthTexture,
+    depthDescriptor: primary.entry.renderTarget.depthTexture,
+    bias: resolveEffectiveShadowBias(primary.entry),
+    customShadowNode: resolveCombinedShadowNode(entries),
   });
 };
 
@@ -211,7 +230,7 @@ const runShadowPlanLoop = (
 ): Option.Option<ActiveGpuShadowInfo> => {
   const emptyLights = packSceneLights([]);
   let slotBase = ZERO;
-  let activeShadow: Option.Option<ActiveGpuShadowInfo> = Option.none();
+  const ready: ReadyGpuShadowEntry[] = [];
   for (const entry of spec.plan) {
     const rtGpu = host.tracker.ensureRenderTarget(entry.renderTarget);
     if (entry.needsRender) {
@@ -222,11 +241,11 @@ const runShadowPlanLoop = (
         emptyLights,
       });
     }
-    if (Option.isNone(activeShadow)) {
-      activeShadow = buildShadowInfoIfReady(host, entry, rtGpu);
+    if (Option.isSome(rtGpu.depthTexture) && host.tracker.isShadowRendered(entry.id)) {
+      ready.push({ entry, depthTexture: rtGpu.depthTexture.value });
     }
   }
-  return activeShadow;
+  return finalizeActiveGpuShadow(ready);
 };
 
 export const runGpuShadowPasses = (
@@ -242,196 +261,6 @@ export const runGpuShadowPasses = (
     depthMode: "webgpu-zero-to-one",
   });
   return runShadowPlanLoop(encoder, host, { plan, input });
-};
-
-const buildQuadTargetReq = (
-  host: GpuPassHelperHost,
-  base: GpuPipelineRequest,
-  target: RenderTargetHandle,
-): GpuPipelineRequest => {
-  const rtGpu = host.tracker.ensureRenderTarget(target);
-  const firstAtt = target.attachments[ZERO];
-  let colorFormat = resolveGpuTextureFormat(target.format);
-  if (Predicate.isNotUndefined(firstAtt)) {
-    colorFormat = resolveGpuTextureFormat(firstAtt.format);
-  }
-  const withRt: GpuPipelineRequest = {
-    ...base,
-    colorFormat,
-    attachments: target.attachments,
-    hasDepth: Option.isSome(rtGpu.depthTexture),
-  };
-  if (Option.isSome(rtGpu.depthFormat)) {
-    return { ...withRt, depthFormat: rtGpu.depthFormat.value };
-  }
-  return withRt;
-};
-
-const buildQuadPipelineReq = (
-  host: GpuPassHelperHost,
-  material: MaterialDescriptor,
-  target: RenderTargetHandle | null,
-): GpuPipelineRequest => {
-  const base: GpuPipelineRequest = {
-    material,
-    toneMapping: host.state.getToneMapping(),
-    colorFormat: host.format,
-    layout: { key: "", extras: [] },
-    topology: "triangle-list",
-    prewarm: host.state.prewarm,
-    fullscreenQuad: true,
-    hasDepth: false,
-  };
-  if (Predicate.isNotNull(target)) {
-    return buildQuadTargetReq(host, base, target);
-  }
-  return base;
-};
-
-const buildQuadGroup0 = (
-  host: GpuPassHelperHost,
-  pipe: CachedGpuPipeline,
-  material: MaterialDescriptor,
-): object => {
-  const size = host.currentSize();
-  const cam = makeIdentityCameraState();
-  const emptyLights = packSceneLights([]);
-  const drawBuf = host.tracker.writeUniform(
-    "qdraw",
-    packDrawUniforms(mat4Identity(), mat4Identity(), cam),
-  );
-  const matBuf = host.tracker.writeUniform(
-    "qmat",
-    packMaterialUniforms({
-      material,
-      camera: cam,
-      lights: emptyLights,
-      exposure: host.state.getToneMappingExposure(),
-      hasAlbedoMap: ZERO,
-      width: size.width,
-      height: size.height,
-    }),
-  );
-  const lightBuf = host.tracker.writeUniform("light", packLightUniforms(emptyLights));
-  const entries = buildGroup0Entries(host, {
-    pipe,
-    drawBuf,
-    matBuf,
-    lightBuf,
-    albedoTex: host.tracker.getWhiteTexture(),
-    albedoSampler: host.tracker.getSampler(),
-    shadowOpt: Option.none(),
-  });
-  return host.device.createBindGroup({ layout: pipe.pipeline.getBindGroupLayout(ZERO), entries });
-};
-
-const bindAndDrawQuad = (
-  host: GpuPassHelperHost,
-  pass: WebGpuRenderPassLike,
-  spec: Readonly<{ pipe: CachedGpuPipeline; material: MaterialDescriptor }>,
-): void => {
-  pass.setPipeline(spec.pipe.pipeline);
-  if (spec.pipe.hasGroup0) {
-    pass.setBindGroup(ZERO, buildQuadGroup0(host, spec.pipe, spec.material));
-  }
-  bindUserGroupIfPresent(host, pass, { pipe: spec.pipe, keyPrefix: "quser" });
-  if (Predicate.isNotUndefined(pass.draw)) {
-    pass.draw(THREE, ONE, ZERO, ZERO);
-  }
-  pass.end();
-};
-
-const beginCustomRtPass = (
-  encoder: WebGpuCommandEncoderLike,
-  host: GpuPassHelperHost,
-  spec: Readonly<{
-    rt: RenderTargetHandle;
-    clearColor: readonly [number, number, number, number];
-  }>,
-): WebGpuRenderPassLike => {
-  const rtGpu = host.tracker.ensureRenderTarget(spec.rt);
-  const attachments = buildColorAttachmentViews(rtGpu.colorTextures, spec.clearColor);
-  const depthView = Option.match(rtGpu.depthTexture, {
-    onNone: (): object => ({}),
-    onSome: (tex): object => tex.createView({ dimension: "2d" }),
-  });
-  const colorView = Option.getOrElse(Option.fromUndefinedOr(attachments[ZERO]), () => ({
-    view: depthView,
-    clearColor: spec.clearColor,
-  })).view;
-  const pass = encoder.beginRenderPass({
-    colorView,
-    clearColor: spec.clearColor,
-    depthView,
-    colorAttachments: attachments,
-    depthOnly: attachments.length === ZERO,
-  });
-  applyGpuViewportIfSet(pass, host.state.getActiveViewport());
-  return pass;
-};
-
-export const beginTargetRenderPass = (
-  encoder: WebGpuCommandEncoderLike,
-  host: GpuPassHelperHost,
-  spec: Readonly<{
-    target: Option.Option<RenderTargetHandle>;
-    clearColor: readonly [number, number, number, number];
-    attachDefaultDepth: boolean;
-  }>,
-): WebGpuRenderPassLike => {
-  if (Option.isSome(spec.target)) {
-    return beginCustomRtPass(encoder, host, {
-      rt: spec.target.value,
-      clearColor: spec.clearColor,
-    });
-  }
-  const size = host.currentSize();
-  let depthView: object = {};
-  if (spec.attachDefaultDepth) {
-    const targets = host.tracker.ensureTargets(size.width, size.height, host.format);
-    depthView = targets.depthTexture.createView({ dimension: "2d" });
-  }
-  const pass = encoder.beginRenderPass({
-    colorView: host.activeColorTexture(size).createView({ dimension: "2d" }),
-    clearColor: spec.clearColor,
-    depthView,
-  });
-  applyGpuViewportIfSet(pass, host.state.getActiveViewport());
-  return pass;
-};
-
-const encodeQuadDraw = (
-  host: GpuPassHelperHost,
-  pipe: CachedGpuPipeline,
-  spec: Readonly<{ material: MaterialDescriptor; target: RenderTargetHandle | null }>,
-): void => {
-  invokeDrawHooks(host, spec.material, {
-    onObjectUpdates: pipe.onObjectUpdates,
-    sourceObject: spec.target,
-  });
-  const encoder = host.device.createCommandEncoder();
-  const pass = beginTargetRenderPass(encoder, host, {
-    target: Option.fromNullishOr(spec.target),
-    clearColor: [ZERO, ZERO, ZERO, ONE],
-    attachDefaultDepth: false,
-  });
-  bindAndDrawQuad(host, pass, { pipe, material: spec.material });
-  host.device.queue.submit([encoder.finish()]);
-};
-
-export const runGpuFullscreenQuad = (
-  host: GpuPassHelperHost,
-  target: RenderTargetHandle | null,
-  materialInput: MaterialInput,
-): void => {
-  const prev = host.state.getActiveRenderTarget();
-  host.state.setActiveRenderTarget(Option.fromNullishOr(target));
-  const material = normalizeMaterialInput(materialInput);
-  const pipeOpt = host.tracker.getPipeline(buildQuadPipelineReq(host, material, target));
-  if (Option.isSome(pipeOpt)) {
-    encodeQuadDraw(host, pipeOpt.value, { material, target });
-  }
-  host.state.setActiveRenderTarget(prev);
 };
 
 const attachActiveRtFields = (
@@ -454,6 +283,42 @@ const attachActiveRtFields = (
   return withRt;
 };
 
+const readCustomShadowNode = (
+  shadowOpt: Option.Option<ActiveGpuShadowInfo>,
+): Option.Option<NonNullable<GpuPipelineRequest["customShadowNode"]>> => {
+  if (Option.isNone(shadowOpt)) {
+    return Option.none();
+  }
+  const customOpt = shadowOpt.value.customShadowNode;
+  if (Predicate.isUndefined(customOpt)) {
+    return Option.none();
+  }
+  return customOpt;
+};
+
+const attachSceneHooks = (
+  base: GpuPipelineRequest,
+  spec: Readonly<{
+    input: SceneRenderInput;
+    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
+    customLightNodes: readonly CustomLightNodeEntry[];
+  }>,
+): GpuPipelineRequest => {
+  let req = base;
+  const fogNode = readSceneFogNode(spec.input.scene, spec.input.sceneFogNode);
+  if (Predicate.isNotUndefined(fogNode)) {
+    req = { ...req, sceneFogNode: fogNode };
+  }
+  const shadowNode = readCustomShadowNode(spec.shadowOpt);
+  if (Option.isSome(shadowNode)) {
+    req = { ...req, customShadowNode: shadowNode.value };
+  }
+  if (spec.customLightNodes.length > ZERO) {
+    req = { ...req, customLightNodes: spec.customLightNodes };
+  }
+  return req;
+};
+
 export const buildScenePipelineReq = (
   host: GpuPassHelperHost,
   spec: Readonly<{
@@ -461,7 +326,8 @@ export const buildScenePipelineReq = (
     input: SceneRenderInput;
     layout: ReturnType<GpuPassHelperHost["tracker"]["getGeometryBuffers"]>["schema"];
     hasInstanceMatrix: boolean;
-    hasShadowMap: boolean;
+    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
+    customLightNodes: readonly CustomLightNodeEntry[];
   }>,
 ): GpuPipelineRequest => {
   const withRt = attachActiveRtFields(host, {
@@ -472,22 +338,12 @@ export const buildScenePipelineReq = (
     topology: spec.item.topology,
     prewarm: host.state.prewarm,
     hasInstanceMatrix: spec.hasInstanceMatrix,
-    hasShadowMap: spec.hasShadowMap,
+    hasShadowMap: Option.isSome(spec.shadowOpt),
     hasDepth: true,
   });
-  const fogNode = readSceneFogNode(spec.input.scene, spec.input.sceneFogNode);
-  if (Predicate.isNotUndefined(fogNode)) {
-    return { ...withRt, sceneFogNode: fogNode };
-  }
-  return withRt;
+  return attachSceneHooks(withRt, {
+    input: spec.input,
+    shadowOpt: spec.shadowOpt,
+    customLightNodes: spec.customLightNodes,
+  });
 };
-
-export { createWebGpuTracker } from "./webgpu-resources.ts";
-export type { WebGpuResourceTracker } from "./webgpu-resources.ts";
-export {
-  bindMainDrawGroups,
-  bindMeshVertexBuffers,
-  emitGpuIndexedOrMultiDraw,
-  invokeDrawHooks,
-} from "./webgpu-draw.ts";
-export type { ActiveGpuShadowInfo, GpuPassHelperHost, SceneDrawEncodeSpec } from "./webgpu-draw.ts";

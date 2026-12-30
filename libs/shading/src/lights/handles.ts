@@ -163,11 +163,36 @@ const resolveFrustum = (
   };
 };
 
+const hasCustomShadowHooks = (
+  spec: Readonly<{
+    shadowNode?: TslHookInput | undefined;
+    setupShadowCoord?: ShadowCoordHook | undefined;
+    setupShadowFilter?: ShadowFilterHook | undefined;
+  }>,
+): boolean =>
+  Predicate.isNotUndefined(spec.shadowNode) ||
+  Predicate.isNotUndefined(spec.setupShadowCoord) ||
+  Predicate.isNotUndefined(spec.setupShadowFilter);
+
+const pickNonZero = (primary: number, fallback: number): number => {
+  if (primary !== ZERO) {
+    return primary;
+  }
+  return fallback;
+};
+
+const pickPositive = (primary: number, fallback: number): number => {
+  if (primary > ZERO) {
+    return primary;
+  }
+  return fallback;
+};
+
 const resolveDefaultFilter = (options: DirectionalShadowCasterOptions): ShadowFilterKind => {
   if (Predicate.isNotUndefined(options.filter)) {
     return options.filter;
   }
-  if (Predicate.isNotUndefined(options.shadowNode)) {
+  if (hasCustomShadowHooks(options)) {
     return "custom";
   }
   return "pcf-soft";
@@ -237,7 +262,7 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   }
 
   #effectiveFilter(): ShadowFilterKind {
-    if (Predicate.isNotUndefined(this.shadowNode)) {
+    if (hasCustomShadowHooks(this)) {
       return "custom";
     }
     return this.filter;
@@ -343,9 +368,9 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
         enabled: this.castShadow,
         filter: this.#effectiveFilter(),
         mapSize: this.mapSize.width,
-        bias: this.bias,
-        normalBias: this.normalBias,
-        radius: this.radius,
+        bias: pickNonZero(this.bias, this.depthBiasLift),
+        normalBias: pickNonZero(this.normalBias, this.normalOffsetSwell),
+        radius: pickPositive(this.softness, this.radius),
         near: this.frustum.nearPlane,
         far: this.frustum.farPlane,
         shadowNode: this.shadowNode,

@@ -398,6 +398,8 @@ export interface GpuRendererService {
   readonly updateFrame: (delta?: number) => Effect.Effect<number>;
   readonly getFrameInfo: Effect.Effect<FrameInfo>;
   readonly setToneMapping: (kind: ToneMappingKind, exposure?: number) => Effect.Effect<void>;
+  readonly getToneMapping: Effect.Effect<ToneMappingKind>;
+  readonly getToneMappingExposure: Effect.Effect<number>;
   readonly setShadowMapEnabled: (
     enabled: boolean,
     filter?: ShadowFilterKind,
@@ -442,3 +444,6 @@ export const combineFlags = (flags: readonly number[]): number => {
   }
   return acc;
 };
+
+/** @hime5 effect-three.renderer.scene-types.viewport-tex-kind */
+export type ViewportTextureKind = "color" | "depth";

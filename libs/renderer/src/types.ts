@@ -346,6 +346,7 @@ export interface RendererHostLike {
     readonly camera: CameraInput;
     readonly materials: Readonly<Record<string, MaterialInput>>;
     readonly lights?: readonly LightInput[];
+    readonly shadowCasters?: readonly DirectionalShadowCasterHandle[];
     readonly textures?: Readonly<Record<string, TextureInput>>;
     readonly clearColor?: RgbColor;
     readonly clearAlpha?: number;

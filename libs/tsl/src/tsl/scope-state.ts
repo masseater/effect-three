@@ -3,7 +3,8 @@ import { Array as EffArray, Predicate } from "effect";
 
 import type { TslStage, TslTypeTag } from "#/types.ts";
 
-import type { TslAst, TslBinding, TslProgram, TslStatement } from "./ast.ts";
+import { exprOf } from "./ast.ts";
+import type { Expr, TslAst, TslBinding, TslProgram, TslStatement } from "./ast.ts";
 import { computeKernel } from "./ops.ts";
 import { builtinTargetName } from "./shared-texture.ts";
 
@@ -221,6 +222,96 @@ export const hoistExprDependencies = (candidate: unknown): void => {
     hoistUpdatesToRoot(extractHandlers(candidate["onObjectUpdates"]));
   }
 };
+
+/** @hime5 effect-three.tsl.scope-state.expr-deps */
+export interface TslExprDeps {
+  readonly statements?: readonly TslStatement[];
+  readonly onObjectUpdates?: readonly TslObjectUpdateCallback[];
+}
+
+const packExprDeps = (
+  stmts: readonly TslStatement[],
+  updates: readonly TslObjectUpdateCallback[],
+): TslExprDeps => {
+  if (stmts.length > ZERO && updates.length > ZERO) {
+    return { statements: stmts, onObjectUpdates: updates };
+  }
+  if (stmts.length > ZERO) {
+    return { statements: stmts };
+  }
+  if (updates.length > ZERO) {
+    return { onObjectUpdates: updates };
+  }
+  return {};
+};
+
+const collectUniqueStmts = (inputs: readonly unknown[]): readonly TslStatement[] => {
+  const stmts: TslStatement[] = [];
+  const seen = new Set<TslStatement>();
+  for (const input of inputs) {
+    if (Predicate.isObject(input) && "statements" in input) {
+      for (const stmt of extractStatements(input["statements"])) {
+        if (!seen.has(stmt)) {
+          seen.add(stmt);
+          stmts.push(stmt);
+        }
+      }
+    }
+  }
+  return stmts;
+};
+
+const collectUniqueUpdates = (inputs: readonly unknown[]): readonly TslObjectUpdateCallback[] => {
+  const updates: TslObjectUpdateCallback[] = [];
+  const seen = new Set<TslObjectUpdateCallback>();
+  for (const input of inputs) {
+    if (Predicate.isObject(input) && "onObjectUpdates" in input) {
+      for (const fn of extractHandlers(input["onObjectUpdates"])) {
+        if (!seen.has(fn)) {
+          seen.add(fn);
+          updates.push(fn);
+        }
+      }
+    }
+  }
+  return updates;
+};
+
+export const extractExprDeps = (candidate: unknown): TslExprDeps => {
+  if (!Predicate.isObject(candidate)) {
+    return {};
+  }
+  let stmts: readonly TslStatement[] = [];
+  if ("statements" in candidate) {
+    stmts = extractStatements(candidate["statements"]);
+  }
+  let updates: readonly TslObjectUpdateCallback[] = [];
+  if ("onObjectUpdates" in candidate) {
+    updates = extractHandlers(candidate["onObjectUpdates"]);
+  }
+  return packExprDeps(stmts, updates);
+};
+
+export const mergeExprDeps = (inputs: readonly unknown[]): TslExprDeps => {
+  if (hasActiveScope()) {
+    return {};
+  }
+  return packExprDeps(collectUniqueStmts(inputs), collectUniqueUpdates(inputs));
+};
+
+export const attachExprDeps = <TTag extends TslTypeTag>(
+  expr: Expr<TTag>,
+  inputs: readonly unknown[],
+): Expr<TTag> => {
+  const deps = mergeExprDeps(inputs);
+  if (Predicate.isUndefined(deps.statements) && Predicate.isUndefined(deps.onObjectUpdates)) {
+    return expr;
+  }
+  return { ...expr, ...deps };
+};
+
+export const retagExpr = <TTag extends TslTypeTag>(tag: TTag, expr: Expr<TslTypeTag>): Expr<TTag> =>
+  attachExprDeps(exprOf(tag, expr.ast), [expr]);
 
 export const recordVarBinding = (ast: TslAst, tag: TslTypeTag, explicitName?: string): TslAst => {
   if (!hasActiveScope()) {
