@@ -34,6 +34,7 @@ export type TslHookInput = string | TslExprLike | TslAstRef;
 export interface MaterialSetupContext {
   readonly coordinateSystem?: string;
   readonly stage?: string;
+  readonly sceneFogNode?: unknown;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
 

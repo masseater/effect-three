@@ -71,6 +71,16 @@ const resolveInitialRangeSquared = (options: CustomPointLightOptions, distance: 
   return ZERO;
 };
 
+const resolveDescriptorDistance = (distance: number, rangeSquared: number): number => {
+  if (distance > ZERO) {
+    return distance;
+  }
+  if (rangeSquared > ZERO) {
+    return Math.sqrt(rangeSquared);
+  }
+  return ZERO;
+};
+
 class CustomPointLightCore implements CustomPointLightHandle {
   public id: string;
   public readonly kind = "point" as const;
@@ -148,7 +158,7 @@ class CustomPointLightCore implements CustomPointLightHandle {
       color: cloneColor(this.color),
       intensity: this.intensity,
       position: cloneVec3(this.position),
-      distance: this.distance,
+      distance: resolveDescriptorDistance(this.distance, this.rangeSquared),
       decay: this.decay,
     });
   }

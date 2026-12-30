@@ -43,6 +43,7 @@ export type TslBuiltinName =
   | "viewportTexture"
   | "viewportDepthTexture"
   | "viewportLinearDepth"
+  | "shadowFactor"
   | "lightPosition"
   | "lightShadowMatrix";
 

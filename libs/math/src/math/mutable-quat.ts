@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 
 import type { Quat, Vec3 } from "#/types.ts";
 
@@ -22,6 +22,7 @@ import {
   quatNormalize,
   quatSlerp,
 } from "./rotation.ts";
+import { clamp } from "./utils.ts";
 
 /** @hime5 effect-three.math.mutable-quat.handle */
 export interface MutableQuat {
@@ -38,6 +39,7 @@ export interface MutableQuat {
   readonly conjugate: () => MutableQuat;
   readonly invert: () => MutableQuat;
   readonly dot: (other: Quat) => number;
+  readonly angleTo: (other: Quat) => number;
   readonly length: () => number;
   readonly lengthSq: () => number;
   readonly normalize: () => MutableQuat;
@@ -107,6 +109,11 @@ class MutableQuatImpl implements MutableQuat {
 
   public dot(other: Quat): number {
     return quatDot(this, other);
+  }
+
+  public angleTo(other: Quat): number {
+    const absDot = Math.abs(quatDot(this, other));
+    return TWO * Math.acos(clamp(absDot, ZERO, ONE));
   }
 
   public length(): number {

@@ -221,6 +221,7 @@ export interface MutableBufferGeometry extends BufferGeometryRef {
   readonly rotateX: (rad: number) => MutableBufferGeometry;
   readonly rotateY: (rad: number) => MutableBufferGeometry;
   readonly rotateZ: (rad: number) => MutableBufferGeometry;
+  readonly translate: (x: number, y: number, zz: number) => MutableBufferGeometry;
   readonly toNonIndexed: () => MutableBufferGeometry;
   readonly clone: () => MutableBufferGeometry;
   readonly dispose: () => void;

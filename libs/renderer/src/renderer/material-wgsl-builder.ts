@@ -17,6 +17,7 @@ import {
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
 import {
   emitReferencedAliases,
+  hasShaderIdent,
   wgslExtraVertInputs,
   wgslFragVaryingLocals,
   wgslVaryingAssignLines,
@@ -24,52 +25,26 @@ import {
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
 import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
+import {
+  emitCustomLightNodeLines,
+  emitVertPostPositionUpdates,
+} from "./material-tsl-light-bindings.ts";
+import {
+  WGSL_DRAW_UNIFORM_HEADER,
+  WGSL_MATERIAL_UNIFORM_STRUCT,
+  WGSL_SHADOW_HELPER,
+  assembleFragCorpus,
+} from "./material-tsl-stmts.ts";
 
-/** @hime5 effect-three.renderer.material-wgsl.draw-struct */
-export const WGSL_DRAW_UNIFORM_HEADER: readonly string[] = [
-  "struct DrawUniforms {",
-  "  uModelMatrix: mat4x4<f32>,",
-  "  uViewProjMatrix: mat4x4<f32>,",
-  "  uNormalMatrix: mat3x3<f32>,",
-  "  uCameraPos: vec4<f32>,",
-  "  uViewMatrix: mat4x4<f32>,",
-  "  uProjMatrix: mat4x4<f32>,",
-  "}",
-  "@group(0) @binding(0) var<uniform> uDraw: DrawUniforms;",
-];
+export { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
 
-/** @hime5 effect-three.renderer.material-wgsl.mat-struct */
-export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
-  "struct MaterialUniforms {",
-  "  uBaseColor: vec4<f32>,",
-  "  uEmissive: vec4<f32>,",
-  "  uPbrParams: vec4<f32>,",
-  "  uRenderParams: vec4<f32>,",
-  "  uCameraAndDepth: vec4<f32>,",
-  "  uAmbientColor: vec4<f32>,",
-  "  uHemiSky: vec4<f32>,",
-  "  uHemiGround: vec4<f32>,",
-  "  uHemiDir: vec4<f32>,",
-  "  uResolution: vec4<f32>,",
-  "  uViewMatrix: mat4x4<f32>,",
-  "  uLightShadowMatrix: mat4x4<f32>,",
-  "}",
-];
-
-/** @hime5 effect-three.renderer.material-wgsl.shadow-helper */
-const WGSL_SHADOW_HELPER: readonly string[] = [
-  "@group(0) @binding(5) var uShadowMap: texture_depth_2d;",
-  "@group(0) @binding(6) var uShadowSampler: sampler_comparison;",
-  "fn sampleShadowFactor(worldPos: vec3<f32>) -> f32 {",
-  "  let clipPos = uMaterial.uLightShadowMatrix * vec4<f32>(worldPos, 1.0);",
-  "  let ndc = clipPos.xyz / max(clipPos.w, 1e-6);",
-  "  let suv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);",
-  "  let bias = select(uMaterial.uHemiDir.w, 0.002, uMaterial.uHemiDir.w <= 0.0);",
-  "  let cmpDepth = clamp(ndc.z - bias, 0.0, 1.0);",
-  "  let raw = textureSampleCompare(uShadowMap, uShadowSampler, clamp(suv, vec2<f32>(0.0), vec2<f32>(1.0)), cmpDepth);",
-  "  let inBounds = suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && ndc.z >= 0.0 && ndc.z <= 1.0;",
-  "  return select(1.0, raw, inBounds);",
-  "}",
+/** @hime5 effect-three.renderer.material-wgsl.albedo-preamble */
+const WGSL_FRAG_ALBEDO_PREAMBLE: readonly string[] = [
+  "  let texSample = textureSample(uAlbedoMap, uAlbedoSampler, vUv);",
+  "  let texRgb = mix(vec3<f32>(1.0), texSample.xyz, uMaterial.uRenderParams.z);",
+  "  let texAlpha = mix(1.0, texSample.w, uMaterial.uRenderParams.z);",
+  "  var outAlpha = uMaterial.uBaseColor.w * texAlpha;",
+  "  var baseColor = uMaterial.uBaseColor.xyz * texRgb;",
 ];
 
 export const wgslModelMatLines = (hasInstanceMatrix: boolean): readonly string[] => {
@@ -161,6 +136,7 @@ const buildWgslStandardVertexBody = (
       ...slotLines,
       ...syncMutatedVertLocals(slotLines),
       "  var worldPos = modelMat * vec4<f32>(localPos, 1.0);",
+      ...emitVertPostPositionUpdates(corpus, "wgsl"),
       ...resolved.statements,
       ...resolved.inlineLines,
       "  var outVert: VertexOutput;",
@@ -229,9 +205,15 @@ const wgslLightLoopContribution = (kind: MaterialKind): readonly string[] => {
   ];
 };
 
-const wgslShadowFactorLines = (ctx: FragCompileContext): readonly string[] => {
+const wgslShadowFactorLines = (
+  ctx: FragCompileContext,
+  needsShadowFactor: boolean,
+): readonly string[] => {
   if (!ctx.hasShadowMap) {
-    return ["  let shadowFactor = 1.0;"];
+    if (needsShadowFactor) {
+      return ["  let shadowFactor = 1.0;"];
+    }
+    return [];
   }
   const customOpt = compileHookInput(Option.fromUndefinedOr(ctx.customShadowNode), "wgsl");
   if (Option.isSome(customOpt)) {
@@ -245,15 +227,7 @@ const wgslShadowFactorLines = (ctx: FragCompileContext): readonly string[] => {
   return ["  let shadowFactor = sampleShadowFactor(vWorldPos);"];
 };
 
-const wgslUnlitKeepShadow = (hasShadowMap: boolean): readonly string[] => {
-  if (hasShadowMap) {
-    return ["  _ = sampleShadowFactor(vWorldPos);"];
-  }
-  return [];
-};
-
 const wgslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
-  ...wgslShadowFactorLines(ctx),
   "  var norm = normalize(vNormal);",
   "  let viewDir = normalize(uMaterial.uCameraAndDepth.xyz - vWorldPos);",
   "  var rough = clamp(uMaterial.uPbrParams.x, 0.045, 1.0);",
@@ -280,7 +254,8 @@ const wgslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
   "    let dirDist = evalLightDir(posType, vWorldPos);",
   "    let lightDir = dirDist.xyz;",
   "    let nDotL = max(dot(norm, lightDir), 0.0);",
-  "    let atten = evalLightAtten(posType, colorInt, dirDecay, spotParams, lightDir, dirDist.w);",
+  "    var atten = evalLightAtten(posType, colorInt, dirDecay, spotParams, lightDir, dirDist.w);",
+  ...emitCustomLightNodeLines(ctx.customLightNodes, "wgsl"),
   "    let lightShadow = select(1.0, shadowFactor, posType.w < 1.5);",
   "    let radiance = colorInt.xyz * atten * lightShadow;",
   ...wgslLightLoopContribution(ctx.material.kind),
@@ -290,17 +265,13 @@ const wgslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
 const wgslLitBodyLines = (ctx: FragCompileContext): readonly string[] => {
   const { kind } = ctx.material;
   if (kind === "basic" || kind === "node" || kind === "line-basic" || kind === "line-dashed") {
-    return [...wgslUnlitKeepShadow(ctx.hasShadowMap), "  var litColor = baseColor;"];
+    return ["  var litColor = baseColor;"];
   }
   if (kind === "normal") {
-    return [
-      ...wgslUnlitKeepShadow(ctx.hasShadowMap),
-      "  var litColor = normalize(vNormal) * 0.5 + vec3<f32>(0.5);",
-    ];
+    return ["  var litColor = normalize(vNormal) * 0.5 + vec3<f32>(0.5);"];
   }
   if (kind === "depth") {
     return [
-      ...wgslUnlitKeepShadow(ctx.hasShadowMap),
       "  let distCam = length(uMaterial.uCameraAndDepth.xyz - vWorldPos);",
       "  let span = max(uMaterial.uCameraAndDepth.w - uMaterial.uRenderParams.w, 0.0001);",
       "  let depthNorm = 1.0 - clamp((distCam - uMaterial.uRenderParams.w) / span, 0.0, 1.0);",
@@ -388,6 +359,19 @@ const wgslFragReturnType = (hasMrtNormal: boolean): string => {
   return "@location(0) vec4<f32>";
 };
 
+const wgslShadowAliasLines = (ctx: FragCompileContext, baseCorpus: string): readonly string[] => {
+  const needsAlias = hasShaderIdent(baseCorpus, "tsl_shadowFactor");
+  const needsFactor = needsAlias || hasShaderIdent(baseCorpus, "shadowFactor");
+  const lines = wgslShadowFactorLines(ctx, needsFactor);
+  if (needsAlias) {
+    return [...lines, "  let tsl_shadowFactor = shadowFactor;"];
+  }
+  if (ctx.hasShadowMap && !needsFactor) {
+    return [...lines, "  _ = shadowFactor;"];
+  }
+  return lines;
+};
+
 export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   const hook = resolveStageHook(ctx.material.hooks.fragmentNode, "wgsl", "fragment");
   if (Option.isSome(hook.fullOverride)) {
@@ -397,10 +381,15 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   const litLines = wgslLitBodyLines(ctx);
   const postLines = emitPostLightHookLines(ctx, "wgsl");
   const retLines = buildWgslReturnLines(ctx);
-  const corpus = EffArray.join(
-    [...preLines, ...litLines, ...postLines, ...hook.statements, ...hook.inlineLines, ...retLines],
-    "\n",
-  );
+  const { shadowLines, corpus } = assembleFragCorpus({
+    preLines,
+    litLines,
+    postLines,
+    retLines,
+    hookStmts: hook.statements,
+    hookLines: hook.inlineLines,
+    makeShadowLines: (base) => wgslShadowAliasLines(ctx, base),
+  });
   const body = rewriteWgslDepthSamples(
     [
       `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
@@ -408,11 +397,8 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
       ...wgslFragVaryingLocals(ctx.resources.varyings),
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
       ...emitReferencedAliases(corpus, "wgsl", "fragment"),
-      "  let texSample = textureSample(uAlbedoMap, uAlbedoSampler, vUv);",
-      "  let texRgb = mix(vec3<f32>(1.0), texSample.xyz, uMaterial.uRenderParams.z);",
-      "  let texAlpha = mix(1.0, texSample.w, uMaterial.uRenderParams.z);",
-      "  var outAlpha = uMaterial.uBaseColor.w * texAlpha;",
-      "  var baseColor = uMaterial.uBaseColor.xyz * texRgb;",
+      ...shadowLines,
+      ...WGSL_FRAG_ALBEDO_PREAMBLE,
       ...preLines,
       "  if (uMaterial.uRenderParams.y > 0.0 && outAlpha < uMaterial.uRenderParams.y) { discard; }",
       ...litLines,

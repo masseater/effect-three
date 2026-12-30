@@ -2,7 +2,7 @@ import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Effect, Option, Predicate } from "effect";
 import type { Fiber, Scope } from "effect";
 
-import type { MrtAttachmentSpec, RenderTargetHandle } from "#/types.ts";
+import type { MrtAttachmentSpec } from "#/types.ts";
 
 import {
   blitCanvasToTarget,
@@ -26,7 +26,6 @@ import type {
   CanvasSurface,
   CanvasTargetHandle,
   GpuRendererService,
-  PixelReadRegion,
   RendererConfig,
   RendererError,
   SceneRenderInput,
@@ -41,22 +40,30 @@ import {
 import type { GlExtensions } from "./webgl2-acquire.ts";
 import {
   bindGlProgramUserResources,
+  bindGlSceneFramebuffer,
+  collectCustomLightNodes,
   collectEnabledPasses,
+  finishGlPostAndPresent,
   invokeGlMaterialHooks,
   issueGlDraw,
   readGlPixelsOptionalRegion,
+  readGlRtPixels,
   resolvePendingGlTimers,
   runGlFullscreenQuad,
-  runGlPostChain,
   runGlShadowPasses,
   runTimedGlPass,
 } from "./webgl2-post.ts";
-import type { GlPassHelperContext, GlShadowRunResult, PendingGlTimerQuery } from "./webgl2-post.ts";
+import type {
+  CustomLightNodeEntry,
+  GlBoundSceneTarget,
+  GlPassHelperContext,
+  GlShadowRunResult,
+  PendingGlTimerQuery,
+} from "./webgl2-post.ts";
 import { createWebGl2Tracker } from "./webgl2-resources.ts";
 import type {
   GlMaterialProgramEntry,
   GlMaterialProgramReq,
-  GlPostTargets,
   WebGl2ResourceTracker,
 } from "./webgl2-resources.ts";
 import {
@@ -68,7 +75,6 @@ import {
   bindGlMaterialUniforms,
   bindGlShadowUniforms,
   computeGlViewProj,
-  resolveGlRtReadFormat,
 } from "./webgl2-state.ts";
 
 /** @hime5 effect-three.renderer.webgl2.draw-ctx */
@@ -93,18 +99,11 @@ interface GlSceneFrame {
   readonly camera: ReturnType<typeof normalizeCameraInput>["state"];
   readonly viewProj: ReturnType<typeof computeGlViewProj>;
   readonly lights: PackedLights;
+  readonly customLightNodes: readonly CustomLightNodeEntry[];
   readonly shadow: GlShadowRunResult;
   readonly mrtCount: number;
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly size: Readonly<{ width: number; height: number }>;
-}
-
-/** @hime5 effect-three.renderer.webgl2.bound-target */
-interface GlBoundSceneTarget {
-  readonly postTargets: Option.Option<GlPostTargets>;
-  readonly mrtCount: number;
-  readonly attachments: readonly MrtAttachmentSpec[];
-  readonly toDefault: boolean;
 }
 
 const presentToActiveCanvasTarget = (ctx: GlRenderContext): void => {
@@ -179,6 +178,9 @@ const resolveGlMatProgram = (
   if (Option.isSome(spec.frame.shadow.customShadowNode)) {
     req = { ...req, customShadowNode: spec.frame.shadow.customShadowNode.value };
   }
+  if (spec.frame.customLightNodes.length > ZERO) {
+    req = { ...req, customLightNodes: spec.frame.customLightNodes };
+  }
   return ctx.tracker.getMaterialProgram(req);
 };
 
@@ -243,43 +245,6 @@ const drawSingleGlItem = (
   });
 };
 
-const bindActiveCustomRt = (ctx: GlRenderContext): Option.Option<GlBoundSceneTarget> =>
-  ctx.state.getActiveRenderTarget().pipe(
-    Option.flatMap((activeRt) => ctx.tracker.ensureRenderTarget(activeRt)),
-    Option.map((rtGl) => {
-      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, rtGl.framebuffer);
-      if (rtGl.drawBuffers.length > ZERO) {
-        ctx.gl.drawBuffers(rtGl.drawBuffers);
-      }
-      return {
-        postTargets: Option.none(),
-        mrtCount: Math.max(ONE, rtGl.drawBuffers.length),
-        attachments: rtGl.attachments,
-        toDefault: false,
-      };
-    }),
-  );
-
-const bindSceneFramebuffer = (
-  ctx: GlRenderContext,
-  size: Readonly<{ width: number; height: number }>,
-  hasPost: boolean,
-): GlBoundSceneTarget => {
-  const custom = bindActiveCustomRt(ctx);
-  if (Option.isSome(custom)) {
-    return custom.value;
-  }
-  if (hasPost) {
-    const postTargets = ctx.tracker.ensurePostTargets(size.width, size.height);
-    if (Option.isSome(postTargets)) {
-      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, postTargets.value.scene.framebuffer);
-    }
-    return { postTargets, mrtCount: ONE, attachments: [], toDefault: true };
-  }
-  ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, GL_NULL);
-  return { postTargets: Option.none(), mrtCount: ONE, attachments: [], toDefault: true };
-};
-
 const makePassHelperCtx = (ctx: GlRenderContext): GlPassHelperContext => ({
   gl: ctx.gl,
   tracker: ctx.tracker,
@@ -312,39 +277,6 @@ const drawGlScenePass = (
   return total;
 };
 
-const finishGlPostAndPresent = (
-  ctx: GlRenderContext,
-  helperCtx: GlPassHelperContext,
-  spec: Readonly<{
-    bound: GlBoundSceneTarget;
-    enabledPasses: ReturnType<typeof collectEnabledPasses>;
-    size: Readonly<{ width: number; height: number }>;
-  }>,
-): void => {
-  if (Option.isSome(spec.bound.postTargets)) {
-    const targets = spec.bound.postTargets.value;
-    runTimedGlPass(
-      helperCtx,
-      { name: "post", width: spec.size.width, height: spec.size.height },
-      () => {
-        runGlPostChain(
-          {
-            gl: ctx.gl,
-            getPostProgram: (pass) => ctx.tracker.getPostProgram(pass),
-            getFullscreenVao: () => ctx.tracker.getFullscreenVao(),
-            getSize: helperCtx.getSize,
-          },
-          spec.enabledPasses,
-          targets,
-        );
-      },
-    );
-  }
-  if (spec.bound.toDefault) {
-    presentToActiveCanvasTarget(ctx);
-  }
-};
-
 const buildGlSceneFrame = (
   helperCtx: GlPassHelperContext,
   spec: Readonly<{
@@ -361,6 +293,7 @@ const buildGlSceneFrame = (
     camera,
     viewProj: computeGlViewProj(camera),
     lights: packSceneLights(spec.input.lights),
+    customLightNodes: collectCustomLightNodes(spec.input.lights),
     shadow: spec.shadow,
     mrtCount: spec.bound.mrtCount,
     attachments: spec.bound.attachments,
@@ -377,36 +310,15 @@ const executeGlFrame = (
   const shadow = runGlShadowPasses(helperCtx, input);
   const enabledPasses = collectEnabledPasses(input);
   const size = currentGlSize(ctx);
-  const bound = bindSceneFramebuffer(ctx, size, enabledPasses.length > ZERO);
+  const bound = bindGlSceneFramebuffer(helperCtx, size, enabledPasses.length > ZERO);
   const draws = collectSceneDrawItems(input);
   const triangles = runTimedGlPass(
     helperCtx,
     { name: "scene", width: size.width, height: size.height },
     () => drawGlScenePass(ctx, draws, buildGlSceneFrame(helperCtx, { input, shadow, bound, size })),
   );
-  finishGlPostAndPresent(ctx, helperCtx, { bound, enabledPasses, size });
+  finishGlPostAndPresent(helperCtx, { bound, enabledPasses, size });
   return { drawCalls: draws.length, triangles, instances: countDrawItemInstances(draws) };
-};
-
-const readGlRtPixels = (
-  ctx: GlRenderContext,
-  target: RenderTargetHandle,
-  region?: PixelReadRegion,
-): Uint8Array => {
-  const rtGl = ctx.tracker.ensureRenderTarget(target);
-  if (Option.isNone(rtGl)) {
-    return new Uint8Array(ZERO);
-  }
-  return readGlPixelsOptionalRegion(
-    ctx.gl,
-    {
-      fbo: rtGl.value.framebuffer,
-      width: rtGl.value.width,
-      height: rtGl.value.height,
-      format: resolveGlRtReadFormat(target),
-    },
-    region,
-  );
 };
 
 const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererService> => {
@@ -424,7 +336,7 @@ const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererServi
         ),
       ),
     readRenderTargetPixels: (target, region) =>
-      Effect.sync(() => readGlRtPixels(ctx, target, region)),
+      Effect.sync(() => readGlRtPixels(helperCtx, target, region)),
     dispatchCompute: noopDispatchCompute,
     compileAsync: (shaderSource: string): Effect.Effect<Fiber.Fiber<number>> =>
       Effect.forkChild(Effect.sync(() => compileGlShaderSource(ctx.gl, shaderSource))),

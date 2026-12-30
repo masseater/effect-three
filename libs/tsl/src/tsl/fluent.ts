@@ -29,10 +29,14 @@ import { collectSwizzleDescriptors } from "./fluent-swizzles.ts";
 import type { FluentWrap } from "./fluent-swizzles.ts";
 import type { TslExpr, TslLogicAndStateMethods, TslMathMethods } from "./fluent-types.ts";
 import {
+  attachExprDeps,
+  extractExprDeps,
+  hasActiveScope,
   hoistExprDependencies,
   makeComputeNode,
   recordAssignment,
   recordVarBinding,
+  retagExpr,
 } from "./scope-state.ts";
 import type { TslObjectUpdateCallback, TslRenderGroup } from "./scope-state.ts";
 import { astTypeOf } from "./shared.ts";
@@ -60,8 +64,9 @@ const makeInterpolatePart = <TTag extends TslTypeTag>(
     const built = buildTernaryExpr("clamp", expr.ast, {
       second: coerceAst(low, expr.type),
       third: coerceAst(high, expr.type),
+      deps: [expr, low, high],
     });
-    return wrap(exprOf(expr.type, built.ast));
+    return wrap(retagExpr(expr.type, built));
   },
   mix: (first, second): TslExpr<TslTypeTag> => {
     hoistExprDependencies(expr);
@@ -69,23 +74,25 @@ const makeInterpolatePart = <TTag extends TslTypeTag>(
     const built = buildTernaryExpr("mix", pair.first, {
       second: pair.second,
       third: expr.ast,
+      deps: [first, second, expr],
     });
     return wrap(built);
   },
   step: (edge): TslExpr<TTag> => {
     hoistExprDependencies(expr);
     const edgeAst = coerceAst(edge, expr.type);
-    const edgeExpr = exprOf(astTypeOf(edgeAst), edgeAst);
+    const edgeExpr = attachExprDeps(exprOf(astTypeOf(edgeAst), edgeAst), [edge]);
     const built = buildBinaryExpr("step", edgeExpr, expr);
-    return wrap(exprOf(expr.type, built.ast));
+    return wrap(retagExpr(expr.type, built));
   },
   smoothstep: (edge0, edge1): TslExpr<TTag> => {
     hoistExprDependencies(expr);
     const built = buildTernaryExpr("smoothstep", coerceAst(edge0, expr.type), {
       second: coerceAst(edge1, expr.type),
       third: expr.ast,
+      deps: [edge0, edge1, expr],
     });
-    return wrap(exprOf(expr.type, built.ast));
+    return wrap(retagExpr(expr.type, built));
   },
 });
 
@@ -125,8 +132,7 @@ const makeUnaryMathPart = <TTag extends TslTypeTag>(
     if (Predicate.isNotUndefined(xVal)) {
       rhs = xVal;
     }
-    const built = buildBinaryExpr("atan2", expr, rhs);
-    return wrap(exprOf(expr.type, built.ast));
+    return wrap(retagExpr(expr.type, buildBinaryExpr("atan2", expr, rhs)));
   },
   acos: () => wrap(buildUnaryExpr("acos", expr)),
   tanh: () => wrap(buildUnaryExpr("tanh", expr)),
@@ -152,35 +158,31 @@ const makeVectorMathPart = <TTag extends TslTypeTag>(
   | "normalize"
   | "length"
 > => ({
-  reflect: (normal): TslExpr<TTag> => {
-    const built = buildBinaryExpr("reflect", expr, normal);
-    return wrap(exprOf(expr.type, built.ast));
-  },
+  reflect: (normal): TslExpr<TTag> =>
+    wrap(retagExpr(expr.type, buildBinaryExpr("reflect", expr, normal))),
   refract: (normal, eta): TslExpr<TTag> => {
     hoistExprDependencies(expr);
     const built = buildTernaryExpr("refract", expr.ast, {
       second: coerceAst(normal, expr.type),
       third: coerceAst(eta, "float"),
+      deps: [expr, normal, eta],
     });
-    return wrap(exprOf(expr.type, built.ast));
+    return wrap(retagExpr(expr.type, built));
   },
-  distance: (other): TslExpr<"float"> => {
-    const built = buildBinaryExpr("distance", expr, other);
-    return wrap(exprOf("float", built.ast));
-  },
+  distance: (other): TslExpr<"float"> =>
+    wrap(retagExpr("float", buildBinaryExpr("distance", expr, other))),
   transformDirection: (other) => wrap(buildTransformDirectionExpr(expr, other)),
-  dot: (other): TslExpr<"float"> => {
-    const built = buildBinaryExpr("dot", expr, other);
-    return wrap(exprOf("float", built.ast));
-  },
-  cross: (other): TslExpr<"vec3"> => {
-    const built = buildBinaryExpr("cross", expr, other);
-    return wrap(exprOf("vec3", built.ast));
-  },
+  dot: (other): TslExpr<"float"> => wrap(retagExpr("float", buildBinaryExpr("dot", expr, other))),
+  cross: (other): TslExpr<"vec3"> => wrap(retagExpr("vec3", buildBinaryExpr("cross", expr, other))),
   normalize: () => wrap(buildUnaryExpr("normalize", expr)),
   length: (): TslExpr<"float"> => {
     hoistExprDependencies(expr);
-    return wrap(exprOf("float", { op: "unary", type: "float", kind: "length", arg: expr.ast }));
+    return wrap(
+      attachExprDeps(
+        exprOf("float", { op: "unary", type: "float", kind: "length", arg: expr.ast }),
+        [expr],
+      ),
+    );
   },
 });
 
@@ -205,24 +207,28 @@ const makeLogicPart = <TTag extends TslTypeTag>(
   | "shiftRight"
   | "shiftLeft"
 > => ({
-  equal: (rhs) => wrap(exprOf("bool", buildBinaryExpr("eq", expr, rhs).ast)),
-  notEqual: (rhs) => wrap(exprOf("bool", buildBinaryExpr("neq", expr, rhs).ast)),
-  lessThan: (rhs) => wrap(exprOf("bool", buildBinaryExpr("lt", expr, rhs).ast)),
-  lessThanEqual: (rhs) => wrap(exprOf("bool", buildBinaryExpr("lte", expr, rhs).ast)),
-  greaterThan: (rhs) => wrap(exprOf("bool", buildBinaryExpr("gt", expr, rhs).ast)),
-  greaterThanEqual: (rhs) => wrap(exprOf("bool", buildBinaryExpr("gte", expr, rhs).ast)),
-  and: (rhs) => wrap(exprOf("bool", buildBinaryExpr("and", expr, rhs).ast)),
-  or: (rhs) => wrap(exprOf("bool", buildBinaryExpr("or", expr, rhs).ast)),
+  equal: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("eq", expr, rhs))),
+  notEqual: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("neq", expr, rhs))),
+  lessThan: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("lt", expr, rhs))),
+  lessThanEqual: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("lte", expr, rhs))),
+  greaterThan: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("gt", expr, rhs))),
+  greaterThanEqual: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("gte", expr, rhs))),
+  and: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("and", expr, rhs))),
+  or: (rhs) => wrap(retagExpr("bool", buildBinaryExpr("or", expr, rhs))),
   not: (): TslExpr<"bool"> => {
     hoistExprDependencies(expr);
-    return wrap(exprOf("bool", { op: "unary", type: "bool", kind: "not", arg: expr.ast }));
+    return wrap(
+      attachExprDeps(exprOf("bool", { op: "unary", type: "bool", kind: "not", arg: expr.ast }), [
+        expr,
+      ]),
+    );
   },
   select: (whenTrue, whenFalse) => wrap(buildSelectExpr(expr, whenTrue, whenFalse)),
-  bitAnd: (rhs) => wrap(exprOf(expr.type, buildBinaryExpr("bitAnd", expr, rhs).ast)),
-  bitOr: (rhs) => wrap(exprOf(expr.type, buildBinaryExpr("bitOr", expr, rhs).ast)),
-  bitXor: (rhs) => wrap(exprOf(expr.type, buildBinaryExpr("bitXor", expr, rhs).ast)),
-  shiftRight: (bits) => wrap(exprOf(expr.type, buildBinaryExpr("shr", expr, bits).ast)),
-  shiftLeft: (bits) => wrap(exprOf(expr.type, buildBinaryExpr("shl", expr, bits).ast)),
+  bitAnd: (rhs) => wrap(retagExpr(expr.type, buildBinaryExpr("bitAnd", expr, rhs))),
+  bitOr: (rhs) => wrap(retagExpr(expr.type, buildBinaryExpr("bitOr", expr, rhs))),
+  bitXor: (rhs) => wrap(retagExpr(expr.type, buildBinaryExpr("bitXor", expr, rhs))),
+  shiftRight: (bits) => wrap(retagExpr(expr.type, buildBinaryExpr("shr", expr, bits))),
+  shiftLeft: (bits) => wrap(retagExpr(expr.type, buildBinaryExpr("shl", expr, bits))),
 });
 
 /** @hime5 effect-three.tsl.fluent.expr-meta */
@@ -257,7 +263,8 @@ const bindVar = <TTag extends TslTypeTag>(
   name?: string,
 ): TslExpr<TTag> => {
   hoistExprDependencies(expr);
-  return wrap(exprOf(expr.type, recordVarBinding(expr.ast, expr.type, name)));
+  const boundAst = recordVarBinding(expr.ast, expr.type, name);
+  return wrap(attachExprDeps(exprOf(expr.type, boundAst), [expr]));
 };
 
 const makeVarAndAssignPart = <TTag extends TslTypeTag>(
@@ -342,6 +349,37 @@ const metaFields = (
   return {};
 };
 
+const combineMetaDeps = (
+  statements: readonly TslStatement[] | undefined,
+  onObjectUpdates: readonly TslObjectUpdateCallback[] | undefined,
+): TslExprMeta => {
+  if (Predicate.isNotUndefined(statements) && Predicate.isNotUndefined(onObjectUpdates)) {
+    return { statements, onObjectUpdates };
+  }
+  if (Predicate.isNotUndefined(statements)) {
+    return { statements };
+  }
+  if (Predicate.isNotUndefined(onObjectUpdates)) {
+    return { onObjectUpdates };
+  }
+  return {};
+};
+
+const resolveFluentMeta = (expr: Expr<TslTypeTag>, meta: TslExprMeta): TslExprMeta => {
+  if (hasActiveScope()) {
+    return meta;
+  }
+  const inherited = extractExprDeps(expr);
+  const merged = combineMetaDeps(
+    meta.statements ?? inherited.statements,
+    meta.onObjectUpdates ?? inherited.onObjectUpdates,
+  );
+  if (Predicate.isNotUndefined(meta.onSetGroup)) {
+    return { ...merged, onSetGroup: meta.onSetGroup };
+  }
+  return merged;
+};
+
 const makeCoreParts = <TTag extends TslTypeTag>(
   expr: Expr<TTag>,
   wrap: FluentWrap,
@@ -374,8 +412,9 @@ export const createFluentExpr = <TTag extends TslTypeTag>(
   expr: Expr<TTag>,
   meta: TslExprMeta = {},
 ): TslExpr<TTag> => {
-  const carried: Expr<TTag> = { ...expr, ...metaFields(meta) };
-  const core = makeCoreParts(carried, createFluentExpr, meta);
+  const resolvedMeta = resolveFluentMeta(expr, meta);
+  const carried: Expr<TTag> = { type: expr.type, ast: expr.ast, ...metaFields(resolvedMeta) };
+  const core = makeCoreParts(carried, createFluentExpr, resolvedMeta);
   Object.defineProperties(core, collectSwizzleDescriptors(carried, createFluentExpr));
   if (isFluentExpr(core)) {
     return core;

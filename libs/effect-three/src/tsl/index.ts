@@ -208,6 +208,7 @@ export {
   tslVec3,
   tslVec4,
   tslViewportDepthTexture,
+  tslShadowFactor,
   tslViewportLinearDepth,
   tslViewportTexture,
   uintNode,

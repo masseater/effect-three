@@ -1,12 +1,13 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import { texture2D } from "@effect-three/shading/textures";
-import { tslExpr, tslFloat, tslTexture } from "@effect-three/tsl/tsl";
+import { tslFloat, tslTexture } from "@effect-three/tsl/tsl";
 import type { tslVec4 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Effect, Option, Predicate, Record as EffRecord } from "effect";
+import { Effect, Option, Predicate, Record as EffRecord } from "effect";
 
 import type {
   CameraInput,
+  DirectionalShadowCasterHandle,
   LightInput,
   MaterialInput,
   MrtAttachmentBlendMode,
@@ -25,9 +26,8 @@ import type {
 import type { NodeFrameContext } from "./display-nodes.ts";
 import { compilePassSceneMaterials, resolveVec4TslExpr } from "./display-shaders.ts";
 import {
+  collectGraphUpdaters,
   createPassRenderTarget,
-  lookupAstOwner,
-  lookupTexNameOwner,
   registerOwnedTex,
   unregisterTexNameOwner,
 } from "./pass-target.ts";
@@ -55,6 +55,7 @@ export interface TslPassOptions {
   readonly format?: TextureFormat;
   readonly materials?: Readonly<Record<string, MaterialInput>>;
   readonly lights?: readonly LightInput[];
+  readonly shadowCasters?: readonly DirectionalShadowCasterHandle[];
   readonly textures?: Readonly<Record<string, TextureInput>>;
   readonly clearColor?: RgbColor;
   readonly clearAlpha?: number;
@@ -102,16 +103,6 @@ export interface RenderPipelineHandle {
   readonly disposed: boolean;
   readonly render: Effect.Effect<RenderStats>;
   readonly dispose: () => void;
-}
-
-/** @hime5 effect-three.post.render-graph.graph-probe */
-interface GraphNodeProbe {
-  readonly source?: unknown;
-  readonly depthNode?: unknown;
-  readonly normalNode?: unknown;
-  readonly ast?: unknown;
-  readonly statements?: unknown;
-  readonly updateBefore?: NodeUpdaterFn;
 }
 
 const resolveBlendMode = (raw: unknown): MrtAttachmentBlendMode => {
@@ -244,6 +235,17 @@ const makeViewZExpr = (camera: CameraInput, depthTexNode: TslTexHandle): TslFloa
   );
 };
 
+const withPassClearOptions = (out: RenderSceneArg, options: TslPassOptions): RenderSceneArg => {
+  let next = out;
+  if (Predicate.isNotUndefined(options.clearColor)) {
+    next = { ...next, clearColor: options.clearColor };
+  }
+  if (Predicate.isNotUndefined(options.clearAlpha)) {
+    next = { ...next, clearAlpha: options.clearAlpha };
+  }
+  return next;
+};
+
 const buildPassInputFull = (
   scene: SceneGraphInput,
   camera: CameraInput,
@@ -253,16 +255,13 @@ const buildPassInputFull = (
   if (Predicate.isNotUndefined(options.lights)) {
     out = { ...out, lights: options.lights };
   }
+  if (Predicate.isNotUndefined(options.shadowCasters)) {
+    out = { ...out, shadowCasters: options.shadowCasters };
+  }
   if (Predicate.isNotUndefined(options.textures)) {
     out = { ...out, textures: options.textures };
   }
-  if (Predicate.isNotUndefined(options.clearColor)) {
-    out = { ...out, clearColor: options.clearColor };
-  }
-  if (Predicate.isNotUndefined(options.clearAlpha)) {
-    out = { ...out, clearAlpha: options.clearAlpha };
-  }
-  return out;
+  return withPassClearOptions(out, options);
 };
 
 export const tslPass = (
@@ -275,7 +274,7 @@ export const tslPass = (
   const state = new PassNodeState(id, options);
   const sceneInput = buildPassInputFull(scene, camera, options);
   const node: PassGraphNode = {
-    ...tslExpr({ type: "vec4", ast: state.getTexNode("output").ast }),
+    ...resolveVec4TslExpr(state.getTexNode("output")),
     id,
     kind: "scene-pass",
     scene,
@@ -313,8 +312,6 @@ export const tslPass = (
   return node;
 };
 
-const isGraphProbe = (val: unknown): val is GraphNodeProbe => Predicate.isObject(val);
-
 const isRenderStatsObj = (val: unknown): val is RenderStats =>
   Predicate.isObject(val) &&
   Predicate.isNumber(val["frame"]) &&
@@ -322,79 +319,6 @@ const isRenderStatsObj = (val: unknown): val is RenderStats =>
   Predicate.isNumber(val["triangles"]) &&
   Predicate.isNumber(val["instances"]) &&
   Predicate.isString(val["backend"]);
-
-const isAstOrStmtObj = (val: unknown): val is Readonly<Record<string, unknown>> =>
-  Predicate.isObject(val) && ("op" in val || "kind" in val || "body" in val);
-
-const emitAstNodeOwners = (
-  ast: Readonly<Record<string, unknown>>,
-  visitGraph: (candidate: unknown) => void,
-): void => {
-  visitGraph(lookupAstOwner(ast));
-  if (Predicate.isString(ast["name"])) {
-    visitGraph(lookupTexNameOwner(ast["name"]));
-  }
-};
-
-const walkAstTree = (
-  raw: unknown,
-  step: (node: Readonly<Record<string, unknown>>) => boolean,
-  visitGraph: (candidate: unknown) => void,
-): void => {
-  if (EffArray.isArray(raw)) {
-    for (const item of raw) {
-      walkAstTree(item, step, visitGraph);
-    }
-    return;
-  }
-  if (!isAstOrStmtObj(raw) || !step(raw)) {
-    return;
-  }
-  emitAstNodeOwners(raw, visitGraph);
-  for (const val of EffRecord.values(raw)) {
-    if (EffArray.isArray(val) || isAstOrStmtObj(val)) {
-      walkAstTree(val, step, visitGraph);
-    }
-  }
-};
-
-const visitProbeEdges = (
-  item: GraphNodeProbe,
-  visit: (node: unknown) => void,
-  markAst: (ast: Readonly<Record<string, unknown>>) => boolean,
-): void => {
-  visit(item.source);
-  visit(item.depthNode);
-  visit(item.normalNode);
-  walkAstTree(item.ast, markAst, visit);
-  walkAstTree(item.statements, markAst, visit);
-};
-
-const collectGraphUpdaters = (root: unknown): readonly NodeUpdaterFn[] => {
-  const out: NodeUpdaterFn[] = [];
-  const seen = new Set<unknown>();
-  const seenAst = new Set<object>();
-  const markAst = (ast: Readonly<Record<string, unknown>>): boolean => {
-    if (seenAst.has(ast)) {
-      return false;
-    }
-    seenAst.add(ast);
-    return true;
-  };
-  const visit = (item: unknown): void => {
-    if (!isGraphProbe(item) || seen.has(item)) {
-      return;
-    }
-    seen.add(item);
-    visitProbeEdges(item, visit, markAst);
-    if (Predicate.isFunction(item.updateBefore)) {
-      const fn = item.updateBefore;
-      out.push((frame) => fn(frame));
-    }
-  };
-  visit(root);
-  return out;
-};
 
 const makeQuadMatCache = (): Readonly<{
   resolve: (outputNode: unknown, transform: boolean) => NodeMaterialHandle;
@@ -469,7 +393,8 @@ export const createRenderPipeline = (
       const updaters = collectGraphUpdaters(handle.outputNode);
       const lastStats = yield* runPipelineSteps(frame, updaters);
       const outMat = quadCache.resolve(handle.outputNode, handle.outputColorTransform);
-      yield* renderer.renderFullscreenQuad(Option.getOrNull(Option.none()), outMat);
+      const activeTarget = yield* renderer.getRenderTarget;
+      yield* renderer.renderFullscreenQuad(Option.getOrNull(activeTarget), outMat);
       return { ...lastStats, frame: frameId, drawCalls: lastStats.drawCalls + ONE };
     }),
     dispose: (): void => {

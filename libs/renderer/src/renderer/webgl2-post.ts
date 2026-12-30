@@ -1,53 +1,52 @@
-import { FOUR, ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber, Option, Predicate } from "effect";
-
-import type {
-  MaterialDescriptor,
-  MaterialInput,
-  MrtAttachmentSpec,
-  RenderTargetHandle,
-} from "#/types.ts";
 
 import {
   collectSceneDrawItems,
   collectShadowPassPlan,
-  normalizeMaterialInput,
   resolveDrawIndexRangeCount,
   resolvePrimitiveDivisor,
   shouldRunShadowPass,
 } from "./backend-shared.ts";
-import type { RendererRuntimeState, SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
+import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
+import { resolveCombinedShadowNode, resolveEffectiveShadowBias } from "./shadow-light-hooks.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-alloc.ts";
-import { runTimedGlPass } from "./webgl2-programs.ts";
-import type { GlExtensions, GlMaterialProgramEntry, GlTimerHost } from "./webgl2-programs.ts";
-import type { WebGl2ResourceTracker } from "./webgl2-resources.ts";
+import {
+  bindGlProgramUserResources,
+  invokeGlMaterialHooks,
+  runTimedGlPass,
+} from "./webgl2-quad.ts";
+import type { GlPassHelperContext } from "./webgl2-quad.ts";
+import type { GlMaterialProgramEntry } from "./webgl2-resources.ts";
 import {
   GL_NULL,
-  applyGlViewportRect,
   applyMaterialGlState,
-  applyMrtAttachmentBlendModes,
-  bindGlResolutionUniform,
   bindGlTransformUniforms,
-  bindGlUserTextures,
-  bindGlUserUniforms,
   resolveGlDepthFunc,
   toGlShadowMatrix,
 } from "./webgl2-state.ts";
 import type { ActiveGlShadow } from "./webgl2-state.ts";
 
-export { collectEnabledPasses, readGlPixelsOptionalRegion, runGlPostChain } from "./webgl2-fbo.ts";
-export { resolvePendingGlTimers, runTimedGlPass } from "./webgl2-programs.ts";
-export type { PendingGlTimerQuery } from "./webgl2-programs.ts";
-
-/** @hime5 effect-three.renderer.webgl2-post.ctx */
-export interface GlPassHelperContext extends GlTimerHost {
-  readonly tracker: WebGl2ResourceTracker;
-  readonly state: RendererRuntimeState;
-  readonly extensions: GlExtensions;
-  readonly getSize: () => Readonly<{ width: number; height: number }>;
-  readonly presentToCanvasTarget: () => void;
-}
+export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
+export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
+export {
+  bindGlProgramUserResources,
+  bindGlSceneFramebuffer,
+  collectEnabledPasses,
+  finishGlPostAndPresent,
+  invokeGlMaterialHooks,
+  readGlPixelsOptionalRegion,
+  readGlRtPixels,
+  resolvePendingGlTimers,
+  runGlFullscreenQuad,
+  runTimedGlPass,
+} from "./webgl2-quad.ts";
+export type {
+  GlBoundSceneTarget,
+  GlPassHelperContext,
+  PendingGlTimerQuery,
+} from "./webgl2-quad.ts";
 
 /** @hime5 effect-three.renderer.webgl2-post.shadow-result */
 export interface GlShadowRunResult {
@@ -55,30 +54,11 @@ export interface GlShadowRunResult {
   readonly customShadowNode: ShadowPassEntry["customShadowNode"];
 }
 
-export const invokeGlMaterialHooks = (
-  entry: GlMaterialProgramEntry,
-  material: MaterialDescriptor,
-  spec: Readonly<{ object: unknown; frameId: number }>,
-): void => {
-  for (const upd of entry.onObjectUpdates) {
-    upd(spec);
-  }
-  if (Option.isSome(material.hooks.onBeforeDraw)) {
-    material.hooks.onBeforeDraw.value({ object: spec.object, frameId: spec.frameId });
-  }
-};
-
-export const bindGlProgramUserResources = (
-  ctx: GlPassHelperContext,
-  entry: GlMaterialProgramEntry,
-): void => {
-  bindGlUserUniforms(ctx.gl, entry.program, entry.userUniforms);
-  bindGlUserTextures(ctx.gl, entry.program, {
-    textures: entry.userTextures,
-    resolveTexture: (raw) => ctx.tracker.resolveAnyTexture(raw),
-    whiteTexture: ctx.tracker.getWhiteTexture(),
-  });
-};
+/** @hime5 effect-three.renderer.webgl2-post.ready-shadow */
+interface ReadyGlShadowEntry {
+  readonly entry: ShadowPassEntry;
+  readonly active: ActiveGlShadow;
+}
 
 const drawElementsRange = (
   gl: WebGL2RenderingContext,
@@ -301,7 +281,23 @@ const renderSingleGlShadow = (
     compareFunc: resolveShadowCompare(ctx.gl, entry),
     mapWidth: rtGl.value.width,
     mapHeight: rtGl.value.height,
+    bias: resolveEffectiveShadowBias(entry),
   });
+};
+
+const finalizeGlShadowResult = (ready: readonly ReadyGlShadowEntry[]): GlShadowRunResult => {
+  const primary = ready[ZERO];
+  if (Predicate.isUndefined(primary)) {
+    return { activeShadow: Option.none(), customShadowNode: Option.none() };
+  }
+  const entries: ShadowPassEntry[] = [];
+  for (const item of ready) {
+    entries.push(item.entry);
+  }
+  return {
+    activeShadow: Option.some(primary.active),
+    customShadowNode: resolveCombinedShadowNode(entries),
+  };
 };
 
 export const runGlShadowPasses = (
@@ -311,165 +307,15 @@ export const runGlShadowPasses = (
   if (!shouldRunShadowPass(ctx.state, input)) {
     return { activeShadow: Option.none(), customShadowNode: Option.none() };
   }
-  let result: GlShadowRunResult = { activeShadow: Option.none(), customShadowNode: Option.none() };
+  const ready: ReadyGlShadowEntry[] = [];
   for (const entry of collectShadowPassPlan(input.lights, input.shadowCasters, {
     store: ctx.state.shadowTargets,
     depthMode: "webgl-neg-one-to-one",
   })) {
     const rendered = renderSingleGlShadow(ctx, entry, { input, glMatrix: toGlShadowMatrix(entry) });
-    if (Option.isNone(result.activeShadow) && Option.isSome(rendered)) {
-      result = { activeShadow: rendered, customShadowNode: entry.customShadowNode };
+    if (Option.isSome(rendered)) {
+      ready.push({ entry, active: rendered.value });
     }
   }
-  return result;
-};
-
-const setQuadUniform1f = (
-  gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  spec: Readonly<{ name: string; value: number }>,
-): void => {
-  const loc = gl.getUniformLocation(program, spec.name);
-  if (Predicate.isNotNull(loc)) {
-    gl.uniform1f(loc, spec.value);
-  }
-};
-
-const bindQuadWhiteSampler = (ctx: GlPassHelperContext, program: WebGLProgram): void => {
-  const albLoc = ctx.gl.getUniformLocation(program, "uAlbedoMap");
-  if (Predicate.isNotNull(albLoc)) {
-    ctx.gl.uniform1i(albLoc, ZERO);
-  }
-  const white = ctx.tracker.getWhiteTexture();
-  if (Option.isSome(white)) {
-    ctx.gl.activeTexture(ctx.gl.TEXTURE0);
-    ctx.gl.bindTexture(ctx.gl.TEXTURE_2D, white.value);
-  }
-};
-
-const bindQuadBaseUniforms = (
-  ctx: GlPassHelperContext,
-  program: WebGLProgram,
-  spec: Readonly<{
-    material: MaterialDescriptor;
-    dims: Readonly<{ width: number; height: number }>;
-  }>,
-): void => {
-  const colLoc = ctx.gl.getUniformLocation(program, "uBaseColor");
-  if (Predicate.isNotNull(colLoc)) {
-    ctx.gl.uniform3f(
-      colLoc,
-      spec.material.color.red,
-      spec.material.color.green,
-      spec.material.color.blue,
-    );
-  }
-  setQuadUniform1f(ctx.gl, program, { name: "uOpacity", value: spec.material.opacity });
-  setQuadUniform1f(ctx.gl, program, {
-    name: "uExposure",
-    value: ctx.state.getToneMappingExposure(),
-  });
-  setQuadUniform1f(ctx.gl, program, { name: "uHasAlbedoMap", value: ZERO });
-  bindQuadWhiteSampler(ctx, program);
-  bindGlResolutionUniform(ctx.gl, program, spec.dims);
-};
-
-const resolveQuadTarget = (
-  ctx: GlPassHelperContext,
-  target: RenderTargetHandle | null,
-): Readonly<{
-  fbo: WebGLFramebuffer | null;
-  dims: Readonly<{ width: number; height: number }>;
-  drawBuffers: readonly number[];
-  attachments: readonly MrtAttachmentSpec[];
-}> => {
-  if (Predicate.isNotNull(target)) {
-    const rtGl = ctx.tracker.ensureRenderTarget(target);
-    if (Option.isSome(rtGl)) {
-      return {
-        fbo: rtGl.value.framebuffer,
-        dims: { width: rtGl.value.width, height: rtGl.value.height },
-        drawBuffers: rtGl.value.drawBuffers,
-        attachments: rtGl.value.attachments,
-      };
-    }
-  }
-  return { fbo: GL_NULL, dims: ctx.getSize(), drawBuffers: [], attachments: [] };
-};
-
-const setupQuadPipelineState = (
-  ctx: GlPassHelperContext,
-  dest: ReturnType<typeof resolveQuadTarget>,
-  material: MaterialDescriptor,
-): void => {
-  ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, dest.fbo);
-  if (dest.drawBuffers.length > ZERO) {
-    ctx.gl.drawBuffers(dest.drawBuffers);
-  }
-  applyGlViewportRect(ctx.gl, ctx.state.getActiveViewport(), dest.dims);
-  applyMaterialGlState(ctx.gl, {
-    ...material,
-    depthTest: false,
-    depthWrite: false,
-    side: "double",
-  });
-  applyMrtAttachmentBlendModes(ctx.gl, ctx.extensions.drawBuffersIndexed, {
-    material,
-    attachments: dest.attachments,
-  });
-};
-
-const drawFsQuadPass = (
-  ctx: GlPassHelperContext,
-  spec: Readonly<{
-    dest: ReturnType<typeof resolveQuadTarget>;
-    material: MaterialDescriptor;
-    progEntry: GlMaterialProgramEntry;
-    fsVao: WebGLVertexArrayObject;
-  }>,
-): void => {
-  setupQuadPipelineState(ctx, spec.dest, spec.material);
-  ctx.gl.useProgram(spec.progEntry.program);
-  bindQuadBaseUniforms(ctx, spec.progEntry.program, {
-    material: spec.material,
-    dims: spec.dest.dims,
-  });
-  bindGlProgramUserResources(ctx, spec.progEntry);
-  ctx.gl.bindVertexArray(spec.fsVao);
-  ctx.gl.drawArrays(ctx.gl.TRIANGLES, ZERO, THREE);
-  ctx.gl.bindVertexArray(GL_NULL);
-};
-
-export const runGlFullscreenQuad = (
-  ctx: GlPassHelperContext,
-  target: RenderTargetHandle | null,
-  materialInput: MaterialInput,
-): void => {
-  const fsVao = ctx.tracker.getFullscreenVao();
-  const dest = resolveQuadTarget(ctx, target);
-  const material = normalizeMaterialInput(materialInput);
-  const progEntry = ctx.tracker.getMaterialProgram({
-    material,
-    toneMapping: ctx.state.getToneMapping(),
-    layout: { key: "", extras: [] },
-    mrtAttachmentCount: Math.max(ONE, dest.drawBuffers.length),
-    fullscreenQuad: true,
-  });
-  if (Option.isNone(fsVao) || Option.isNone(progEntry)) {
-    return;
-  }
-  invokeGlMaterialHooks(progEntry.value, material, {
-    object: materialInput,
-    frameId: ctx.state.getFrameId(),
-  });
-  runTimedGlPass(
-    ctx,
-    { name: "fullscreen-quad", width: dest.dims.width, height: dest.dims.height },
-    () => {
-      drawFsQuadPass(ctx, { dest, material, progEntry: progEntry.value, fsVao: fsVao.value });
-    },
-  );
-  if (Predicate.isNull(target)) {
-    ctx.presentToCanvasTarget();
-  }
+  return finalizeGlShadowResult(ready);
 };

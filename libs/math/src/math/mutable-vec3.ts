@@ -30,6 +30,7 @@ export interface MutableVec3 {
   readonly copy: (source: Vec3) => MutableVec3;
   readonly clone: () => MutableVec3;
   readonly add: (other: Vec3) => MutableVec3;
+  readonly addScalar: (scalar: number) => MutableVec3;
   readonly sub: (other: Vec3) => MutableVec3;
   readonly subVectors: (first: Vec3, second: Vec3) => MutableVec3;
   readonly addScaledVector: (other: Vec3, scale: number) => MutableVec3;
@@ -125,6 +126,13 @@ class MutableVec3Impl implements MutableVec3 {
     this.x += other.x;
     this.y += other.y;
     this.zz += other.zz;
+    return this;
+  }
+
+  public addScalar(scalar: number): MutableVec3 {
+    this.x += scalar;
+    this.y += scalar;
+    this.zz += scalar;
     return this;
   }
 

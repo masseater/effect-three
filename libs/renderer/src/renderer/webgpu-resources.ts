@@ -12,24 +12,13 @@ import type {
 
 import { isTextureHandle, normalizeTextureInput } from "./backend-shared.ts";
 import type {
+  ViewportTextureKind,
   WebGpuBufferLike,
   WebGpuDeviceLike,
   WebGpuPipelineLike,
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import {
-  buildCustomGpuRt,
-  createColorAndDepthTextures,
-  createFallbackTextureByKind,
-  createGpuSamplerForDescriptor,
-  makeDisposedRtStub,
-} from "./webgpu-acquire.ts";
-import type {
-  ComputePipelineStore,
-  GpuCustomRenderTarget,
-  GpuRenderTargets,
-} from "./webgpu-acquire.ts";
 import {
   alignBufferSize,
   allocSizedBufByKind,
@@ -42,22 +31,33 @@ import type { TrackedGpuTex } from "./webgpu-ops.ts";
 import {
   compileMainGpuPipeline,
   compileShadowGpuPipeline,
-  createBuiltinGpuSampler,
-  destroyAll,
-  finishTexHandleUpdate,
-  hookDisposeOnce,
   pipelineCacheKey,
-  samplerCacheKey,
   shadowPipelineCacheKey,
 } from "./webgpu-pipelines.ts";
 import type {
-  BuiltinGpuSamplerKind,
   CachedGpuPipeline,
   CachedShadowPipeline,
   GpuPipelineRequest,
   GpuShadowPipelineRequest,
   GpuUserTextureKind,
 } from "./webgpu-pipelines.ts";
+import {
+  createBuiltinGpuSampler,
+  createFallbackTextureByKind,
+  createGpuSamplerForDescriptor,
+  createWebGpuRtStore,
+  destroyAll,
+  finishTexHandleUpdate,
+  hookDisposeOnce,
+  samplerCacheKey,
+} from "./webgpu-rt-store.ts";
+import type {
+  BuiltinGpuSamplerKind,
+  ComputePipelineStore,
+  GpuCustomRenderTarget,
+  GpuRenderTargets,
+  WebGpuRtStore,
+} from "./webgpu-rt-store.ts";
 import {
   createGpuTextureWithMeta,
   resolveGpuMipCount,
@@ -96,6 +96,11 @@ export interface WebGpuResourceTracker {
     format: WebGpuTextureFormat,
   ) => GpuRenderTargets;
   readonly ensureRenderTarget: (rt: RenderTargetHandle) => GpuCustomRenderTarget;
+  readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
+  readonly setViewportTextures: (
+    color: Option.Option<WebGpuTextureLike>,
+    depth: Option.Option<WebGpuTextureLike>,
+  ) => void;
   readonly dispose: () => void;
 }
 
@@ -112,12 +117,11 @@ class GpuResourcePool implements WebGpuResourceTracker {
   readonly #texById = new Map<string, WebGpuTextureLike>();
   readonly #samplers = new Map<string, object>();
   readonly #fallbacks = new Map<string, WebGpuTextureLike>();
-  readonly #customRts = new Map<string, GpuCustomRenderTarget>();
   readonly #renderedShadows = new Set<string>();
   readonly #hooked = new WeakSet<object>();
   readonly #uniforms = new Map<string, SizedGpuBuf>();
   readonly #instBufs = new Map<string, SizedGpuBuf>();
-  #targets: Option.Option<GpuRenderTargets> = Option.none();
+  readonly #rtStore: WebGpuRtStore;
 
   public constructor(device: WebGpuDeviceLike) {
     this.#device = device;
@@ -127,6 +131,19 @@ class GpuResourcePool implements WebGpuResourceTracker {
         this.#computePipes.set(key, pipe);
       },
     };
+    this.#rtStore = createWebGpuRtStore(device, {
+      onBindTexId: (key, tex) => {
+        this.#texById.set(key, tex);
+      },
+      onUnbindTexId: (key, tex) => {
+        if (this.#texById.get(key) === tex) {
+          this.#texById.delete(key);
+        }
+      },
+      onHookDispose: (rt, onDispose) => {
+        hookDisposeOnce(this.#hooked, rt, onDispose);
+      },
+    });
   }
 
   #replaceBuffer(oldBuf: WebGpuBufferLike, nextBuf: WebGpuBufferLike): void {
@@ -290,6 +307,10 @@ class GpuResourcePool implements WebGpuResourceTracker {
     desc: TextureDescriptor,
     minMips: number | undefined,
   ): WebGpuTextureLike {
+    const rtTex = this.#rtStore.getRtTextureById(desc.id);
+    if (Predicate.isNotUndefined(rtTex)) {
+      return rtTex;
+    }
     const byId = this.#texById.get(desc.id);
     if (Predicate.isNotUndefined(byId) && !isTextureHandle(input)) {
       return byId;
@@ -361,108 +382,30 @@ class GpuResourcePool implements WebGpuResourceTracker {
 
   public readonly isShadowRendered = (id: string): boolean => this.#renderedShadows.has(id);
 
-  public ensureTargets(
+  public readonly ensureTargets = (
     width: number,
     height: number,
     format: WebGpuTextureFormat,
-  ): GpuRenderTargets {
-    if (
-      Option.isSome(this.#targets) &&
-      this.#targets.value.width === width &&
-      this.#targets.value.height === height &&
-      this.#targets.value.format === format
-    ) {
-      return this.#targets.value;
-    }
-    if (Option.isSome(this.#targets)) {
-      this.#targets.value.colorTexture.destroy();
-      this.#targets.value.depthTexture.destroy();
-    }
-    const created = createColorAndDepthTextures(this.#device, { width, height, format });
-    this.#targets = Option.some(created);
-    return created;
-  }
+  ): GpuRenderTargets => this.#rtStore.ensureTargets(width, height, format);
 
-  #registerRtColor(rt: RenderTargetHandle, entry: GpuCustomRenderTarget): void {
-    const first = entry.colorTextures[ZERO];
-    if (Predicate.isNotUndefined(first)) {
-      this.#texById.set(rt.id, first);
-      this.#texById.set(`${rt.id}-color`, first);
-    }
-    for (let idx = ZERO; idx < rt.attachments.length; idx += ONE) {
-      const att = rt.attachments[idx];
-      const tex = entry.colorTextures[idx];
-      if (Predicate.isNotUndefined(att) && Predicate.isNotUndefined(tex)) {
-        this.#texById.set(`${rt.id}-${att.name}`, tex);
-      }
-    }
-  }
+  public readonly ensureRenderTarget = (rt: RenderTargetHandle): GpuCustomRenderTarget =>
+    this.#rtStore.ensureRenderTarget(rt);
 
-  #registerRt(rt: RenderTargetHandle, entry: GpuCustomRenderTarget): void {
-    this.#registerRtColor(rt, entry);
-    if (Option.isSome(entry.depthTexture)) {
-      this.#texById.set(`${rt.id}-depth`, entry.depthTexture.value);
-      if (Option.isSome(rt.depthTexture)) {
-        this.#texById.set(rt.depthTexture.value.id, entry.depthTexture.value);
-      }
-    }
-  }
+  public readonly getViewportTexture = (
+    kind: ViewportTextureKind,
+  ): Option.Option<WebGpuTextureLike> => this.#rtStore.getViewportTexture(kind);
 
-  #clearRtTexIds(existing: GpuCustomRenderTarget): void {
-    for (const key of existing.registeredIds) {
-      const mapped = this.#texById.get(key);
-      const isCol = Predicate.isNotUndefined(mapped) && existing.colorTextures.includes(mapped);
-      const isDep = Option.isSome(existing.depthTexture) && mapped === existing.depthTexture.value;
-      if (isCol || isDep) {
-        this.#texById.delete(key);
-      }
-    }
-  }
-
-  #releaseRenderTarget(id: string): void {
-    const existing = this.#customRts.get(id);
-    if (Predicate.isUndefined(existing)) {
-      return;
-    }
-    this.#clearRtTexIds(existing);
-    existing.destroy();
-    this.#customRts.delete(id);
-  }
-
-  #createAndRegisterRt(rt: RenderTargetHandle): GpuCustomRenderTarget {
-    this.#releaseRenderTarget(rt.id);
-    const created = buildCustomGpuRt(this.#device, rt);
-    this.#registerRt(rt, created);
-    this.#customRts.set(rt.id, created);
-    hookDisposeOnce(this.#hooked, rt, () => {
-      this.#releaseRenderTarget(rt.id);
-    });
-    return created;
-  }
-
-  public ensureRenderTarget(rt: RenderTargetHandle): GpuCustomRenderTarget {
-    if (rt.disposed) {
-      this.#releaseRenderTarget(rt.id);
-      return makeDisposedRtStub(rt);
-    }
-    const existing = this.#customRts.get(rt.id);
-    if (
-      Predicate.isNotUndefined(existing) &&
-      !existing.isDestroyed() &&
-      existing.version === rt.version &&
-      existing.width === rt.width &&
-      existing.height === rt.height
-    ) {
-      return existing;
-    }
-    return this.#createAndRegisterRt(rt);
-  }
+  public readonly setViewportTextures = (
+    color: Option.Option<WebGpuTextureLike>,
+    depth: Option.Option<WebGpuTextureLike>,
+  ): void => {
+    this.#rtStore.setViewportTextures(color, depth);
+  };
 
   #clearCaches(): void {
     for (const col of [
       this.#liveBuffers,
       this.#liveTextures,
-      this.#customRts,
       this.#uniforms,
       this.#instBufs,
       this.#fallbacks,
@@ -480,12 +423,7 @@ class GpuResourcePool implements WebGpuResourceTracker {
   public dispose(): void {
     destroyAll(this.#liveBuffers);
     destroyAll(this.#liveTextures);
-    destroyAll(this.#customRts.values());
-    if (Option.isSome(this.#targets)) {
-      this.#targets.value.colorTexture.destroy();
-      this.#targets.value.depthTexture.destroy();
-      this.#targets = Option.none();
-    }
+    this.#rtStore.dispose();
     this.#clearCaches();
   }
 }

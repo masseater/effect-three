@@ -12,31 +12,15 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import {
-  isTextureHandle,
-  normalizeTextureInput,
-  registerRenderTargetDisposeListener,
-} from "./backend-shared.ts";
+import { isTextureHandle, normalizeTextureInput } from "./backend-shared.ts";
 import { compileMaterialShaders } from "./material-shaders.ts";
 import type { CompiledMaterialShaders } from "./material-shaders.ts";
 import type { PrewarmController } from "./prewarm.ts";
 import { forEachSyncedExtra } from "./vertex-layout.ts";
 import type { VertexLayoutSchema } from "./vertex-layout.ts";
 import {
-  allocPostPair,
-  buildCustomGlRt,
-  deleteCustomGlRt,
-  deleteOffscreenTarget,
-  syncGlBaseBuffers,
-  syncGlExtraRanges,
-  uploadVaoBuffers,
-} from "./webgl2-alloc.ts";
-import type { GlCustomRenderTarget, GlPostTargets, GlVaoEntry } from "./webgl2-alloc.ts";
-import {
-  buildFullscreenVao,
   buildGlMatShaderSpec,
   clearTextureUpdateFlags,
-  createWhiteGlTex,
   deleteGlResourceHandles,
   glMaterialProgramKey,
   glShadowProgramKey,
@@ -56,8 +40,14 @@ import type {
   GlMaterialProgramReq,
   TrackedGlTexEntry,
 } from "./webgl2-programs.ts";
+import {
+  GlRtTargetStore,
+  syncGlBaseBuffers,
+  syncGlExtraRanges,
+  uploadVaoBuffers,
+} from "./webgl2-rt-store.ts";
+import type { GlCustomRenderTarget, GlPostTargets, GlVaoEntry } from "./webgl2-rt-store.ts";
 
-export type { GlPostTargets } from "./webgl2-alloc.ts";
 export type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-programs.ts";
 
 /** @hime5 effect-three.renderer.webgl2-res.tracker-opts */
@@ -83,6 +73,10 @@ export interface WebGl2ResourceTracker {
   readonly getTexture: (input: TextureInput) => Option.Option<WebGLTexture>;
   readonly initTexture: (input: TextureInput) => Option.Option<WebGLTexture>;
   readonly resolveAnyTexture: (raw: unknown) => Option.Option<WebGLTexture>;
+  readonly setViewportTextures: (
+    color: Option.Option<WebGLTexture>,
+    depth: Option.Option<WebGLTexture>,
+  ) => void;
   readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly getWhiteTexture: () => Option.Option<WebGLTexture>;
   readonly getFullscreenVao: () => Option.Option<WebGLVertexArrayObject>;
@@ -107,14 +101,20 @@ class GlResourcePool implements WebGl2ResourceTracker {
   readonly #geoms = new WeakMap<object, GlVaoEntry>();
   readonly #texMap = new WeakMap<object, TrackedGlTexEntry>();
   readonly #texById = new Map<string, WebGLTexture>();
-  readonly #customRts = new Map<string, GlCustomRenderTarget>();
-  #whiteTex: Option.Option<WebGLTexture> = Option.none();
-  #fsVao: Option.Option<WebGLVertexArrayObject> = Option.none();
-  #instBuf: Option.Option<WebGLBuffer> = Option.none();
-  #postTargets: Option.Option<GlPostTargets> = Option.none();
+  readonly #rtStore: GlRtTargetStore;
 
   public constructor(gl: WebGL2RenderingContext, opts?: WebGl2TrackerOptions) {
     this.#gl = gl;
+    this.#rtStore = new GlRtTargetStore(gl, {
+      register: (id, tex): void => {
+        this.#texById.set(id, tex);
+      },
+      removeIfMatch: (id, tex): void => {
+        if (this.#texById.get(id) === tex) {
+          this.#texById.delete(id);
+        }
+      },
+    });
     if (Predicate.isNotUndefined(opts)) {
       this.#extensions = opts.extensions;
       this.#prewarm = opts.prewarm;
@@ -248,14 +248,7 @@ class GlResourcePool implements WebGl2ResourceTracker {
   }
 
   public getInstanceMatrixBuffer(): Option.Option<WebGLBuffer> {
-    if (Option.isNone(this.#instBuf)) {
-      const buf = this.#gl.createBuffer();
-      if (Predicate.isNotNull(buf)) {
-        this.#buffers.push(buf);
-        this.#instBuf = Option.some(buf);
-      }
-    }
-    return this.#instBuf;
+    return this.#rtStore.getInstanceMatrixBuffer();
   }
 
   #deleteTrackedTex(input: object, entry: TrackedGlTexEntry): void {
@@ -324,13 +317,16 @@ class GlResourcePool implements WebGl2ResourceTracker {
     return this.#createTrackedTex(input);
   }
 
-  public initTexture(input: TextureInput): Option.Option<WebGLTexture> {
-    const cached = this.#texMap.get(input);
-    if (!isTextureHandle(input)) {
-      return this.#initDescriptorTex(input, cached);
-    }
+  #initHandleTex(
+    input: TextureHandleLike,
+    cached?: TrackedGlTexEntry,
+  ): Option.Option<WebGLTexture> {
     if (Predicate.isNotUndefined(cached)) {
       return this.#syncHandleTex(input, cached);
+    }
+    const rtTex = this.#rtStore.lookupRtTexById(input.id);
+    if (Option.isSome(rtTex)) {
+      return rtTex;
     }
     if (input.disposed) {
       return Option.none();
@@ -338,11 +334,32 @@ class GlResourcePool implements WebGl2ResourceTracker {
     return this.#createTrackedTex(input);
   }
 
+  public initTexture(input: TextureInput): Option.Option<WebGLTexture> {
+    const cached = this.#texMap.get(input);
+    if (!isTextureHandle(input)) {
+      return this.#initDescriptorTex(input, cached);
+    }
+    return this.#initHandleTex(input, cached);
+  }
+
   public getTexture(input: TextureInput): Option.Option<WebGLTexture> {
     return this.initTexture(input);
   }
 
+  public setViewportTextures(
+    color: Option.Option<WebGLTexture>,
+    depth: Option.Option<WebGLTexture>,
+  ): void {
+    this.#rtStore.setViewportTextures(color, depth);
+  }
+
   public resolveAnyTexture(raw: unknown): Option.Option<WebGLTexture> {
+    if (raw === "tsl_viewport_depth_texture") {
+      return this.#rtStore.getViewportTexture("depth");
+    }
+    if (raw === "tsl_viewport_texture") {
+      return this.#rtStore.getViewportTexture("color");
+    }
     return resolveGlRawTexture(raw, {
       byId: (id) => Option.fromUndefinedOr(this.#texById.get(id)),
       fromRt: (rt) =>
@@ -365,91 +382,19 @@ class GlResourcePool implements WebGl2ResourceTracker {
   }
 
   public getWhiteTexture(): Option.Option<WebGLTexture> {
-    if (Option.isNone(this.#whiteTex)) {
-      const created = createWhiteGlTex(this.#gl);
-      if (Option.isSome(created)) {
-        this.#textures.add(created.value);
-        this.#whiteTex = created;
-      }
-    }
-    return this.#whiteTex;
+    return this.#rtStore.getWhiteTexture();
   }
 
   public getFullscreenVao(): Option.Option<WebGLVertexArrayObject> {
-    if (Option.isNone(this.#fsVao)) {
-      const created = buildFullscreenVao(this.#gl);
-      if (Option.isSome(created)) {
-        this.#vaos.push(created.value.vao);
-        this.#buffers.push(created.value.buf);
-        this.#fsVao = Option.some(created.value.vao);
-      }
-    }
-    return this.#fsVao;
+    return this.#rtStore.getFullscreenVao();
   }
 
   public ensurePostTargets(width: number, height: number): Option.Option<GlPostTargets> {
-    if (
-      Option.isSome(this.#postTargets) &&
-      this.#postTargets.value.width === width &&
-      this.#postTargets.value.height === height
-    ) {
-      return this.#postTargets;
-    }
-    const next = allocPostPair(this.#gl, width, height);
-    if (Option.isSome(next)) {
-      if (Option.isSome(this.#postTargets)) {
-        deleteOffscreenTarget(this.#gl, this.#postTargets.value.scene);
-        deleteOffscreenTarget(this.#gl, this.#postTargets.value.ping);
-      }
-      this.#postTargets = next;
-    }
-    return this.#postTargets;
-  }
-
-  #releaseRenderTarget(id: string): void {
-    const existing = this.#customRts.get(id);
-    if (Predicate.isUndefined(existing)) {
-      return;
-    }
-    for (const [texId, tex] of existing.texIdEntries) {
-      if (this.#texById.get(texId) === tex) {
-        this.#texById.delete(texId);
-      }
-    }
-    deleteCustomGlRt(this.#gl, existing);
-    this.#customRts.delete(id);
-  }
-
-  #buildAndRegisterRt(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
-    this.#releaseRenderTarget(rt.id);
-    const built = buildCustomGlRt(this.#gl, rt);
-    if (Option.isSome(built)) {
-      this.#customRts.set(rt.id, built.value);
-      for (const [texId, tex] of built.value.texIdEntries) {
-        this.#texById.set(texId, tex);
-      }
-      registerRenderTargetDisposeListener(rt, () => {
-        this.#releaseRenderTarget(rt.id);
-      });
-    }
-    return built;
+    return this.#rtStore.ensurePostTargets(width, height);
   }
 
   public ensureRenderTarget(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
-    if (rt.disposed) {
-      this.#releaseRenderTarget(rt.id);
-      return Option.none();
-    }
-    const existing = this.#customRts.get(rt.id);
-    if (
-      Predicate.isNotUndefined(existing) &&
-      existing.version === rt.version &&
-      existing.width === rt.width &&
-      existing.height === rt.height
-    ) {
-      return Option.some(existing);
-    }
-    return this.#buildAndRegisterRt(rt);
+    return this.#rtStore.ensureRenderTarget(rt);
   }
 
   public sweepDisposed(): void {
@@ -471,25 +416,13 @@ class GlResourcePool implements WebGl2ResourceTracker {
       textures: this.#textures,
       programs: this.#programs,
     });
-    if (Option.isSome(this.#postTargets)) {
-      deleteOffscreenTarget(this.#gl, this.#postTargets.value.scene);
-      deleteOffscreenTarget(this.#gl, this.#postTargets.value.ping);
-      this.#postTargets = Option.none();
-    }
-    for (const rt of this.#customRts.values()) {
-      deleteCustomGlRt(this.#gl, rt);
-    }
-    for (const col of [
-      this.#customRts,
-      this.#matProgs,
-      this.#shadowProgs,
-      this.#postProgs,
-      this.#texById,
-      this.#textures,
-      this.#texHandles,
-    ]) {
-      col.clear();
-    }
+    this.#rtStore.dispose();
+    this.#matProgs.clear();
+    this.#shadowProgs.clear();
+    this.#postProgs.clear();
+    this.#texById.clear();
+    this.#textures.clear();
+    this.#texHandles.clear();
   }
 }
 

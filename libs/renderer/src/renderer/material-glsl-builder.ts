@@ -1,4 +1,4 @@
-import { Array as EffArray, Option, String as EffString } from "effect";
+import { Array as EffArray, Option } from "effect";
 
 import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
@@ -13,85 +13,28 @@ import {
   syncMutatedVertLocals,
 } from "./material-shader-slots.ts";
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
-import { emitReferencedAliases } from "./material-tsl-aliases.ts";
-import type { CustomVaryingSpec } from "./material-tsl-aliases.ts";
+import { emitReferencedAliases, hasShaderIdent } from "./material-tsl-aliases.ts";
 import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
-import type { ExtraVertexAttribute } from "./vertex-layout.ts";
+import {
+  emitCustomLightNodeLines,
+  emitVertPostPositionUpdates,
+} from "./material-tsl-light-bindings.ts";
+import {
+  assembleFragCorpus,
+  glslExtraVertInputs,
+  glslFragAttrVaryingLocals,
+  glslModelMatLines,
+  glslVaryingDecls,
+  glslVertVaryingAssignLines,
+} from "./material-tsl-stmts.ts";
 
-/** @hime5 effect-three.renderer.material-glsl.inst-inputs */
-const GLSL_INSTANCE_MATRIX_INPUTS: readonly string[] = [
-  "layout(location = 12) in vec4 aInstMat0;",
-  "layout(location = 13) in vec4 aInstMat1;",
-  "layout(location = 14) in vec4 aInstMat2;",
-  "layout(location = 15) in vec4 aInstMat3;",
-];
-
-export const glslExtraVertInputs = (
-  extras: readonly ExtraVertexAttribute[],
-  hasInstanceMatrix: boolean,
-): readonly string[] => {
-  const out: string[] = [];
-  for (const attr of extras) {
-    out.push(`layout(location = ${String(attr.location)}) in ${attr.glslType} ${attr.name};`);
-  }
-  if (hasInstanceMatrix) {
-    out.push(...GLSL_INSTANCE_MATRIX_INPUTS);
-  }
-  return out;
-};
-
-const glslVaryingName = (item: CustomVaryingSpec): string => {
-  if (item.sourceKind === "attribute") {
-    return `_v_attr_${item.name}`;
-  }
-  return item.name;
-};
-
-export const glslVaryingDecls = (
-  varyings: readonly CustomVaryingSpec[],
-  isOutput: boolean,
-): readonly string[] => {
-  let dir = "in";
-  if (isOutput) {
-    dir = "out";
-  }
-  const out: string[] = [
-    `${dir} vec3 vWorldPos;`,
-    `${dir} vec3 vNormal;`,
-    `${dir} vec2 vUv;`,
-    `${dir} vec3 vLocalPos;`,
-  ];
-  for (const item of varyings) {
-    let qual = "";
-    if (item.isInteger) {
-      qual = "flat ";
-    }
-    out.push(`${qual}${dir} ${item.glslType} ${glslVaryingName(item)};`);
-  }
-  return out;
-};
-
-export const glslVertVaryingAssignLines = (
-  varyings: readonly CustomVaryingSpec[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const item of varyings) {
-    out.push(`  ${glslVaryingName(item)} = ${item.glslSourceExpr};`);
-  }
-  return out;
-};
-
-export const glslFragAttrVaryingLocals = (
-  varyings: readonly CustomVaryingSpec[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const item of varyings) {
-    if (item.sourceKind === "attribute") {
-      out.push(`  ${item.glslType} ${item.name} = ${glslVaryingName(item)};`);
-    }
-  }
-  return out;
-};
+export {
+  glslExtraVertInputs,
+  glslFragAttrVaryingLocals,
+  glslModelMatLines,
+  glslVaryingDecls,
+  glslVertVaryingAssignLines,
+} from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-glsl.shadow-helper */
 const GLSL_SHADOW_HELPER: readonly string[] = [
@@ -110,17 +53,6 @@ const GLSL_SHADOW_HELPER: readonly string[] = [
   "  return raw;",
   "}",
 ];
-
-export const glslModelMatLines = (hasInstanceMatrix: boolean): readonly string[] => {
-  if (hasInstanceMatrix) {
-    return [
-      "  mat4 instMat = mat4(aInstMat0, aInstMat1, aInstMat2, aInstMat3);",
-      "  mat4 modelMat = uModelMatrix * instMat;",
-      "  mat3 vertNormMat = mat3(modelMat);",
-    ];
-  }
-  return ["  mat4 modelMat = uModelMatrix;", "  mat3 vertNormMat = uNormalMatrix;"];
-};
 
 const buildGlslFullscreenVertex = (ctx: VertCompileContext): string =>
   EffArray.join(
@@ -156,6 +88,7 @@ const glslVertexHeader = (ctx: VertCompileContext): readonly string[] => [
   "uniform mat3 uNormalMatrix;",
   "uniform mat4 uViewMatrix;",
   "uniform mat4 uProjMatrix;",
+  "uniform mat4 uCameraWorldMatrix;",
   "uniform vec3 uCameraPos;",
   ...glslUserBindingHeader(ctx.resources, "vertex"),
   ...glslVaryingDecls(ctx.resources.varyings, true),
@@ -196,6 +129,7 @@ const buildGlslStandardVertexBody = (
     ...slotLines,
     ...syncMutatedVertLocals(slotLines),
     "  vec4 worldPos = modelMat * vec4(localPos, 1.0);",
+    ...emitVertPostPositionUpdates(corpus, "glsl"),
     ...resolved.statements,
     ...resolved.inlineLines,
     "  vWorldPos = worldPos.xyz;",
@@ -260,9 +194,15 @@ const glslLightLoopContribution = (kind: MaterialKind): readonly string[] => {
   ];
 };
 
-const glslShadowFactorLines = (ctx: FragCompileContext): readonly string[] => {
+const glslShadowFactorLines = (
+  ctx: FragCompileContext,
+  needsShadowFactor: boolean,
+): readonly string[] => {
   if (!ctx.hasShadowMap) {
-    return ["  float shadowFactor = 1.0;"];
+    if (needsShadowFactor) {
+      return ["  float shadowFactor = 1.0;"];
+    }
+    return [];
   }
   const customOpt = compileHookInput(Option.fromUndefinedOr(ctx.customShadowNode), "glsl");
   if (Option.isSome(customOpt)) {
@@ -275,7 +215,6 @@ const glslShadowFactorLines = (ctx: FragCompileContext): readonly string[] => {
 };
 
 const glslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
-  ...glslShadowFactorLines(ctx),
   "  vec3 norm = normalize(vNormal);",
   "  vec3 viewDir = normalize(uCameraPos - vWorldPos);",
   "  float rough = clamp(uRoughness, 0.045, 1.0);",
@@ -303,6 +242,7 @@ const glslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
   "    vec3 lightDir = dirDist.xyz;",
   "    float nDotL = max(dot(norm, lightDir), 0.0);",
   "    float atten = evalLightAtten(posType, colorInt, dirDecay, spotParams, lightDir, dirDist.w);",
+  ...emitCustomLightNodeLines(ctx.customLightNodes, "glsl"),
   "    float lightShadow = 1.0;",
   "    if (posType.w < 1.5) { lightShadow = shadowFactor; }",
   "    vec3 radiance = colorInt.rgb * atten * lightShadow;",
@@ -348,6 +288,8 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform float uFarPlane;",
   "uniform vec2 uResolution;",
   "uniform mat4 uViewMatrix;",
+  "uniform mat4 uProjMatrix;",
+  "uniform mat4 uCameraWorldMatrix;",
   "uniform vec3 uAmbientColor;",
   "uniform vec3 uHemiSky;",
   "uniform vec3 uHemiGround;",
@@ -420,6 +362,16 @@ const glslToneFinalLine = (material: MaterialDescriptor): string => {
   return "  vec3 finalRgb = linearToSrgbVec(applyToneMap(litColor, uExposure));";
 };
 
+const glslShadowAliasLines = (ctx: FragCompileContext, baseCorpus: string): readonly string[] => {
+  const needsAlias = hasShaderIdent(baseCorpus, "tsl_shadowFactor");
+  const needsFactor = needsAlias || hasShaderIdent(baseCorpus, "shadowFactor");
+  const lines = glslShadowFactorLines(ctx, needsFactor);
+  if (needsAlias) {
+    return [...lines, "  float tsl_shadowFactor = shadowFactor;"];
+  }
+  return lines;
+};
+
 export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   const hook = resolveStageHook(ctx.material.hooks.fragmentNode, "glsl", "fragment");
   if (Option.isSome(hook.fullOverride)) {
@@ -429,19 +381,24 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   const litLines = glslLitBodyLines(ctx);
   const postLines = emitPostLightHookLines(ctx, "glsl");
   const retLines = buildGlslReturnLines(ctx);
-  const corpus = EffArray.join(
-    [...preLines, ...litLines, ...postLines, ...hook.statements, ...hook.inlineLines, ...retLines],
-    "\n",
-  );
-  const needsLightShadowMat = EffString.includes("tsl_lightShadowMatrix")(corpus);
+  const { shadowLines, corpus } = assembleFragCorpus({
+    preLines,
+    litLines,
+    postLines,
+    retLines,
+    hookStmts: hook.statements,
+    hookLines: hook.inlineLines,
+    makeShadowLines: (base) => glslShadowAliasLines(ctx, base),
+  });
   return EffArray.join(
     [
-      ...glslFragmentHeader(ctx, needsLightShadowMat),
+      ...glslFragmentHeader(ctx, hasShaderIdent(corpus, "tsl_lightShadowMatrix")),
       GLSL_PBR_HELPERS,
       emitGlslToneAndSrgbChunk(ctx.toneMapping),
       "void main() {",
       ...glslFragAttrVaryingLocals(ctx.resources.varyings),
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
+      ...shadowLines,
       "  vec4 texSample = texture(uAlbedoMap, vUv);",
       "  vec3 texRgb = mix(vec3(1.0), texSample.rgb, uHasAlbedoMap);",
       "  float texAlpha = mix(1.0, texSample.a, uHasAlbedoMap);",

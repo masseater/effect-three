@@ -14,15 +14,12 @@ import type {
   DrawPrimitiveTopology,
   MaterialDescriptor,
   MrtAttachmentSpec,
-  TextureDescriptor,
-  TextureHandleLike,
   ToneMappingKind,
   TslHookInput,
 } from "#/types.ts";
 
 import { compileMaterialShaders } from "./material-shaders.ts";
 import type { CompiledMaterialShaders, MaterialShaderSpec } from "./material-shaders.ts";
-import { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
 import type { PrewarmController } from "./prewarm.ts";
 import type {
   WebGpuCompareFunction,
@@ -33,6 +30,12 @@ import type {
   WebGpuTextureFormat,
   WebGpuVertexBufferLayout,
 } from "./scene-types.ts";
+import {
+  computeMaterialHooksKey,
+  serializeCustomLightNodesKey,
+  serializeShadowNodeKey,
+} from "./shadow-light-hooks.ts";
+import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { resolveGpuCompareFunc } from "./texture-formats.ts";
 import { extraGpuVertexBuffers } from "./vertex-layout.ts";
 import type { VertexLayoutSchema } from "./vertex-layout.ts";
@@ -52,6 +55,8 @@ export interface GpuPipelineRequest {
   readonly topology: DrawPrimitiveTopology;
   readonly attachments?: readonly MrtAttachmentSpec[];
   readonly sceneFogNode?: TslHookInput;
+  readonly customShadowNode?: TslHookInput;
+  readonly customLightNodes?: readonly CustomLightNodeEntry[];
   readonly prewarm?: PrewarmController;
   readonly hasInstanceMatrix?: boolean;
   readonly hasShadowMap?: boolean;
@@ -83,6 +88,7 @@ export interface CachedGpuPipeline {
 /** @hime5 effect-three.renderer.webgpu-pipe.cached-shadow */
 export interface CachedShadowPipeline {
   readonly pipeline: WebGpuPipelineLike;
+  readonly onObjectUpdates: CompiledMaterialShaders["onObjectUpdates"];
   readonly userUniforms: CompiledMaterialShaders["userUniforms"];
   readonly userTextures: CompiledMaterialShaders["userTextures"];
   readonly hasGroup1: boolean;
@@ -244,6 +250,8 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       req.layout.key,
       serializeMrt(req.attachments),
       computeMaterialHooksKey(material),
+      serializeShadowNodeKey(req.customShadowNode),
+      serializeCustomLightNodesKey(req.customLightNodes),
       String(req.hasInstanceMatrix === true),
       String(req.hasShadowMap === true),
       String(req.fullscreenQuad === true),
@@ -257,25 +265,41 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
 export const shadowPipelineCacheKey = (req: GpuShadowPipelineRequest): string =>
   `shadow:${req.depthFormat}:${req.material.side}:${req.layout.key}:${String(req.hasInstanceMatrix === true)}:${computeMaterialHooksKey(req.material)}`;
 
+const attachOptionalShaderHooks = (
+  initial: MaterialShaderSpec,
+  req: GpuPipelineRequest,
+): MaterialShaderSpec => {
+  let out = initial;
+  if (Predicate.isNotUndefined(req.sceneFogNode)) {
+    out = { ...out, sceneFogNode: req.sceneFogNode };
+  }
+  if (Predicate.isNotUndefined(req.customShadowNode)) {
+    out = { ...out, customShadowNode: req.customShadowNode };
+  }
+  if (Predicate.isNotUndefined(req.customLightNodes) && req.customLightNodes.length > ZERO) {
+    out = { ...out, customLightNodes: req.customLightNodes };
+  }
+  return out;
+};
+
 const buildShaderSpecForGpu = (req: GpuPipelineRequest): MaterialShaderSpec => {
   let mrtCount = ONE;
   if (Predicate.isNotUndefined(req.attachments)) {
     mrtCount = req.attachments.length;
   }
-  const base: MaterialShaderSpec = {
-    material: req.material,
-    toneMapping: req.toneMapping,
-    vertexLayout: req.layout,
-    mrtAttachmentCount: mrtCount,
-    coordinateSystem: "webgpu",
-    hasInstanceMatrix: req.hasInstanceMatrix === true,
-    hasShadowMap: req.hasShadowMap === true,
-    fullscreenQuad: req.fullscreenQuad === true,
-  };
-  if (Predicate.isNotUndefined(req.sceneFogNode)) {
-    return { ...base, sceneFogNode: req.sceneFogNode };
-  }
-  return base;
+  return attachOptionalShaderHooks(
+    {
+      material: req.material,
+      toneMapping: req.toneMapping,
+      vertexLayout: req.layout,
+      mrtAttachmentCount: mrtCount,
+      coordinateSystem: "webgpu",
+      hasInstanceMatrix: req.hasInstanceMatrix === true,
+      hasShadowMap: req.hasShadowMap === true,
+      fullscreenQuad: req.fullscreenQuad === true,
+    },
+    req,
+  );
 };
 
 const toPipelineDescInput = (
@@ -409,79 +433,9 @@ export const compileShadowGpuPipeline = (
   const hasUser = compiled.userUniforms.length > ZERO || compiled.userTextures.length > ZERO;
   return {
     pipeline,
+    onObjectUpdates: compiled.onObjectUpdates,
     userUniforms: compiled.userUniforms,
     userTextures: compiled.userTextures,
     hasGroup1: hasUser && EffString.includes("@group(1)")(wgsl),
   };
-};
-
-export const samplerCacheKey = (desc: TextureDescriptor): string =>
-  `${desc.wrapS}:${desc.wrapT}:${desc.wrapR}:${desc.minFilter}:${desc.magFilter}:${String(desc.anisotropy)}:${desc.format}:${Option.getOrElse(desc.compareFunction, () => "none")}`;
-
-/** @hime5 effect-three.renderer.webgpu-pipe.builtin-sampler-kind */
-export type BuiltinGpuSamplerKind = "default" | "shadow" | "nearest";
-
-export const createBuiltinGpuSampler = (
-  device: WebGpuDeviceLike,
-  kind: BuiltinGpuSamplerKind,
-): object => {
-  if (kind === "shadow") {
-    return device.createSampler({
-      addressModeU: "clamp-to-edge",
-      addressModeV: "clamp-to-edge",
-      magFilter: "linear",
-      minFilter: "linear",
-      compare: "less-equal",
-    });
-  }
-  if (kind === "nearest") {
-    return device.createSampler({
-      addressModeU: "clamp-to-edge",
-      addressModeV: "clamp-to-edge",
-      magFilter: "nearest",
-      minFilter: "nearest",
-      mipmapFilter: "nearest",
-    });
-  }
-  return device.createSampler({
-    addressModeU: "clamp-to-edge",
-    addressModeV: "clamp-to-edge",
-    magFilter: "linear",
-    minFilter: "linear",
-  });
-};
-
-export const hookDisposeOnce = (
-  hooked: Readonly<{ has: (obj: object) => boolean; add: (obj: object) => unknown }>,
-  target: object & Readonly<{ dispose: () => void }>,
-  onDispose: () => void,
-): void => {
-  if (hooked.has(target) || !Object.isExtensible(target)) {
-    return;
-  }
-  hooked.add(target);
-  const prev = target.dispose.bind(target);
-  Object.defineProperty(target, "dispose", {
-    configurable: true,
-    writable: true,
-    value: (): void => {
-      prev();
-      onDispose();
-    },
-  });
-};
-
-export const finishTexHandleUpdate = (handle: TextureHandleLike): void => {
-  if (handle.kind === "array") {
-    handle.clearLayerUpdates();
-    handle.triggerUpdate();
-    return;
-  }
-  handle.needsUpdate = false;
-};
-
-export const destroyAll = (items: Iterable<Readonly<{ destroy: () => void }>>): void => {
-  for (const item of items) {
-    item.destroy();
-  }
 };

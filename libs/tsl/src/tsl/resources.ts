@@ -19,83 +19,12 @@ import type {
   TslVaryingHandle,
 } from "./fluent-types.ts";
 import { tslExpr } from "./fluent.ts";
-import { nextGlobalName, recordStatement } from "./scope-state.ts";
+import { putNameResource, registerAstResource, resolveTextureName } from "./resource-registry.ts";
+import type { TslTextureResourceKind } from "./resource-registry.ts";
+import { attachExprDeps, nextGlobalName, recordStatement } from "./scope-state.ts";
 import type { TslRenderGroup } from "./scope-state.ts";
 
-/** @hime5 effect-three.tsl.resources.tex-kind */
-type TslTextureResourceKind = "texture" | "cube";
-
-/** @hime5 effect-three.tsl.resources.meta */
-export type TslResourceMeta =
-  | Readonly<{
-      kind: "uniform";
-      name: string;
-      type: TslTypeTag;
-      readValue: () => unknown;
-    }>
-  | Readonly<{
-      kind: "uniform-array";
-      name: string;
-      type: TslTypeTag;
-      readLength: () => number;
-      readValue: () => unknown;
-    }>
-  | Readonly<{
-      kind: TslTextureResourceKind;
-      name: string;
-      getTexture: () => unknown;
-    }>
-  | Readonly<{
-      kind: "storage";
-      name: string;
-      format: string;
-      getTexture: () => unknown;
-    }>
-  | Readonly<{
-      kind: "varying";
-      name: string;
-      type: TslTypeTag;
-      source: TslAst;
-    }>;
-
-/** @hime5 effect-three.tsl.resources.max-name-cache */
-const MAX_RESOURCE_NAME_ENTRIES = 4096;
-
-/** @hime5 effect-three.tsl.resources.ast-registry */
-const AST_RESOURCE_MAP = new WeakMap<object, TslResourceMeta>();
-
-/** @hime5 effect-three.tsl.resources.name-registry */
-const NAME_RESOURCE_MAP = new Map<string, TslResourceMeta>();
-
-const putNameResource = (name: string, meta: TslResourceMeta): void => {
-  NAME_RESOURCE_MAP.delete(name);
-  NAME_RESOURCE_MAP.set(name, meta);
-  if (NAME_RESOURCE_MAP.size > MAX_RESOURCE_NAME_ENTRIES) {
-    const oldest = NAME_RESOURCE_MAP.keys().next();
-    if (oldest.done !== true) {
-      NAME_RESOURCE_MAP.delete(oldest.value);
-    }
-  }
-};
-
-const registerAstResource = (ast: object, meta: TslResourceMeta): void => {
-  AST_RESOURCE_MAP.set(ast, meta);
-  putNameResource(meta.name, meta);
-};
-
-export const lookupTslResource = (astOrName: object | string): Option.Option<TslResourceMeta> => {
-  if (Predicate.isString(astOrName)) {
-    return Option.fromUndefinedOr(NAME_RESOURCE_MAP.get(astOrName));
-  }
-  const byAst = AST_RESOURCE_MAP.get(astOrName);
-  if (Predicate.isNotUndefined(byAst)) {
-    return Option.some(byAst);
-  }
-  if ("name" in astOrName && Predicate.isString(astOrName.name)) {
-    return Option.fromUndefinedOr(NAME_RESOURCE_MAP.get(astOrName.name));
-  }
-  return Option.none();
-};
+export { lookupTslResource, registerLightBuiltin, resolveLightKey } from "./resource-registry.ts";
 
 /** @hime5 effect-three.tsl.resources.array-length-tags */
 const ARRAY_LENGTH_TAGS: Readonly<Record<number, TslTypeTag>> = {
@@ -233,7 +162,7 @@ export const tslUniformArray = <TTag extends TslTypeTag, TVal = unknown>(
         target: targetAst,
         index: coerceAst(idx, "int"),
       };
-      return tslExpr(exprOf(elemType, indexAst));
+      return tslExpr(attachExprDeps(exprOf(elemType, indexAst), [idx]));
     },
     toBinding: (bindingIndex: number): TslBinding => ({
       name,
@@ -266,29 +195,44 @@ export const tslVarying = <TTag extends TslTypeTag>(
   return Object.assign(base, { name, source: expr.ast });
 };
 
-const resolveTextureName = (tex: unknown, prefix: string): string => {
-  if (Predicate.isString(tex) && tex !== "") {
-    return tex;
-  }
-  if (Predicate.isObject(tex)) {
-    if ("textureName" in tex && Predicate.isString(tex["textureName"])) {
-      return tex["textureName"];
-    }
-    if ("name" in tex && Predicate.isString(tex["name"]) && tex["name"] !== "") {
-      return tex["name"];
-    }
-  }
-  return nextGlobalName(prefix);
-};
-
 const isStorageTexHandle = (tex: unknown): tex is TslStorageTextureHandle =>
   Predicate.isObject(tex) && "isStorage" in tex && tex["isStorage"] === true;
 
+const isTslTexWrapper = (tex: unknown): tex is Readonly<{ textureName: string; value: unknown }> =>
+  Predicate.isObject(tex) &&
+  "textureName" in tex &&
+  Predicate.isString(tex["textureName"]) &&
+  "value" in tex;
+
+const registerNonStringTexture = (ast: object, name: string, tex: unknown): void => {
+  if (Predicate.isString(tex)) {
+    return;
+  }
+  if (isTslTexWrapper(tex)) {
+    registerAstResource(ast, {
+      kind: "texture",
+      name,
+      getTexture: (): unknown => tex.value,
+    });
+    return;
+  }
+  registerAstResource(ast, {
+    kind: "texture",
+    name,
+    getTexture: (): unknown => tex,
+  });
+};
+
 const makeTextureHandle = (
   initialTex: unknown,
-  spec: Readonly<{ textureName: string; ast: TslAst; bindingKind: "texture" | "texture-cube" }>,
+  spec: Readonly<{
+    textureName: string;
+    ast: TslAst;
+    bindingKind: "texture" | "texture-cube";
+    deps: readonly unknown[];
+  }>,
 ): TslTextureHandle => {
-  const base = tslExpr(exprOf("vec4", spec.ast));
+  const base = tslExpr(attachExprDeps(exprOf("vec4", spec.ast), spec.deps));
   const handle = Object.assign(base, {
     textureName: spec.textureName,
     value: initialTex,
@@ -321,7 +265,7 @@ export const tslTexture = (tex: unknown, uv?: TslInput, lod?: TslInput): TslText
   if (Predicate.isNotUndefined(lod)) {
     ast = { op: "texture-level", name: textureName, uv: uvAst, lod: coerceAst(lod, "float") };
   }
-  return makeTextureHandle(tex, { textureName, ast, bindingKind: "texture" });
+  return makeTextureHandle(tex, { textureName, ast, bindingKind: "texture", deps: [uv, lod] });
 };
 
 export const tslCubeTexture = (tex: unknown, dir?: TslInput, lod?: TslInput): TslTextureHandle => {
@@ -334,22 +278,23 @@ export const tslCubeTexture = (tex: unknown, dir?: TslInput, lod?: TslInput): Ts
   if (Predicate.isNotUndefined(lod)) {
     ast = { op: "texture-cube", name: textureName, dir: dirAst, lod: coerceAst(lod, "float") };
   }
-  return makeTextureHandle(tex, { textureName, ast, bindingKind: "texture-cube" });
+  return makeTextureHandle(tex, {
+    textureName,
+    ast,
+    bindingKind: "texture-cube",
+    deps: [dir, lod],
+  });
 };
 
 export const tslTextureLoad = (tex: unknown, coord: TslInput, lod?: TslInput): TslExpr<"vec4"> => {
   const name = resolveTextureName(tex, "t_tex");
   const coordAst = coerceAst(coord, "ivec2");
+  let ast: TslAst = { op: "texture-load", name, coord: coordAst };
   if (Predicate.isNotUndefined(lod)) {
-    const ast: TslAst = {
-      op: "texture-load",
-      name,
-      coord: coordAst,
-      lod: coerceAst(lod, "int"),
-    };
-    return tslExpr(exprOf("vec4", ast));
+    ast = { op: "texture-load", name, coord: coordAst, lod: coerceAst(lod, "int") };
   }
-  return tslExpr(exprOf("vec4", { op: "texture-load", name, coord: coordAst }));
+  registerNonStringTexture(ast, name, tex);
+  return tslExpr(attachExprDeps(exprOf("vec4", ast), [coord, lod]));
 };
 
 export const tslTextureSize = (tex: unknown, lod?: TslInput): TslExpr<"uvec2"> => {
@@ -357,11 +302,12 @@ export const tslTextureSize = (tex: unknown, lod?: TslInput): TslExpr<"uvec2"> =
   if (isStorageTexHandle(tex)) {
     return tslExpr(exprOf("uvec2", { op: "texture-size", type: "uvec2", name, isStorage: true }));
   }
+  let ast: TslAst = { op: "texture-size", type: "uvec2", name };
   if (Predicate.isNotUndefined(lod)) {
-    const ast: TslAst = { op: "texture-size", type: "uvec2", name, lod: coerceAst(lod, "int") };
-    return tslExpr(exprOf("uvec2", ast));
+    ast = { op: "texture-size", type: "uvec2", name, lod: coerceAst(lod, "int") };
   }
-  return tslExpr(exprOf("uvec2", { op: "texture-size", type: "uvec2", name }));
+  registerNonStringTexture(ast, name, tex);
+  return tslExpr(attachExprDeps(exprOf("uvec2", ast), [lod]));
 };
 
 export const tslTextureStore = (tex: unknown, coord: TslInput, val: TslInput): TslStatement => {
@@ -416,7 +362,9 @@ export const tslSample = (
   kind: "sample",
   sample: (uv: TslInput): TslExpr<TslTypeTag> => {
     const uvExpr = ensureFluent(uv, "vec2");
-    return sampler(tslExpr(exprOf("vec2", uvExpr.ast)));
+    const uvArg = tslExpr(attachExprDeps(exprOf("vec2", uvExpr.ast), [uvExpr]));
+    const sampled = sampler(uvArg);
+    return tslExpr(attachExprDeps(sampled, [uvExpr, sampled]));
   },
 });
 

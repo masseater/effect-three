@@ -25,7 +25,7 @@ import { coerceAst, isExprInput } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
 import type { TslExpr } from "./fluent-types.ts";
 import { tslExpr } from "./fluent.ts";
-import { hoistExprDependencies } from "./scope-state.ts";
+import { attachExprDeps, hoistExprDependencies } from "./scope-state.ts";
 import { astTypeOf, isVectorLikeTag } from "./shared.ts";
 import { ivec2Node, uvec2Node, uvec3Node } from "./texture-ops.ts";
 
@@ -73,9 +73,9 @@ const castOrWrapScalar = <TTag extends TslScalarValueTag>(
   if (isExprInput(val)) {
     hoistExprDependencies(val);
     if (val.type === tag) {
-      return tslExpr(exprOf(tag, val.ast));
+      return tslExpr(attachExprDeps(exprOf(tag, val.ast), [val]));
     }
-    return tslExpr(exprOf(tag, { op: "cast", type: tag, value: val.ast }));
+    return tslExpr(attachExprDeps(exprOf(tag, { op: "cast", type: tag, value: val.ast }), [val]));
   }
   return tslExpr(exprOf(tag, literalScalarAst(tag, val)));
 };
@@ -125,14 +125,29 @@ const buildSinglePartVector = <TTag extends TslConstructTag>(
   if (isExprInput(part)) {
     hoistExprDependencies(part);
     if (part.type === tag) {
-      return tslExpr(exprOf(tag, part.ast));
+      return tslExpr(attachExprDeps(exprOf(tag, part.ast), [part]));
     }
     if (isVectorLikeTag(part.type)) {
-      return tslExpr(exprOf(tag, { op: "cast", type: tag, value: part.ast }));
+      return tslExpr(
+        attachExprDeps(exprOf(tag, { op: "cast", type: tag, value: part.ast }), [part]),
+      );
     }
   }
   const astParts = partsToAst([part], elemTag);
-  return tslExpr(exprOf(tag, { op: "construct", type: tag, parts: astParts }));
+  return tslExpr(
+    attachExprDeps(exprOf(tag, { op: "construct", type: tag, parts: astParts }), [part]),
+  );
+};
+
+const buildMultiPartVector = <TTag extends TslConstructTag>(
+  tag: TTag,
+  parts: readonly TslInput[],
+  elemTag: TslNumericScalarTag,
+): TslExpr<TTag> => {
+  const astParts = partsToAst(parts, elemTag);
+  return tslExpr(
+    attachExprDeps(exprOf(tag, { op: "construct", type: tag, parts: astParts }), parts),
+  );
 };
 
 const buildVectorCtor = <TTag extends TslConstructTag>(
@@ -158,9 +173,7 @@ const buildVectorCtor = <TTag extends TslConstructTag>(
   if (parts.length === spec.width && allNumbers(parts)) {
     return tslExpr(spec.makeLiteral(parts));
   }
-  return tslExpr(
-    exprOf(spec.tag, { op: "construct", type: spec.tag, parts: partsToAst(parts, spec.elemTag) }),
-  );
+  return buildMultiPartVector(spec.tag, parts, spec.elemTag);
 };
 
 export const tslVec2 = (...parts: readonly TslInput[]): TslExpr<"vec2"> =>
@@ -264,11 +277,10 @@ export const tslMat3 = (...cols: readonly (TslInput | readonly number[])[]): Tsl
   }
   if (cols.length === ONE && isExprInput(first) && first.type === "mat3") {
     hoistExprDependencies(first);
-    return tslExpr(exprOf("mat3", first.ast));
+    return tslExpr(attachExprDeps(exprOf("mat3", first.ast), [first]));
   }
-  return tslExpr(
-    exprOf("mat3", { op: "construct", type: "mat3", parts: collectMatrixCols(cols, "vec3") }),
-  );
+  const parts = collectMatrixCols(cols, "vec3");
+  return tslExpr(attachExprDeps(exprOf("mat3", { op: "construct", type: "mat3", parts }), cols));
 };
 
 export const tslMat4 = (...cols: readonly (TslInput | readonly number[])[]): TslExpr<"mat4"> => {
@@ -281,14 +293,14 @@ export const tslMat4 = (...cols: readonly (TslInput | readonly number[])[]): Tsl
   }
   if (cols.length === ONE && isExprInput(first) && first.type === "mat4") {
     hoistExprDependencies(first);
-    return tslExpr(exprOf("mat4", first.ast));
+    return tslExpr(attachExprDeps(exprOf("mat4", first.ast), [first]));
   }
-  return tslExpr(
-    exprOf("mat4", { op: "construct", type: "mat4", parts: collectMatrixCols(cols, "vec4") }),
-  );
+  const parts = collectMatrixCols(cols, "vec4");
+  return tslExpr(attachExprDeps(exprOf("mat4", { op: "construct", type: "mat4", parts }), cols));
 };
 
 export const ensureFluent = (input: TslInput, preferredTag?: TslTypeTag): TslExpr<TslTypeTag> => {
   const ast = coerceAst(input, preferredTag);
-  return tslExpr(exprOf(astTypeOf(ast), ast));
+  const tag = astTypeOf(ast);
+  return tslExpr(attachExprDeps(exprOf(tag, ast), [input]));
 };

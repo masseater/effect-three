@@ -10,12 +10,14 @@ import type {
 } from "#/types.ts";
 
 import type { CompiledMaterialShaders, compileMaterialShaders } from "./material-shaders.ts";
-import { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
-import { currentTimestampMs } from "./renderer-runtime-state.ts";
-import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
+import {
+  computeMaterialHooksKey,
+  serializeCustomLightNodesKey,
+  serializeShadowNodeKey,
+} from "./shadow-light-hooks.ts";
+import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import type { VertexLayoutSchema } from "./vertex-layout.ts";
-import { hasGlMethod } from "./webgl2-acquire.ts";
-import type { GlExtensions, GlParallelCompileExt, GlTimerQueryExt } from "./webgl2-acquire.ts";
+import type { GlExtensions, GlParallelCompileExt } from "./webgl2-acquire.ts";
 import { bindAttribBuffer } from "./webgl2-alloc.ts";
 import { GL_NULL } from "./webgl2-textures.ts";
 
@@ -41,9 +43,6 @@ const FULLSCREEN_TRI_POSITIONS = new Float32Array([
 /** @hime5 effect-three.renderer.webgl2-prog.max-polls */
 const MAX_PARALLEL_POLLS = 200;
 
-/** @hime5 effect-three.renderer.webgl2-prog.nanos-per-ms */
-const NANOS_PER_MS = 1_000_000;
-
 /** @hime5 effect-three.renderer.webgl2-prog.prog-entry */
 export interface GlMaterialProgramEntry {
   readonly program: WebGLProgram;
@@ -63,6 +62,7 @@ export interface GlMaterialProgramReq {
   readonly hasShadowMap?: boolean;
   readonly fullscreenQuad?: boolean;
   readonly customShadowNode?: TslHookInput;
+  readonly customLightNodes?: readonly CustomLightNodeEntry[];
 }
 
 /** @hime5 effect-three.renderer.webgl2-prog.pending-prog */
@@ -71,21 +71,6 @@ export interface PendingGlProgram {
   readonly vert: WebGLShader;
   readonly frag: WebGLShader;
   readonly compiled: CompiledMaterialShaders;
-}
-
-/** @hime5 effect-three.renderer.webgl2-prog.pending-timer */
-export interface PendingGlTimerQuery {
-  readonly query: WebGLQuery;
-  readonly passIndex: number;
-}
-
-/** @hime5 effect-three.renderer.webgl2-prog.timer-host */
-export interface GlTimerHost {
-  readonly gl: WebGL2RenderingContext;
-  readonly state: RendererRuntimeState;
-  readonly timerQuery: Option.Option<GlTimerQueryExt>;
-  readonly pushTimer: (item: PendingGlTimerQuery) => void;
-  readonly drainTimers: () => readonly PendingGlTimerQuery[];
 }
 
 /** @hime5 effect-three.renderer.webgl2-prog.tracked-tex */
@@ -292,11 +277,14 @@ export const buildGlMatShaderSpec = (
   if (Predicate.isNotUndefined(req.customShadowNode)) {
     base = { ...base, customShadowNode: req.customShadowNode };
   }
+  if (Predicate.isNotUndefined(req.customLightNodes) && req.customLightNodes.length > ZERO) {
+    base = { ...base, customLightNodes: req.customLightNodes };
+  }
   return base;
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${req.material.kind}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.hasShadowMap === true)}:${String(req.fullscreenQuad === true)}:${String(Predicate.isNotUndefined(req.customShadowNode))}:${computeMaterialHooksKey(req.material)}`;
+  `${req.material.kind}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.hasShadowMap === true)}:${String(req.fullscreenQuad === true)}:${serializeShadowNodeKey(req.customShadowNode)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,
@@ -315,84 +303,6 @@ export const serializeGlPassParams = (params: Readonly<Record<string, number>>):
     }
   }
   return EffArray.join(parts, ",");
-};
-
-const beginGlTimer = (
-  gl: WebGL2RenderingContext,
-  extOpt: Option.Option<GlTimerQueryExt>,
-): Option.Option<WebGLQuery> => {
-  if (Option.isNone(extOpt) || !hasGlMethod(gl, "createQuery")) {
-    return Option.none();
-  }
-  const query = gl.createQuery();
-  if (Predicate.isNull(query)) {
-    return Option.none();
-  }
-  gl.beginQuery(extOpt.value.TIME_ELAPSED_EXT, query);
-  return Option.some(query);
-};
-
-const finishGlTimer = (
-  host: GlTimerHost,
-  queryOpt: Option.Option<WebGLQuery>,
-  spec: Readonly<{ name: string; width: number; height: number; startMs: number }>,
-): void => {
-  if (Option.isSome(host.timerQuery) && Option.isSome(queryOpt)) {
-    host.gl.endQuery(host.timerQuery.value.TIME_ELAPSED_EXT);
-  }
-  const passIndex = host.state.recordPassEntry({
-    name: spec.name,
-    width: spec.width,
-    height: spec.height,
-    startMs: spec.startMs,
-    deltaMs: currentTimestampMs() - spec.startMs,
-  });
-  if (Option.isSome(queryOpt) && passIndex >= ZERO) {
-    host.pushTimer({ query: queryOpt.value, passIndex });
-  }
-};
-
-export const runTimedGlPass = <TVal>(
-  host: GlTimerHost,
-  spec: Readonly<{ name: string; width: number; height: number }>,
-  run: () => TVal,
-): TVal => {
-  if (!host.state.isProfiling()) {
-    return run();
-  }
-  const queryOpt = beginGlTimer(host.gl, host.timerQuery);
-  const startMs = currentTimestampMs();
-  const result = run();
-  finishGlTimer(host, queryOpt, { ...spec, startMs });
-  return result;
-};
-
-const applySingleTimerResult = (
-  host: GlTimerHost,
-  item: PendingGlTimerQuery,
-  disjoint: boolean,
-): void => {
-  if (!disjoint && host.gl.getQueryParameter(item.query, host.gl.QUERY_RESULT_AVAILABLE) === true) {
-    const raw: unknown = host.gl.getQueryParameter(item.query, host.gl.QUERY_RESULT);
-    if (Predicate.isNumber(raw) && Number.isFinite(raw)) {
-      host.state.updatePassTimingDelta(item.passIndex, raw / NANOS_PER_MS);
-    }
-  }
-  host.gl.deleteQuery(item.query);
-};
-
-export const resolvePendingGlTimers = (host: GlTimerHost): void => {
-  const entries = host.drainTimers();
-  if (entries.length === ZERO || Option.isNone(host.timerQuery)) {
-    return;
-  }
-  if (hasGlMethod(host.gl, "finish")) {
-    host.gl.finish();
-  }
-  const disjoint = host.gl.getParameter(host.timerQuery.value.GPU_DISJOINT_EXT) === true;
-  for (const item of entries) {
-    applySingleTimerResult(host, item, disjoint);
-  }
 };
 
 export const makeTrackedGlTex = (

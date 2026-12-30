@@ -40,8 +40,16 @@ export interface ShadowPassEntry {
   readonly layerMask: number;
   readonly mapWidth: number;
   readonly mapHeight: number;
+  readonly bias: number;
+  readonly normalBias: number;
+  readonly depthBiasLift: number;
+  readonly normalOffsetSwell: number;
+  readonly softness: number;
   readonly renderTarget: RenderTargetHandle;
   readonly customShadowNode: Option.Option<TslHookInput>;
+  readonly setupShadowCoord?: DirectionalShadowCasterHandle["setupShadowCoord"];
+  readonly setupShadowFilter?: DirectionalShadowCasterHandle["setupShadowFilter"];
+  readonly caster?: DirectionalShadowCasterHandle;
   readonly needsRender: boolean;
   readonly markRendered: () => void;
 }
@@ -156,14 +164,40 @@ const buildEntryFromCaster = (
     layerMask: layerMaskOf(caster.layer),
     mapWidth: caster.mapSize.width,
     mapHeight: caster.mapSize.height,
+    bias: caster.bias,
+    normalBias: caster.normalBias,
+    depthBiasLift: caster.depthBiasLift,
+    normalOffsetSwell: caster.normalOffsetSwell,
+    softness: caster.softness,
     renderTarget: rt,
     customShadowNode: Option.fromUndefinedOr(caster.shadowNode),
+    setupShadowCoord: caster.setupShadowCoord,
+    setupShadowFilter: caster.setupShadowFilter,
+    caster,
     needsRender: caster.castShadow && (caster.autoUpdate || caster.needsUpdate),
     markRendered: (): void => {
       caster.consumeUpdate();
     },
   };
 };
+
+const buildDescShadowCam = (
+  desc: ReturnType<typeof normalizeLightInput>,
+  depthMode: ShadowDepthMode,
+): CameraState =>
+  cameraLookAt(
+    orthographicCamera({
+      left: -DEFAULT_SHADOW_HALF_EXTENT,
+      right: DEFAULT_SHADOW_HALF_EXTENT,
+      top: DEFAULT_SHADOW_HALF_EXTENT,
+      bottom: -DEFAULT_SHADOW_HALF_EXTENT,
+      near: desc.shadow.near,
+      far: desc.shadow.far,
+      position: desc.position,
+      depthMode,
+    }),
+    desc.target,
+  );
 
 const buildEntryFromLightDescriptor = (
   light: LightInput,
@@ -173,19 +207,7 @@ const buildEntryFromLightDescriptor = (
   if (desc.kind !== "directional" || !desc.shadow.enabled) {
     return Option.none();
   }
-  const cam = cameraLookAt(
-    orthographicCamera({
-      left: -DEFAULT_SHADOW_HALF_EXTENT,
-      right: DEFAULT_SHADOW_HALF_EXTENT,
-      top: DEFAULT_SHADOW_HALF_EXTENT,
-      bottom: -DEFAULT_SHADOW_HALF_EXTENT,
-      near: desc.shadow.near,
-      far: desc.shadow.far,
-      position: desc.position,
-      depthMode: cfg.depthMode,
-    }),
-    desc.target,
-  );
+  const cam = buildDescShadowCam(desc, cfg.depthMode);
   const size = Math.max(ONE, Math.trunc(desc.shadow.mapSize));
   const rt = ensureCachedShadowRt(cfg.store, {
     id: desc.id,
@@ -201,6 +223,11 @@ const buildEntryFromLightDescriptor = (
     layerMask: ONE,
     mapWidth: size,
     mapHeight: size,
+    bias: desc.shadow.bias,
+    normalBias: desc.shadow.normalBias,
+    depthBiasLift: ZERO,
+    normalOffsetSwell: ZERO,
+    softness: ZERO,
     renderTarget: rt,
     customShadowNode: desc.shadow.shadowNode,
     needsRender: true,

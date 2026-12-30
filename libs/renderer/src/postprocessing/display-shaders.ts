@@ -5,7 +5,6 @@ import {
   compileWgsl,
   shaderProgram,
   tslDot,
-  tslExpr,
   tslFloat,
   tslUniform,
   tslUv,
@@ -33,6 +32,8 @@ import type {
   TextureColorSpace,
   ToneMappingKind,
 } from "#/types.ts";
+
+import { resolveSampleableTexture, resolveVec4TslExpr } from "./gtao-expr.ts";
 
 type TslVec3Expr = ReturnType<typeof tslVec3>;
 type TslVec4Expr = ReturnType<typeof tslVec4>;
@@ -181,55 +182,7 @@ export const compileFxaaDisplayWgsl = (): string =>
 export const compileFxaaDisplayGlsl = (): string =>
   "#version 300 es\nprecision highp float;\nin vec2 vUv;\nuniform sampler2D uFxaaTex;\nlayout(location = 0) out vec4 fragColor;\nfloat fxaaLuma(vec3 rgb) { return dot(rgb, vec3(0.2126, 0.7152, 0.0722)); }\nvoid main() {\n  vec2 stepUv = vec2(0.001, 0.001);\n  vec4 colM = texture(uFxaaTex, vUv);\n  float lumaM = fxaaLuma(colM.rgb);\n  float lumaNW = fxaaLuma(texture(uFxaaTex, vUv + vec2(-stepUv.x, -stepUv.y)).rgb);\n  float lumaNE = fxaaLuma(texture(uFxaaTex, vUv + vec2(stepUv.x, -stepUv.y)).rgb);\n  float lumaSW = fxaaLuma(texture(uFxaaTex, vUv + vec2(-stepUv.x, stepUv.y)).rgb);\n  float lumaSE = fxaaLuma(texture(uFxaaTex, vUv + vec2(stepUv.x, stepUv.y)).rgb);\n  float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));\n  float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));\n  vec2 dir = vec2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));\n  float dirScale = 1.0 / (min(abs(dir.x), abs(dir.y)) + max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125));\n  vec2 clampedDir = clamp(dir * dirScale, vec2(-8.0), vec2(8.0)) * stepUv;\n  vec3 tapA = texture(uFxaaTex, vUv + clampedDir * (1.0 / 3.0 - 0.5)).rgb;\n  vec3 tapB = texture(uFxaaTex, vUv + clampedDir * (2.0 / 3.0 - 0.5)).rgb;\n  bool useAa = (lumaMax - lumaMin) >= max(0.0312, lumaMax * 0.125);\n  fragColor = vec4(useAa ? (tapA + tapB) * 0.5 : colM.rgb, colM.a);\n}";
 
-const isTslTexHandle = (val: unknown): val is TslTexHandle =>
-  Predicate.isObject(val) &&
-  "textureName" in val &&
-  Predicate.isString(val["textureName"]) &&
-  "sample" in val &&
-  Predicate.isFunction(val["sample"]);
-
-const isTexNodeProvider = (val: unknown): val is Readonly<{ getTextureNode: () => unknown }> =>
-  Predicate.isObject(val) && "getTextureNode" in val && Predicate.isFunction(val["getTextureNode"]);
-
-export const resolveSampleableTexture = (input: unknown): Option.Option<TslTexHandle> => {
-  if (isTslTexHandle(input)) {
-    return Option.some(input);
-  }
-  if (isTexNodeProvider(input)) {
-    const provided = input.getTextureNode();
-    if (isTslTexHandle(provided)) {
-      return Option.some(provided);
-    }
-  }
-  return Option.none();
-};
-
-const isTypedAstInput = (
-  val: unknown,
-): val is Readonly<{ type: string; ast: TslVec4Expr["ast"] }> =>
-  Predicate.isObject(val) &&
-  "type" in val &&
-  Predicate.isString(val["type"]) &&
-  "ast" in val &&
-  Predicate.isObject(val["ast"]) &&
-  "op" in val["ast"];
-
-export const resolveVec4TslExpr = (input: unknown): TslVec4Expr => {
-  if (!isTypedAstInput(input)) {
-    return tslVec4(ONE, ONE, ONE, ONE);
-  }
-  if (input.type === "vec4") {
-    return tslExpr({ type: "vec4", ast: input.ast });
-  }
-  if (input.type === "vec3") {
-    return tslVec4(tslExpr({ type: "vec3", ast: input.ast }), ONE);
-  }
-  if (input.type === "float") {
-    const scalar = tslExpr({ type: "float", ast: input.ast });
-    return tslVec4(scalar, scalar, scalar, ONE);
-  }
-  return tslVec4(ONE, ONE, ONE, ONE);
-};
+export { resolveVec4TslExpr } from "./gtao-expr.ts";
 
 const extractBrightTsl = (rgb: TslVec3Expr, threshold: TslFloatUniform): TslVec3Expr => {
   const luma = tslDot(rgb, tslVec3(SHADER_NUM.lumaR, SHADER_NUM.lumaG, SHADER_NUM.lumaB));

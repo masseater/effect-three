@@ -4,7 +4,7 @@ import { exprOf } from "./ast.ts";
 import type { Expr } from "./ast.ts";
 import { swizzleScalarTag, swizzleVec2Tag, swizzleVec3Tag } from "./coerce.ts";
 import type { TslExpr, TslSwizzles, TslVec2Tag, TslVec3Tag } from "./fluent-types.ts";
-import { hoistExprDependencies } from "./scope-state.ts";
+import { attachExprDeps, hoistExprDependencies } from "./scope-state.ts";
 
 /** @hime5 effect-three.tsl.fluent-swizzles.wrap */
 export type FluentWrap = <TOut extends TslTypeTag>(node: Expr<TOut>) => TslExpr<TOut>;
@@ -21,21 +21,31 @@ const makeSwizzlers = (
   s1: (mask): TslExpr<TslNumericScalarTag> => {
     hoistExprDependencies(expr);
     const tag = swizzleScalarTag(expr.type);
-    return wrap(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }));
+    return wrap(
+      attachExprDeps(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }), [expr]),
+    );
   },
   s2: (mask): TslExpr<TslVec2Tag> => {
     hoistExprDependencies(expr);
     const tag = swizzleVec2Tag(expr.type);
-    return wrap(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }));
+    return wrap(
+      attachExprDeps(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }), [expr]),
+    );
   },
   s3: (mask): TslExpr<TslVec3Tag> => {
     hoistExprDependencies(expr);
     const tag = swizzleVec3Tag(expr.type);
-    return wrap(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }));
+    return wrap(
+      attachExprDeps(exprOf(tag, { op: "swizzle", type: tag, target: expr.ast, mask }), [expr]),
+    );
   },
   s4: (mask): TslExpr<"vec4"> => {
     hoistExprDependencies(expr);
-    return wrap(exprOf("vec4", { op: "swizzle", type: "vec4", target: expr.ast, mask }));
+    return wrap(
+      attachExprDeps(exprOf("vec4", { op: "swizzle", type: "vec4", target: expr.ast, mask }), [
+        expr,
+      ]),
+    );
   },
 });
 

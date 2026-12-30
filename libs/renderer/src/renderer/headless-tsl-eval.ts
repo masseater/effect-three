@@ -6,7 +6,6 @@ import type { MaterialDescriptor, MaterialInput, ToneMappingKind, ViewportRect }
 
 import {
   compareSampledDepth,
-  flattenTslUniformValue,
   normalizeMaterialInput,
   resolveHeadlessQuadBounds,
   sampleHeadless2D,
@@ -16,8 +15,12 @@ import {
 } from "./backend-shared.ts";
 import type { HeadlessSampleableTex } from "./backend-shared.ts";
 import { finalizeHeadlessRgba } from "./headless-shading.ts";
-import { hasTextureSubtree } from "./headless-tsl-cache.ts";
-import { compileMaterialShaders } from "./material-shaders.ts";
+import {
+  buildQuadPixelBuiltins,
+  hasTextureSubtree,
+  prepareQuadResources,
+} from "./headless-tsl-cache.ts";
+import type { QuadEvalResources } from "./headless-tsl-cache.ts";
 import { extractAttachedStatements, extractHookAstNode, isAstNode } from "./material-tsl-hooks.ts";
 import type { TslAstParam, TslStatementLike } from "./material-tsl-hooks.ts";
 
@@ -356,13 +359,6 @@ const writeQuadPixel = (
 /** @hime5 effect-three.renderer.headless-tsl.hook-spec */
 type QuadHookSpec = Readonly<{ ast: TslAstParam; stmts: readonly TslStatementLike[] }>;
 
-/** @hime5 effect-three.renderer.headless-tsl.eval-res */
-type QuadEvalResources = Readonly<{
-  uniforms: Readonly<Record<string, readonly number[]>>;
-  textures: ReadonlyMap<string, HeadlessSampleableTex>;
-  texCache: WeakMap<object, boolean>;
-}>;
-
 const evalHookAtPixel = (
   hook: QuadHookSpec,
   base: QuadEvalResources,
@@ -376,14 +372,14 @@ const evalHookAtPixel = (
   const vVal = (coords.py + HALF - coords.bounds.minY) / coords.bounds.vpH;
   const ctx = makeEvalCtx({
     ...base,
-    builtins: {
-      uv: [uVal, vVal],
-      screenUV: [uVal, vVal],
-      screenCoordinate: [coords.px + HALF, coords.py + HALF],
-      screenSize: [coords.bounds.vpW, coords.bounds.vpH],
-      positionWorld: [uVal * TWO - ONE, vVal * TWO - ONE, ZERO],
-      normalWorld: [ZERO, ZERO, ONE],
-    },
+    builtins: buildQuadPixelBuiltins(base, {
+      px: coords.px,
+      py: coords.py,
+      uVal,
+      vVal,
+      vpW: coords.bounds.vpW,
+      vpH: coords.bounds.vpH,
+    }),
   });
   runStmtBlock(hook.stmts, ctx);
   const vals = evalAstWithTex(hook.ast, ctx);
@@ -393,42 +389,6 @@ const evalHookAtPixel = (
     vals[TWO] ?? vals[ZERO] ?? ZERO,
     vals[THREE] ?? ONE,
   ];
-};
-
-const collectQuadUniformsAndTex = (
-  compiled: ReturnType<typeof compileMaterialShaders>,
-  resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>,
-): QuadEvalResources => {
-  const uniforms: Record<string, readonly number[]> = {};
-  for (const entry of compiled.userUniforms) {
-    uniforms[entry.name] = flattenTslUniformValue(entry.readValue());
-  }
-  const textures = new Map<string, HeadlessSampleableTex>();
-  for (const entry of compiled.userTextures) {
-    const resolved = resolveTexture(entry.getTexture());
-    if (Option.isSome(resolved)) {
-      textures.set(entry.name, resolved.value);
-    }
-  }
-  return { uniforms, textures, texCache: new WeakMap<object, boolean>() };
-};
-
-const prepareQuadResources = (
-  materialInput: MaterialInput,
-  material: MaterialDescriptor,
-  spec: Readonly<{
-    frameId: number;
-    resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
-  }>,
-): QuadEvalResources => {
-  const compiled = compileMaterialShaders({ material: materialInput, fullscreenQuad: true });
-  for (const upd of compiled.onObjectUpdates) {
-    upd({ object: materialInput, frameId: spec.frameId });
-  }
-  if (Option.isSome(material.hooks.onBeforeDraw)) {
-    material.hooks.onBeforeDraw.value({ object: materialInput, frameId: spec.frameId });
-  }
-  return collectQuadUniformsAndTex(compiled, spec.resolveTexture);
 };
 
 const sampleQuadPixel = (

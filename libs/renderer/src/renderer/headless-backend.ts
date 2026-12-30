@@ -1,4 +1,4 @@
-import { FOUR, ONE, SIX, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat4Multiply } from "@effect-three/math/math";
 import { Effect, Number as EffNumber, Option, Predicate } from "effect";
 import type { Fiber } from "effect";
@@ -11,21 +11,15 @@ import type {
   MaterialInput,
   RenderTargetHandle,
   TextureFormat,
-  TextureInput,
-  TextureRegionUpload,
   ToneMappingKind,
 } from "#/types.ts";
 
 import {
-  buildHeadlessStoredTex,
-  bytesPerPixelForFormat,
   clampPixelRegion,
   clearCpuBuffers,
   collectSceneDrawItems,
   collectShadowPassPlan,
-  copyCpuTextureRegion,
   countDrawItemInstances,
-  createCpuBuffers,
   createRendererRuntimeState,
   currentTimestampMs,
   extractGeometryData,
@@ -38,25 +32,21 @@ import {
   noopDispatchCompute,
   normalizeCameraInput,
   normalizeLightInput,
-  normalizeTextureInput,
   packRgbaBytesToFormatBytes,
   packRgbaFloatToFormatBytes,
-  rawTextureViewFromBytes,
-  registerRenderTargetDisposeListener,
   resolveAlbedoTexture,
   resolveClearRgbaTuple,
   shouldRunShadowPass,
 } from "./backend-shared.ts";
 import type {
   HeadlessCpuBuffers as HeadlessBuffers,
-  HeadlessStoredTex,
   RendererRuntimeState,
   ShadowPassEntry,
 } from "./backend-shared.ts";
 import { rasterizeDrawItem } from "./headless-raster.ts";
 import type { HeadlessShadowMap, ShadingEnv } from "./headless-shading.ts";
-import { extractSampleableFromRaw, renderHeadlessFullscreenQuad } from "./headless-tsl-eval.ts";
-import type { HeadlessSampleableTex } from "./headless-tsl-eval.ts";
+import { HeadlessSurfacePool, renderHeadlessFullscreenQuad } from "./headless-surface-pool.ts";
+import type { HeadlessPoolApi } from "./headless-surface-pool.ts";
 import type {
   CanvasSurface,
   GpuRendererService,
@@ -75,15 +65,6 @@ export interface HeadlessConfig {
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
-}
-
-/** @hime5 effect-three.renderer.headless.pool-api */
-interface HeadlessPoolApi {
-  readonly getMain: (width: number, height: number) => HeadlessBuffers;
-  readonly getTarget: (rt: RenderTargetHandle) => HeadlessBuffers;
-  readonly storeTexture: (input: TextureInput) => void;
-  readonly storeTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
-  readonly resolveSampleable: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
 }
 
 const applyPostPassesCpu = (buffers: HeadlessBuffers, input: SceneRenderInput): void => {
@@ -127,145 +108,6 @@ const readBuffersForFormat = (
     format,
   );
 };
-
-const sampleableFromStored = (stored: HeadlessStoredTex): Option.Option<HeadlessSampleableTex> => {
-  const faces = stored.getCubeFaces();
-  if (faces.length > ZERO) {
-    return Option.some({
-      width: stored.width,
-      height: stored.height,
-      depth: SIX,
-      format: stored.format,
-      cubeFaces: faces,
-    });
-  }
-  const mip0 = stored.getMip(ZERO);
-  if (Predicate.isNotUndefined(mip0)) {
-    return Option.some({
-      width: stored.width,
-      height: stored.height,
-      depth: stored.depth,
-      format: stored.format,
-      rawData: rawTextureViewFromBytes(mip0, stored.format),
-    });
-  }
-  return Option.none();
-};
-
-class HeadlessSurfacePool implements HeadlessPoolApi {
-  #main: HeadlessBuffers;
-  readonly #targets = new Map<string, HeadlessBuffers>();
-  readonly #rtTexById = new Map<string, HeadlessSampleableTex>();
-  readonly #textures = new Map<string, HeadlessStoredTex>();
-
-  public constructor(width: number, height: number) {
-    this.#main = createCpuBuffers(width, height);
-  }
-
-  public getMain(width: number, height: number): HeadlessBuffers {
-    if (this.#main.width !== width || this.#main.height !== height) {
-      this.#main = createCpuBuffers(width, height);
-    }
-    return this.#main;
-  }
-
-  #registerRtSampleables(rt: RenderTargetHandle, bufs: HeadlessBuffers): void {
-    const colorSample: HeadlessSampleableTex = {
-      width: bufs.width,
-      height: bufs.height,
-      depth: ONE,
-      format: rt.format,
-      linearBuf: bufs.linearBuf,
-    };
-    this.#rtTexById.set(rt.id, colorSample);
-    this.#rtTexById.set(`${rt.id}-color`, colorSample);
-    for (const att of rt.attachments) {
-      this.#rtTexById.set(`${rt.id}-${att.name}`, { ...colorSample, format: att.format });
-    }
-    if (Option.isSome(rt.depthTexture)) {
-      const depthSample: HeadlessSampleableTex = {
-        width: bufs.width,
-        height: bufs.height,
-        depth: ONE,
-        format: rt.depthTexture.value.format,
-        depthBuf: bufs.depthBuf,
-      };
-      this.#rtTexById.set(`${rt.id}-depth`, depthSample);
-      this.#rtTexById.set(rt.depthTexture.value.id, depthSample);
-    }
-  }
-
-  #releaseRt(rt: RenderTargetHandle): void {
-    this.#targets.delete(rt.id);
-    this.#rtTexById.delete(rt.id);
-    this.#rtTexById.delete(`${rt.id}-color`);
-    for (const att of rt.attachments) {
-      this.#rtTexById.delete(`${rt.id}-${att.name}`);
-    }
-    this.#rtTexById.delete(`${rt.id}-depth`);
-    if (Option.isSome(rt.depthTexture)) {
-      this.#rtTexById.delete(rt.depthTexture.value.id);
-    }
-  }
-
-  public getTarget(rt: RenderTargetHandle): HeadlessBuffers {
-    const existing = this.#targets.get(rt.id);
-    if (
-      Predicate.isNotUndefined(existing) &&
-      existing.width === rt.width &&
-      existing.height === rt.height
-    ) {
-      return existing;
-    }
-    const created = createCpuBuffers(rt.width, rt.height);
-    this.#targets.set(rt.id, created);
-    this.#registerRtSampleables(rt, created);
-    registerRenderTargetDisposeListener(rt, () => {
-      this.#releaseRt(rt);
-    });
-    return created;
-  }
-
-  public storeTexture(input: TextureInput): void {
-    this.#textures.set(
-      normalizeTextureInput(input).id,
-      buildHeadlessStoredTex(input, bytesPerPixelForFormat),
-    );
-  }
-
-  public storeTextureRegion(input: TextureInput, region: TextureRegionUpload): void {
-    const desc = normalizeTextureInput(input);
-    const entry = this.#textures.getOrInsertComputed(desc.id, () =>
-      buildHeadlessStoredTex(input, bytesPerPixelForFormat),
-    );
-    const mip = Math.max(ZERO, Math.trunc(region.mipLevel ?? ZERO));
-    const mipW = Math.max(ONE, Math.floor(entry.width / TWO ** mip));
-    const mipH = Math.max(ONE, Math.floor(entry.height / TWO ** mip));
-    const mipBuf = entry.ensureMip(mip, mipW * mipH * entry.depth * entry.bpp);
-    copyCpuTextureRegion(mipBuf, region, { mipW, mipH, mipD: entry.depth, bpp: entry.bpp });
-    if (desc.kind === "cube" && mip === ZERO) {
-      const origin = region.origin ?? [ZERO, ZERO, ZERO];
-      entry.setCubeFace(
-        EffNumber.clamp(Math.trunc(origin[TWO]), { minimum: ZERO, maximum: SIX - ONE }),
-        region.data,
-      );
-    }
-  }
-
-  public resolveSampleable(raw: unknown): Option.Option<HeadlessSampleableTex> {
-    if (Predicate.isObject(raw) && "id" in raw && Predicate.isString(raw["id"])) {
-      const rtTex = this.#rtTexById.get(raw["id"]);
-      if (Predicate.isNotUndefined(rtTex)) {
-        return Option.some(rtTex);
-      }
-      const stored = this.#textures.get(raw["id"]);
-      if (Predicate.isNotUndefined(stored)) {
-        return sampleableFromStored(stored);
-      }
-    }
-    return extractSampleableFromRaw(raw);
-  }
-}
 
 /** @hime5 effect-three.renderer.headless.empty-env */
 const EMPTY_SHADOW_ENV: ShadingEnv = {
@@ -411,6 +253,7 @@ const renderHeadlessScene = (
   const counts = rasterizeHeadlessDraws(buffers, { state, input, shadowMaps });
   applyPostPassesCpu(buffers, input);
   flushCpuLinearToBytes(buffers);
+  pool.recordViewportSnapshot(buffers);
   return counts;
 };
 
