@@ -174,6 +174,7 @@ const bindAndDrawShadow = (
     spec.item.topology,
   );
   bindGlShadowCameraUniforms(ctx.gl, spec.progEntry.program, {
+    material: spec.item.material,
     modelMatrix: spec.item.modelMatrix,
     camera: spec.shadowCamera,
     width: spec.width,

@@ -34,6 +34,7 @@ import type {
 } from "./material-tsl-hooks.ts";
 import { resolveKeyedLightUniform } from "./material-tsl-light-bindings.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+import { displacementNode, layerHookSlots, surfaceMapNodes } from "./surface-maps.ts";
 
 export type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 
@@ -371,6 +372,7 @@ const collectVertHookSlots = (
   resolveSetupHookOption(material.hooks.setupPositionView, coord, "vertex"),
   material.hooks.vertexNode,
   material.hooks.castShadowPositionNode,
+  displacementNode(material),
 ];
 
 const collectCustomLightSlots = (
@@ -407,6 +409,8 @@ const collectFragHookSlots = (
   material.hooks.maskShadowNode,
   material.hooks.castShadowNode,
   ...lightingModelNodes(material),
+  ...layerHookSlots(material),
+  ...surfaceMapNodes(material),
   ...collectCustomLightSlots(spec.customLightNodes),
   ...collectCustomLightSlots(spec.lightShadowNodes),
 ];

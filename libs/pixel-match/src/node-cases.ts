@@ -1,0 +1,12 @@
+import { Array as EffArray } from "effect";
+
+import { COLOR_CASES } from "./color-cases.ts";
+import { MATH_CASES } from "./math-cases.ts";
+import { nodeSurface } from "./node-case.ts";
+import type { SurfaceCase } from "./scenes.ts";
+
+/** @hime5 effect-three.pixel-match.node-cases */
+export const NODE_CASES: readonly SurfaceCase[] = [
+  ...EffArray.map(nodeSurface)(MATH_CASES),
+  ...EffArray.map(nodeSurface)(COLOR_CASES),
+];

@@ -5,9 +5,10 @@ import type { ShaderDialect } from "./material-tsl-hooks.ts";
 import { shadeSurface } from "./shading-body.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
 import { declareAliases, withStageInputs } from "./stage-aliases.ts";
-import { baseBlock, geometryBlock, normalBlock, syncNormalBlock } from "./surface-base.ts";
+import { baseBlock } from "./surface-base.ts";
 import { finishBlock, overrideBlock } from "./surface-finish.ts";
 import { emitNodeBlock } from "./surface-nodes.ts";
+import { geometryBlock, normalBlock, syncNormalBlock } from "./surface-normal.ts";
 
 /** @hime5 effect-three.renderer.surface-blocks.lines */
 interface SurfaceLines {

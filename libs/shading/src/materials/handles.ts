@@ -1,4 +1,4 @@
-import { Option, Predicate } from "effect";
+import { Option } from "effect";
 
 import type {
   BeforeDrawHook,
@@ -13,10 +13,12 @@ import type {
 
 import { makeMaterial } from "./descriptors.ts";
 import type { MaterialDescriptor, NodeMaterialHooks } from "./descriptors.ts";
+import { packLayerHooks, pickLayerSlots, pickSlot } from "./layer-hooks.ts";
+import type { MutableLayerSlots } from "./layer-hooks.ts";
 import type { LightingModel } from "./lighting-model.ts";
 
 /** @hime5 effect-three.materials.handles.hook-slots */
-export interface MutableNodeHookSlots {
+export interface MutableNodeHookSlots extends MutableLayerSlots {
   positionNode: TslHookInput | undefined;
   vertexNode: TslHookInput | undefined;
   fragmentNode: TslHookInput | undefined;
@@ -85,19 +87,6 @@ const copyColor = (rgb: RgbColor): MutableRgbColor => ({
   green: rgb.green,
   blue: rgb.blue,
 });
-
-const pickSlot = <TVal>(
-  direct: TVal | undefined,
-  fromHooks: Option.Option<TVal> | undefined,
-): TVal | undefined => {
-  if (Predicate.isNotUndefined(direct)) {
-    return direct;
-  }
-  if (Predicate.isNotUndefined(fromHooks)) {
-    return Option.getOrUndefined(fromHooks);
-  }
-  return Option.getOrUndefined(Option.none());
-};
 
 const pickGeometrySlots = (
   options: NodeMaterialHandleOptions,
@@ -248,6 +237,7 @@ const hooksFromSlots = (slots: ReadonlyNodeHookSlots): NodeMaterialHooks => ({
   ...packGeometryHooks(slots),
   ...packSurfaceHooks(slots),
   ...packOutputHooks(slots),
+  ...packLayerHooks(slots),
 });
 
 const extractCoreState = (
@@ -285,6 +275,7 @@ const createMaterialHandle = (
     ...pickGeometrySlots(options, resolvedHooks),
     ...pickSurfaceSlots(options, resolvedHooks),
     ...pickOutputSlots(options, resolvedHooks),
+    ...pickLayerSlots(options, resolvedHooks),
     needsUpdate: false,
     disposed: false,
     clone(): NodeMaterialHandle {

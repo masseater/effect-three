@@ -56,7 +56,6 @@ export {
   tslScreenSize,
   tslScreenUV,
   tslUnpackRGBToNormal,
-  tslUv,
   tslVertexIndex,
   tslInstanceIndex,
   tslViewportDepthTexture,
@@ -212,6 +211,7 @@ export {
   tslUniformArray,
   tslVarying,
 } from "./resources.ts";
+export { tslTextureMatrix, tslTextureUv, tslUv } from "./texture-uv.ts";
 export {
   tslBreak,
   tslDiscard,

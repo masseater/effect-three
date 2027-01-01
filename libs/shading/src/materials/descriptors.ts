@@ -16,10 +16,14 @@ import type {
   TslMrtHookInput,
 } from "#/types.ts";
 
+import { packLayerHooks } from "./layer-hooks.ts";
+import type { LayerNodeHooks } from "./layer-hooks.ts";
 import type { LightingModel } from "./lighting-model.ts";
+import { mapDefaults, mapLevelDefaults } from "./maps.ts";
+import type { MaterialMapLevels, MaterialMaps } from "./maps.ts";
 
 /** @hime5 effect-three.materials.descriptors.node-hooks */
-export interface NodeMaterialHooks {
+export interface NodeMaterialHooks extends LayerNodeHooks {
   readonly positionNode: Option.Option<TslHookInput>;
   readonly vertexNode: Option.Option<TslHookInput>;
   readonly fragmentNode: Option.Option<TslHookInput>;
@@ -48,7 +52,7 @@ export interface NodeMaterialHooks {
 }
 
 /** @hime5 effect-three.materials.descriptors.material */
-export interface MaterialDescriptor {
+export interface MaterialDescriptor extends MaterialMaps, MaterialMapLevels {
   readonly id: string;
   readonly kind: MaterialKind;
   readonly color: RgbColor;
@@ -162,6 +166,7 @@ const emptyNodeHooks = (): NodeMaterialHooks => ({
   setupFog: Option.none(),
   onBeforeDraw: Option.none(),
   lightingModel: Option.none(),
+  ...packLayerHooks({}),
 });
 
 const surfaceDefaults = (
@@ -328,6 +333,8 @@ export const makeMaterial = (
   ...specularDefaults(kind, options),
   ...coatAndSheenDefaults(options),
   ...opticalDefaults(options),
+  ...mapDefaults(options),
+  ...mapLevelDefaults(options),
 });
 
 export const basicMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>

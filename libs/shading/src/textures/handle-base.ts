@@ -4,6 +4,8 @@ import { Option, Predicate } from "effect";
 import type {
   CanvasTextureSource,
   DepthCompareMode,
+  Mat3,
+  MutableVec2,
   TextureColorSpace,
   TextureDataArray,
   TextureDescriptor,
@@ -14,28 +16,15 @@ import type {
 } from "#/types.ts";
 
 import { clampPositiveInt, defaultFlipYForKind } from "./descriptors.ts";
+import type { TextureOptions } from "./descriptors.ts";
+import { uvMatrixOf } from "./uv-matrix.ts";
 
 /** @hime5 effect-three.textures.handles.options */
-export interface TextureHandleOptions {
-  readonly id?: string;
-  readonly width?: number;
-  readonly height?: number;
-  readonly depth?: number;
-  readonly format?: TextureFormat;
-  readonly colorSpace?: TextureColorSpace;
-  readonly wrapS?: TextureWrapMode;
-  readonly wrapT?: TextureWrapMode;
-  readonly wrapR?: TextureWrapMode;
-  readonly minFilter?: TextureFilterMode;
-  readonly magFilter?: TextureFilterMode;
-  readonly mipmaps?: boolean;
+export interface TextureHandleOptions extends Omit<TextureOptions, "data" | "compareFunction"> {
   readonly generateMipmaps?: boolean;
-  readonly anisotropy?: number;
   readonly data?: TextureDataArray | undefined;
   readonly dataReady?: boolean;
   readonly compareFunction?: DepthCompareMode | undefined;
-  readonly flipY?: boolean;
-  readonly premultiplyAlpha?: boolean;
   readonly source?: CanvasTextureSource | undefined;
 }
 
@@ -58,6 +47,15 @@ export interface MutableTextureHandle {
   anisotropy: number;
   flipY: boolean;
   premultiplyAlpha: boolean;
+  channel: number;
+  offset: MutableVec2;
+  repeat: MutableVec2;
+  center: MutableVec2;
+  rotation: number;
+  matrixAutoUpdate: boolean;
+  matrix: Mat3;
+  readonly uvMatrix: Mat3;
+  updateMatrix: () => void;
   needsUpdate: boolean;
   readonly version: number;
   readonly disposed: boolean;
@@ -104,6 +102,13 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public anisotropy = ONE;
   public flipY = false;
   public premultiplyAlpha = false;
+  public channel = ZERO;
+  public offset: MutableVec2 = { x: ZERO, y: ZERO };
+  public repeat: MutableVec2 = { x: ONE, y: ONE };
+  public center: MutableVec2 = { x: ZERO, y: ZERO };
+  public rotation = ZERO;
+  public matrixAutoUpdate = true;
+  public matrix: Mat3;
   public data: TextureDataArray | undefined;
   public dataReady = true;
   public compareFunction: DepthCompareMode | undefined;
@@ -122,9 +127,19 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
     this.#width = clampPositiveInt(options.width ?? ONE);
     this.#height = clampPositiveInt(options.height ?? ONE);
     this.#depth = clampPositiveInt(options.depth ?? ONE);
+    this.matrix = this.#applyPlacement(options);
     this.#applyFormat(kind, options);
     this.#applySampling(options);
     this.#applyPayloads(options);
+  }
+
+  #applyPlacement(options: TextureHandleOptions): Mat3 {
+    this.channel = options.channel ?? ZERO;
+    this.offset = { x: ZERO, y: ZERO, ...options.offset };
+    this.repeat = { x: ONE, y: ONE, ...options.repeat };
+    this.center = { x: ZERO, y: ZERO, ...options.center };
+    this.rotation = options.rotation ?? ZERO;
+    return uvMatrixOf(this);
   }
 
   #applyFormat(kind: TextureKind, options: TextureHandleOptions): void {
@@ -198,6 +213,17 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
     return this.#version;
   }
 
+  public get uvMatrix(): Mat3 {
+    if (this.matrixAutoUpdate) {
+      this.updateMatrix();
+    }
+    return this.matrix;
+  }
+
+  public updateMatrix(): void {
+    this.matrix = uvMatrixOf(this);
+  }
+
   public get disposed(): boolean {
     return this.#disposed;
   }
@@ -235,6 +261,8 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
       compareFunction: Option.fromUndefinedOr(this.compareFunction),
       flipY: this.flipY,
       premultiplyAlpha: this.premultiplyAlpha,
+      channel: this.channel,
+      uvMatrix: this.uvMatrix,
     };
   }
 }

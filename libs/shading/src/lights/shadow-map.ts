@@ -14,11 +14,17 @@ export type ShadowMapShape = "flat" | "cube";
 /** @hime5 effect-three.lights.shadow-map.layers */
 const LAYERS: Readonly<Record<ShadowMapShape, number>> = { flat: ONE, cube: SIX };
 
+type UvShift = Pick<ReturnType<typeof createDepthTexture>, "offset" | "repeat" | "center">;
+
+type FixedTexture<THandle> = Readonly<
+  Omit<THandle, keyof UvShift> & Record<keyof UvShift, ReturnType<typeof vec2>>
+>;
+
 /** @hime5 effect-three.lights.shadow-map.handle */
 export interface ShadowMap {
   readonly shape: ShadowMapShape;
-  readonly depthTexture: Readonly<ReturnType<typeof createDepthTexture>>;
-  readonly moments: Readonly<ReturnType<typeof createDataTextureHandle>>;
+  readonly depthTexture: FixedTexture<ReturnType<typeof createDepthTexture>>;
+  readonly moments: FixedTexture<ReturnType<typeof createDataTextureHandle>>;
   readonly matrix: UniformOf<ReturnType<typeof mat4Identity>>;
   readonly mapSize: UniformOf<ReturnType<typeof vec2>>;
   readonly bias: UniformOf<number>;

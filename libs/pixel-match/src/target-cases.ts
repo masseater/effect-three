@@ -20,6 +20,7 @@ import { FRAME_SIZE } from "./pixels.ts";
 import type { SurfaceCase } from "./scenes.ts";
 
 export { DRAW_CASES } from "./draw-cases.ts";
+export { ORDER_CASES } from "./order-cases.ts";
 
 /** @hime5 effect-three.pixel-match.target-cases.upstream-target */
 const upstreamTarget = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {

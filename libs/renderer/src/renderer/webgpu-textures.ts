@@ -16,7 +16,8 @@ import {
   bytesPerPixelForFormat,
   isDepthTextureFormat,
   isFloatTextureFormat,
-  resolveGpuTextureFormat,
+  isSrgbTexture,
+  resolveGpuTexelFormat,
   textureDataToRgbaBytes,
 } from "./texture-formats.ts";
 import {
@@ -263,17 +264,40 @@ const uploadCpuMipChainForLayer = (
   }
 };
 
+/** @hime5 effect-three.renderer.webgpu-tex.slice-spec */
+interface TextureSliceSpec {
+  readonly raw: TextureDataArray;
+  readonly desc: TextureDescriptor;
+  readonly width: number;
+  readonly height: number;
+  readonly mipLevelCount: number;
+  readonly layer: number;
+}
+
+const writeSliceMips = (
+  device: WebGpuDeviceLike,
+  tex: WebGpuTextureLike,
+  spec: TextureSliceSpec & Readonly<{ view: ReturnType<typeof resolveRawPayload>["view"] }>,
+): void => {
+  const { view, desc, width, height, mipLevelCount, layer } = spec;
+  const isReadable = view instanceof Uint8Array || view instanceof Float32Array;
+  if (isReadable && !isSrgbTexture(desc)) {
+    const { format } = desc;
+    const source = { initial: view, width, height, format, mipLevelCount, layer };
+    uploadCpuMipChainForLayer(device, tex, source);
+    return;
+  }
+  generateGpuBlitMipmaps(device, tex, {
+    format: resolveGpuTexelFormat(desc),
+    mipLevelCount,
+    layer,
+  });
+};
+
 const uploadSliceAndMips = (
   device: WebGpuDeviceLike,
   tex: WebGpuTextureLike,
-  spec: Readonly<{
-    raw: TextureDataArray;
-    desc: TextureDescriptor;
-    width: number;
-    height: number;
-    mipLevelCount: number;
-    layer: number;
-  }>,
+  spec: TextureSliceSpec,
 ): void => {
   const payload = resolveRawPayload(spec.raw, spec.desc.format, spec.width);
   device.queue.writeTexture(
@@ -286,25 +310,9 @@ const uploadSliceAndMips = (
     },
     { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
   );
-  if (spec.mipLevelCount <= ONE || !spec.desc.mipmaps) {
-    return;
+  if (spec.mipLevelCount > ONE && spec.desc.mipmaps) {
+    writeSliceMips(device, tex, { ...spec, view: payload.view });
   }
-  if (payload.view instanceof Uint8Array || payload.view instanceof Float32Array) {
-    uploadCpuMipChainForLayer(device, tex, {
-      initial: payload.view,
-      width: spec.width,
-      height: spec.height,
-      format: spec.desc.format,
-      mipLevelCount: spec.mipLevelCount,
-      layer: spec.layer,
-    });
-    return;
-  }
-  generateGpuBlitMipmaps(device, tex, {
-    format: spec.desc.format,
-    mipLevelCount: spec.mipLevelCount,
-    layer: spec.layer,
-  });
 };
 
 const sliceLayerView = (
@@ -393,7 +401,7 @@ const uploadCanvasGpuTex = (
   );
   if (spec.mipLevelCount > ONE && spec.desc.mipmaps) {
     generateGpuBlitMipmaps(device, tex, {
-      format: spec.desc.format,
+      format: resolveGpuTexelFormat(spec.desc),
       mipLevelCount: spec.mipLevelCount,
       layer: ZERO,
     });
@@ -457,7 +465,7 @@ export const createGpuTextureWithMeta = (
     size: { width, height, depthOrArrayLayers },
     dimension: resolveGpuTexDimension(desc.kind),
     mipLevelCount,
-    format: resolveGpuTextureFormat(desc.format),
+    format: resolveGpuTexelFormat(desc),
     usage: textureUsageFlags(desc, mipLevelCount),
   });
   uploadGpuTextureData(device, texture, {

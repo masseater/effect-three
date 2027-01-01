@@ -1,11 +1,18 @@
-import type { color, vec2, vec3 } from "@effect-three/math/math";
+import type { color, mat3Identity, vec2, vec3 } from "@effect-three/math/math";
 import type { emitWgslExpr } from "@effect-three/tsl/tsl";
 import type { Option } from "effect";
 
 export type Vec2 = ReturnType<typeof vec2>;
+export type Mat3 = ReturnType<typeof mat3Identity>;
 export type Vec3 = ReturnType<typeof vec3>;
 export type RgbColor = ReturnType<typeof color>;
 export type TslAstRef = Parameters<typeof emitWgslExpr>[0];
+
+/** @hime5 effect-three.types.mutable-vec2 */
+export interface MutableVec2 {
+  x: number;
+  y: number;
+}
 
 /** @hime5 effect-three.types.mutable-vec3 */
 export interface MutableVec3 {
@@ -142,6 +149,8 @@ export interface TextureDescriptor {
   readonly compareFunction: Option.Option<DepthCompareMode>;
   readonly flipY: boolean;
   readonly premultiplyAlpha: boolean;
+  readonly channel: number;
+  readonly uvMatrix: Mat3;
 }
 
 /** @hime5 effect-three.types.render-target-descriptor */

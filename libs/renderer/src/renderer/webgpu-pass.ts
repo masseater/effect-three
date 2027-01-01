@@ -24,7 +24,7 @@ import {
   invokeDrawHooks,
 } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
-import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
+import { packMaterialUniforms, packSurfaceDraw } from "./webgpu-pack.ts";
 import { runGpuFullscreenQuad } from "./webgpu-quad.ts";
 import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 
@@ -59,7 +59,11 @@ const writeShadowGroup0 = (
 ): object => {
   const drawBuf = host.tracker.writeUniform(
     `sdraw:${String(spec.slot)}`,
-    packDrawUniforms(spec.item.modelMatrix, spec.entry.viewProjection, spec.entry.shadowCamera),
+    packSurfaceDraw({
+      item: spec.item,
+      viewProj: spec.entry.viewProjection,
+      camera: spec.entry.shadowCamera,
+    }),
   );
   const matBuf = host.tracker.writeUniform(
     `smat:${String(spec.slot)}`,

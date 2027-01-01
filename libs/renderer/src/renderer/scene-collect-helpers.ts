@@ -255,6 +255,7 @@ export interface SceneDrawItem {
   readonly multiRanges?: readonly DrawRangeSlice[];
   readonly topology: DrawPrimitiveTopology;
   readonly renderOrder: number;
+  readonly groupOrder?: number;
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
   readonly sourceObject?: unknown;
@@ -278,6 +279,7 @@ export interface MutableVisitContext {
   readonly layersMask: number;
   readonly casters: CasterRule;
   readonly sceneRoot: unknown;
+  readonly groupOrder: number;
 }
 
 /** @hime5 effect-three.renderer.scene-collect.node-probe */
@@ -295,6 +297,7 @@ export interface MutableNodeProbe {
   readonly count?: unknown;
   readonly instanceMatrix?: unknown;
   readonly ranges?: unknown;
+  readonly isGroup?: unknown;
   readonly isMesh?: unknown;
   readonly isLineSegments?: unknown;
   readonly isInstancedMesh?: unknown;

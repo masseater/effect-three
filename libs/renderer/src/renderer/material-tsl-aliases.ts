@@ -28,6 +28,7 @@ import type {
 } from "./material-tsl-hooks.ts";
 import { hashSetupFogHook, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+import { displacementNode, layerHookSlots, surfaceMapNodes } from "./surface-maps.ts";
 import { normalizeMaterialInput } from "./targets.ts";
 import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
@@ -114,6 +115,9 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.backdropNode,
   material.hooks.backdropAlphaNode,
   ...lightingModelNodes(material),
+  ...layerHookSlots(material),
+  displacementNode(material),
+  ...surfaceMapNodes(material),
 ];
 
 export const computeMaterialHooksKey = (

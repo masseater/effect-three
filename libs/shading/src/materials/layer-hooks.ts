@@ -1,0 +1,85 @@
+import { Option, Predicate } from "effect";
+
+import type { TslHookInput } from "#/types.ts";
+
+/** @hime5 effect-three.materials.layer-hooks.hooks */
+export interface LayerNodeHooks {
+  readonly specularNode: Option.Option<TslHookInput>;
+  readonly shininessNode: Option.Option<TslHookInput>;
+  readonly alphaTestNode: Option.Option<TslHookInput>;
+  readonly lightMapNode: Option.Option<TslHookInput>;
+  readonly diffuseRoughnessNode: Option.Option<TslHookInput>;
+  readonly retroreflectivityNode: Option.Option<TslHookInput>;
+  readonly clearcoatNormalNode: Option.Option<TslHookInput>;
+  readonly sheenNode: Option.Option<TslHookInput>;
+  readonly sheenRoughnessNode: Option.Option<TslHookInput>;
+  readonly iridescenceNode: Option.Option<TslHookInput>;
+  readonly iridescenceIorNode: Option.Option<TslHookInput>;
+  readonly iridescenceThicknessNode: Option.Option<TslHookInput>;
+  readonly specularIntensityNode: Option.Option<TslHookInput>;
+  readonly specularColorNode: Option.Option<TslHookInput>;
+  readonly iorNode: Option.Option<TslHookInput>;
+  readonly anisotropyNode: Option.Option<TslHookInput>;
+}
+
+/** @hime5 effect-three.materials.layer-hooks.slots */
+export type MutableLayerSlots = {
+  -readonly [TKey in keyof LayerNodeHooks]: TslHookInput | undefined;
+};
+
+export const pickSlot = <TVal>(
+  direct: TVal | undefined,
+  fromHooks: Option.Option<TVal> | undefined,
+): TVal | undefined => {
+  if (Predicate.isNotUndefined(direct)) {
+    return direct;
+  }
+  if (Predicate.isNotUndefined(fromHooks)) {
+    return Option.getOrUndefined(fromHooks);
+  }
+  return Option.getOrUndefined(Option.none());
+};
+
+export const pickLayerSlots = (
+  options: Readonly<Partial<MutableLayerSlots>>,
+  hooks: Partial<LayerNodeHooks>,
+): MutableLayerSlots => ({
+  specularNode: pickSlot(options.specularNode, hooks.specularNode),
+  shininessNode: pickSlot(options.shininessNode, hooks.shininessNode),
+  alphaTestNode: pickSlot(options.alphaTestNode, hooks.alphaTestNode),
+  lightMapNode: pickSlot(options.lightMapNode, hooks.lightMapNode),
+  diffuseRoughnessNode: pickSlot(options.diffuseRoughnessNode, hooks.diffuseRoughnessNode),
+  retroreflectivityNode: pickSlot(options.retroreflectivityNode, hooks.retroreflectivityNode),
+  clearcoatNormalNode: pickSlot(options.clearcoatNormalNode, hooks.clearcoatNormalNode),
+  sheenNode: pickSlot(options.sheenNode, hooks.sheenNode),
+  sheenRoughnessNode: pickSlot(options.sheenRoughnessNode, hooks.sheenRoughnessNode),
+  iridescenceNode: pickSlot(options.iridescenceNode, hooks.iridescenceNode),
+  iridescenceIorNode: pickSlot(options.iridescenceIorNode, hooks.iridescenceIorNode),
+  iridescenceThicknessNode: pickSlot(
+    options.iridescenceThicknessNode,
+    hooks.iridescenceThicknessNode,
+  ),
+  specularIntensityNode: pickSlot(options.specularIntensityNode, hooks.specularIntensityNode),
+  specularColorNode: pickSlot(options.specularColorNode, hooks.specularColorNode),
+  iorNode: pickSlot(options.iorNode, hooks.iorNode),
+  anisotropyNode: pickSlot(options.anisotropyNode, hooks.anisotropyNode),
+});
+
+export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
+  specularNode: Option.fromUndefinedOr(slots.specularNode),
+  shininessNode: Option.fromUndefinedOr(slots.shininessNode),
+  alphaTestNode: Option.fromUndefinedOr(slots.alphaTestNode),
+  lightMapNode: Option.fromUndefinedOr(slots.lightMapNode),
+  diffuseRoughnessNode: Option.fromUndefinedOr(slots.diffuseRoughnessNode),
+  retroreflectivityNode: Option.fromUndefinedOr(slots.retroreflectivityNode),
+  clearcoatNormalNode: Option.fromUndefinedOr(slots.clearcoatNormalNode),
+  sheenNode: Option.fromUndefinedOr(slots.sheenNode),
+  sheenRoughnessNode: Option.fromUndefinedOr(slots.sheenRoughnessNode),
+  iridescenceNode: Option.fromUndefinedOr(slots.iridescenceNode),
+  iridescenceIorNode: Option.fromUndefinedOr(slots.iridescenceIorNode),
+  iridescenceThicknessNode: Option.fromUndefinedOr(slots.iridescenceThicknessNode),
+  specularIntensityNode: Option.fromUndefinedOr(slots.specularIntensityNode),
+  specularColorNode: Option.fromUndefinedOr(slots.specularColorNode),
+  iorNode: Option.fromUndefinedOr(slots.iorNode),
+  anisotropyNode: Option.fromUndefinedOr(slots.anisotropyNode),
+});

@@ -1,7 +1,7 @@
 import { HALF, NEG_ONE, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
 import { vec3, vec3Normalize } from "@effect-three/math/math";
 
-import type { AxisKey, BufferGeometry } from "#/types.ts";
+import type { AxisKey, BufferGeometry, GeometryGroup } from "#/types.ts";
 
 import { buildIndexed, collectAttrStrips, emitGridTriangles } from "./mesh-helpers.ts";
 import type { MeshBuffers, VertexStrip } from "./mesh-helpers.ts";
@@ -166,15 +166,23 @@ const mergeBoxFace = (acc: MeshBuffers, face: MeshBuffers): MeshBuffers => ({
   indices: [...acc.indices, ...face.indices],
 });
 
-const collectBoxFaces = (specs: readonly BoxPlaneSpec[]): MeshBuffers => {
+const collectBoxFaces = (
+  specs: readonly BoxPlaneSpec[],
+): Readonly<{ buffers: MeshBuffers; groups: readonly GeometryGroup[] }> => {
+  const groups: GeometryGroup[] = [];
   let acc: MeshBuffers = { positions: [], normals: [], uvs: [], indices: [] };
   let offset = ZERO;
   for (const spec of specs) {
     const face = buildBoxPlane(spec, offset);
+    groups.push({
+      start: acc.indices.length,
+      count: face.buffers.indices.length,
+      materialIndex: groups.length,
+    });
     acc = mergeBoxFace(acc, face.buffers);
     offset += face.count;
   }
-  return acc;
+  return { buffers: acc, groups };
 };
 
 export const boxGeometry = (
@@ -195,14 +203,17 @@ export const boxGeometry = (
       segD: Math.floor(options.depthSegments ?? ONE),
     },
   );
-  return buildIndexed(collectBoxFaces(specs));
+  const { buffers, groups } = collectBoxFaces(specs);
+  return buildIndexed(buffers, groups);
 };
 
-const sphereCellIndices = (
-  row: number,
-  col: number,
-  segs: Readonly<{ segW: number; segH: number }>,
-): readonly number[] => {
+/** @hime5 effect-three.geometry.sphere-segments */
+interface SphereSegments {
+  readonly segW: number;
+  readonly segH: number;
+}
+
+const sphereCellIndices = (row: number, col: number, segs: SphereSegments): readonly number[] => {
   const stride = segs.segW + ONE;
   const i0 = row * stride + col + ONE;
   const i1 = row * stride + col;
@@ -250,17 +261,23 @@ const sphereSample = (
   return { pos: [vx, vy, vz], norm: [norm.x, norm.y, norm.zz] };
 };
 
-const sphereRow = (
-  radius: number,
-  row: number,
-  segs: Readonly<{ segW: number; segH: number }>,
-): VertexStrip =>
+const poleShift = (row: number, { segW, segH }: SphereSegments): number => {
+  if (row === ZERO) {
+    return HALF / segW;
+  }
+  if (row === segH) {
+    return -HALF / segW;
+  }
+  return ZERO;
+};
+
+const sphereRow = (radius: number, row: number, segs: SphereSegments): VertexStrip =>
   collectAttrStrips(segs.segW + ONE, (col) => {
     const sample = sphereSample(radius, col / segs.segW, row / segs.segH);
     return {
       positions: sample.pos,
       normals: sample.norm,
-      uvs: [col / segs.segW, ONE - row / segs.segH],
+      uvs: [col / segs.segW + poleShift(row, segs), ONE - row / segs.segH],
     };
   });
 

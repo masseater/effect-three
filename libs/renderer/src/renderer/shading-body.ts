@@ -4,17 +4,22 @@ import {
   tslCameraNear,
   tslCameraPosition,
   tslCross,
+  tslExpr,
   tslFloat,
   tslFwidth,
   tslMix,
   tslSaturate,
   tslSmoothstep,
   tslSrgbTransferEotf,
+  tslTexture,
+  tslTextureUv,
+  tslVec2,
   tslVec3,
 } from "@effect-three/tsl/tsl";
+import { Option, Predicate } from "effect";
 
 import { shadeCustom } from "./custom-lighting.ts";
-import type { ShadingFeatures, ShadingModel } from "./shading-features.ts";
+import type { ShadingModel } from "./shading-features.ts";
 import { INV_PI, blinnPhong } from "./shading-functions.ts";
 import { shadePhysical } from "./shading-physical.ts";
 import {
@@ -29,7 +34,14 @@ import {
   worldPosition,
 } from "./shading-surface.ts";
 import type { ShadedLight, ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
-import { local, namedNode, surfaceInput } from "./surface-nodes.ts";
+import {
+  lightMapValue,
+  occlusionValue,
+  sampleMap,
+  specularStrength,
+  surfaceValue,
+} from "./surface-maps.ts";
+import { local, namedNode } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 
 /** @hime5 effect-three.renderer.shading-body.toon */
@@ -41,50 +53,82 @@ const MATCAP = { scale: 0.495, dark: 0.2, bright: 0.8 } as const;
 /** @hime5 effect-three.renderer.shading-body.min-value */
 const MIN_VALUE = 1e-4;
 
-const toonIrradiance = (light: ShadedLight): SurfaceNode => {
+const gradientStep = (
+  texture: NonNullable<ShadingBodySpec["material"]["gradientMap"]>,
+  coord: SurfaceNode,
+): SurfaceNode => {
+  const place = tslTextureUv(texture, tslVec2(coord, ZERO));
+  return tslExpr(tslTexture(texture, place, ZERO)).x;
+};
+
+const toonIrradiance = (
+  { gradientMap }: ShadingBodySpec["material"],
+  light: ShadedLight,
+): SurfaceNode => {
   const coord = local(shadedNormal().dot(light.direction).mul(HALF).add(HALF));
+  if (Predicate.isNotUndefined(gradientMap)) {
+    return light.color.mul(gradientStep(gradientMap, coord));
+  }
   const width = local(tslFwidth(coord).mul(HALF));
   const low = tslFloat(TOON.edge).sub(width);
   const ramp = tslSmoothstep(low, width.add(TOON.edge), coord);
   return light.color.mul(tslMix(tslFloat(TOON.shade), tslFloat(ONE), ramp));
 };
 
-const addPhongLight = (state: SurfaceState, light: ShadedLight): void => {
+/** @hime5 effect-three.renderer.shading-body.gloss */
+interface PhongGloss {
+  readonly specular: SurfaceNode;
+  readonly shininess: SurfaceNode;
+  readonly strength: SurfaceNode;
+}
+
+const phongGloss = (material: ShadingBodySpec["material"]): Option.Option<PhongGloss> => {
+  if (material.kind !== "phong") {
+    return Option.none();
+  }
+  return Option.some({
+    specular: local(surfaceValue(material, "specular")),
+    shininess: local(surfaceValue(material, "shininess").max(MIN_VALUE)),
+    strength: local(specularStrength(material)),
+  });
+};
+
+const addPhongLight = (state: SurfaceState, light: ShadedLight, gloss: PhongGloss): void => {
   const incoming = local(light.color.mul(light.dotNl));
-  const specular = surfaceInput("specular");
   const reflected = blinnPhong({
     lightDir: light.direction,
     viewDir: state.viewDir,
     normal: shadedNormal(),
-    specular: specular.xyz,
-    shininess: specular.ww.max(MIN_VALUE),
+    specular: gloss.specular,
+    shininess: gloss.shininess,
   });
   state.directDiffuse.addAssign(incoming.mul(surfaceColor()).mul(INV_PI));
-  state.directSpecular.addAssign(incoming.mul(reflected));
+  state.directSpecular.addAssign(incoming.mul(reflected).mul(gloss.strength));
 };
 
-const addSimpleLight = (
-  features: ShadingFeatures,
+const addDiffuseLight = (
+  { material, features }: ShadingBodySpec,
   state: SurfaceState,
   light: ShadedLight,
 ): void => {
-  if (features.model === "phong") {
-    whenLit(light, () => {
-      addPhongLight(state, light);
-    });
-    return;
-  }
   let incoming = light.color.mul(light.dotNl);
   if (features.model === "toon") {
-    incoming = toonIrradiance(light);
+    incoming = toonIrradiance(material, light);
   }
   state.directDiffuse.addAssign(incoming.mul(surfaceColor()).mul(INV_PI));
 };
 
 const shadeSimple = (spec: ShadingBodySpec): void => {
   const state = openSurface(spec);
+  const gloss = phongGloss(spec.material);
   eachLight(spec, (light) => {
-    addSimpleLight(spec.features, state, light);
+    if (Option.isNone(gloss)) {
+      addDiffuseLight(spec, state, light);
+      return;
+    }
+    whenLit(light, () => {
+      addPhongLight(state, light, gloss.value);
+    });
   });
   const indirect = state.irradiance.mul(surfaceColor()).mul(state.aoFactor.mul(INV_PI));
   const direct = state.emissive.add(state.directDiffuse).add(state.directSpecular);
@@ -100,12 +144,16 @@ const shadeShadowMask = (spec: ShadingBodySpec): void => {
   finishSurface(surfaceColor());
 };
 
-const shadeMatcap = (): void => {
+const shadeMatcap = ({ material }: ShadingBodySpec): void => {
   const viewDir = local(rotateToView(viewDirection()));
+  const facing = local(rotateToView(shadedNormal()));
   const across = local(tslVec3(viewDir.zz, ZERO, viewDir.x.negate()).normalize());
-  const height = tslCross(viewDir, across).dot(rotateToView(shadedNormal()));
-  const ramp = height.mul(MATCAP.scale).add(HALF);
-  const shade = tslMix(tslFloat(MATCAP.dark), tslFloat(MATCAP.bright), ramp);
+  const height = tslCross(viewDir, across).dot(facing);
+  const ramp = local(tslVec2(across.dot(facing), height).mul(MATCAP.scale).add(HALF));
+  const shade = Option.match(sampleMap(material, "matcap", ramp), {
+    onNone: () => tslMix(tslFloat(MATCAP.dark), tslFloat(MATCAP.bright), ramp.y),
+    onSome: (texel) => texel.xyz,
+  });
   finishSurface(surfaceColor().mul(shade));
 };
 
@@ -123,8 +171,14 @@ const shadeNormal = (): void => {
   finishSurface(tslSrgbTransferEotf(local(packed)));
 };
 
-const shadeUnlit = (): void => {
-  finishSurface(surfaceColor());
+const shadeUnlit = ({ material }: ShadingBodySpec): void => {
+  const occluded = surfaceColor().mul(occlusionValue(material));
+  const baked = lightMapValue(material);
+  if (Option.isSome(baked)) {
+    finishSurface(occluded.mul(baked.value.mul(INV_PI)));
+    return;
+  }
+  finishSurface(occluded);
 };
 
 /** @hime5 effect-three.renderer.shading-body.by-model */
