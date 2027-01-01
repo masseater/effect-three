@@ -23,6 +23,7 @@ import type { GlViewportCopySlot } from "./webgl2-viewport-copy.ts";
 export { syncGlBaseBuffers, syncGlExtraRanges, uploadVaoBuffers } from "./webgl2-alloc.ts";
 export type { GlCustomRenderTarget, GlPostTargets, GlVaoEntry } from "./webgl2-alloc.ts";
 export type { GlViewportCopyHost, GlViewportCopySlot } from "./webgl2-viewport-copy.ts";
+export { viewportKindOf } from "./viewport-textures.ts";
 export type { ViewportTextureKind } from "./scene-types.ts";
 
 /** @hime5 effect-three.renderer.webgl2-rt-store.tex-id-hooks */
@@ -39,8 +40,7 @@ export class GlRtTargetStore {
   readonly #targetTextures = new WeakSet<WebGLTexture>();
   #postTargets: Option.Option<GlPostTargets> = Option.none();
   readonly #viewportCopies = new Map<string, GlViewportCopySlot>();
-  #viewportColor: Option.Option<WebGLTexture> = Option.none();
-  #viewportDepth: Option.Option<WebGLTexture> = Option.none();
+  readonly #viewportTextures = new Map<ViewportTextureKind, WebGLTexture>();
   #whiteTex: Option.Option<WebGLTexture> = Option.none();
   #copyProg: Option.Option<WebGLProgram> = Option.none();
   #fsVao: Option.Option<Readonly<{ vao: WebGLVertexArrayObject; buf: WebGLBuffer }>> =
@@ -102,15 +102,13 @@ export class GlRtTargetStore {
     return created;
   }
 
-  public setViewportTextures(
-    color: Option.Option<WebGLTexture>,
-    depth: Option.Option<WebGLTexture>,
-  ): void {
-    this.#viewportColor = color;
-    this.#viewportDepth = depth;
-    for (const texture of [...Option.toArray(color), ...Option.toArray(depth)]) {
-      this.#targetTextures.add(texture);
+  public setViewportTexture(kind: ViewportTextureKind, texture: Option.Option<WebGLTexture>): void {
+    if (Option.isNone(texture)) {
+      this.#viewportTextures.delete(kind);
+      return;
     }
+    this.#viewportTextures.set(kind, texture.value);
+    this.#targetTextures.add(texture.value);
   }
 
   public isTargetTexture(texture: WebGLTexture): boolean {
@@ -118,10 +116,7 @@ export class GlRtTargetStore {
   }
 
   public getViewportTexture(kind: ViewportTextureKind): Option.Option<WebGLTexture> {
-    if (kind === "depth") {
-      return this.#viewportDepth;
-    }
-    return this.#viewportColor;
+    return Option.fromUndefinedOr(this.#viewportTextures.get(kind));
   }
 
   public lookupRtTexById(id: string): Option.Option<WebGLTexture> {
@@ -244,7 +239,6 @@ export class GlRtTargetStore {
   public dispose(): void {
     this.#disposeSingletons();
     this.#disposeTargets();
-    this.#viewportColor = Option.none();
-    this.#viewportDepth = Option.none();
+    this.#viewportTextures.clear();
   }
 }

@@ -1,22 +1,11 @@
 import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
-import {
-  tslDFdx,
-  tslDFdy,
-  tslFloat,
-  tslIf,
-  tslMix,
-  tslReflect,
-  tslSaturate,
-  tslVec3,
-} from "@effect-three/tsl/tsl";
-import { Option } from "effect";
+import { tslIf, tslMix, tslReflect, tslVec3 } from "@effect-three/tsl/tsl";
 
-import type { ShadingFeatures } from "./shading-features.ts";
+import { DIELECTRIC_F0, openPhysical } from "./physical-surface.ts";
+import type { PhysicalSurface } from "./physical-surface.ts";
 import {
   INV_PI,
-  MIN_ROUGHNESS,
   dfgLookup,
-  envMultiScatter,
   envRadiance,
   ggxLobe,
   hemiRadiance,
@@ -29,239 +18,22 @@ import type { RadianceLookup } from "./shading-functions.ts";
 import {
   brdfEon,
   eonAlbedo,
-  filmFresnel,
   ggxAnisotropicLobe,
-  schlickToF0,
   sheenAlbedo,
   sheenLobe,
 } from "./shading-layer-functions.ts";
 import {
   eachLight,
   finishSurface,
-  openSurface,
-  rotateToView,
+  overBackdrop,
   shadedNormal,
   surfaceColor,
   whenLit,
 } from "./shading-surface.ts";
-import type { ShadedLight, ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
-import { coatNormal, physicalTangent } from "./shading-tangent.ts";
-import type { PhysicalTangent } from "./shading-tangent.ts";
-import { filmThickness, surfaceValue } from "./surface-maps.ts";
-import { local, namedNode, surfaceInput } from "./surface-nodes.ts";
+import type { ShadedLight, ShadingBodySpec } from "./shading-surface.ts";
+import { seeThrough } from "./shading-transmission.ts";
+import { local, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
-
-/** @hime5 effect-three.renderer.shading-physical.dielectric-f0 */
-const DIELECTRIC_F0 = 0.04;
-
-/** @hime5 effect-three.renderer.shading-physical.min-sheen-roughness */
-const MIN_SHEEN_ROUGHNESS = 0.0001;
-
-/** @hime5 effect-three.renderer.shading-physical.base */
-interface PhysicalBase {
-  readonly specBase: SurfaceNode;
-  readonly specF90: SurfaceNode;
-  readonly specBlend: SurfaceNode;
-  readonly diffuseColor: SurfaceNode;
-  readonly dotNv: SurfaceNode;
-  readonly dfg: SurfaceNode;
-  readonly scatterBoost: SurfaceNode;
-}
-
-/** @hime5 effect-three.renderer.shading-physical.scatter */
-interface PhysicalScatter {
-  readonly dielectric: SurfaceNode;
-  readonly metal: SurfaceNode;
-  readonly film: SurfaceNode;
-  readonly filmAmount: SurfaceNode;
-}
-
-/** @hime5 effect-three.renderer.shading-physical.sheen */
-interface PhysicalSheen {
-  readonly tint: SurfaceNode;
-  readonly rough: SurfaceNode;
-  readonly peak: SurfaceNode;
-  readonly albedoV: SurfaceNode;
-  readonly light: SurfaceNode;
-}
-
-/** @hime5 effect-three.renderer.shading-physical.coat */
-interface PhysicalCoat {
-  readonly normal: SurfaceNode;
-  readonly dotNv: SurfaceNode;
-  readonly light: SurfaceNode;
-}
-
-/** @hime5 effect-three.renderer.shading-physical.surface */
-interface PhysicalSurface {
-  readonly features: ShadingFeatures;
-  readonly state: SurfaceState;
-  readonly base: PhysicalBase;
-  readonly scatter: PhysicalScatter;
-  readonly tangent: PhysicalTangent;
-  readonly sheen: PhysicalSheen;
-  readonly coat: PhysicalCoat;
-  readonly retro: SurfaceNode;
-  readonly diffuseRough: SurfaceNode;
-}
-
-const widestChannel = (color: SurfaceNode): SurfaceNode => color.x.max(color.y).max(color.zz);
-
-const widenRoughness = (features: ShadingFeatures, state: SurfaceState): void => {
-  const viewNormal = local(rotateToView(namedNode("vec3", "geomNormal")));
-  const delta = local(tslDFdx(viewNormal).abs().max(tslDFdy(viewNormal).abs()));
-  const spread = local(widestChannel(delta));
-  const widen = (rough: SurfaceNode): SurfaceNode =>
-    rough.assign(rough.max(MIN_ROUGHNESS).add(spread).min(ONE));
-  widen(state.rough);
-  if (features.clearcoat) {
-    widen(state.coatRough);
-  }
-};
-
-const dielectric = (
-  { features, material }: ShadingBodySpec,
-  metal: SurfaceNode,
-): Pick<PhysicalBase, "specBase" | "specF90"> => {
-  if (!features.layered) {
-    return { specBase: local(tslVec3(DIELECTRIC_F0)), specF90: local(tslFloat(ONE)) };
-  }
-  const ior = local(surfaceValue(material, "ior"));
-  const color = surfaceValue(material, "specularColor");
-  const intensity = local(surfaceValue(material, "specularIntensity"));
-  const ratio = local(ior.sub(ONE).div(ior.add(ONE)));
-  return {
-    specBase: local(color.mul(ratio.mul(ratio)).min(ONE).mul(intensity)),
-    specF90: local(tslMix(intensity, tslFloat(ONE), metal)),
-  };
-};
-
-const physicalBase = (spec: ShadingBodySpec, state: SurfaceState): PhysicalBase => {
-  const { metal, rough, viewDir } = state;
-  const { specBase, specF90 } = dielectric(spec, metal);
-  const specBlend = local(tslMix(specBase, surfaceColor(), metal));
-  const dotNv = local(saturatedDot(shadedNormal(), viewDir));
-  const dfg = dfgLookup(rough, dotNv);
-  const gain = dfg.x.add(dfg.y).reciprocal().sub(ONE);
-  return {
-    specBase,
-    specF90,
-    specBlend,
-    diffuseColor: local(surfaceColor().mul(metal.oneMinus())),
-    dotNv,
-    dfg,
-    scatterBoost: local(specBlend.mul(gain).add(ONE)),
-  };
-};
-
-const filmScatter = (
-  { material }: ShadingBodySpec,
-  base: PhysicalBase,
-  metal: SurfaceNode,
-): PhysicalScatter => {
-  const { specBase, specF90, dotNv, dfg } = base;
-  const amount = local(surfaceValue(material, "iridescence"));
-  const layer = {
-    eta2: local(surfaceValue(material, "iridescenceIor")),
-    cosTheta: dotNv,
-    thickness: local(filmThickness(material)),
-  };
-  const filmDielectric = filmFresnel({ ...layer, baseF0: specBase });
-  const filmMetal = filmFresnel({ ...layer, baseF0: surfaceColor() });
-  const scatter = (f0: SurfaceNode, fresnel: SurfaceNode): SurfaceNode => {
-    const filmed = local(tslMix(f0, schlickToF0(fresnel, dotNv), amount));
-    return envMultiScatter(filmed, specF90, dfg);
-  };
-  return {
-    dielectric: scatter(specBase, filmDielectric),
-    metal: scatter(surfaceColor(), filmMetal),
-    film: local(tslMix(filmDielectric, filmMetal, metal)),
-    filmAmount: amount,
-  };
-};
-
-const physicalScatter = (
-  spec: ShadingBodySpec,
-  base: PhysicalBase,
-  metal: SurfaceNode,
-): PhysicalScatter => {
-  if (spec.features.iridescence) {
-    return filmScatter(spec, base, metal);
-  }
-  return {
-    dielectric: envMultiScatter(base.specBase, base.specF90, base.dfg),
-    metal: envMultiScatter(surfaceColor(), base.specF90, base.dfg),
-    film: base.specBlend,
-    filmAmount: metal,
-  };
-};
-
-const sheenRoughness = (material: ShadingBodySpec["material"]): SurfaceNode => {
-  const rough = surfaceValue(material, "sheenRoughness");
-  if (Option.isSome(material.hooks.sheenRoughnessNode)) {
-    return local(rough);
-  }
-  return local(rough.clamp(MIN_SHEEN_ROUGHNESS, ONE));
-};
-
-const physicalSheen = (
-  { features, material }: ShadingBodySpec,
-  dotNv: SurfaceNode,
-): PhysicalSheen => {
-  if (!features.sheen) {
-    return { tint: dotNv, rough: dotNv, peak: dotNv, albedoV: dotNv, light: dotNv };
-  }
-  const tint = local(surfaceValue(material, "sheen"));
-  const rough = sheenRoughness(material);
-  return {
-    tint,
-    rough,
-    peak: local(widestChannel(tint)),
-    albedoV: sheenAlbedo(dotNv, rough),
-    light: local(tslVec3(ZERO)),
-  };
-};
-
-const physicalCoat = (spec: ShadingBodySpec, state: SurfaceState): PhysicalCoat => {
-  if (!spec.features.clearcoat) {
-    return { normal: shadedNormal(), dotNv: state.rough, light: state.rough };
-  }
-  const normal = coatNormal(spec.material);
-  return {
-    normal,
-    dotNv: local(saturatedDot(normal, state.viewDir)),
-    light: local(tslVec3(ZERO)),
-  };
-};
-
-const enabledValue = (
-  isEnabled: boolean,
-  material: ShadingBodySpec["material"],
-  name: "retroreflectivity" | "diffuseRoughness",
-): SurfaceNode => {
-  if (!isEnabled) {
-    return surfaceInput(name);
-  }
-  return local(tslSaturate(surfaceValue(material, name)));
-};
-
-const openPhysical = (spec: ShadingBodySpec): PhysicalSurface => {
-  const { features } = spec;
-  const state = openSurface(spec);
-  widenRoughness(features, state);
-  const base = physicalBase(spec, state);
-  return {
-    features,
-    state,
-    base,
-    scatter: physicalScatter(spec, base, state.metal),
-    tangent: physicalTangent(spec, state),
-    sheen: physicalSheen(spec, base.dotNv),
-    coat: physicalCoat(spec, state),
-    retro: enabledValue(features.retroreflection, spec.material, "retroreflectivity"),
-    diffuseRough: enabledValue(features.diffuseRoughness, spec.material, "diffuseRoughness"),
-  };
-};
 
 /** @hime5 effect-three.renderer.shading-physical.view-lobe */
 interface ViewLobe {
@@ -489,16 +261,30 @@ const layerOver = (surface: PhysicalSurface, color: SurfaceNode, coat: SurfaceNo
   color.addAssign(state.emissive);
 };
 
+const diffuseThrough = (
+  surface: PhysicalSurface,
+  spec: ShadingBodySpec,
+): ((diffuse: SurfaceNode) => SurfaceNode) => {
+  if (!surface.features.transmission) {
+    return (diffuse) => overBackdrop(spec, diffuse);
+  }
+  const { base, state } = surface;
+  const reflected = base.specBlend.mul(base.dfg.x).add(base.specF90.mul(base.dfg.y));
+  const seen = seeThrough(spec, { rough: state.rough, diffuse: base.diffuseColor, reflected });
+  return (diffuse) => tslMix(diffuse, seen.color, seen.amount);
+};
+
 export const shadePhysical = (spec: ShadingBodySpec): void => {
   const surface = openPhysical(spec);
   const { state } = surface;
+  const settle = diffuseThrough(surface, spec);
   eachLight(spec, (light) => {
     whenLit(light, () => {
       addDirectLight(surface, light);
     });
   });
   const indirect = indirectLight(surface);
-  const direct = state.directDiffuse.add(state.directSpecular);
-  const color = finishSurface(direct.add(indirect.diffuse).add(indirect.specular));
+  const diffuse = settle(state.directDiffuse.add(indirect.diffuse));
+  const color = finishSurface(diffuse.add(state.directSpecular).add(indirect.specular));
   layerOver(surface, color, indirect.coat);
 };

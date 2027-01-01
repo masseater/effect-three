@@ -138,6 +138,8 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec4 uLobes;",
   "uniform vec4 uMapScales;",
   "uniform vec4 uMapLevels;",
+  "uniform vec4 uVolume;",
+  "uniform vec4 uAttenuation;",
   "uniform sampler2D uDfgLut;",
   ...glslTopDownHelpers({ name: "uDfgLut", kind: "2d" }),
   "uniform samplerCube uEnvMap;",

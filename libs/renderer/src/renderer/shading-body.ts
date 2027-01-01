@@ -26,6 +26,7 @@ import {
   eachLight,
   finishSurface,
   openSurface,
+  overBackdrop,
   rotateToView,
   shadedNormal,
   surfaceColor,
@@ -131,8 +132,12 @@ const shadeSimple = (spec: ShadingBodySpec): void => {
     });
   });
   const indirect = state.irradiance.mul(surfaceColor()).mul(state.aoFactor.mul(INV_PI));
-  const direct = state.emissive.add(state.directDiffuse).add(state.directSpecular);
-  finishSurface(direct.add(indirect));
+  const diffuse = overBackdrop(spec, state.directDiffuse.add(indirect));
+  finishSurface(diffuse.add(state.directSpecular).add(state.emissive));
+};
+
+const finishPlain = (spec: ShadingBodySpec, color: SurfaceNode): void => {
+  finishSurface(overBackdrop(spec, color));
 };
 
 const shadeShadowMask = (spec: ShadingBodySpec): void => {
@@ -141,44 +146,45 @@ const shadeShadowMask = (spec: ShadingBodySpec): void => {
     mask.mulAssign(light.shadow);
   });
   namedNode("float", "outAlpha").mulAssign(mask.oneMinus());
-  finishSurface(surfaceColor());
+  finishPlain(spec, surfaceColor());
 };
 
-const shadeMatcap = ({ material }: ShadingBodySpec): void => {
+const shadeMatcap = (spec: ShadingBodySpec): void => {
   const viewDir = local(rotateToView(viewDirection()));
   const facing = local(rotateToView(shadedNormal()));
   const across = local(tslVec3(viewDir.zz, ZERO, viewDir.x.negate()).normalize());
   const height = tslCross(viewDir, across).dot(facing);
   const ramp = local(tslVec2(across.dot(facing), height).mul(MATCAP.scale).add(HALF));
-  const shade = Option.match(sampleMap(material, "matcap", ramp), {
+  const shade = Option.match(sampleMap(spec.material, "matcap", ramp), {
     onNone: () => tslMix(tslFloat(MATCAP.dark), tslFloat(MATCAP.bright), ramp.y),
     onSome: (texel) => texel.xyz,
   });
-  finishSurface(surfaceColor().mul(shade));
+  finishPlain(spec, surfaceColor().mul(shade));
 };
 
-const shadeDepth = (): void => {
+const shadeDepth = (spec: ShadingBodySpec): void => {
   const distance = tslCameraPosition().sub(worldPosition()).length();
   const near = tslCameraNear();
   const span = tslCameraFar().sub(near).max(MIN_VALUE);
   const depth = tslSaturate(distance.sub(near).div(span)).oneMinus();
   const gray = local(tslVec3(depth));
-  finishSurface(tslSrgbTransferEotf(gray));
+  finishPlain(spec, tslSrgbTransferEotf(gray));
 };
 
-const shadeNormal = (): void => {
+const shadeNormal = (spec: ShadingBodySpec): void => {
   const packed = rotateToView(shadedNormal()).mul(HALF).add(HALF);
-  finishSurface(tslSrgbTransferEotf(local(packed)));
+  finishPlain(spec, tslSrgbTransferEotf(local(packed)));
 };
 
-const shadeUnlit = ({ material }: ShadingBodySpec): void => {
+const shadeUnlit = (spec: ShadingBodySpec): void => {
+  const { material } = spec;
   const occluded = surfaceColor().mul(occlusionValue(material));
   const baked = lightMapValue(material);
   if (Option.isSome(baked)) {
-    finishSurface(occluded.mul(baked.value.mul(INV_PI)));
+    finishPlain(spec, occluded.mul(baked.value.mul(INV_PI)));
     return;
   }
-  finishSurface(occluded);
+  finishPlain(spec, occluded);
 };
 
 /** @hime5 effect-three.renderer.shading-body.by-model */

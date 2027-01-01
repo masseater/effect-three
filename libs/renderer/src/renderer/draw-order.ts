@@ -5,6 +5,7 @@ import { Array as EffArray, Option, Order } from "effect";
 
 import type { CameraState, Vec3 } from "#/types.ts";
 
+import { isTransmissive } from "./material-blend.ts";
 import type { SceneDrawItem } from "./scene-collect-helpers.ts";
 
 /** @hime5 effect-three.renderer.draw-order.centers */
@@ -18,7 +19,44 @@ const centerOf = ({ geometry, geometryKey }: SceneDrawItem): Vec3 =>
   );
 
 const isBlended = ({ material }: SceneDrawItem): boolean =>
-  material.transparent || Option.isSome(material.hooks.backdropNode);
+  material.transparent || isTransmissive(material) || Option.isSome(material.hooks.backdropNode);
+
+const withSide =
+  (side: SceneDrawItem["material"]["side"]) =>
+  (item: SceneDrawItem): SceneDrawItem => ({ ...item, material: { ...item.material, side } });
+
+const needsTwoPasses = ({ material }: SceneDrawItem): boolean =>
+  material.side === "double" && !material.forceSinglePass;
+
+const showsBothSides = (item: SceneDrawItem): boolean =>
+  needsTwoPasses(item) && isTransmissive(item.material);
+
+const facingPasses = (item: SceneDrawItem): readonly SceneDrawItem[] => {
+  if (showsBothSides(item)) {
+    return [withSide("front")(item)];
+  }
+  if (item.material.transparent && needsTwoPasses(item)) {
+    return [withSide("back")(item), withSide("front")(item)];
+  }
+  return [item];
+};
+
+export const splitSides = (sorted: readonly SceneDrawItem[]): readonly SceneDrawItem[] => {
+  const solid: SceneDrawItem[] = [];
+  const behind: SceneDrawItem[] = [];
+  const blended: SceneDrawItem[] = [];
+  for (const item of sorted) {
+    if (isBlended(item)) {
+      blended.push(...facingPasses(item));
+    } else {
+      solid.push(item);
+    }
+    if (showsBothSides(item)) {
+      behind.push(withSide("back")(item));
+    }
+  }
+  return [...solid, ...behind, ...blended];
+};
 
 const clipDepthOf = (item: SceneDrawItem, camera: CameraState): number => {
   const toClip = mat4Multiply(

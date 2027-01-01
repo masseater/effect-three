@@ -180,4 +180,18 @@ export const whenLit = (light: ShadedLight, body: () => void): void => {
   tslIf(light.color.abs().dot(tslVec3(ONE)).greaterThan(ZERO), body);
 };
 
+export const overBackdrop = (
+  { material: { hooks } }: ShadingBodySpec,
+  diffuse: SurfaceNode,
+): SurfaceNode => {
+  if (Option.isNone(hooks.backdropNode)) {
+    return diffuse;
+  }
+  const backdrop = inlineHook(hooks.backdropNode.value, "vec3");
+  return Option.match(hooks.backdropAlphaNode, {
+    onNone: () => backdrop,
+    onSome: (alpha) => tslMix(diffuse, backdrop, inlineHook(alpha, "float")),
+  });
+};
+
 export const finishSurface = (color: SurfaceNode): SurfaceNode => color.toVar("litColor");

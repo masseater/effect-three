@@ -20,6 +20,11 @@ export interface LayerNodeHooks {
   readonly specularColorNode: Option.Option<TslHookInput>;
   readonly iorNode: Option.Option<TslHookInput>;
   readonly anisotropyNode: Option.Option<TslHookInput>;
+  readonly transmissionNode: Option.Option<TslHookInput>;
+  readonly thicknessNode: Option.Option<TslHookInput>;
+  readonly attenuationDistanceNode: Option.Option<TslHookInput>;
+  readonly attenuationColorNode: Option.Option<TslHookInput>;
+  readonly dispersionNode: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.materials.layer-hooks.slots */
@@ -63,6 +68,11 @@ export const pickLayerSlots = (
   specularColorNode: pickSlot(options.specularColorNode, hooks.specularColorNode),
   iorNode: pickSlot(options.iorNode, hooks.iorNode),
   anisotropyNode: pickSlot(options.anisotropyNode, hooks.anisotropyNode),
+  transmissionNode: pickSlot(options.transmissionNode, hooks.transmissionNode),
+  thicknessNode: pickSlot(options.thicknessNode, hooks.thicknessNode),
+  attenuationDistanceNode: pickSlot(options.attenuationDistanceNode, hooks.attenuationDistanceNode),
+  attenuationColorNode: pickSlot(options.attenuationColorNode, hooks.attenuationColorNode),
+  dispersionNode: pickSlot(options.dispersionNode, hooks.dispersionNode),
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
@@ -82,4 +92,9 @@ export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): Lay
   specularColorNode: Option.fromUndefinedOr(slots.specularColorNode),
   iorNode: Option.fromUndefinedOr(slots.iorNode),
   anisotropyNode: Option.fromUndefinedOr(slots.anisotropyNode),
+  transmissionNode: Option.fromUndefinedOr(slots.transmissionNode),
+  thicknessNode: Option.fromUndefinedOr(slots.thicknessNode),
+  attenuationDistanceNode: Option.fromUndefinedOr(slots.attenuationDistanceNode),
+  attenuationColorNode: Option.fromUndefinedOr(slots.attenuationColorNode),
+  dispersionNode: Option.fromUndefinedOr(slots.dispersionNode),
 });

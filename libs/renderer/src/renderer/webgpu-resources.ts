@@ -99,9 +99,9 @@ export interface WebGpuResourceTracker {
     spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
   ) => WebGpuTextureLike;
   readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
-  readonly setViewportTextures: (
-    color: Option.Option<WebGpuTextureLike>,
-    depth: Option.Option<WebGpuTextureLike>,
+  readonly setViewportTexture: (
+    kind: ViewportTextureKind,
+    texture: Option.Option<WebGpuTextureLike>,
   ) => void;
   readonly dispose: () => void;
 }
@@ -395,11 +395,11 @@ class GpuResourcePool implements WebGpuResourceTracker {
     kind: ViewportTextureKind,
   ): Option.Option<WebGpuTextureLike> => this.#rtStore.getViewportTexture(kind);
 
-  public readonly setViewportTextures = (
-    color: Option.Option<WebGpuTextureLike>,
-    depth: Option.Option<WebGpuTextureLike>,
+  public readonly setViewportTexture = (
+    kind: ViewportTextureKind,
+    texture: Option.Option<WebGpuTextureLike>,
   ): void => {
-    this.#rtStore.setViewportTextures(color, depth);
+    this.#rtStore.setViewportTexture(kind, texture);
   };
 
   #clearCaches(): void {

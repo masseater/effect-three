@@ -9,6 +9,7 @@ import {
   buildMergedExtraAttrs,
   resolveAttrVaryingSpec,
   resolveExplicitVaryingSpec,
+  viewportKindOf,
 } from "./material-tsl-aliases.ts";
 import type {
   CustomVaryingSpec,
@@ -109,9 +110,6 @@ const indexAttrsByName = (
   return out;
 };
 
-const isViewportTexName = (name: string): boolean =>
-  name === "tsl_viewport_depth_texture" || name === "tsl_viewport_texture";
-
 class TslMaterialAnalyzer {
   readonly #uniforms = new Map<string, UserUniformBinding>();
   readonly #textures = new Map<string, TexAccumEntry>();
@@ -143,7 +141,7 @@ class TslMaterialAnalyzer {
       if (metaOpt.value.kind === "storage") {
         storageFormat = metaOpt.value.format;
       }
-    } else if (isViewportTexName(spec.name)) {
+    } else if (Option.isSome(viewportKindOf(spec.name))) {
       getter = (): unknown => spec.name;
     }
     const isVpDepth = spec.name === "tsl_viewport_depth_texture";

@@ -204,6 +204,13 @@ type SharedValues = Readonly<
     | "lightMapIntensity"
     | "displacementScale"
     | "displacementBias"
+    | "transmission"
+    | "thickness"
+    | "attenuationDistance"
+    | "dispersion"
+    | "ior"
+    | "opacity"
+    | "forceSinglePass"
   >
 >;
 
@@ -237,6 +244,9 @@ const fillMaps = <TMap>(maps: MapSpec["maps"], texture: TMap): Readonly<Record<s
 
 const toUpstream = ({ x, y }: MapPoint): Vector2 => new Vector2(x, y);
 
+/** @hime5 effect-three.pixel-match.map-fade */
+const FADE = { red: 0.9, green: 0.5, blue: 0.3 } as const;
+
 const upstreamLayer = (spec: MapSpec): Readonly<Record<string, unknown>> => {
   if (spec.kind !== "physical") {
     return {};
@@ -244,6 +254,7 @@ const upstreamLayer = (spec: MapSpec): Readonly<Record<string, unknown>> => {
   return {
     clearcoatNormalScale: toUpstream(spec.normalScale ?? UNIT),
     sheenColor: new Color(ONE, ONE, ONE),
+    attenuationColor: new Color(FADE.red, FADE.green, FADE.blue),
   };
 };
 
@@ -289,11 +300,12 @@ const portMaterial = (spec: MapSpec, id: string): PortMaterial => {
     clearcoatNormalScale: normalScale,
     emissive: { red: glow, green: glow, blue: glow },
     sheenColor: { red: ONE, green: ONE, blue: ONE },
+    attenuationColor: FADE,
     ...fillMaps(maps, portMap(id, placement)),
   });
 };
 
-const mapped = (name: string, spec: MapSpec): SurfaceCase => ({
+export const mapped = (name: string, spec: MapSpec): SurfaceCase => ({
   name: `${spec.kind} ${name}`,
   upstream: () => upstreamMaterial(spec),
   port: (id) => portMaterial(spec, id),

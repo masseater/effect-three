@@ -99,6 +99,9 @@ export interface MaterialDescriptor extends MaterialMaps, MaterialMapLevels {
   readonly iridescenceThickness: number;
   readonly transmission: number;
   readonly thickness: number;
+  readonly attenuationDistance: number;
+  readonly attenuationColor: RgbColor;
+  readonly dispersion: number;
   readonly ior: number;
   readonly anisotropy: number;
   readonly anisotropyRotation: number;
@@ -306,14 +309,22 @@ const coatAndSheenDefaults = (
   iridescenceThickness: options.iridescenceThickness ?? DEFAULT_IRIDESCENCE_THICKNESS,
 });
 
-const opticalDefaults = (
+const volumeDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<
   MaterialDescriptor,
-  "transmission" | "thickness" | "ior" | "anisotropy" | "anisotropyRotation" | "hooks"
+  "transmission" | "thickness" | "attenuationDistance" | "attenuationColor" | "dispersion"
 > => ({
   transmission: options.transmission ?? ZERO,
   thickness: options.thickness ?? ZERO,
+  attenuationDistance: options.attenuationDistance ?? Number.POSITIVE_INFINITY,
+  attenuationColor: options.attenuationColor ?? WHITE,
+  dispersion: options.dispersion ?? ZERO,
+});
+
+const opticalDefaults = (
+  options: Partial<MaterialDescriptor>,
+): Pick<MaterialDescriptor, "ior" | "anisotropy" | "anisotropyRotation" | "hooks"> => ({
   ior: options.ior ?? DEFAULT_IOR,
   anisotropy: options.anisotropy ?? ZERO,
   anisotropyRotation: options.anisotropyRotation ?? ZERO,
@@ -332,6 +343,7 @@ export const makeMaterial = (
   ...polygonOffsetDefaults(options),
   ...specularDefaults(kind, options),
   ...coatAndSheenDefaults(options),
+  ...volumeDefaults(options),
   ...opticalDefaults(options),
   ...mapDefaults(options),
   ...mapLevelDefaults(options),

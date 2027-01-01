@@ -79,7 +79,7 @@ export const GPU_VERTEX_STRIDE_BYTES = 32;
 const PACK = {
   rowAlign: 256,
   drawFloats: 100,
-  matFloats: 132,
+  matFloats: 140,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -220,6 +220,14 @@ export const packMapUniforms = (material: MaterialDescriptor): Float32Array =>
     material.lightMapIntensity,
     material.bumpScale,
     material.iridescenceThicknessMinimum,
+    material.transmission,
+    material.thickness,
+    material.attenuationDistance,
+    material.dispersion,
+    material.attenuationColor.red,
+    material.attenuationColor.green,
+    material.attenuationColor.blue,
+    ZERO,
   ]);
 
 const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {

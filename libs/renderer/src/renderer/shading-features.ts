@@ -3,7 +3,7 @@ import { Array as EffArray, Option } from "effect";
 
 import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
-import { isOpaqueMaterial } from "./material-blend.ts";
+import { isOpaqueMaterial, isTransmissive } from "./material-blend.ts";
 
 export { isOpaqueMaterial as isOpaqueSurface } from "./material-blend.ts";
 
@@ -31,6 +31,8 @@ export interface ShadingFeatures {
   readonly retroreflection: boolean;
   readonly diffuseRoughness: boolean;
   readonly environment: boolean;
+  readonly transmission: boolean;
+  readonly dispersion: boolean;
 }
 
 /** @hime5 effect-three.renderer.shading-features.models */
@@ -80,6 +82,8 @@ export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFea
     retroreflection: layered && uses(material.retroreflectivity, hooks.retroreflectivityNode),
     diffuseRoughness: layered && uses(material.diffuseRoughness, hooks.diffuseRoughnessNode),
     environment: usesEnvironment(material),
+    transmission: isTransmissive(material),
+    dispersion: uses(material.dispersion, hooks.dispersionNode),
   };
 };
 
@@ -100,6 +104,8 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
       String(features.anisotropy),
       String(features.retroreflection),
       String(features.diffuseRoughness),
+      String(features.transmission),
+      String(features.dispersion),
     ],
     ",",
   );

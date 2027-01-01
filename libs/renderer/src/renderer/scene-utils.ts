@@ -34,7 +34,7 @@ import type {
   TextureInput,
 } from "#/types.ts";
 
-import { sortDrawItems } from "./draw-order.ts";
+import { sortDrawItems, splitSides } from "./draw-order.ts";
 import {
   collectMutableSceneDraws,
   followsCasterRule,
@@ -313,7 +313,11 @@ export const collectSceneDrawItems = (
   options: CollectDrawsOptions = {},
 ): readonly SceneDrawItem[] => {
   const { state } = normalizeCameraInput(input.camera);
-  const sorted = sortDrawItems(collectUnsortedDraws(input, options), state);
+  const ordered = sortDrawItems(collectUnsortedDraws(input, options), state);
+  if (Predicate.isNotUndefined(options.casters)) {
+    return ordered;
+  }
+  const sorted = splitSides(ordered);
   if (options.linearOutput === true) {
     return EffArray.map(withLinearOutput)(sorted);
   }
