@@ -1,10 +1,9 @@
-import { normalizeTslHook } from "@effect-three/shading/materials";
-import { tslOutput } from "@effect-three/tsl/tsl";
+import { shareRepeatedExprs, tslOutput } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { emitTslStatements, isAstNode } from "./material-tsl-stmts.ts";
+import { emitExprForDialect, emitTslStatements, isAstNode } from "./material-tsl-stmts.ts";
 import type { ShaderDialect, TslAstParam, TslStatementLike } from "./material-tsl-stmts.ts";
 
 export type {
@@ -45,7 +44,11 @@ export interface ResolvedStageHook {
   readonly updates: readonly ObjectUpdateCallback[];
 }
 
-const isStmtLike = (val: unknown): val is TslStatementLike =>
+type TslExprBlock = ReturnType<typeof shareRepeatedExprs>;
+
+type TslBlockStatement = TslExprBlock["statements"][number];
+
+const isBlockStatement = (val: unknown): val is TslBlockStatement =>
   Predicate.isObject(val) && Predicate.isString(val["kind"]);
 
 const hasStatementsProp = (val: object): val is Readonly<{ statements: readonly unknown[] }> =>
@@ -56,7 +59,7 @@ const hasUpdatesProp = (val: object): val is Readonly<{ onObjectUpdates: readonl
 
 const isUpdateCallback = (val: unknown): val is ObjectUpdateCallback => Predicate.isFunction(val);
 
-export const extractHookAstNode = (hook: TslHookInput): Option.Option<TslAstParam> => {
+const readHookAst = (hook: TslHookInput): Option.Option<TslAstParam> => {
   const raw: unknown = hook;
   if (!Predicate.isObject(raw)) {
     return Option.none();
@@ -70,18 +73,32 @@ export const extractHookAstNode = (hook: TslHookInput): Option.Option<TslAstPara
   return Option.none();
 };
 
-export const extractAttachedStatements = (hook: TslHookInput): readonly TslStatementLike[] => {
+const readHookStatements = (hook: TslHookInput): readonly TslBlockStatement[] => {
   if (!Predicate.isObject(hook) || !hasStatementsProp(hook)) {
     return [];
   }
-  const out: TslStatementLike[] = [];
+  const out: TslBlockStatement[] = [];
   for (const item of hook.statements) {
-    if (isStmtLike(item)) {
+    if (isBlockStatement(item)) {
       out.push(item);
     }
   }
   return out;
 };
+
+const readSharedBlock = (hook: TslHookInput): Option.Option<TslExprBlock> =>
+  Option.map(readHookAst(hook), (output) =>
+    shareRepeatedExprs({ statements: readHookStatements(hook), output }),
+  );
+
+export const extractHookAstNode = (hook: TslHookInput): Option.Option<TslAstParam> =>
+  Option.map(readSharedBlock(hook), (block) => block.output);
+
+export const extractAttachedStatements = (hook: TslHookInput): readonly TslStatementLike[] =>
+  Option.match(readSharedBlock(hook), {
+    onNone: () => readHookStatements(hook),
+    onSome: (block) => block.statements,
+  });
 
 export const extractAttachedUpdates = (hook: TslHookInput): readonly ObjectUpdateCallback[] => {
   if (!Predicate.isObject(hook) || !hasUpdatesProp(hook)) {
@@ -97,22 +114,18 @@ export const extractAttachedUpdates = (hook: TslHookInput): readonly ObjectUpdat
 };
 
 const isVec4Hook = (hook: TslHookInput): boolean => {
-  const astOpt = extractHookAstNode(hook);
+  const astOpt = readHookAst(hook);
   if (Option.isSome(astOpt) && "type" in astOpt.value && astOpt.value.type === "vec4") {
     return true;
   }
   return Predicate.isObject(hook) && "type" in hook && hook.type === "vec4";
 };
 
-const compileAstHook = (
-  hook: TslHookInput,
-  normalized: Readonly<{ wgsl: string; glsl: string }>,
-  dialect: ShaderDialect,
-): CompiledHookExpr => {
-  let code = normalized.glsl;
-  if (dialect === "wgsl") {
-    code = normalized.wgsl;
-  }
+const compileAstHook = (hook: TslHookInput, dialect: ShaderDialect): CompiledHookExpr => {
+  const code = Option.match(extractHookAstNode(hook), {
+    onNone: () => "",
+    onSome: (ast) => emitExprForDialect(ast, dialect),
+  });
   return {
     isRaw: false,
     code,
@@ -130,17 +143,16 @@ export const compileHookInput = (
     return Option.none();
   }
   const hook = hookOpt.value;
-  const normalized = normalizeTslHook(hook);
-  if (normalized.kind === "raw") {
+  if (Predicate.isString(hook)) {
     return Option.some({
       isRaw: true,
-      code: normalized.code,
+      code: hook,
       statements: [],
       isVec4: false,
       updates: extractAttachedUpdates(hook),
     });
   }
-  return Option.some(compileAstHook(hook, normalized, dialect));
+  return Option.some(compileAstHook(hook, dialect));
 };
 
 const resolveFullOverride = (

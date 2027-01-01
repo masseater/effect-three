@@ -14,6 +14,7 @@
     "@effect-three/renderer": "workspace:*",
     "@effect-three/shading": "workspace:*",
     "@effect-three/spatial": "workspace:*",
+    "@effect-three/tsl": "workspace:*",
     "@r_masseater/msch": "catalog:",
     "@types/three": "catalog:",
     "@vitest/browser-playwright": "catalog:",

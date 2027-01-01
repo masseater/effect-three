@@ -161,6 +161,7 @@ export const bindGlProgramUserResources = (
     textures: entry.userTextures,
     resolveTexture: (raw) => ctx.tracker.resolveAnyTexture(raw),
     whiteTexture: ctx.tracker.getWhiteTexture(),
+    isTargetTexture: (texture) => ctx.tracker.isTargetTexture(texture),
   });
 };
 

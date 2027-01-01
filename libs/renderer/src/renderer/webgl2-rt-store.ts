@@ -36,6 +36,7 @@ export class GlRtTargetStore {
   readonly #texIdHooks: TexIdHooks;
   readonly #customRts = new Map<string, GlCustomRenderTarget>();
   readonly #rtTexById = new Map<string, WebGLTexture>();
+  readonly #targetTextures = new WeakSet<WebGLTexture>();
   #postTargets: Option.Option<GlPostTargets> = Option.none();
   #viewportColorCopy: Option.Option<GlViewportCopySlot> = Option.none();
   #viewportDepthCopy: Option.Option<GlViewportCopySlot> = Option.none();
@@ -122,6 +123,13 @@ export class GlRtTargetStore {
   ): void {
     this.#viewportColor = color;
     this.#viewportDepth = depth;
+    for (const texture of [...Option.toArray(color), ...Option.toArray(depth)]) {
+      this.#targetTextures.add(texture);
+    }
+  }
+
+  public isTargetTexture(texture: WebGLTexture): boolean {
+    return this.#targetTextures.has(texture);
   }
 
   public getViewportTexture(kind: ViewportTextureKind): Option.Option<WebGLTexture> {
@@ -176,6 +184,7 @@ export class GlRtTargetStore {
       this.#customRts.set(rt.id, built.value);
       for (const [texId, tex] of built.value.texIdEntries) {
         this.#rtTexById.set(texId, tex);
+        this.#targetTextures.add(tex);
         this.#texIdHooks.register(texId, tex);
       }
       registerRenderTargetDisposeListener(rt, () => {

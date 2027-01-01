@@ -82,6 +82,7 @@ export interface WebGl2ResourceTracker extends GlViewportCopyHost {
   readonly initTexture: (input: TextureInput) => Option.Option<WebGLTexture>;
   readonly resolveAnyTexture: (raw: unknown) => Option.Option<WebGLTexture>;
   readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
+  readonly isTargetTexture: (texture: WebGLTexture) => boolean;
   readonly getWhiteTexture: () => Option.Option<WebGLTexture>;
   readonly getCopyQuadProgram: () => Option.Option<WebGLProgram>;
   readonly getFullscreenVao: () => Option.Option<WebGLVertexArrayObject>;
@@ -355,6 +356,9 @@ class GlResourcePool implements WebGl2ResourceTracker {
     kind: ViewportTextureKind,
     spec: Readonly<{ width: number; height: number; format: TextureFormat }>,
   ): Option.Option<GlViewportCopySlot> => this.#rtStore.ensureViewportCopy(kind, spec);
+
+  public isTargetTexture = (texture: WebGLTexture): boolean =>
+    this.#rtStore.isTargetTexture(texture);
 
   public getViewportTexture = (kind: ViewportTextureKind): Option.Option<WebGLTexture> =>
     this.#rtStore.getViewportTexture(kind);

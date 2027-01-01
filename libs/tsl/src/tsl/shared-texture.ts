@@ -233,7 +233,7 @@ const isTextureChildOp = (ast: TslAst): ast is TslTextureAst =>
 const isOpChildAst = (ast: TslAst): ast is TslOpChildAst =>
   ast.op === "binary" || ast.op === "unary" || ast.op === "ternary" || ast.op === "select";
 
-const childAstNodes = (ast: TslAst): readonly TslAst[] => {
+export const childAstNodes = (ast: TslAst): readonly TslAst[] => {
   if (
     ast.op === "literal" ||
     ast.op === "uniform" ||

@@ -1,5 +1,12 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
-import { Effect, Function as EffFunction, Option, Predicate } from "effect";
+import {
+  Array as EffArray,
+  Effect,
+  Function as EffFunction,
+  Option,
+  Predicate,
+  pipe,
+} from "effect";
 import type { Scope } from "effect";
 
 import type { BackendInfo, DeviceLostInfo, RenderTargetHandle } from "#/types.ts";
@@ -115,18 +122,38 @@ const readNavigatorGpu = (): Option.Option<GPU> => {
   return Option.none();
 };
 
-const adapterHasTimestampQuery = (adapter: GPUAdapter): boolean =>
+/** @hime5 effect-three.renderer.webgpu-acquire.wanted-features */
+const WANTED_FEATURES: readonly GPUFeatureName[] = [
+  "timestamp-query",
+  "float32-filterable",
+  "float32-blendable",
+  "rg11b10ufloat-renderable",
+  "depth32float-stencil8",
+  "depth-clip-control",
+  "indirect-first-instance",
+  "shader-f16",
+  "bgra8unorm-storage",
+  "clip-distances",
+  "dual-source-blending",
+  "subgroups",
+  "texture-compression-bc",
+  "texture-compression-etc2",
+  "texture-compression-astc",
+];
+
+const adapterHasFeature = (adapter: GPUAdapter, name: GPUFeatureName): boolean =>
   "features" in adapter &&
   Predicate.isObject(adapter.features) &&
   "has" in adapter.features &&
-  adapter.features.has("timestamp-query");
+  adapter.features.has(name);
 
-const requestNativeDevice = (adapter: GPUAdapter): Promise<GPUDevice> => {
-  if (adapterHasTimestampQuery(adapter)) {
-    return adapter.requestDevice({ requiredFeatures: ["timestamp-query"] });
-  }
-  return adapter.requestDevice();
-};
+const requestNativeDevice = (adapter: GPUAdapter): Promise<GPUDevice> =>
+  adapter.requestDevice({
+    requiredFeatures: pipe(
+      WANTED_FEATURES,
+      EffArray.filter((name) => adapterHasFeature(adapter, name)),
+    ),
+  });
 
 const acquireOwnedDevice = (
   adapter: GPUAdapter,

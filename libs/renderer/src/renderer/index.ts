@@ -41,5 +41,5 @@ export {
   linearToneMapping,
   neutralToneMapping,
   reinhardToneMapping,
-} from "./tone-mapping.ts";
+} from "#/output-color/index.ts";
 export { extractVertexLayoutSchema } from "./vertex-layout.ts";

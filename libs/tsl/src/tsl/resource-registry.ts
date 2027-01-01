@@ -131,6 +131,13 @@ export const registerAstResource = (ast: object, meta: TslResourceMeta): void =>
   putNameResource(meta.name, meta);
 };
 
+export const copyAstResource = (from: object, to: object): void => {
+  const meta = AST_RESOURCE_MAP.get(from);
+  if (Predicate.isNotUndefined(meta)) {
+    AST_RESOURCE_MAP.set(to, meta);
+  }
+};
+
 export const lookupTslResource = (astOrName: object | string): Option.Option<TslResourceMeta> => {
   if (Predicate.isString(astOrName)) {
     return Option.fromUndefinedOr(NAME_RESOURCE_MAP.get(astOrName));

@@ -64,27 +64,45 @@ const formatGlslBuiltin = (name: TslBuiltinName, key?: string): string => {
   return builtinTargetName(name, key);
 };
 
-const samplerRef = (name: string, kind: string, isVulkan: boolean): string => {
-  if (isVulkan) {
+/** @hime5 effect-three.tsl.glsl.target */
+type GlslTarget = "es300" | "vulkan" | "material";
+
+const samplerRef = (name: string, kind: string, target: GlslTarget): string => {
+  if (target === "vulkan") {
     return `${kind}(${name}, ${name}_sampler)`;
   }
   return name;
 };
 
+const uvRef = (name: string, code: string, target: GlslTarget): string => {
+  if (target === "material") {
+    return `tslTopDownUv_${name}(${code})`;
+  }
+  return code;
+};
+
+const texelRef = (name: string, code: string, target: GlslTarget): string => {
+  if (target === "material") {
+    return `tslTopDownTexel_${name}(${code})`;
+  }
+  return code;
+};
+
 const formatGlslTextureLevel = (
   ast: Extract<TslAst, { readonly op: "texture-level" }>,
   render: (node: TslAst) => string,
-  isVulkan: boolean,
+  target: GlslTarget,
 ): string => {
   if (Predicate.isNotUndefined(ast.layer)) {
-    const ref = samplerRef(ast.name, "sampler2DArray", isVulkan);
-    return `textureLod(${ref}, vec3(${render(ast.uv)}, float(${render(ast.layer)})), ${render(ast.lod)})`;
+    const ref = samplerRef(ast.name, "sampler2DArray", target);
+    return `textureLod(${ref}, vec3(${uvRef(ast.name, render(ast.uv), target)}, float(${render(ast.layer)})), ${render(ast.lod)})`;
   }
-  let kind = "sampler2D";
   if (ast.isCube === true) {
-    kind = "samplerCube";
+    const cube = samplerRef(ast.name, "samplerCube", target);
+    return `textureLod(${cube}, ${render(ast.uv)}, ${render(ast.lod)})`;
   }
-  return `textureLod(${samplerRef(ast.name, kind, isVulkan)}, ${render(ast.uv)}, ${render(ast.lod)})`;
+  const uvCode = uvRef(ast.name, render(ast.uv), target);
+  return `textureLod(${samplerRef(ast.name, "sampler2D", target)}, ${uvCode}, ${render(ast.lod)})`;
 };
 
 const formatGlslIntLod = (lod: TslAst | undefined, render: (node: TslAst) => string): string => {
@@ -101,21 +119,21 @@ const formatGlslIntLod = (lod: TslAst | undefined, render: (node: TslAst) => str
 const formatGlslTextureLoad = (
   ast: Extract<TslAst, { readonly op: "texture-load" }>,
   render: (node: TslAst) => string,
-  isVulkan: boolean,
+  target: GlslTarget,
 ): string => {
   const lodCode = formatGlslIntLod(ast.lod, render);
-  return `texelFetch(${samplerRef(ast.name, "sampler2D", isVulkan)}, ivec2(${render(ast.coord)}), ${lodCode})`;
+  return `texelFetch(${samplerRef(ast.name, "sampler2D", target)}, ${texelRef(ast.name, `ivec2(${render(ast.coord)})`, target)}, ${lodCode})`;
 };
 
 const formatGlslTextureSize = (
   ast: Extract<TslAst, { readonly op: "texture-size" }>,
   render: (node: TslAst) => string,
-  isVulkan: boolean,
+  target: GlslTarget,
 ): string => {
   let raw = `imageSize(${ast.name})`;
   if (ast.isStorage !== true) {
     const lodCode = formatGlslIntLod(ast.lod, render);
-    raw = `textureSize(${samplerRef(ast.name, "sampler2D", isVulkan)}, ${lodCode})`;
+    raw = `textureSize(${samplerRef(ast.name, "sampler2D", target)}, ${lodCode})`;
   }
   if (ast.type === "uvec2") {
     return `uvec2(${raw})`;
@@ -126,10 +144,10 @@ const formatGlslTextureSize = (
 const formatGlslTextureArray = (
   ast: Extract<TslAst, { readonly op: "texture-array" }>,
   render: (node: TslAst) => string,
-  isVulkan: boolean,
+  target: GlslTarget,
 ): string => {
-  const ref = samplerRef(ast.name, "sampler2DArray", isVulkan);
-  const coord = `vec3(${render(ast.uv)}, float(${render(ast.layer)}))`;
+  const ref = samplerRef(ast.name, "sampler2DArray", target);
+  const coord = `vec3(${uvRef(ast.name, render(ast.uv), target)}, float(${render(ast.layer)}))`;
   if (Predicate.isNotUndefined(ast.lod)) {
     return `textureLod(${ref}, ${coord}, ${render(ast.lod)})`;
   }
@@ -139,44 +157,53 @@ const formatGlslTextureArray = (
 const formatGlslTextureCube = (
   ast: Extract<TslAst, { readonly op: "texture-cube" }>,
   render: (node: TslAst) => string,
-  isVulkan: boolean,
+  target: GlslTarget,
 ): string => {
-  const ref = samplerRef(ast.name, "samplerCube", isVulkan);
+  const ref = samplerRef(ast.name, "samplerCube", target);
   if (Predicate.isNotUndefined(ast.lod)) {
     return `textureLod(${ref}, ${render(ast.dir)}, ${render(ast.lod)})`;
   }
   return `texture(${ref}, ${render(ast.dir)})`;
 };
 
-const makeGlslDialect = (isVulkan: boolean): ShaderExprDialect => ({
+const makeGlslDialect = (target: GlslTarget): ShaderExprDialect => ({
   typeName: glslType,
   intSuffix: "",
-  formatTexture: (name, uvCode) => `texture(${samplerRef(name, "sampler2D", isVulkan)}, ${uvCode})`,
-  formatTextureLevel: (ast, render) => formatGlslTextureLevel(ast, render, isVulkan),
+  formatTexture: (name, uvCode) =>
+    `texture(${samplerRef(name, "sampler2D", target)}, ${uvRef(name, uvCode, target)})`,
+  formatTextureLevel: (ast, render) => formatGlslTextureLevel(ast, render, target),
   formatTextureGrad: (ast, render) =>
-    `textureGrad(${samplerRef(ast.name, "sampler2D", isVulkan)}, ${render(ast.uv)}, ${render(ast.ddx)}, ${render(ast.ddy)})`,
+    `textureGrad(${samplerRef(ast.name, "sampler2D", target)}, ${uvRef(ast.name, render(ast.uv), target)}, ${render(ast.ddx)}, ${render(ast.ddy)})`,
   formatTextureGather: (ast, render) =>
-    `textureGather(${samplerRef(ast.name, "sampler2D", isVulkan)}, ${render(ast.uv)}, ${Math.trunc(ast.component)})`,
-  formatTextureLoad: (ast, render) => formatGlslTextureLoad(ast, render, isVulkan),
+    `textureGather(${samplerRef(ast.name, "sampler2D", target)}, ${uvRef(ast.name, render(ast.uv), target)}, ${Math.trunc(ast.component)})`,
+  formatTextureLoad: (ast, render) => formatGlslTextureLoad(ast, render, target),
   formatTextureCompare: (ast, render) =>
-    `texture(${samplerRef(ast.name, "sampler2DShadow", isVulkan)}, vec3(${render(ast.uv)}, ${render(ast.ref)}))`,
-  formatTextureSize: (ast, render) => formatGlslTextureSize(ast, render, isVulkan),
-  formatTextureArray: (ast, render) => formatGlslTextureArray(ast, render, isVulkan),
-  formatTextureCube: (ast, render) => formatGlslTextureCube(ast, render, isVulkan),
+    `texture(${samplerRef(ast.name, "sampler2DShadow", target)}, vec3(${uvRef(ast.name, render(ast.uv), target)}, ${render(ast.ref)}))`,
+  formatTextureSize: (ast, render) => formatGlslTextureSize(ast, render, target),
+  formatTextureArray: (ast, render) => formatGlslTextureArray(ast, render, target),
+  formatTextureCube: (ast, render) => formatGlslTextureCube(ast, render, target),
   formatSelect: (condCode, trueCode, falseCode) =>
     `((${condCode}) ? (${trueCode}) : (${falseCode}))`,
   formatVarying: (name) => name,
-  formatBuiltin: formatGlslBuiltin,
+  formatBuiltin: (name, key): string => {
+    if (target === "material" && name === "screenCoordinate") {
+      return "tsl_screen_coord";
+    }
+    return formatGlslBuiltin(name, key);
+  },
   formatShiftCount: (code) => code,
   unaryName: glslUnaryName,
   binaryName: glslBinaryName,
 });
 
 /** @hime5 effect-three.tsl.glsl.dialect-es300 */
-export const GLSL_ES300_DIALECT: ShaderExprDialect = makeGlslDialect(false);
+export const GLSL_ES300_DIALECT: ShaderExprDialect = makeGlslDialect("es300");
 
 /** @hime5 effect-three.tsl.glsl.dialect-vulkan */
-export const GLSL_VULKAN_DIALECT: ShaderExprDialect = makeGlslDialect(true);
+export const GLSL_VULKAN_DIALECT: ShaderExprDialect = makeGlslDialect("vulkan");
+
+/** @hime5 effect-three.tsl.glsl.dialect-material */
+export const GLSL_MATERIAL_DIALECT: ShaderExprDialect = makeGlslDialect("material");
 
 const glslImageFormat = (fmt?: string): string => {
   if (fmt === "rgba32float") {

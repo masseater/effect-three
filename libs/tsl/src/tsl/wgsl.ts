@@ -10,6 +10,7 @@ import type {
   TslStageIo,
   TslStatement,
 } from "./ast.ts";
+import { shareProgramExprs } from "./share.ts";
 import {
   collectHelperBuiltins,
   collectProgramBuiltins,
@@ -400,7 +401,8 @@ const emitWgslModulePrefix = (program: TslProgram, sets: WgslBuiltinSets): strin
   return lines;
 };
 
-export const compileWgsl = (program: TslProgram): string => {
+export const compileWgsl = (source: TslProgram): string => {
+  const program = shareProgramExprs(source);
   const sets: WgslBuiltinSets = {
     all: collectProgramBuiltins(program),
     helpers: collectHelperBuiltins(program.helpers),

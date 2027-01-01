@@ -78,7 +78,7 @@ const upstreamColor = (color: RgbColor): Color =>
   new Color().setRGB(color.red, color.green, color.blue);
 
 /** @hime5 effect-three.pixel-match.sun */
-const SUN: LightPair = {
+export const SUN: LightPair = {
   upstream: () => {
     const light = new DirectionalLight(upstreamColor(WHITE), SUN_VALUES.intensity);
     const { x: px, y: py, zz } = SUN_VALUES.position;

@@ -135,22 +135,38 @@ const currentGlSize = (ctx: GlRenderContext): Readonly<{ width: number; height: 
   };
 };
 
-const bindAlbedoTexture = (
+const setAlbedoTopDown = (
   ctx: GlRenderContext,
-  input: SceneRenderInput,
-  materialId: string,
-): number => {
-  const texDesc = resolveAlbedoTexture(input.textures, materialId);
-  ctx.gl.activeTexture(ctx.gl.TEXTURE0);
-  const glTex = texDesc.pipe(Option.flatMap((desc) => ctx.tracker.getTexture(desc)));
-  if (Option.isSome(glTex)) {
-    ctx.gl.bindTexture(ctx.gl.TEXTURE_2D, glTex.value);
-    return ONE;
-  }
+  program: WebGLProgram,
+  glTex: Option.Option<WebGLTexture>,
+): void => {
+  ctx.gl.uniform1f(
+    ctx.gl.getUniformLocation(program, "uTopDown_uAlbedoMap"),
+    Number(Option.exists(glTex, ctx.tracker.isTargetTexture)),
+  );
+};
+
+const bindWhiteTexture = (ctx: GlRenderContext): void => {
   const fallback = ctx.tracker.getWhiteTexture();
   if (Option.isSome(fallback)) {
     ctx.gl.bindTexture(ctx.gl.TEXTURE_2D, fallback.value);
   }
+};
+
+const bindAlbedoTexture = (
+  ctx: GlRenderContext,
+  program: WebGLProgram,
+  spec: Readonly<{ input: SceneRenderInput; materialId: string }>,
+): number => {
+  const texDesc = resolveAlbedoTexture(spec.input.textures, spec.materialId);
+  ctx.gl.activeTexture(ctx.gl.TEXTURE0);
+  const glTex = texDesc.pipe(Option.flatMap((desc) => ctx.tracker.getTexture(desc)));
+  setAlbedoTopDown(ctx, program, glTex);
+  if (Option.isSome(glTex)) {
+    ctx.gl.bindTexture(ctx.gl.TEXTURE_2D, glTex.value);
+    return ONE;
+  }
+  bindWhiteTexture(ctx);
   return ZERO;
 };
 
@@ -177,7 +193,10 @@ const bindAndIssueGlItem = (
     material: item.material,
     camera: spec.frame.camera,
     exposure: ctx.state.getToneMappingExposure(),
-    hasAlbedoMap: bindAlbedoTexture(ctx, spec.frame.input, item.material.id),
+    hasAlbedoMap: bindAlbedoTexture(ctx, spec.progEntry.program, {
+      input: spec.frame.input,
+      materialId: item.material.id,
+    }),
     resolution: [spec.frame.size.width, spec.frame.size.height],
   });
   bindGlLightUniforms(ctx.gl, spec.progEntry.program, spec.frame.lights);

@@ -1,5 +1,6 @@
 import { Array as EffArray, Option } from "effect";
 
+import { emitWgslToneAndSrgbChunk } from "#/output-color/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
 import {
@@ -8,13 +9,12 @@ import {
   surfaceNormalLines,
   wgslDfgBindingLines,
 } from "./material-lit-lines.ts";
-import { emitWgslToneAndSrgbChunk } from "./material-shader-chunks.ts";
 import {
   emitBaseAndMaskOverrides,
   emitPostLightHookLines,
   emitSetupPosViewLines,
   emitVertexSlotLines,
-  rewriteWgslDepthSamples,
+  finishWgslBody,
   syncMutatedVertLocals,
   wgslUserBindingHeader,
   wgslUserUniformLocals,
@@ -126,7 +126,7 @@ const buildWgslStandardVertexBody = (
     ],
     "\n",
   );
-  return rewriteWgslDepthSamples(
+  return finishWgslBody(
     [
       "@vertex fn main(inVert: VertexInput) -> VertexOutput {",
       ...wgslModelMatLines(ctx.hasInstanceMatrix),
@@ -304,7 +304,7 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
     hookLines: hook.inlineLines,
     makeShadowLines: (base) => wgslShadowAliasLines(ctx, base),
   });
-  const body = rewriteWgslDepthSamples(
+  const body = finishWgslBody(
     [
       `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
       "  _ = uLights.lightPosType[0];",

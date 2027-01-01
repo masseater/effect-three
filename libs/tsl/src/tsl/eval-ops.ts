@@ -1,4 +1,14 @@
-import { FOUR, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  DEG_TO_RAD,
+  FOUR,
+  HALF,
+  NEG_ONE,
+  ONE,
+  RAD_TO_DEG,
+  THREE,
+  TWO,
+  ZERO,
+} from "@effect-three/core/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";
@@ -255,6 +265,18 @@ export const evalBinary = (
   return evalComponentBinary(kind, operands, tags.left);
 };
 
+const roundHalfEven = (val: number): number => {
+  const low = Math.floor(val);
+  const rest = val - low;
+  if (rest < HALF || (rest === HALF && low % TWO === ZERO)) {
+    return low;
+  }
+  return low + ONE;
+};
+
+const asinClamped = (val: number): number =>
+  Math.asin(EffNumber.clamp(val, { minimum: NEG_ONE, maximum: ONE }));
+
 /** @hime5 effect-three.tsl.eval-ops.scalar-unary-ops */
 const SCALAR_UNARY_OPS: Readonly<Record<TslUnaryOp, (val: number) => number>> = {
   neg: (val) => -val,
@@ -265,7 +287,20 @@ const SCALAR_UNARY_OPS: Readonly<Record<TslUnaryOp, (val: number) => number>> = 
   sin: Math.sin,
   cos: Math.cos,
   acos: (val) => Math.acos(EffNumber.clamp(val, { minimum: NEG_ONE, maximum: ONE })),
+  tan: Math.tan,
+  asin: asinClamped,
+  sinh: Math.sinh,
+  cosh: Math.cosh,
   tanh: Math.tanh,
+  asinh: Math.asinh,
+  acosh: (val) => Math.acosh(Math.max(ONE, val)),
+  atanh: Math.atanh,
+  log: (val) => safeLog2(val) * Math.LN2,
+  ceil: Math.ceil,
+  round: roundHalfEven,
+  trunc: Math.trunc,
+  degrees: (val) => val * RAD_TO_DEG,
+  radians: (val) => val * DEG_TO_RAD,
   exp: Math.exp,
   exp2: (val) => TWO ** val,
   log2: safeLog2,
