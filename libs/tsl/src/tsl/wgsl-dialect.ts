@@ -136,6 +136,17 @@ const formatWgslTextureCube = (
   return `textureSample(${ast.name}, ${ast.name}_sampler, ${render(ast.dir)})`;
 };
 
+const formatWgslTextureCompare = (
+  ast: Extract<TslAst, { readonly op: "texture-compare" }>,
+  render: (node: TslAst) => string,
+): string => {
+  let coord = render(ast.uv);
+  if (ast.isCube === true) {
+    coord = `(${coord} * vec3<f32>(1.0, -1.0, 1.0))`;
+  }
+  return `textureSampleCompareLevel(${ast.name}, ${ast.name}_sampler, ${coord}, ${render(ast.ref)})`;
+};
+
 /** @hime5 effect-three.tsl.wgsl.dialect */
 export const WGSL_DIALECT: ShaderExprDialect = {
   typeName: wgslType,
@@ -147,8 +158,7 @@ export const WGSL_DIALECT: ShaderExprDialect = {
   formatTextureGather: (ast, render) =>
     `textureGather(${Math.trunc(ast.component)}i, ${ast.name}, ${ast.name}_sampler, ${render(ast.uv)})`,
   formatTextureLoad: formatWgslTextureLoad,
-  formatTextureCompare: (ast, render) =>
-    `textureSampleCompareLevel(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)}, ${render(ast.ref)})`,
+  formatTextureCompare: formatWgslTextureCompare,
   formatTextureSize: formatWgslTextureSize,
   formatTextureArray: formatWgslTextureArray,
   formatTextureCube: formatWgslTextureCube,

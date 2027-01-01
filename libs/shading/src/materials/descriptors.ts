@@ -58,6 +58,7 @@ export interface MaterialDescriptor {
   readonly transparent: boolean;
   readonly alphaTest: number;
   readonly side: MaterialSide;
+  readonly shadowSide: MaterialSide | undefined;
   readonly blending: BlendingMode;
   readonly blendEquation: BlendEquationMode;
   readonly blendSrc: BlendFactorMode;
@@ -221,8 +222,12 @@ const blendDefaults = (
 
 const depthStateDefaults = (
   options: Partial<MaterialDescriptor>,
-): Pick<MaterialDescriptor, "side" | "depthWrite" | "depthTest" | "depthFunc" | "wireframe"> => ({
+): Pick<
+  MaterialDescriptor,
+  "side" | "shadowSide" | "depthWrite" | "depthTest" | "depthFunc" | "wireframe"
+> => ({
   side: options.side ?? "front",
+  shadowSide: options.shadowSide,
   depthWrite: options.depthWrite ?? true,
   depthTest: options.depthTest ?? true,
   depthFunc: options.depthFunc ?? "less-equal",

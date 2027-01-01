@@ -21,6 +21,9 @@ import { GPU_TEX_BINDING, GPU_TEX_COPY_DST, GPU_TEX_RENDER_ATTACHMENT } from "./
 /** @hime5 effect-three.renderer.webgpu-acquire.white-rgba */
 const FALLBACK_WHITE_RGBA = new Uint8Array([BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX]);
 
+/** @hime5 effect-three.renderer.webgpu-acquire.fallback-depth-layers */
+const FALLBACK_DEPTH_LAYERS = { "depth-compare": 1, "cube-compare": 6 } as const;
+
 const gpuAddressMode = (mode: TextureDescriptor["wrapS"]): WebGpuAddressMode => {
   if (mode === "mirrored-repeat") {
     return "mirror-repeat";
@@ -108,9 +111,9 @@ export const createFallbackTextureByKind = (
   if (key === "cube") {
     return createFallbackLayeredGpuTexture(device, SIX);
   }
-  if (key === "depth-compare") {
+  if (key === "depth-compare" || key === "cube-compare") {
     return device.createTexture({
-      size: { width: ONE, height: ONE, depthOrArrayLayers: ONE },
+      size: { width: ONE, height: ONE, depthOrArrayLayers: FALLBACK_DEPTH_LAYERS[key] },
       format: "depth24plus",
       usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_RENDER_ATTACHMENT]),
     });

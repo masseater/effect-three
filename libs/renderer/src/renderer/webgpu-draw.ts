@@ -150,7 +150,7 @@ export const bindMeshVertexBuffers = (
 const viewDimForUserKind = (
   kind: GpuUserTextureKind,
 ): NonNullable<WebGpuTextureViewDescriptor["dimension"]> => {
-  if (kind === "cube") {
+  if (kind === "cube" || kind === "cube-compare") {
     return "cube";
   }
   if (kind === "2d-array") {
@@ -167,7 +167,7 @@ const resolveUserSampler = (
     descOpt: Option.Option<TextureDescriptor>;
   }>,
 ): object => {
-  if (spec.kind === "depth-compare") {
+  if (spec.kind === "depth-compare" || spec.kind === "cube-compare") {
     return tracker.getSampler(Option.getOrUndefined(spec.descOpt));
   }
   if (spec.isDepthSampled) {

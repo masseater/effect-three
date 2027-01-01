@@ -260,12 +260,23 @@ export interface SceneDrawItem {
   readonly sourceObject?: unknown;
 }
 
+/** @hime5 effect-three.renderer.scene-collect.caster-rule */
+export type CasterRule = "any" | "casting" | "casting-or-receiving";
+
+export const followsCasterRule = (
+  rule: CasterRule,
+  node: Readonly<{ castShadow?: unknown; receiveShadow?: unknown }>,
+): boolean =>
+  rule === "any" ||
+  node.castShadow === true ||
+  (rule === "casting-or-receiving" && node.receiveShadow === true);
+
 /** @hime5 effect-three.renderer.scene-collect.mutable-visit-ctx */
 export interface MutableVisitContext {
   readonly materials: Readonly<Record<string, MaterialInput>>;
   readonly camera: CameraInput;
   readonly layersMask: number;
-  readonly castShadowOnly: boolean;
+  readonly casters: CasterRule;
   readonly sceneRoot: unknown;
 }
 

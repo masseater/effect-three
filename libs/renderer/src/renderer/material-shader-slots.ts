@@ -327,6 +327,7 @@ const GLSL_TEX_TYPE_MAP: Readonly<Record<string, string>> = {
   "2d-array": "highp sampler2DArray",
   cube: "samplerCube",
   "depth-compare": "highp sampler2DShadow",
+  "cube-compare": "highp samplerCubeShadow",
 };
 
 const wgslUniformFieldLine = (entry: UserUniformBinding): string => {
@@ -365,20 +366,27 @@ const wgslUniformUnpackLines = (entry: UserUniformBinding): readonly string[] =>
   return [`  let ${entry.name} = ${ref}${WGSL_UNPACK_SUFFIX_MAP[entry.type] ?? ""};`];
 };
 
+const isCompareKind = (kind: UserTextureBinding["kind"]): boolean =>
+  kind === "depth-compare" || kind === "cube-compare";
+
+/** @hime5 effect-three.renderer.material-shader-slots.wgsl-texture-types */
+const WGSL_TEXTURE_TYPES: Readonly<Record<Exclude<UserTextureBinding["kind"], "storage">, string>> =
+  {
+    "2d": "texture_2d<f32>",
+    "2d-array": "texture_2d_array<f32>",
+    cube: "texture_cube<f32>",
+    "cube-compare": "texture_depth_cube",
+    "depth-compare": "texture_depth_2d",
+  };
+
 const wgslTextureDeclType = (tex: UserTextureBinding): string => {
   if (tex.kind === "storage") {
     return `texture_storage_2d<${tex.storageFormat ?? "rgba16float"}, write>`;
   }
-  if (tex.kind === "depth-compare" || tex.isDepthSampled === true) {
-    return "texture_depth_2d";
+  if (tex.isDepthSampled === true) {
+    return WGSL_TEXTURE_TYPES["depth-compare"];
   }
-  if (tex.kind === "cube") {
-    return "texture_cube<f32>";
-  }
-  if (tex.kind === "2d-array") {
-    return "texture_2d_array<f32>";
-  }
-  return "texture_2d<f32>";
+  return WGSL_TEXTURE_TYPES[tex.kind];
 };
 
 const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
@@ -407,7 +415,7 @@ const wgslSingleTexDecls = (tex: UserTextureBinding): readonly string[] => {
   ];
   if (tex.needsSampler ?? tex.kind !== "storage") {
     let sampType = "sampler";
-    if (tex.kind === "depth-compare") {
+    if (isCompareKind(tex.kind)) {
       sampType = "sampler_comparison";
     }
     out.push(
@@ -490,7 +498,7 @@ const glslUniformDeclLines = (uniforms: readonly UserUniformBinding[]): readonly
 };
 
 const glslTopDownHelpers = (tex: UserTextureBinding): readonly string[] => {
-  if (tex.kind === "cube" || tex.kind === "storage") {
+  if (tex.kind === "cube" || tex.kind === "cube-compare" || tex.kind === "storage") {
     return [];
   }
   const flag = `uTopDown_${tex.name}`;

@@ -87,7 +87,6 @@ const SIMPLE_TEX_OP_TABLE: Readonly<
   "texture-gather": { kind: "2d", needsSampler: true },
   "texture-array": { kind: "2d-array", needsSampler: true },
   "texture-cube": { kind: "cube", needsSampler: true },
-  "texture-compare": { kind: "depth-compare", needsSampler: true },
   "texture-load": { kind: "2d", needsSampler: false },
 };
 
@@ -153,11 +152,23 @@ const resolveTexLevelKind = (
   return "2d";
 };
 
+const resolveCompareKind = (
+  ast: Extract<TslAstParam, { readonly op: "texture-compare" }>,
+): UserTextureKind => {
+  if (ast.isCube === true) {
+    return "cube-compare";
+  }
+  return "depth-compare";
+};
+
 const resolveSpecialTexOpKind = (
   ast: TslAstParam,
 ): Option.Option<Readonly<{ name: string; kind: UserTextureKind; needsSampler: boolean }>> => {
   if (ast.op === "texture-level") {
     return Option.some({ name: ast.name, kind: resolveTexLevelKind(ast), needsSampler: true });
+  }
+  if (ast.op === "texture-compare") {
+    return Option.some({ name: ast.name, kind: resolveCompareKind(ast), needsSampler: true });
   }
   if (ast.op === "texture-size") {
     let kind: UserTextureKind = "2d";

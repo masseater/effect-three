@@ -246,7 +246,7 @@ const encodeAndSubmitScene = (
 ): number => {
   const encoder = ctx.device.createCommandEncoder();
   const host = makePassHost(ctx);
-  const shadowNodes = runGpuShadowPasses(encoder, host, spec.input);
+  const shadowNodes = runGpuShadowPasses(host, spec.input);
   const activeTarget = ctx.state.getActiveRenderTarget();
   const session = beginGpuSceneSession(encoder, host, {
     target: activeTarget,

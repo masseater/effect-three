@@ -186,6 +186,7 @@ export type TslAst =
   | {
       readonly op: "texture-compare";
       readonly name: string;
+      readonly isCube?: boolean;
       readonly uv: TslAst;
       readonly ref: TslAst;
     }

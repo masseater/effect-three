@@ -1,7 +1,15 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
-import { mat4Compose, mat4Multiply, quatIdentity, radToDeg } from "@effect-three/math/math";
+import { HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  mat4Compose,
+  mat4Multiply,
+  quatIdentity,
+  radToDeg,
+  vec3Add,
+  vec3Scale,
+} from "@effect-three/math/math";
 import { cameraLookAt, orthographicCamera, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { layerMaskOf } from "@effect-three/spatial/scene";
+import { Array as EffArray, Record as EffRecord } from "effect";
 
 import type { CameraState, LightDescriptor, LightInput, Mat4 } from "#/types.ts";
 
@@ -31,6 +39,47 @@ const spotShadowCamera = (light: LightDescriptor): CameraState => {
     depthMode: "webgpu-zero-to-one",
   });
 };
+
+const pointShadowFar = (light: LightDescriptor): number => {
+  if (light.distance > ZERO) {
+    return light.distance;
+  }
+  return light.shadow.frustum.farPlane;
+};
+
+/** @hime5 effect-three.renderer.shadow-camera.cube-faces */
+const CUBE_FACES = {
+  right: { forward: { x: 1, y: 0, zz: 0 }, up: { x: 0, y: -1, zz: 0 } },
+  left: { forward: { x: -1, y: 0, zz: 0 }, up: { x: 0, y: -1, zz: 0 } },
+  top: { forward: { x: 0, y: 1, zz: 0 }, up: { x: 0, y: 0, zz: 1 } },
+  bottom: { forward: { x: 0, y: -1, zz: 0 }, up: { x: 0, y: 0, zz: -1 } },
+  front: { forward: { x: 0, y: 0, zz: 1 }, up: { x: 0, y: -1, zz: 0 } },
+  back: { forward: { x: 0, y: 0, zz: -1 }, up: { x: 0, y: -1, zz: 0 } },
+} as const;
+
+/** @hime5 effect-three.renderer.shadow-camera.cube-layout */
+const CUBE_LAYOUT = { "top-first": ONE, "bottom-first": NEG_ONE } as const;
+
+export const pointShadowCameras = (
+  light: LightDescriptor,
+  layout: keyof typeof CUBE_LAYOUT,
+): readonly CameraState[] =>
+  EffArray.map(({ forward, up }: (typeof CUBE_FACES)[keyof typeof CUBE_FACES]) => {
+    const upright = CUBE_LAYOUT[layout];
+    const camera = perspectiveCamera({
+      fovDegrees: 90,
+      aspect: ONE,
+      near: light.shadow.frustum.nearPlane,
+      far: pointShadowFar(light),
+      position: light.position,
+      depthMode: "webgpu-zero-to-one",
+    });
+    const target = vec3Add(light.position, { ...forward, y: forward.y * upright });
+    return cameraLookAt(camera, target, { ...up, zz: up.zz * upright });
+  })(EffRecord.values(CUBE_FACES));
+
+export const fromLightMatrix = ({ position }: LightDescriptor): Mat4 =>
+  mat4Compose(vec3Scale(position, NEG_ONE), quatIdentity(), { x: ONE, y: ONE, zz: ONE });
 
 export const shadowCameraOf = (light: LightDescriptor): CameraState => {
   if (light.kind === "spot") {

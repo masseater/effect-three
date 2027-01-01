@@ -1,5 +1,10 @@
 import { GpuRenderer } from "@effect-three/renderer/renderer";
-import { directionalLight, shadowConfig, spotLight } from "@effect-three/shading/lights";
+import {
+  directionalLight,
+  pointLight,
+  shadowConfig,
+  spotLight,
+} from "@effect-three/shading/lights";
 import { standardMaterial } from "@effect-three/shading/materials";
 import { Array as EffArray, Effect } from "effect";
 import {
@@ -7,14 +12,16 @@ import {
   DirectionalLight,
   MeshStandardNodeMaterial,
   PCFShadowMap,
+  PointLight,
   SpotLight,
+  VSMShadowMap,
 } from "three/webgpu";
 
 import type { LightPair, SurfaceCase } from "./scenes.ts";
 import { ambient } from "./surface-cases.ts";
 
 /** @hime5 effect-three.pixel-match.shadow-filters */
-const FILTERS = { basic: BasicShadowMap, pcf: PCFShadowMap } as const;
+const FILTERS = { basic: BasicShadowMap, pcf: PCFShadowMap, vsm: VSMShadowMap } as const;
 
 /** @hime5 effect-three.pixel-match.shadow-values */
 interface ShadowValues {
@@ -22,6 +29,7 @@ interface ShadowValues {
   readonly normalBias: number;
   readonly radius: number;
   readonly intensity: number;
+  readonly blurSamples: number;
 }
 
 /** @hime5 effect-three.pixel-match.shadow-recipe */
@@ -43,6 +51,7 @@ const LIGHTS = {
     angle: 0.5,
     penumbra: 0.4,
   },
+  bulb: { position: { x: 1.6, y: 2.6, zz: 1.4 }, intensity: 40, distance: 14, decay: 2 },
 } as const;
 
 type LightName = keyof typeof LIGHTS;
@@ -54,11 +63,24 @@ const MAP_SIZE = 256;
 const AMBIENT = 0.3;
 
 /** @hime5 effect-three.pixel-match.shadow-default-values */
-const PLAIN: ShadowValues = { bias: -0.005, normalBias: 0, radius: 1, intensity: 1 };
+const PLAIN: ShadowValues = {
+  bias: -0.005,
+  normalBias: 0,
+  radius: 1,
+  intensity: 1,
+  blurSamples: 8,
+};
 
-const upstreamLight = (kind: LightName): DirectionalLight | SpotLight => {
+/** @hime5 effect-three.pixel-match.shadow-upstream-light */
+type UpstreamLight = DirectionalLight | PointLight | SpotLight;
+
+const upstreamLight = (kind: LightName): UpstreamLight => {
   if (kind === "sun") {
     return new DirectionalLight("white", LIGHTS.sun.intensity);
+  }
+  if (kind === "bulb") {
+    const { bulb } = LIGHTS;
+    return new PointLight("white", bulb.intensity, bulb.distance, bulb.decay);
   }
   const { intensity, distance, angle, penumbra, decay } = LIGHTS.lamp;
   return new SpotLight("white", intensity, distance, angle, penumbra, decay);
@@ -67,7 +89,7 @@ const upstreamLight = (kind: LightName): DirectionalLight | SpotLight => {
 const shadowLight = (recipe: ShadowRecipe, kind: LightName): LightPair => {
   const values = { ...PLAIN, ...recipe.values };
   return {
-    upstream: (): DirectionalLight | SpotLight => {
+    upstream: (): UpstreamLight => {
       const light = upstreamLight(kind);
       const { x: px, y: py, zz } = LIGHTS[kind].position;
       light.position.set(px, py, zz);
@@ -81,6 +103,9 @@ const shadowLight = (recipe: ShadowRecipe, kind: LightName): LightPair => {
       const shadow = shadowConfig({ enabled: true, filter, mapSize: MAP_SIZE, ...values });
       if (kind === "sun") {
         return directionalLight({ id: kind, ...LIGHTS.sun, shadow });
+      }
+      if (kind === "bulb") {
+        return pointLight({ id: kind, ...LIGHTS.bulb, shadow });
       }
       return spotLight({ id: kind, ...LIGHTS.lamp, shadow });
     },
@@ -120,6 +145,19 @@ const RECIPES: readonly ShadowRecipe[] = [
   { name: "lamp shadow, one tap", filter: "basic", lights: ["lamp"] },
   { name: "lamp shadow, filtered", filter: "pcf", lights: ["lamp"] },
   { name: "two shadows at once", filter: "pcf", lights: ["lamp", "sun"] },
+  { name: "bulb shadow, one tap", filter: "basic", lights: ["bulb"] },
+  { name: "bulb shadow, filtered", filter: "pcf", lights: ["bulb"] },
+  { name: "wide bulb shadow filter", filter: "pcf", lights: ["bulb"], values: { radius: 4 } },
+  { name: "bulb shadow without a bias", filter: "basic", lights: ["bulb"], values: { bias: 0 } },
+  { name: "bulb and sun shadows", filter: "pcf", lights: ["bulb", "sun"] },
+  { name: "sun variance shadow", filter: "vsm", lights: ["sun"], values: { radius: 4 } },
+  {
+    name: "lamp variance shadow",
+    filter: "vsm",
+    lights: ["lamp"],
+    values: { radius: 6, blurSamples: 16 },
+  },
+  { name: "bulb variance shadow", filter: "vsm", lights: ["bulb"] },
 ];
 
 /** @hime5 effect-three.pixel-match.shadow-cases */

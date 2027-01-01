@@ -166,6 +166,17 @@ const formatGlslTextureCube = (
   return `texture(${ref}, ${render(ast.dir)})`;
 };
 
+const formatGlslTextureCompare = (
+  ast: Extract<TslAst, { readonly op: "texture-compare" }>,
+  render: (node: TslAst) => string,
+  target: GlslTarget,
+): string => {
+  if (ast.isCube === true) {
+    return `texture(${samplerRef(ast.name, "samplerCubeShadow", target)}, vec4(${render(ast.uv)}, ${render(ast.ref)}))`;
+  }
+  return `texture(${samplerRef(ast.name, "sampler2DShadow", target)}, vec3(${uvRef(ast.name, render(ast.uv), target)}, ${render(ast.ref)}))`;
+};
+
 const makeGlslDialect = (target: GlslTarget): ShaderExprDialect => ({
   typeName: glslType,
   intSuffix: "",
@@ -177,8 +188,7 @@ const makeGlslDialect = (target: GlslTarget): ShaderExprDialect => ({
   formatTextureGather: (ast, render) =>
     `textureGather(${samplerRef(ast.name, "sampler2D", target)}, ${uvRef(ast.name, render(ast.uv), target)}, ${Math.trunc(ast.component)})`,
   formatTextureLoad: (ast, render) => formatGlslTextureLoad(ast, render, target),
-  formatTextureCompare: (ast, render) =>
-    `texture(${samplerRef(ast.name, "sampler2DShadow", target)}, vec3(${uvRef(ast.name, render(ast.uv), target)}, ${render(ast.ref)}))`,
+  formatTextureCompare: (ast, render) => formatGlslTextureCompare(ast, render, target),
   formatTextureSize: (ast, render) => formatGlslTextureSize(ast, render, target),
   formatTextureArray: (ast, render) => formatGlslTextureArray(ast, render, target),
   formatTextureCube: (ast, render) => formatGlslTextureCube(ast, render, target),

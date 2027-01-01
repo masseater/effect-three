@@ -304,7 +304,7 @@ const targetForUserTexKind = (
   if (kind === "2d-array") {
     return gl.TEXTURE_2D_ARRAY;
   }
-  if (kind === "cube") {
+  if (kind === "cube" || kind === "cube-compare") {
     return gl.TEXTURE_CUBE_MAP;
   }
   return gl.TEXTURE_2D;
@@ -340,8 +340,8 @@ const bindSingleUserTex = (
   gl.activeTexture(gl.TEXTURE0 + spec.unit);
   if (Option.isSome(spec.texOpt)) {
     gl.bindTexture(glTarget, spec.texOpt.value);
-    if (spec.entry.kind === "depth-compare") {
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    if (spec.entry.kind === "depth-compare" || spec.entry.kind === "cube-compare") {
+      gl.texParameteri(glTarget, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     }
   } else if (glTarget === gl.TEXTURE_2D && Option.isSome(spec.whiteTexture)) {
     gl.bindTexture(gl.TEXTURE_2D, spec.whiteTexture.value);

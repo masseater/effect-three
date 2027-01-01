@@ -304,6 +304,7 @@ export const buildCompareExpr = (receiver: Expr<TslTypeTag>, refDepth: TslInput)
       name: textureNameOf(receiver.ast),
       uv: textureUvOf(receiver.ast),
       ref: coerceAst(refDepth, "float"),
+      isCube: receiver.ast.op === "texture-cube",
     }),
     [receiver, refDepth],
   );

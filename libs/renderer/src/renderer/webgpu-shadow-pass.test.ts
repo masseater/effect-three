@@ -19,7 +19,7 @@ import type { GpuPassHelperHost } from "./webgpu-pass.ts";
 
 type SpyDevice = Parameters<typeof createWebGpuTracker>[0];
 type SpyTexture = ReturnType<ReturnType<typeof createWebGpuTracker>["getWhiteTexture"]>;
-type SceneCamera = Parameters<typeof runGpuShadowPasses>[2]["camera"];
+type SceneCamera = Parameters<typeof runGpuShadowPasses>[1]["camera"];
 type DrawItemArg = Parameters<typeof buildScenePipelineReq>[1]["item"];
 
 /** @hime5 effect-three.test.webgpu-shadow-pass.nums */
@@ -290,7 +290,7 @@ const buildShadowTestInput = (
   mat: ReturnType<typeof createMeshStandardNodeMaterial>,
 ): Readonly<{
   mesh: ReturnType<typeof meshNode>;
-  input: Parameters<typeof runGpuShadowPasses>[2];
+  input: Parameters<typeof runGpuShadowPasses>[1];
 }> => {
   const mesh = meshNode({
     id: "mech-mesh",
@@ -343,7 +343,7 @@ const verifyShadowPipelineForwarding = (
   spec: Readonly<{
     mesh: ReturnType<typeof meshNode>;
     mat: ReturnType<typeof createMeshStandardNodeMaterial>;
-    input: Parameters<typeof runGpuShadowPasses>[2];
+    input: Parameters<typeof runGpuShadowPasses>[1];
     shadowNodes: ReturnType<typeof runGpuShadowPasses>;
   }>,
 ): boolean => {
@@ -367,13 +367,13 @@ const makeShadowTestHost = (): Readonly<{ device: SpyDevice; host: GpuPassHelper
 };
 
 const verifyShadowUpdatesAndMultiCasterForwarding = (): boolean => {
-  const { device, host } = makeShadowTestHost();
+  const { host } = makeShadowTestHost();
   let updateCalls: number = NUM.zero;
   const mat = makeUpdatedShadowMaterial(() => {
     updateCalls += NUM.one;
   });
   const { mesh, input } = buildShadowTestInput(mat);
-  const shadowNodes = runGpuShadowPasses(device.createCommandEncoder(), host, input);
+  const shadowNodes = runGpuShadowPasses(host, input);
   const forwardOk = verifyShadowPipelineForwarding(host, { mesh, mat, input, shadowNodes });
   host.tracker.dispose();
   return updateCalls >= NUM.two && forwardOk;

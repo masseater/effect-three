@@ -13,7 +13,12 @@ import type {
   MutableObject3D,
 } from "#/types.ts";
 
-import { float32ToMat4, isNodeProbe, resolveTopology } from "./scene-collect-helpers.ts";
+import {
+  float32ToMat4,
+  followsCasterRule,
+  isNodeProbe,
+  resolveTopology,
+} from "./scene-collect-helpers.ts";
 import type {
   DrawRangeSlice,
   MutableNodeProbe,
@@ -23,6 +28,7 @@ import type {
 import { normalizeMaterialInput } from "./targets.ts";
 
 export {
+  followsCasterRule,
   isMutableSceneGraph,
   multiplyInstanceMatrix,
   normalizeCameraInput,
@@ -30,7 +36,12 @@ export {
   readSceneFogNode,
   resolveTopology,
 } from "./scene-collect-helpers.ts";
-export type { DrawRangeSlice, SceneDrawItem } from "./scene-collect-helpers.ts";
+export type {
+  CasterRule,
+  DrawRangeSlice,
+  SceneDrawItem,
+  SceneRenderInput,
+} from "./scene-collect-helpers.ts";
 
 /** @hime5 effect-three.renderer.scene-collect.descriptor-carrier */
 interface DescriptorCarrier {
@@ -353,7 +364,7 @@ const isDrawableMutableNode = (node: MutableNodeProbe): boolean =>
 
 const shouldEmitMutableNode = (node: MutableNodeProbe, ctx: MutableVisitContext): boolean =>
   layerTest(readNodeLayerMask(node), ctx.layersMask) &&
-  (!ctx.castShadowOnly || node.castShadow === true) &&
+  followsCasterRule(ctx.casters, node) &&
   isDrawableMutableNode(node);
 
 const visitMutableNode = (rawNode: unknown, ctx: MutableVisitContext): readonly SceneDrawItem[] => {

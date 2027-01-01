@@ -1,6 +1,6 @@
 import { FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat4Multiply } from "@effect-three/math/math";
-import { Effect, Number as EffNumber, Option, Predicate } from "effect";
+import { Array as EffArray, Effect, Number as EffNumber, Option, Predicate } from "effect";
 import type { Fiber } from "effect";
 
 import { countEnabledPasses } from "#/postprocessing/index.ts";
@@ -142,7 +142,7 @@ const rasterizeShadowEntry = (
   for (const item of collectSceneDrawItems(
     { ...spec.input, camera: spec.entry.shadowCamera },
     {
-      castShadowOnly: true,
+      casters: spec.entry.casters,
       layerMaskOverride: spec.entry.layerMask,
     },
   )) {
@@ -162,13 +162,21 @@ const rasterizeShadowEntry = (
   spec.entry.markRendered();
 };
 
+const flatShadowEntries = (
+  state: RendererRuntimeState,
+  input: SceneRenderInput,
+): readonly ShadowPassEntry[] =>
+  EffArray.filter<ShadowPassEntry>(({ face }) => Option.isNone(face))(
+    planShadows(state, input, "top-first").entries,
+  );
+
 const runHeadlessShadowPasses = (
   state: RendererRuntimeState,
   pool: HeadlessPoolApi,
   input: SceneRenderInput,
 ): readonly HeadlessShadowMap[] => {
   const maps: HeadlessShadowMap[] = [];
-  for (const entry of planShadows(state, input).entries) {
+  for (const entry of flatShadowEntries(state, input)) {
     const bufs = pool.getTarget(entry.renderTarget);
     if (entry.needsRender) {
       rasterizeShadowEntry(state, bufs, { entry, input });

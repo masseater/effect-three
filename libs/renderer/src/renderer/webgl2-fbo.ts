@@ -1,5 +1,5 @@
-import { FOUR, ONE, THREE, ZERO } from "@effect-three/core/numbers";
-import { Option, Predicate } from "effect";
+import { FOUR, ONE, SIX, THREE, ZERO } from "@effect-three/core/numbers";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import { countEnabledPasses } from "#/postprocessing/index.ts";
 import type {
@@ -61,12 +61,34 @@ export interface GlPostChainHost {
   readonly getSize: () => Readonly<{ width: number; height: number }>;
 }
 
+/** @hime5 effect-three.renderer.webgl2-fbo.depth-descriptor */
+type DepthDescriptor = Option.Option.Value<RenderTargetHandle["depthTexture"]>;
+
+const configureRtTex = (
+  gl: WebGL2RenderingContext,
+  tex: WebGLTexture,
+  { target, filter }: Readonly<{ target: number; filter: number }>,
+): void => {
+  gl.bindTexture(target, tex);
+  gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+};
+
 const configureRtTex2D = (gl: WebGL2RenderingContext, tex: WebGLTexture, filter: number): void => {
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  configureRtTex(gl, tex, { target: gl.TEXTURE_2D, filter });
+};
+
+const depthTextureTargets = (
+  gl: WebGL2RenderingContext,
+  { depth }: DepthDescriptor,
+): Readonly<{ target: number; faces: readonly number[] }> => {
+  if (depth === SIX) {
+    const faces = EffArray.makeBy(SIX, (face) => gl.TEXTURE_CUBE_MAP_POSITIVE_X + face);
+    return { target: gl.TEXTURE_CUBE_MAP, faces };
+  }
+  return { target: gl.TEXTURE_2D, faces: [gl.TEXTURE_2D] };
 };
 
 const attachDepthRb = (
@@ -192,10 +214,7 @@ const attachRtColorSlot = (
   return Option.some(tex);
 };
 
-const depthCompareFilter = (
-  gl: WebGL2RenderingContext,
-  depthDesc: Option.Option.Value<RenderTargetHandle["depthTexture"]>,
-): number => {
+const depthCompareFilter = (gl: WebGL2RenderingContext, depthDesc: DepthDescriptor): number => {
   if (depthDesc.magFilter === "nearest") {
     return gl.NEAREST;
   }
@@ -205,19 +224,33 @@ const depthCompareFilter = (
 const applyRtDepthParams = (
   gl: WebGL2RenderingContext,
   dTex: WebGLTexture,
-  depthDesc: Option.Option.Value<RenderTargetHandle["depthTexture"]>,
+  depthDesc: DepthDescriptor,
 ): void => {
-  if (Option.isSome(depthDesc.compareFunction)) {
-    configureRtTex2D(gl, dTex, depthCompareFilter(gl, depthDesc));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(
-      gl.TEXTURE_2D,
-      gl.TEXTURE_COMPARE_FUNC,
-      resolveGlDepthFunc(gl, depthDesc.compareFunction.value),
-    );
+  const { target } = depthTextureTargets(gl, depthDesc);
+  if (Option.isNone(depthDesc.compareFunction)) {
+    configureRtTex(gl, dTex, { target, filter: gl.NEAREST });
     return;
   }
-  configureRtTex2D(gl, dTex, gl.NEAREST);
+  configureRtTex(gl, dTex, { target, filter: depthCompareFilter(gl, depthDesc) });
+  gl.texParameteri(target, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(
+    target,
+    gl.TEXTURE_COMPARE_FUNC,
+    resolveGlDepthFunc(gl, depthDesc.compareFunction.value),
+  );
+};
+
+const allocateRtDepth = (
+  gl: WebGL2RenderingContext,
+  { width, height }: RenderTargetHandle,
+  descriptor: DepthDescriptor,
+): number => {
+  const { internalFormat, format, type } = resolveGlTextureFormat(gl, descriptor.format);
+  const { faces } = depthTextureTargets(gl, descriptor);
+  for (const face of faces) {
+    gl.texImage2D(face, ZERO, internalFormat, width, height, ZERO, format, type, GL_FBO_NULL);
+  }
+  return faces[ZERO] ?? gl.TEXTURE_2D;
 };
 
 const attachRtDepthTex = (
@@ -231,20 +264,10 @@ const attachRtDepthTex = (
   if (Predicate.isNull(dTex)) {
     return Option.none();
   }
-  const dFmt = resolveGlTextureFormat(gl, rt.depthTexture.value.format);
-  applyRtDepthParams(gl, dTex, rt.depthTexture.value);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    ZERO,
-    dFmt.internalFormat,
-    rt.width,
-    rt.height,
-    ZERO,
-    dFmt.format,
-    dFmt.type,
-    GL_FBO_NULL,
-  );
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dTex, ZERO);
+  const descriptor = rt.depthTexture.value;
+  applyRtDepthParams(gl, dTex, descriptor);
+  const first = allocateRtDepth(gl, rt, descriptor);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, first, dTex, ZERO);
   return Option.some(dTex);
 };
 

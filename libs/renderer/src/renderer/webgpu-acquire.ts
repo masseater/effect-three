@@ -319,7 +319,11 @@ const buildCustomRtDepth = (
     depthFormat: Option.some(fmt),
     depthTexture: Option.some(
       device.createTexture({
-        size: { width: rt.width, height: rt.height, depthOrArrayLayers: ONE },
+        size: {
+          width: rt.width,
+          height: rt.height,
+          depthOrArrayLayers: rt.depthTexture.value.depth,
+        },
         format: fmt,
         usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
       }),

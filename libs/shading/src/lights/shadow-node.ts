@@ -1,24 +1,23 @@
-import { FIVE, ONE, TWO_PI, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import {
   tslBool,
   tslFloat,
-  tslInterleavedGradientNoise,
   tslMix,
   tslNormalWorld,
   tslPositionWorld,
-  tslScreenCoordinate,
   tslSelect,
   tslTexture,
   tslVec2,
   tslVec3,
   tslVec4,
-  tslVogelDiskSample,
 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Predicate } from "effect";
+import { Predicate } from "effect";
 
 import type { ShadowFilterKind } from "#/types.ts";
 
+import { pointShadowFilter } from "./point-shadow-node.ts";
 import type { ShadowMap } from "./shadow-map.ts";
+import { averageShadowTaps } from "./shadow-taps.ts";
 
 type FloatNode = ReturnType<typeof tslFloat>;
 type Vec2Node = ReturnType<typeof tslVec2>;
@@ -27,7 +26,7 @@ type Vec3Node = ReturnType<typeof tslVec3>;
 /** @hime5 effect-three.lights.shadow-node.filter-context */
 export interface ShadowFilterContext {
   readonly shadowCoord: Vec3Node;
-  readonly depthTexture: ShadowMap["depthTexture"];
+  readonly depthTexture: ShadowMap["depthTexture"] | ShadowMap["moments"];
 }
 
 /** @hime5 effect-three.lights.shadow-node.coord-hook */
@@ -44,9 +43,6 @@ export interface ShadowSource {
   readonly setupShadowFilter?: ShadowFilterHook | undefined;
 }
 
-/** @hime5 effect-three.lights.shadow-node.taps */
-const PCF_TAPS = 5;
-
 const defaultCoord = (map: ShadowMap, position: ReturnType<typeof tslVec4>): Vec3Node => {
   const projected = tslVec3(position.xyz.div(position.ww));
   return tslVec3(projected.x, projected.y.oneMinus(), projected.zz.add(map.bias));
@@ -57,20 +53,39 @@ const compareAt = (map: ShadowMap, uv: Vec2Node, reference: FloatNode): FloatNod
 
 const pcfFilter = (map: ShadowMap, coord: Vec3Node): FloatNode => {
   const reach = map.radius.mul(tslVec2(ONE, ONE).div(map.mapSize));
-  const phi = tslInterleavedGradientNoise(tslScreenCoordinate().xy).mul(TWO_PI);
-  const taps = EffArray.makeBy(PCF_TAPS, (tap) => {
-    const offset = tslVogelDiskSample(tap, PCF_TAPS, phi).mul(reach);
-    return compareAt(map, tslVec2(coord.xy.add(offset)), tslFloat(coord.zz));
+  return averageShadowTaps((offset) => {
+    const uv = tslVec2(coord.xy.add(offset.mul(reach)));
+    return compareAt(map, uv, tslFloat(coord.zz));
   });
-  const sum = EffArray.reduce(taps, tslFloat(ZERO), (acc, tap) => tslFloat(acc.add(tap)));
-  return tslFloat(sum.div(FIVE));
+};
+
+/** @hime5 effect-three.lights.shadow-node.variance */
+const VARIANCE = { least: 0.0000001, bleed: 0.3, range: 0.65 } as const;
+
+const vsmFilter = (map: ShadowMap, coord: Vec3Node): FloatNode => {
+  const moments = tslTexture(map.moments, tslVec2(coord.xy)).level(ZERO);
+  const variance = moments.y.mul(moments.y).max(VARIANCE.least);
+  const behind = coord.zz.sub(moments.x);
+  const reached = variance.div(variance.add(behind.mul(behind)));
+  const softened = reached.sub(VARIANCE.bleed).div(VARIANCE.range).clamp(ZERO, ONE);
+  return tslFloat(tslSelect(coord.zz.lessThanEqual(moments.x), ONE, softened));
 };
 
 const sampleFilter = (source: ShadowSource, coord: Vec3Node): FloatNode => {
   if (source.filter === "basic") {
     return compareAt(source.shadowMap, tslVec2(coord.xy), tslFloat(coord.zz));
   }
+  if (source.filter === "vsm") {
+    return vsmFilter(source.shadowMap, coord);
+  }
   return pcfFilter(source.shadowMap, coord);
+};
+
+const sampledMap = ({ shadowMap, filter }: ShadowSource): ShadowFilterContext["depthTexture"] => {
+  if (filter === "vsm") {
+    return shadowMap.moments;
+  }
+  return shadowMap.depthTexture;
 };
 
 const insideFrustum = (coord: Vec3Node): ReturnType<typeof tslBool> => {
@@ -81,8 +96,7 @@ const insideFrustum = (coord: Vec3Node): ReturnType<typeof tslBool> => {
 
 const filtered = (source: ShadowSource, coord: Vec3Node): FloatNode => {
   if (Predicate.isNotUndefined(source.setupShadowFilter)) {
-    const { depthTexture } = source.shadowMap;
-    return source.setupShadowFilter({ shadowCoord: coord, depthTexture });
+    return source.setupShadowFilter({ shadowCoord: coord, depthTexture: sampledMap(source) });
   }
   return tslFloat(tslSelect(insideFrustum(coord), sampleFilter(source, coord), ONE));
 };
@@ -94,11 +108,18 @@ const shadowCoordOf = (source: ShadowSource, position: ReturnType<typeof tslVec4
   return defaultCoord(source.shadowMap, position);
 };
 
+const litFraction = (source: ShadowSource, position: ReturnType<typeof tslVec4>): FloatNode => {
+  if (source.shadowMap.shape === "cube") {
+    return pointShadowFilter(source.shadowMap, source.filter, tslVec3(position.xyz));
+  }
+  return filtered(source, shadowCoordOf(source, position));
+};
+
 const buildShadowNode = (source: ShadowSource): FloatNode => {
   const map = source.shadowMap;
   const received = tslPositionWorld().add(tslNormalWorld().mul(map.normalBias));
   const position = tslVec4(map.matrix.mul(tslVec4(received, ONE)));
-  const lit = filtered(source, shadowCoordOf(source, position));
+  const lit = litFraction(source, position);
   return tslFloat(tslMix(ONE, lit, map.intensity));
 };
 

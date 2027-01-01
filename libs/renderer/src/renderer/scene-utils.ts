@@ -36,6 +36,7 @@ import type {
 
 import {
   collectMutableSceneDraws,
+  followsCasterRule,
   isMutableSceneGraph,
   normalizeCameraInput,
   packMat4ListToFloat32,
@@ -43,7 +44,7 @@ import {
   resolveTopology,
   sortDrawItems,
 } from "./scene-collect.ts";
-import type { DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
+import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
 import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 
@@ -73,7 +74,7 @@ interface ClampedRegion {
 
 /** @hime5 effect-three.renderer.scene-utils.collect-options */
 export interface CollectDrawsOptions {
-  readonly castShadowOnly?: boolean;
+  readonly casters?: CasterRule;
   readonly layerMaskOverride?: number;
   readonly linearOutput?: boolean;
 }
@@ -83,7 +84,7 @@ type VisitContext = Readonly<{
   materials: Readonly<Record<string, MaterialInput>>;
   frustum: ReturnType<typeof frustumFromProjection>;
   layersMask: number;
-  castShadowOnly: boolean;
+  casters: CasterRule;
 }>;
 
 const isMeshNode = (node: SceneNode): node is MeshNode =>
@@ -233,7 +234,7 @@ const resolveNodeMaterial = (
   EffRecord.get(ctx.materials, materialId).pipe(Option.map(normalizeMaterialInput));
 
 const nodeOwnDraws = (node: SceneNode, ctx: VisitContext): readonly SceneDrawItem[] => {
-  if (!layerTest(node.layers, ctx.layersMask) || (ctx.castShadowOnly && !node.castShadow)) {
+  if (!layerTest(node.layers, ctx.layersMask) || !followsCasterRule(ctx.casters, node)) {
     return [];
   }
   if (isMeshNode(node)) {
@@ -269,13 +270,13 @@ const collectUnsortedDraws = (
     input.camera,
     options.layerMaskOverride ?? input.cameraLayers,
   );
-  const castShadowOnly = options.castShadowOnly ?? false;
+  const casters = options.casters ?? "any";
   if (isMutableSceneGraph(input.scene)) {
     return collectMutableSceneDraws(input.scene, {
       materials: input.materials,
       camera: input.camera,
       layersMask: camInfo.layersMask,
-      castShadowOnly,
+      casters,
       sceneRoot: input.scene,
     });
   }
@@ -286,7 +287,7 @@ const collectUnsortedDraws = (
     materials: input.materials,
     frustum,
     layersMask: camInfo.layersMask,
-    castShadowOnly,
+    casters,
   });
 };
 

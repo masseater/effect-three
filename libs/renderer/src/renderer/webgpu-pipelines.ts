@@ -33,7 +33,6 @@ import type {
 import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
-  shadowSideOf,
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -427,7 +426,7 @@ export const compileShadowGpuPipeline = (
     fragModule: device.createShaderModule({ code: compiled.shadowFragmentWgsl }),
     vertexBuffers: buildMeshVertexBuffers(req.layout, hasInst),
     targets: [],
-    cullMode: gpuCullMode(shadowSideOf(req.material.side), "triangle-list"),
+    cullMode: gpuCullMode(req.material.side, "triangle-list"),
     depthWriteEnabled: true,
     depthCompare: "less-equal",
     depthFormat: req.depthFormat,

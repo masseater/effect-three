@@ -14,16 +14,22 @@ import type {
 
 import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 import { normalizeCameraInput } from "./scene-collect.ts";
+import type { CasterRule, SceneRenderInput } from "./scene-collect.ts";
 import { isDirectLightKind, MAX_SCENE_LIGHTS, shouldRunShadowPass } from "./scene-lights.ts";
-import type { SceneRenderInput } from "./scene-types.ts";
+import { shadowBlurPasses } from "./shadow-blur.ts";
+import type { ShadowBlurPass } from "./shadow-blur.ts";
 import {
+  fromLightMatrix,
   layerMaskFor,
   normalizeLightInput,
+  pointShadowCameras,
   shadowCameraOf,
   shadowProjectionOf,
   toShadowMatrix,
 } from "./shadow-camera.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
+
+type CubeLayout = Parameters<typeof pointShadowCameras>[1];
 
 type ShadowMap = DirectionalShadowCasterHandle["shadowMap"];
 
@@ -35,6 +41,9 @@ export interface ShadowPassEntry {
   readonly layerMask: number;
   readonly lightSlot: number;
   readonly renderTarget: RenderTargetHandle;
+  readonly face: Option.Option<number>;
+  readonly casters: CasterRule;
+  readonly blurPasses: readonly ShadowBlurPass[];
   readonly needsRender: boolean;
   readonly markRendered: () => void;
 }
@@ -52,27 +61,79 @@ const isCasterHandle = (light: LightInput): light is DirectionalShadowCasterHand
 interface ShadowPlanner {
   readonly state: RendererRuntimeState;
   readonly viewMask: number;
+  readonly cubeLayout: CubeLayout;
 }
+
+type SharedEntry = Pick<
+  ShadowPassEntry,
+  "shadowMap" | "layerMask" | "lightSlot" | "renderTarget" | "casters" | "needsRender"
+>;
+
+type SlottedMap = Pick<ShadowPassEntry, "shadowMap" | "lightSlot">;
+
+const casterRuleFor = (filter: LightDescriptor["shadow"]["filter"]): CasterRule => {
+  if (filter === "vsm") {
+    return "casting-or-receiving";
+  }
+  return "casting";
+};
+
+const planSharedEntry = (
+  planner: ShadowPlanner,
+  light: LightDescriptor,
+  { shadowMap, lightSlot }: SlottedMap,
+): SharedEntry => {
+  const { filter, layer } = light.shadow;
+  syncShadowMap(shadowMap, light.shadow);
+  const { renderTarget, isFresh } = planner.state.shadowTargets.targetFor(shadowMap);
+  return {
+    shadowMap,
+    layerMask: layerMaskFor(planner.viewMask, layer),
+    lightSlot,
+    renderTarget,
+    casters: casterRuleFor(filter),
+    needsRender: isFresh,
+  };
+};
 
 const planEntry = (
   planner: ShadowPlanner,
   light: LightDescriptor,
-  spec: Readonly<{ shadowMap: ShadowMap; lightSlot: number }>,
+  slotted: SlottedMap,
 ): Omit<ShadowPassEntry, "markRendered"> => {
-  const { shadowMap, lightSlot } = spec;
-  syncShadowMap(shadowMap, light.shadow);
+  const { shadowMap } = slotted;
   const shadowCamera = shadowCameraOf(light);
   shadowMap.matrix.value = toShadowMatrix(shadowCamera);
-  const { renderTarget, isFresh } = planner.state.shadowTargets.targetFor(shadowMap);
   return {
+    ...planSharedEntry(planner, light, slotted),
     viewProjection: shadowProjectionOf(shadowCamera),
     shadowCamera,
-    shadowMap,
-    layerMask: layerMaskFor(planner.viewMask, light.shadow.layer),
-    lightSlot,
-    renderTarget,
-    needsRender: isFresh,
+    face: Option.none(),
+    blurPasses: shadowBlurPasses(shadowMap, light.shadow.filter),
   };
+};
+
+const planCubeEntries = (
+  planner: ShadowPlanner,
+  light: LightDescriptor,
+  slotted: SlottedMap,
+): readonly ShadowPassEntry[] => {
+  const { shadowMap } = slotted;
+  const shared = planSharedEntry(planner, light, slotted);
+  shadowMap.matrix.value = fromLightMatrix(light);
+  return EffArray.map((shadowCamera: CameraState, face: number) => {
+    shadowMap.near.value = shadowCamera.near;
+    shadowMap.far.value = shadowCamera.far;
+    return {
+      ...shared,
+      viewProjection: shadowProjectionOf(shadowCamera),
+      shadowCamera,
+      face: Option.some(face),
+      blurPasses: [],
+      needsRender: true,
+      markRendered: EffFunction.constVoid,
+    };
+  })(pointShadowCameras(light, planner.cubeLayout));
 };
 
 const planCaster = (
@@ -94,7 +155,7 @@ const planCaster = (
 /** @hime5 effect-three.renderer.shadow-pass.planned-light */
 interface PlannedLight {
   readonly node: TslHookInput;
-  readonly entry: Option.Option<ShadowPassEntry>;
+  readonly entries: readonly ShadowPassEntry[];
 }
 
 const planDescriptor = (
@@ -104,14 +165,16 @@ const planDescriptor = (
 ): PlannedLight => {
   const { shadow } = light;
   if (Option.isSome(shadow.shadowNode)) {
-    return { node: shadow.shadowNode.value, entry: Option.none() };
+    return { node: shadow.shadowNode.value, entries: [] };
   }
-  const shadowMap = planner.state.shadowTargets.mapForSlot(slot, light.id);
-  const entry = planEntry(planner, light, { shadowMap, lightSlot: slot });
-  return {
-    node: tslShadow({ shadowMap, filter: shadow.filter }),
-    entry: Option.some({ ...entry, needsRender: true, markRendered: EffFunction.constVoid }),
-  };
+  const shadowMap = planner.state.shadowTargets.mapForSlot(slot, light);
+  const slotted = { shadowMap, lightSlot: slot };
+  const node = tslShadow({ shadowMap, filter: shadow.filter });
+  if (shadowMap.shape === "cube") {
+    return { node, entries: planCubeEntries(planner, light, slotted) };
+  }
+  const entry = planEntry(planner, light, slotted);
+  return { node, entries: [{ ...entry, needsRender: true, markRendered: EffFunction.constVoid }] };
 };
 
 const planLight = (
@@ -120,7 +183,7 @@ const planLight = (
   slot: number,
 ): Option.Option<PlannedLight> => {
   const descriptor = normalizeLightInput(light);
-  if (!descriptor.shadow.enabled || descriptor.kind === "point") {
+  if (!descriptor.shadow.enabled) {
     return Option.none();
   }
   if (!isCasterHandle(light)) {
@@ -131,7 +194,7 @@ const planLight = (
   }
   return Option.some({
     node: light.shadowNode ?? tslShadow(light),
-    entry: Option.some(planCaster(planner, light, slot)),
+    entries: [planCaster(planner, light, slot)],
   });
 };
 
@@ -146,19 +209,23 @@ const planLights = (
     const planned = planLight(planner, light, slot);
     if (Option.isSome(planned)) {
       lightNodes.push({ slot, node: planned.value.node });
-      entries.push(...Option.toArray(planned.value.entry));
+      entries.push(...planned.value.entries);
     }
   }
   return { entries, lightNodes };
 };
 
-export const planShadows = (state: RendererRuntimeState, input: SceneRenderInput): ShadowPlan => {
+export const planShadows = (
+  state: RendererRuntimeState,
+  input: SceneRenderInput,
+  cubeLayout: CubeLayout,
+): ShadowPlan => {
   if (!shouldRunShadowPass(state, input)) {
     return { entries: [], lightNodes: [] };
   }
   state.shadowTargets.releaseDisposed();
   const viewMask = normalizeCameraInput(input.camera, input.cameraLayers).layersMask;
-  const planner = { state, viewMask };
+  const planner = { state, viewMask, cubeLayout };
   const { entries, lightNodes } = planLights(planner, input.lights ?? []);
   const planned = new Set(EffArray.map((entry: ShadowPassEntry) => entry.shadowMap)(entries));
   const extra = EffArray.filter<DirectionalShadowCasterHandle>(

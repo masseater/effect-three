@@ -1,7 +1,7 @@
 import { createShadowMap } from "@effect-three/shading/lights";
 import { Option, Predicate } from "effect";
 
-import type { RenderTargetHandle } from "#/types.ts";
+import type { LightDescriptor, RenderTargetHandle } from "#/types.ts";
 
 import { createRenderTarget } from "./targets.ts";
 
@@ -15,10 +15,21 @@ export interface ShadowTarget {
 
 /** @hime5 effect-three.renderer.shadow-store.api */
 export interface ShadowTargetStore {
-  readonly mapForSlot: (slot: number, lightId: string) => ShadowMap;
+  readonly mapForSlot: (slot: number, light: LightDescriptor) => ShadowMap;
   readonly targetFor: (map: ShadowMap) => ShadowTarget;
   readonly releaseDisposed: () => void;
 }
+
+/** @hime5 effect-three.renderer.shadow-store.depth-descriptor */
+type DepthDescriptor = Option.Option.Value<RenderTargetHandle["depthTexture"]>;
+
+const isSampledAlike = (
+  { format, magFilter, compareFunction }: DepthDescriptor,
+  depthTexture: ShadowMap["depthTexture"],
+): boolean =>
+  format === depthTexture.format &&
+  magFilter === depthTexture.magFilter &&
+  Option.getOrUndefined(compareFunction) === depthTexture.compareFunction;
 
 const matchesTarget = (target: RenderTargetHandle, map: ShadowMap): boolean => {
   const { depthTexture } = map;
@@ -26,11 +37,15 @@ const matchesTarget = (target: RenderTargetHandle, map: ShadowMap): boolean => {
     !target.disposed &&
     target.width === depthTexture.width &&
     target.height === depthTexture.height &&
-    Option.exists(
-      target.depthTexture,
-      (desc) => desc.format === depthTexture.format && desc.magFilter === depthTexture.magFilter,
-    )
+    Option.exists(target.depthTexture, (made) => isSampledAlike(made, depthTexture))
   );
+};
+
+const shapeFor = (kind: LightDescriptor["kind"]): ShadowMap["shape"] => {
+  if (kind === "point") {
+    return "cube";
+  }
+  return "flat";
 };
 
 const createDepthTarget = ({ depthTexture }: ShadowMap): RenderTargetHandle =>
@@ -47,8 +62,12 @@ export const createShadowTargetStore = (): ShadowTargetStore => {
   const slots = new Map<string, ShadowMap>();
   const targets = new Map<ShadowMap, RenderTargetHandle>();
   return {
-    mapForSlot: (slot, lightId): ShadowMap =>
-      slots.getOrInsertComputed(`${String(slot)}:${lightId}`, () => createShadowMap(lightId)),
+    mapForSlot: (slot, { id, kind }): ShadowMap => {
+      const shape = shapeFor(kind);
+      return slots.getOrInsertComputed(`${String(slot)}:${shape}:${id}`, () =>
+        createShadowMap(id, shape),
+      );
+    },
     targetFor: (map): ShadowTarget => {
       const existing = targets.get(map);
       if (Predicate.isNotUndefined(existing)) {

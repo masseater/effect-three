@@ -11,13 +11,14 @@ import {
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
-import { sceneNodesFor, shadowSideOf } from "./shadow-light-hooks.ts";
+import { sceneNodesFor, shadowCasterMaterial } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-alloc.ts";
 import {
   bindGlProgramUserResources,
   bindGlSceneFramebuffer,
   invokeGlMaterialHooks,
+  runGlFullscreenQuad,
   runTimedGlPass,
 } from "./webgl2-quad.ts";
 import type { GlBoundSceneTarget, GlPassHelperContext } from "./webgl2-quad.ts";
@@ -157,6 +158,7 @@ const bindAndDrawShadow = (
     vao: WebGLVertexArrayObject;
     totalIndices: number;
     shadowCamera: ShadowPassEntry["shadowCamera"];
+    casters: ShadowPassEntry["casters"];
     width: number;
     height: number;
   }>,
@@ -168,7 +170,7 @@ const bindAndDrawShadow = (
   ctx.gl.useProgram(spec.progEntry.program);
   applyMaterialGlState(
     ctx.gl,
-    { ...spec.item.material, side: shadowSideOf(spec.item.material.side) },
+    shadowCasterMaterial(spec.item.material, spec.casters),
     spec.item.topology,
   );
   bindGlShadowCameraUniforms(ctx.gl, spec.progEntry.program, {
@@ -190,6 +192,7 @@ const drawGlShadowItem = (
   item: SceneDrawItem,
   spec: Readonly<{
     shadowCamera: ShadowPassEntry["shadowCamera"];
+    casters: ShadowPassEntry["casters"];
     width: number;
     height: number;
   }>,
@@ -214,6 +217,24 @@ const drawGlShadowItem = (
   }
 };
 
+const attachShadowFace = (
+  { gl, tracker }: GlPassHelperContext,
+  { face, renderTarget }: ShadowPassEntry,
+): void => {
+  const depthTexture = tracker
+    .ensureRenderTarget(renderTarget)
+    .pipe(Option.flatMap((target) => target.depthTexture));
+  if (Option.isSome(face) && Option.isSome(depthTexture)) {
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.DEPTH_ATTACHMENT,
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X + face.value,
+      depthTexture.value,
+      ZERO,
+    );
+  }
+};
+
 const encodeShadowDepthFbo = (
   ctx: GlPassHelperContext,
   entry: ShadowPassEntry,
@@ -228,17 +249,19 @@ const encodeShadowDepthFbo = (
     ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, spec.framebuffer);
     ctx.gl.disable(ctx.gl.SCISSOR_TEST);
     ctx.gl.viewport(ZERO, ZERO, spec.width, spec.height);
+    attachShadowFace(ctx, entry);
     ctx.gl.depthMask(true);
     ctx.gl.clear(ctx.gl.DEPTH_BUFFER_BIT);
     for (const item of collectSceneDrawItems(
       { ...spec.input, camera: entry.shadowCamera },
       {
-        castShadowOnly: true,
+        casters: entry.casters,
         layerMaskOverride: entry.layerMask,
       },
     )) {
       drawGlShadowItem(ctx, item, {
         shadowCamera: entry.shadowCamera,
+        casters: entry.casters,
         width: spec.width,
         height: spec.height,
       });
@@ -262,6 +285,9 @@ const renderSingleGlShadow = (
     height: rtGl.value.height,
     input,
   });
+  for (const { target, material } of entry.blurPasses) {
+    runGlFullscreenQuad(ctx, target, material);
+  }
   entry.markRendered();
 };
 
@@ -269,7 +295,7 @@ export const runGlShadowPasses = (
   ctx: GlPassHelperContext,
   input: SceneRenderInput,
 ): readonly CustomLightNodeEntry[] => {
-  const { entries, lightNodes } = planShadows(ctx.state, input);
+  const { entries, lightNodes } = planShadows(ctx.state, input, "top-first");
   for (const entry of entries) {
     renderSingleGlShadow(ctx, entry, input);
   }

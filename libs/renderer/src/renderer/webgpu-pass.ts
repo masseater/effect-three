@@ -14,7 +14,7 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { sceneNodesFor } from "./shadow-light-hooks.ts";
+import { sceneNodesFor, shadowCasterMaterial } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import {
@@ -25,6 +25,7 @@ import {
 } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
 import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
+import { runGpuFullscreenQuad } from "./webgpu-quad.ts";
 import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
@@ -106,7 +107,7 @@ const encodeShadowDrawItem = (
   const geomBufs = host.tracker.getGeometryBuffers(spec.item.geometry, spec.item.geometryKey);
   const instBuf = resolveShadowInstBuf(host, spec.slot, spec.item.instanceMatrices);
   const shadowPipe = host.tracker.getShadowPipeline({
-    material: spec.item.material,
+    material: shadowCasterMaterial(spec.item.material, spec.entry.casters),
     layout: geomBufs.schema,
     depthFormat: spec.depthFmt,
     hasInstanceMatrix: Option.isSome(instBuf),
@@ -150,8 +151,10 @@ const encodeAllShadowEntryDraws = (
 const beginShadowDepthPass = (
   encoder: WebGpuCommandEncoderLike,
   depthTex: WebGpuTextureLike,
+  face: Option.Option<number>,
 ): WebGpuRenderPassLike => {
-  const depthView = depthTex.createView({ dimension: "2d" });
+  const baseArrayLayer = Option.getOrElse(face, () => ZERO);
+  const depthView = depthTex.createView({ dimension: "2d", baseArrayLayer, arrayLayerCount: ONE });
   return encoder.beginRenderPass({
     colorView: depthView,
     clearColor: [ZERO, ZERO, ZERO, ONE],
@@ -160,45 +163,55 @@ const beginShadowDepthPass = (
   });
 };
 
-const runSingleShadowEntry = (
-  encoder: WebGpuCommandEncoderLike,
+/** @hime5 effect-three.renderer.webgpu-pass.shadow-run */
+interface ShadowEntryRun {
+  readonly entry: ShadowPassEntry;
+  readonly input: SceneRenderInput;
+  readonly slotBase: number;
+  readonly emptyLights: PackedLights;
+}
+
+const submitShadowDepth = (
   host: GpuPassHelperHost,
-  spec: Readonly<{
-    entry: ShadowPassEntry;
-    input: SceneRenderInput;
-    slotBase: number;
-    emptyLights: PackedLights;
-  }>,
+  depthTex: WebGpuTextureLike,
+  spec: ShadowEntryRun,
 ): number => {
+  const { shadowCamera, casters, layerMask, face } = spec.entry;
+  const draws = collectSceneDrawItems(
+    { ...spec.input, camera: shadowCamera },
+    { casters, layerMaskOverride: layerMask },
+  );
+  const encoder = host.device.createCommandEncoder();
+  const pass = beginShadowDepthPass(encoder, depthTex, face);
+  encodeAllShadowEntryDraws(host, pass, { ...spec, draws });
+  pass.end();
+  host.device.queue.submit([encoder.finish()]);
+  return spec.slotBase + draws.length;
+};
+
+const runSingleShadowEntry = (host: GpuPassHelperHost, spec: ShadowEntryRun): number => {
   const rtGpu = host.tracker.ensureRenderTarget(spec.entry.renderTarget);
   if (Option.isNone(rtGpu.depthTexture)) {
     return spec.slotBase;
   }
-  const draws = collectSceneDrawItems(
-    { ...spec.input, camera: spec.entry.shadowCamera },
-    {
-      castShadowOnly: true,
-      layerMaskOverride: spec.entry.layerMask,
-    },
-  );
-  const pass = beginShadowDepthPass(encoder, rtGpu.depthTexture.value);
-  encodeAllShadowEntryDraws(host, pass, { ...spec, draws });
-  pass.end();
+  const nextSlot = submitShadowDepth(host, rtGpu.depthTexture.value, spec);
+  for (const { target, material } of spec.entry.blurPasses) {
+    runGpuFullscreenQuad(host, target, material);
+  }
   spec.entry.markRendered();
-  return spec.slotBase + draws.length;
+  return nextSlot;
 };
 
 export const runGpuShadowPasses = (
-  encoder: WebGpuCommandEncoderLike,
   host: GpuPassHelperHost,
   input: SceneRenderInput,
 ): readonly CustomLightNodeEntry[] => {
-  const { entries, lightNodes } = planShadows(host.state, input);
+  const { entries, lightNodes } = planShadows(host.state, input, "bottom-first");
   const emptyLights = packSceneLights([]);
   let slotBase = ZERO;
   for (const entry of entries) {
     if (entry.needsRender) {
-      slotBase = runSingleShadowEntry(encoder, host, { entry, input, slotBase, emptyLights });
+      slotBase = runSingleShadowEntry(host, { entry, input, slotBase, emptyLights });
     }
   }
   return lightNodes;

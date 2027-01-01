@@ -18,7 +18,7 @@ import type {
 
 import { compileHookInput } from "./material-tsl-hooks.ts";
 import { readSceneFogNode } from "./scene-collect.ts";
-import type { SceneDrawItem } from "./scene-collect.ts";
+import type { CasterRule, SceneDrawItem } from "./scene-collect.ts";
 import { isDirectLightKind, MAX_SCENE_LIGHTS } from "./scene-lights.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 
@@ -151,7 +151,7 @@ export const collectCustomLightNodes = (
   return out;
 };
 
-export const shadowSideOf = (side: MaterialDescriptor["side"]): MaterialDescriptor["side"] => {
+const oppositeSide = (side: MaterialDescriptor["side"]): MaterialDescriptor["side"] => {
   if (side === "front") {
     return "back";
   }
@@ -160,6 +160,24 @@ export const shadowSideOf = (side: MaterialDescriptor["side"]): MaterialDescript
   }
   return side;
 };
+
+const shadowSideOf = (
+  { side, shadowSide }: MaterialDescriptor,
+  casters: CasterRule,
+): MaterialDescriptor["side"] => {
+  if (Predicate.isNotUndefined(shadowSide)) {
+    return shadowSide;
+  }
+  if (casters === "casting-or-receiving") {
+    return side;
+  }
+  return oppositeSide(side);
+};
+
+export const shadowCasterMaterial = (
+  material: MaterialDescriptor,
+  casters: CasterRule,
+): MaterialDescriptor => ({ ...material, side: shadowSideOf(material, casters) });
 
 const serializeShadowNodeKey = (node: TslHookInput | undefined): string => {
   const compiled = compileHookInput(Option.fromUndefinedOr(node), "wgsl");

@@ -10,7 +10,13 @@ export interface UserUniformBinding {
 }
 
 /** @hime5 effect-three.renderer.material-chunks.user-tex-kind */
-export type UserTextureKind = "2d" | "2d-array" | "cube" | "depth-compare" | "storage";
+export type UserTextureKind =
+  | "2d"
+  | "2d-array"
+  | "cube"
+  | "depth-compare"
+  | "cube-compare"
+  | "storage";
 
 /** @hime5 effect-three.renderer.material-chunks.user-texture */
 export interface UserTextureBinding {
