@@ -1,272 +1,248 @@
-import { Array as EffArray } from "effect";
+import { HALF, ONE, QUARTER, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  textureLevelNode,
+  tslDFdx,
+  tslDFdy,
+  tslExpr,
+  tslFloat,
+  tslIf,
+  tslMix,
+  tslSaturate,
+  tslSelect,
+  tslVec2,
+  tslVec3,
+  tslVec4,
+} from "@effect-three/tsl/tsl";
 
-import type { ShadingEmitter, ShadingFunctionSpec } from "./shading-dialect.ts";
-import type { ShadingFeatures } from "./shading-features.ts";
-import { layerFunctions } from "./shading-layer-functions.ts";
+import { local, namedNode, surfaceInput } from "./surface-nodes.ts";
+import type { NodeInput, SurfaceNode } from "./surface-nodes.ts";
 
-const evalLightDirFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "evalLightDir",
-  returns: "vec4",
-  params: [
-    ["posType", "vec4"],
-    ["worldPos", "vec3"],
-  ],
-  body: [
-    `  if (posType.w < 1.5) { return ${emit.vec4}(normalize(posType.xyz), 0.0); }`,
-    emit.constant("vec3", "delta", "posType.xyz - worldPos"),
-    emit.constant("float", "dist", "max(length(delta), 1e-4)"),
-    `  return ${emit.vec4}(delta / dist, dist);`,
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.inv-pi */
+export const INV_PI = ONE / Math.PI;
 
-const evalLightAttenFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "evalLightAtten",
-  returns: "float",
-  params: [
-    ["posType", "vec4"],
-    ["colorInt", "vec4"],
-    ["dirDecay", "vec4"],
-    ["spotParams", "vec4"],
-    ["lightDir", "vec3"],
-    ["dist", "float"],
-  ],
-  body: [
-    "  if (posType.w < 1.5) { return 1.0; }",
-    emit.mutable("float", "atten", "1.0 / max(pow(dist, dirDecay.w), 0.01)"),
-    "  if (colorInt.w > 0.0) {",
-    emit.constant("float", "ratio", "dist / colorInt.w"),
-    emit.constant("float", "win", "clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0)"),
-    "    atten = atten * win * win;",
-    "  }",
-    "  if (posType.w > 2.5) {",
-    emit.constant("float", "cosAng", "dot(lightDir, normalize(dirDecay.xyz))"),
-    emit.constant("float", "span", "max(1e-6, spotParams.y - spotParams.x)"),
-    emit.constant("float", "lin", "clamp((cosAng - spotParams.x) / span, 0.0, 1.0)"),
-    "    atten = atten * lin * lin * (3.0 - 2.0 * lin);",
-    "  }",
-    "  return atten;",
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.min-roughness */
+export const MIN_ROUGHNESS = 0.045;
 
-const lightFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  evalLightDirFunction(emit),
-  evalLightAttenFunction(emit),
-];
+/** @hime5 effect-three.renderer.shading-functions.tiny */
+const TINY = { visibility: 1e-6, powBase: 1e-8, distance: 1e-4, decay: 0.01, edge: 2e-4 } as const;
 
-const fresnelFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "fSchlick",
-  returns: "vec3",
-  params: [
-    ["f0", "vec3"],
-    ["f90", "float"],
-    ["dotVh", "float"],
-  ],
-  body: [
-    emit.constant("float", "fresnel", "exp2((dotVh * -5.55473 - 6.98316) * dotVh)"),
-    `  return f0 * (1.0 - fresnel) + ${emit.vec3}(f90 * fresnel);`,
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.light-type */
+const LIGHT_TYPE = { local: 1.5, spot: 2.5 } as const;
 
-const phongFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  {
-    name: "brdfBlinnPhong",
-    returns: "vec3",
-    params: [
-      ["lightDir", "vec3"],
-      ["viewDir", "vec3"],
-      ["normal", "vec3"],
-      ["specular", "vec3"],
-      ["shininess", "float"],
-    ],
-    body: [
-      emit.constant("vec3", "halfDir", "normalize(lightDir + viewDir)"),
-      emit.constant("float", "dotNh", "clamp(dot(normal, halfDir), 0.0, 1.0)"),
-      emit.constant("float", "dotVh", "clamp(dot(viewDir, halfDir), 0.0, 1.0)"),
-      emit.constant(
-        "float",
-        "dist",
-        "(shininess * 0.5 + 1.0) * INV_PI * pow(max(dotNh, 1e-8), shininess)",
-      ),
-      "  return fSchlick(specular, 1.0, dotVh) * (0.25 * dist);",
-    ],
-  },
-];
+/** @hime5 effect-three.renderer.shading-functions.schlick */
+const SCHLICK = { slope: -5.55473, offset: -6.98316 } as const;
 
-const ggxLobeFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "ggxLobe",
-  returns: "float",
-  params: [
-    ["rough", "float"],
-    ["dotNl", "float"],
-    ["dotNv", "float"],
-    ["dotNh", "float"],
-  ],
-  body: [
-    emit.constant("float", "alpha", "max(rough, 0.045) * max(rough, 0.045)"),
-    emit.constant("float", "a2", "alpha * alpha"),
-    emit.constant("float", "gv", "dotNl * sqrt(a2 + (1.0 - a2) * dotNv * dotNv)"),
-    emit.constant("float", "gl", "dotNv * sqrt(a2 + (1.0 - a2) * dotNl * dotNl)"),
-    emit.constant("float", "denom", "1.0 - dotNh * dotNh * (1.0 - a2)"),
-    "  return (0.5 / max(gv + gl, 1e-6)) * (a2 / (denom * denom)) * INV_PI;",
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.scatter-average */
+const SCATTER_AVERAGE = 0.047619;
 
-const envMultiScatterFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "envMultiScatter",
-  returns: "vec3",
-  params: [
-    ["specular", "vec3"],
-    ["f90", "float"],
-    ["dfg", "vec2"],
-  ],
-  body: [
-    emit.constant("vec3", "fssEss", `specular * dfg.x + ${emit.vec3}(f90 * dfg.y)`),
-    emit.constant("float", "ems", "1.0 - (dfg.x + dfg.y)"),
-    emit.constant("vec3", "favg", `specular + (${emit.vec3}(1.0) - specular) * 0.047619`),
-    emit.constant("vec3", "fms", `fssEss * favg / (${emit.vec3}(1.0) - ems * favg)`),
-    "  return fssEss + fms * ems;",
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.occlusion-fit */
+const OCCLUSION_FIT = {
+  cubic: { slope: 2.0404, offset: -0.3324 },
+  square: { slope: -4.7951, offset: 0.6417 },
+  linear: { slope: 2.7552, offset: 0.6903 },
+  roughness: 16,
+} as const;
 
-const multiBounceOcclusionFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "multiBounceOcclusion",
-  returns: "vec3",
-  params: [
-    ["visibility", "float"],
-    ["albedo", "vec3"],
-  ],
-  body: [
-    emit.constant("vec3", "ca", `albedo * 2.0404 - ${emit.vec3}(0.3324)`),
-    emit.constant("vec3", "cb", `albedo * -4.7951 + ${emit.vec3}(0.6417)`),
-    emit.constant("vec3", "cc", `albedo * 2.7552 + ${emit.vec3}(0.6903)`),
-    `  return max(((visibility * ca + cb) * visibility + cc) * visibility, ${emit.vec3}(visibility));`,
-  ],
-});
+/** @hime5 effect-three.renderer.shading-functions.smoothstep-fit */
+const SMOOTHSTEP_FIT = { offset: 3, slope: 2 } as const;
 
-const specularOcclusionFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "specularOcclusion",
-  returns: "float",
-  params: [
-    ["dotNv", "float"],
-    ["ao", "float"],
-    ["rough", "float"],
-  ],
-  body: [
-    emit.constant("float", "aoExp", "exp2(-(1.0 - rough * -16.0))"),
-    "  return clamp(ao - (1.0 - pow(max(dotNv + ao, 1e-8), aoExp)), 0.0, 1.0);",
-  ],
-});
+export const saturatedDot = (left: NodeInput, right: NodeInput): SurfaceNode =>
+  tslSaturate(tslVec3(left).dot(right));
 
-const ggxFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  ggxLobeFunction(emit),
-  envMultiScatterFunction(emit),
-  multiBounceOcclusionFunction(emit),
-  specularOcclusionFunction(emit),
-];
+export const isLocalLight = (posType: SurfaceNode): SurfaceNode =>
+  posType.ww.greaterThanEqual(LIGHT_TYPE.local);
 
-const hemiRadianceFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "hemiRadiance",
-  returns: "vec3",
-  params: [
-    ["lookup", "vec3"],
-    ["lookupNormal", "vec3"],
-    ["rough", "float"],
-    ["sky", "vec3"],
-    ["ground", "vec3"],
-    ["up", "vec3"],
-  ],
-  body: [
-    emit.constant("float", "alpha", "rough * rough"),
-    emit.constant("vec3", "dir", "normalize(mix(lookup, lookupNormal, alpha * alpha))"),
-    emit.constant("float", "lobe", "alpha * 2.0 / (alpha + 1.0)"),
-    emit.constant("float", "dotRl", "dot(dir, up)"),
-    emit.constant(
-      "float",
-      "halfWidth",
-      `length(${emit.vec2}(${emit.dx("dotRl")}, ${emit.dy("dotRl")})) * 0.5`,
-    ),
-    emit.constant("float", "width2", "lobe * lobe * (1.0 - dotRl * dotRl)"),
-    emit.constant("float", "upper", "sqrt((dotRl + halfWidth) * (dotRl + halfWidth) + width2)"),
-    emit.constant("float", "lower", "sqrt((dotRl - halfWidth) * (dotRl - halfWidth) + width2)"),
-    emit.constant("float", "weight", "clamp(dotRl / max(upper + lower, 2e-4) + 0.5, 0.0, 1.0)"),
-    "  return mix(ground, sky, weight) * INV_PI;",
-  ],
-});
+export const isSpotLight = (posType: SurfaceNode): SurfaceNode =>
+  posType.ww.greaterThanEqual(LIGHT_TYPE.spot);
 
-const environmentFunctions = (
-  emit: ShadingEmitter,
-  features: ShadingFeatures,
-): readonly ShadingFunctionSpec[] => {
-  if (!features.environment) {
-    return [];
-  }
-  const { environment, envRotation } = emit.inputs;
-  return [
-    {
-      name: "envRadiance",
-      returns: "vec3",
-      params: [
-        ["lookup", "vec3"],
-        ["lookupNormal", "vec3"],
-        ["rough", "float"],
-      ],
-      body: [
-        emit.constant("float", "alpha", "rough * rough"),
-        emit.constant("vec3", "dir", "normalize(mix(lookup, lookupNormal, alpha * alpha))"),
-        emit.constant("vec3", "turned", `(${envRotation} * ${emit.vec4}(dir, 0.0)).xyz`),
-        emit.constant("float", "lod", `${environment}.y * rough * (2.0 - rough)`),
-        `  return ${emit.envSample("turned", "lod")} * ${environment}.x;`,
-      ],
-    },
-  ];
+/** @hime5 effect-three.renderer.shading-functions.light-path */
+interface LightPath {
+  readonly direction: SurfaceNode;
+  readonly distance: SurfaceNode;
+}
+
+export const lightPath = (posType: SurfaceNode): LightPath => {
+  const delta = local(posType.xyz.sub(namedNode("vec3", "vWorldPos")));
+  const distance = local(delta.length().max(TINY.distance));
+  const direction = tslSelect(
+    isLocalLight(posType),
+    delta.div(distance),
+    posType.xyz.normalize(),
+  ).toVar("lightDir");
+  return { direction, distance };
 };
 
-const shadingConstants = (emit: ShadingEmitter): readonly string[] => {
-  const entries = [
-    ["PI_VAL", "3.141592653589793"],
-    ["INV_PI", "0.3183098861837907"],
-    ["FON_A", "0.2877934092"],
-    ["FON_AVERAGE", "0.0724882125"],
-  ] as const;
-  if (emit.dialect === "wgsl") {
-    return EffArray.map(
-      ([name, value]: readonly [string, string]) => `const ${name}: f32 = ${value};`,
-    )(entries);
-  }
-  return EffArray.map(
-    ([name, value]: readonly [string, string]) => `const float ${name} = ${value};`,
-  )(entries);
+/** @hime5 effect-three.renderer.shading-functions.light-record */
+export interface LightRecord {
+  readonly posType: SurfaceNode;
+  readonly colorInt: SurfaceNode;
+  readonly dirDecay: SurfaceNode;
+  readonly spotParams: SurfaceNode;
+}
+
+const fadeByRange = (atten: SurfaceNode, light: LightRecord, distance: SurfaceNode): void => {
+  tslIf(light.colorInt.ww.greaterThan(ZERO), () => {
+    const ratio = local(distance.div(light.colorInt.ww));
+    const fade = local(tslSaturate(ratio.mul(ratio).mul(ratio).mul(ratio).oneMinus()));
+    atten.mulAssign(fade.mul(fade));
+  });
 };
 
-const modelFunctions = (
-  emit: ShadingEmitter,
-  features: ShadingFeatures,
-): readonly ShadingFunctionSpec[] => {
-  if (features.model === "unlit" || features.model === "matcap") {
-    return [];
-  }
-  if (features.model === "phong") {
-    return [...lightFunctions(emit), fresnelFunction(emit), ...phongFunctions(emit)];
-  }
-  if (features.model !== "physical") {
-    return lightFunctions(emit);
-  }
-  return [
-    ...lightFunctions(emit),
-    fresnelFunction(emit),
-    ...ggxFunctions(emit),
-    hemiRadianceFunction(emit),
-    ...layerFunctions(emit, features),
-  ];
+const fadeByCone = (atten: SurfaceNode, light: LightRecord, direction: SurfaceNode): void => {
+  tslIf(isSpotLight(light.posType), () => {
+    const inner = light.spotParams.x;
+    const span = light.spotParams.y.sub(inner).max(TINY.visibility);
+    const cosAngle = direction.dot(light.dirDecay.xyz.normalize());
+    const ramp = local(tslSaturate(cosAngle.sub(inner).div(span)));
+    const smooth = tslFloat(SMOOTHSTEP_FIT.offset).sub(ramp.mul(SMOOTHSTEP_FIT.slope));
+    atten.mulAssign(ramp.mul(ramp).mul(smooth));
+  });
 };
 
-export const emitShadingFunctions = (
-  emit: ShadingEmitter,
-  features: ShadingFeatures,
-): readonly string[] => [
-  ...shadingConstants(emit),
-  ...EffArray.flatMap(
-    [...modelFunctions(emit, features), ...environmentFunctions(emit, features)],
-    (spec) => emit.define(spec),
-  ),
-];
+export const lightAttenuation = (light: LightRecord, path: LightPath): SurfaceNode => {
+  const atten = tslFloat(ONE).toVar("atten");
+  tslIf(isLocalLight(light.posType), () => {
+    atten.assign(path.distance.pow(light.dirDecay.ww).max(TINY.decay).reciprocal());
+    fadeByRange(atten, light, path.distance);
+    fadeByCone(atten, light, path.direction);
+  });
+  return atten;
+};
+
+export const schlick = (f0: SurfaceNode, f90: NodeInput, dotVh: SurfaceNode): SurfaceNode => {
+  const curve = dotVh.mul(SCHLICK.slope).add(SCHLICK.offset).mul(dotVh);
+  const fresnel = local(curve.exp2());
+  return f0.mul(fresnel.oneMinus()).add(fresnel.mul(f90));
+};
+
+/** @hime5 effect-three.renderer.shading-functions.phong-spec */
+interface BlinnPhongSpec {
+  readonly lightDir: SurfaceNode;
+  readonly viewDir: SurfaceNode;
+  readonly normal: SurfaceNode;
+  readonly specular: SurfaceNode;
+  readonly shininess: SurfaceNode;
+}
+
+export const blinnPhong = (spec: BlinnPhongSpec): SurfaceNode => {
+  const halfDir = local(spec.lightDir.add(spec.viewDir).normalize());
+  const dotNh = saturatedDot(spec.normal, halfDir).max(TINY.powBase);
+  const dotVh = local(saturatedDot(spec.viewDir, halfDir));
+  const scale = spec.shininess.mul(HALF).add(ONE).mul(INV_PI);
+  const spread = scale.mul(dotNh.pow(spec.shininess));
+  return schlick(spec.specular, ONE, dotVh).mul(spread.mul(QUARTER));
+};
+
+export const ggxAlpha = (rough: SurfaceNode): SurfaceNode => {
+  const bounded = local(rough.max(MIN_ROUGHNESS));
+  return local(bounded.mul(bounded));
+};
+
+/** @hime5 effect-three.renderer.shading-functions.lobe-dots */
+interface LobeDots {
+  readonly dotNl: SurfaceNode;
+  readonly dotNv: SurfaceNode;
+  readonly dotNh: SurfaceNode;
+}
+
+const smithTerm = (a2: SurfaceNode, outer: SurfaceNode, inner: SurfaceNode): SurfaceNode => {
+  const slope = a2.add(a2.oneMinus().mul(inner).mul(inner));
+  return outer.mul(slope.sqrt());
+};
+
+export const halfOverVisibility = (left: SurfaceNode, right: SurfaceNode): SurfaceNode =>
+  tslFloat(HALF).div(left.add(right).max(TINY.visibility));
+
+const ggxSpread = (a2: SurfaceNode, dotNh: SurfaceNode): SurfaceNode => {
+  const denom = local(dotNh.mul(dotNh).mul(a2.oneMinus()).oneMinus());
+  return a2.div(denom.mul(denom)).mul(INV_PI);
+};
+
+export const ggxLobe = (rough: SurfaceNode, dots: LobeDots): SurfaceNode => {
+  const alpha = ggxAlpha(rough);
+  const a2 = local(alpha.mul(alpha));
+  const dotNl = local(dots.dotNl);
+  const dotNv = local(dots.dotNv);
+  const shadowed = smithTerm(a2, dotNl, dotNv);
+  const masked = smithTerm(a2, dotNv, dotNl);
+  const spread = ggxSpread(a2, local(dots.dotNh));
+  return local(halfOverVisibility(shadowed, masked).mul(spread));
+};
+
+export const dfgLookup = (rough: SurfaceNode, dotNv: SurfaceNode): SurfaceNode => {
+  const coord = tslVec2(rough, dotNv);
+  const sampled = textureLevelNode("uDfgLut", coord, tslFloat(ZERO));
+  return local(tslExpr(sampled).xy);
+};
+
+export const envMultiScatter = (
+  specular: SurfaceNode,
+  f90: NodeInput,
+  dfg: SurfaceNode,
+): SurfaceNode => {
+  const single = local(specular.mul(dfg.x).add(dfg.y.mul(f90)));
+  const missing = local(dfg.x.add(dfg.y).oneMinus());
+  const average = local(specular.add(specular.oneMinus().mul(SCATTER_AVERAGE)));
+  const multi = single.mul(average).div(missing.mul(average).oneMinus());
+  return local(single.add(multi.mul(missing)));
+};
+
+const fitLine = (
+  albedo: SurfaceNode,
+  line: Readonly<{ slope: number; offset: number }>,
+): SurfaceNode => albedo.mul(line.slope).add(line.offset);
+
+export const multiBounceOcclusion = (visibility: SurfaceNode, albedo: SurfaceNode): SurfaceNode =>
+  fitLine(albedo, OCCLUSION_FIT.cubic)
+    .mul(visibility)
+    .add(fitLine(albedo, OCCLUSION_FIT.square))
+    .mul(visibility)
+    .add(fitLine(albedo, OCCLUSION_FIT.linear))
+    .mul(visibility)
+    .max(tslVec3(visibility));
+
+export const specularOcclusion = (
+  dotNv: SurfaceNode,
+  ao: SurfaceNode,
+  rough: SurfaceNode,
+): SurfaceNode => {
+  const exponent = rough.mul(OCCLUSION_FIT.roughness).add(ONE).negate().exp2();
+  const reach = dotNv.add(ao).max(TINY.powBase).pow(exponent);
+  return tslSaturate(ao.sub(reach.oneMinus()));
+};
+
+/** @hime5 effect-three.renderer.shading-functions.lookup */
+export interface RadianceLookup {
+  readonly direction: SurfaceNode;
+  readonly normal: SurfaceNode;
+  readonly rough: SurfaceNode;
+}
+
+const bentLookup = (lookup: RadianceLookup, alpha: SurfaceNode): SurfaceNode =>
+  local(tslMix(lookup.direction, lookup.normal, alpha.mul(alpha)).normalize());
+
+const hypotenuse = (side: SurfaceNode, width2: SurfaceNode): SurfaceNode =>
+  side.mul(side).add(width2).sqrt();
+
+export const hemiRadiance = (lookup: RadianceLookup): SurfaceNode => {
+  const alpha = local(lookup.rough.mul(lookup.rough));
+  const lobe = local(alpha.mul(TWO).div(alpha.add(ONE)));
+  const dotRl = local(bentLookup(lookup, alpha).dot(surfaceInput("hemiDir")));
+  const halfWidth = local(tslVec2(tslDFdx(dotRl), tslDFdy(dotRl)).length().mul(HALF));
+  const width2 = local(lobe.mul(lobe).mul(dotRl.mul(dotRl).oneMinus()));
+  const upper = hypotenuse(local(dotRl.add(halfWidth)), width2);
+  const lower = hypotenuse(local(dotRl.sub(halfWidth)), width2);
+  const weight = tslSaturate(dotRl.div(upper.add(lower).max(TINY.edge)).add(HALF));
+  const blended = tslMix(surfaceInput("hemiGround"), surfaceInput("hemiSky"), weight);
+  return local(blended.mul(INV_PI));
+};
+
+export const envRadiance = (lookup: RadianceLookup): SurfaceNode => {
+  const rough = local(lookup.rough);
+  const environment = surfaceInput("environment");
+  const direction = bentLookup(lookup, local(rough.mul(rough)));
+  const turned = tslVec3(surfaceInput("envRotation").mul(tslVec4(direction, ZERO)).xyz);
+  const lod = tslFloat(environment.y.mul(rough).mul(tslFloat(TWO).sub(rough)));
+  const sampled = tslExpr(textureLevelNode("uEnvMap", turned, lod));
+  return local(sampled.xyz.mul(environment.x));
+};

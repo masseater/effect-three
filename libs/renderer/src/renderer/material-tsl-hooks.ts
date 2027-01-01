@@ -1,4 +1,4 @@
-import { shareRepeatedExprs, tslOutput } from "@effect-three/tsl/tsl";
+import { astTypeOf, exprOf, shareRepeatedExprs, tslOutput } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
@@ -85,6 +85,16 @@ const readHookStatements = (hook: TslHookInput): readonly TslBlockStatement[] =>
   }
   return out;
 };
+
+/** @hime5 effect-three.renderer.material-tsl.hook-expr */
+export type HookExpr = ReturnType<typeof exprOf> &
+  Readonly<{ statements: readonly TslBlockStatement[] }>;
+
+export const readHookExpr = (hook: TslHookInput): Option.Option<HookExpr> =>
+  Option.map(readHookAst(hook), (ast) => ({
+    ...exprOf(astTypeOf(ast), ast),
+    statements: readHookStatements(hook),
+  }));
 
 const readSharedBlock = (hook: TslHookInput): Option.Option<TslExprBlock> =>
   Option.map(readHookAst(hook), (output) =>
@@ -184,21 +194,6 @@ const resolveInlineHookLine = (src: string, stage: HookStage): string => {
   return `  litColor = ${src};`;
 };
 
-const resolveVec4FragmentLines = (code: string, dialect: ShaderDialect): readonly string[] => {
-  if (dialect === "wgsl") {
-    return [
-      `  let tsl_frag_hook = ${code};`,
-      "  litColor = tsl_frag_hook.xyz;",
-      "  outAlpha = tsl_frag_hook.w;",
-    ];
-  }
-  return [
-    `  vec4 tsl_frag_hook = ${code};`,
-    "  litColor = tsl_frag_hook.rgb;",
-    "  outAlpha = tsl_frag_hook.a;",
-  ];
-};
-
 const emptyResolvedStage = (): ResolvedStageHook => ({
   fullOverride: Option.none(),
   inlineLines: [],
@@ -224,6 +219,8 @@ const resolveRawStageHook = (
   };
 };
 
+export const isRawHook = (hook: TslHookInput): hook is string => Predicate.isString(hook);
+
 const resolveCompiledStageHook = (
   item: CompiledHookExpr,
   dialect: ShaderDialect,
@@ -232,7 +229,10 @@ const resolveCompiledStageHook = (
   if (item.isRaw) {
     return resolveRawStageHook(item, dialect, stage);
   }
-  if (stage === "vertex" && item.isVec4) {
+  if (stage === "fragment") {
+    return { ...emptyResolvedStage(), updates: item.updates };
+  }
+  if (item.isVec4) {
     return {
       ...emptyResolvedStage(),
       statements: item.statements,
@@ -241,14 +241,10 @@ const resolveCompiledStageHook = (
       updates: item.updates,
     };
   }
-  let inlineLines: readonly string[] = [resolveInlineHookLine(item.code, stage)];
-  if (stage === "fragment" && item.isVec4) {
-    inlineLines = resolveVec4FragmentLines(item.code, dialect);
-  }
   return {
     ...emptyResolvedStage(),
     statements: item.statements,
-    inlineLines,
+    inlineLines: [resolveInlineHookLine(item.code, stage)],
     updates: item.updates,
   };
 };

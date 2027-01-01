@@ -400,10 +400,10 @@ export const bindGlLightUniforms = (
     gl.uniform1i(loc, lights.lightCount);
   });
   for (const [name, values] of [
-    ["uLightPosType", lights.posType],
-    ["uLightColorInt", lights.colorInt],
-    ["uLightDirDecay", lights.dirDecay],
-    ["uLightSpotParams", lights.spotParams],
+    ["uLights.lightPosType", lights.posType],
+    ["uLights.lightColorInt", lights.colorInt],
+    ["uLights.lightDirDecay", lights.dirDecay],
+    ["uLights.lightSpotParams", lights.spotParams],
   ] as const) {
     withUniformLoc(gl, { program, name }, (loc) => {
       gl.uniform4fv(loc, values);

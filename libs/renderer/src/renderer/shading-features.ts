@@ -5,6 +5,8 @@ import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
 import { isOpaqueMaterial } from "./material-blend.ts";
 
+export { isOpaqueMaterial as isOpaqueSurface } from "./material-blend.ts";
+
 /** @hime5 effect-three.renderer.shading-features.model */
 export type ShadingModel =
   | "unlit"
@@ -100,9 +102,19 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
   );
 };
 
-export const opaqueAlphaLines = (material: MaterialDescriptor): readonly string[] => {
-  if (isOpaqueMaterial(material)) {
-    return ["  outAlpha = 1.0;"];
+export const wgslShadingBindingLines = (material: MaterialDescriptor): readonly string[] => {
+  const lines: string[] = [];
+  if (usesDfgLut(material)) {
+    lines.push(
+      "@group(0) @binding(7) var uDfgLut: texture_2d<f32>;",
+      "@group(0) @binding(8) var uDfgLut_sampler: sampler;",
+    );
   }
-  return [];
+  if (usesEnvironment(material)) {
+    lines.push(
+      "@group(0) @binding(9) var uEnvMap: texture_cube<f32>;",
+      "@group(0) @binding(10) var uEnvMap_sampler: sampler;",
+    );
+  }
+  return lines;
 };

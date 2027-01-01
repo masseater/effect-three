@@ -1,272 +1,284 @@
-import type { ShadingEmitter, ShadingFunctionSpec } from "./shading-dialect.ts";
-import type { ShadingFeatures } from "./shading-features.ts";
+import { FOUR, HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  tslFloat,
+  tslIf,
+  tslMat3,
+  tslMix,
+  tslSaturate,
+  tslSelect,
+  tslSmoothstep,
+  tslVec3,
+} from "@effect-three/tsl/tsl";
 
-const sheenLobeFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "sheenLobe",
-  returns: "float",
-  params: [
-    ["rough", "float"],
-    ["dotNl", "float"],
-    ["dotNv", "float"],
-    ["dotNh", "float"],
-  ],
-  body: [
-    emit.constant("float", "invAlpha", "1.0 / (rough * rough)"),
-    emit.constant("float", "sin2h", "max(1.0 - dotNh * dotNh, 0.0078125)"),
-    emit.constant("float", "dist", "(2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) * 0.5 * INV_PI"),
-    "  return dist * clamp(1.0 / (4.0 * (dotNl + dotNv - dotNl * dotNv)), 0.0, 1.0);",
-  ],
-});
+import { INV_PI, ggxAlpha, halfOverVisibility, schlick } from "./shading-functions.ts";
+import { local } from "./surface-nodes.ts";
+import type { SurfaceNode } from "./surface-nodes.ts";
 
-const sheenAlbedoFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "sheenAlbedo",
-  returns: "float",
-  params: [
-    ["dotNv", "float"],
-    ["rough", "float"],
-  ],
-  body: [
-    emit.constant("float", "r2", "rough * rough"),
-    emit.constant("float", "rInv", "1.0 / (rough + 0.1)"),
-    emit.constant("float", "slope", "-1.9362 + rough * 1.0678 + r2 * 0.4573 - rInv * 0.8469"),
-    emit.constant("float", "offset", "-0.6014 + rough * 0.5538 - r2 * 0.4670 - rInv * 0.1255"),
-    "  return clamp(exp(slope * dotNv + offset), 0.0, 1.0);",
-  ],
-});
+/** @hime5 effect-three.renderer.shading-layers.sheen-fit */
+const SHEEN_FIT = {
+  minSine: 0.0078125,
+  bias: 0.1,
+  slope: { base: -1.9362, linear: 1.0678, square: 0.4573, inverse: -0.8469 },
+  offset: { base: -0.6014, linear: 0.5538, square: -0.467, inverse: -0.1255 },
+} as const;
 
-const sheenFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  sheenLobeFunction(emit),
-  sheenAlbedoFunction(emit),
-];
+/** @hime5 effect-three.renderer.shading-layers.sheen-dots */
+interface SheenDots {
+  readonly dotNl: SurfaceNode;
+  readonly dotNv: SurfaceNode;
+  readonly dotNh: SurfaceNode;
+}
 
-const anisotropyFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  {
-    name: "ggxAnisotropicLobe",
-    returns: "float",
-    params: [
-      ["rough", "float"],
-      ["alphaTangent", "float"],
-      ["lightTbn", "vec3"],
-      ["viewTbn", "vec3"],
-      ["halfTbn", "vec3"],
-    ],
-    body: [
-      emit.constant("float", "alphaB", "max(rough, 0.045) * max(rough, 0.045)"),
-      emit.constant("float", "alphaT", "max(alphaTangent, alphaB)"),
-      emit.constant("float", "dotNl", "clamp(lightTbn.z, 0.0, 1.0)"),
-      emit.constant("float", "dotNv", "clamp(viewTbn.z, 0.0, 1.0)"),
-      emit.constant("float", "dotNh", "clamp(halfTbn.z, 0.0, 1.0)"),
-      emit.constant(
-        "float",
-        "gv",
-        `dotNl * length(${emit.vec3}(alphaT * viewTbn.x, alphaB * viewTbn.y, dotNv))`,
-      ),
-      emit.constant(
-        "float",
-        "gl",
-        `dotNv * length(${emit.vec3}(alphaT * lightTbn.x, alphaB * lightTbn.y, dotNl))`,
-      ),
-      emit.constant("float", "a2", "alphaT * alphaB"),
-      emit.constant(
-        "vec3",
-        "stretched",
-        `${emit.vec3}(alphaB * halfTbn.x, alphaT * halfTbn.y, a2 * dotNh)`,
-      ),
-      emit.constant("float", "w2", "a2 / dot(stretched, stretched)"),
-      "  return (0.5 / max(gv + gl, 1e-6)) * a2 * w2 * w2 * INV_PI;",
-    ],
-  },
-];
+export const sheenLobe = (rough: SurfaceNode, dots: SheenDots): SurfaceNode => {
+  const invAlpha = local(rough.mul(rough).reciprocal());
+  const dotNh = local(dots.dotNh);
+  const sine2 = dotNh.mul(dotNh).oneMinus().max(SHEEN_FIT.minSine);
+  const spread = invAlpha.add(TWO).mul(sine2.pow(invAlpha.mul(HALF)));
+  const overlap = dots.dotNl.add(dots.dotNv).sub(dots.dotNl.mul(dots.dotNv));
+  const visibility = tslSaturate(overlap.mul(FOUR).reciprocal());
+  return spread.mul(HALF * INV_PI).mul(visibility);
+};
 
-const fonAlbedoFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "fonAlbedo",
-  returns: "float",
-  params: [
-    ["mu", "float"],
-    ["rough", "float"],
-    ["coefA", "float"],
-  ],
-  body: [
-    emit.constant("float", "mc", "1.0 - mu"),
-    emit.constant(
-      "float",
-      "gOverPi",
-      "mc * (mc * (mc * (mc * 0.0714429953 - 0.332181442) + 0.491881867) + 0.0571085289)",
-    ),
-    "  return coefA * (rough * gOverPi + 1.0);",
-  ],
-});
+const sheenLine = (
+  rough: SurfaceNode,
+  fit: Readonly<{ base: number; linear: number; square: number; inverse: number }>,
+): SurfaceNode => {
+  const inverse = rough.add(SHEEN_FIT.bias).reciprocal();
+  return rough
+    .mul(fit.linear)
+    .add(fit.base)
+    .add(rough.mul(rough).mul(fit.square))
+    .add(inverse.mul(fit.inverse));
+};
 
-const eonMultiAlbedoFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "eonMultiAlbedo",
-  returns: "vec3",
-  params: [
-    ["rho", "vec3"],
-    ["averageAlbedo", "float"],
-  ],
-  body: [
-    `  return rho * rho * averageAlbedo / max(${emit.vec3}(1.0) - rho * (1.0 - averageAlbedo), ${emit.vec3}(1e-7));`,
-  ],
-});
+export const sheenAlbedo = (dotNv: SurfaceNode, rough: SurfaceNode): SurfaceNode => {
+  const offset = sheenLine(rough, SHEEN_FIT.offset);
+  const exponent = sheenLine(rough, SHEEN_FIT.slope).mul(dotNv).add(offset);
+  return local(tslSaturate(exponent.exp()));
+};
 
-const brdfEonFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "brdfEon",
-  returns: "vec3",
-  params: [
-    ["albedo", "vec3"],
-    ["rough", "float"],
-    ["dotNl", "float"],
-    ["dotNv", "float"],
-    ["dotLv", "float"],
-  ],
-  body: [
-    emit.constant("vec3", "rho", `clamp(albedo, ${emit.vec3}(0.0), ${emit.vec3}(1.0))`),
-    emit.constant("float", "ss", "dotLv - dotNl * dotNv"),
-    emit.constant(
-      "float",
-      "sOverT",
-      emit.select("ss > 0.0", "ss / max(max(dotNl, dotNv), 1e-7)", "ss"),
-    ),
-    emit.constant("float", "coefA", "1.0 / (rough * FON_A + 1.0)"),
-    emit.constant("float", "avg", "coefA * (rough * FON_AVERAGE + 1.0)"),
-    emit.constant("float", "missV", "max(1.0 - fonAlbedo(dotNv, rough, coefA), 1e-7)"),
-    emit.constant("float", "missL", "max(1.0 - fonAlbedo(dotNl, rough, coefA), 1e-7)"),
-    emit.constant(
-      "vec3",
-      "multi",
-      "eonMultiAlbedo(rho, avg) * (missV * missL / max(1.0 - avg, 1e-7))",
-    ),
-    "  return (rho * (coefA * (rough * sOverT + 1.0)) + multi) * INV_PI;",
-  ],
-});
+/** @hime5 effect-three.renderer.shading-layers.tangent-dirs */
+export interface TangentDirections {
+  readonly light: SurfaceNode;
+  readonly view: SurfaceNode;
+  readonly half: SurfaceNode;
+}
 
-const eonAlbedoFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "eonAlbedo",
-  returns: "vec3",
-  params: [
-    ["albedo", "vec3"],
-    ["rough", "float"],
-    ["dotNv", "float"],
-  ],
-  body: [
-    emit.constant("vec3", "rho", `clamp(albedo, ${emit.vec3}(0.0), ${emit.vec3}(1.0))`),
-    emit.constant("float", "coefA", "1.0 / (rough * FON_A + 1.0)"),
-    emit.constant("float", "directional", "fonAlbedo(dotNv, rough, coefA)"),
-    emit.constant("float", "avg", "coefA * (rough * FON_AVERAGE + 1.0)"),
-    "  return rho * directional + eonMultiAlbedo(rho, avg) * (1.0 - directional);",
-  ],
-});
+const stretchedSpread = (
+  alphaT: SurfaceNode,
+  alphaB: SurfaceNode,
+  half: SurfaceNode,
+): SurfaceNode => {
+  const a2 = local(alphaT.mul(alphaB));
+  const depth = a2.mul(tslSaturate(half.zz));
+  const scaled = local(tslVec3(alphaB.mul(half.x), alphaT.mul(half.y), depth));
+  const w2 = local(a2.div(scaled.dot(scaled)));
+  return a2.mul(w2).mul(w2).mul(INV_PI);
+};
 
-const eonFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  fonAlbedoFunction(emit),
-  eonMultiAlbedoFunction(emit),
-  brdfEonFunction(emit),
-  eonAlbedoFunction(emit),
-];
+export const ggxAnisotropicLobe = (
+  rough: SurfaceNode,
+  alphaTangent: SurfaceNode,
+  dirs: TangentDirections,
+): SurfaceNode => {
+  const alphaB = ggxAlpha(rough);
+  const alphaT = local(alphaTangent.max(alphaB));
+  const dotNl = local(tslSaturate(dirs.light.zz));
+  const dotNv = local(tslSaturate(dirs.view.zz));
+  const stretch = (dir: SurfaceNode, depth: SurfaceNode): SurfaceNode =>
+    tslVec3(alphaT.mul(dir.x), alphaB.mul(dir.y), depth).length();
+  const visibility = halfOverVisibility(
+    dotNl.mul(stretch(dirs.view, dotNv)),
+    dotNv.mul(stretch(dirs.light, dotNl)),
+  );
+  return local(visibility.mul(stretchedSpread(alphaT, alphaB, dirs.half)));
+};
 
-const filmSensitivityFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "filmSensitivity",
-  returns: "vec3",
-  params: [
-    ["opd", "float"],
-    ["shift", "vec3"],
-  ],
-  body: [
-    emit.constant("float", "phase", "opd * 6.283185307179586e-9"),
-    emit.constant("float", "phase2", "phase * phase"),
-    emit.constant("vec3", "amplitude", `${emit.vec3}(5.4856e-13, 4.4201e-13, 5.2481e-13)`),
-    emit.constant("vec3", "pos", `${emit.vec3}(1.6810e+06, 1.7953e+06, 2.2084e+06)`),
-    emit.constant("vec3", "variance", `${emit.vec3}(4.3278e+09, 9.3046e+09, 6.6121e+09)`),
-    emit.constant(
-      "float",
-      "extra",
-      "1.6440828550896444e-8 * cos(phase * 2.2399e+06 + shift.x) * exp(phase2 * -4.5282e+09)",
-    ),
-    emit.constant(
-      "vec3",
-      "gauss",
-      "amplitude * sqrt(variance * 6.283185307179586) * cos(pos * phase + shift) * exp(-phase2 * variance)",
-    ),
-    emit.constant("vec3", "xyz", `${emit.vec3}(gauss.x + extra, gauss.y, gauss.z) / 1.0685e-7`),
-    `  return ${emit.mat3}(3.2404542, -0.9692660, 0.0556434, -1.5371385, 1.8760108, -0.2040259, -0.4985314, 0.0415560, 1.0572252) * xyz;`,
-  ],
-});
+/** @hime5 effect-three.renderer.shading-layers.eon-fit */
+const EON_FIT = {
+  scale: 0.2877934092,
+  average: 0.0724882125,
+  floor: 1e-7,
+  fourth: 0.0714429953,
+  cubic: -0.332181442,
+  square: 0.491881867,
+  linear: 0.0571085289,
+} as const;
 
-const filmFresnelFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "filmFresnel",
-  returns: "vec3",
-  params: [
-    ["eta2", "float"],
-    ["cosTheta", "float"],
-    ["thickness", "float"],
-    ["baseF0", "vec3"],
-  ],
-  body: [
-    emit.constant("float", "filmIor", "mix(1.0, eta2, smoothstep(0.0, 0.03, thickness))"),
-    emit.constant("float", "cos2Sq", "1.0 - (1.0 - cosTheta * cosTheta) / (filmIor * filmIor)"),
-    `  if (cos2Sq < 0.0) { return ${emit.vec3}(1.0); }`,
-    emit.constant("float", "cosTheta2", "sqrt(cos2Sq)"),
-    emit.constant("float", "r0Root", "(filmIor - 1.0) / (filmIor + 1.0)"),
-    emit.constant("float", "r12", `fSchlick(${emit.vec3}(r0Root * r0Root), 1.0, cosTheta).x`),
-    emit.constant("float", "t121", "1.0 - r12"),
-    emit.constant("float", "phi21", emit.select("filmIor < 1.0", "0.0", "PI_VAL")),
-    emit.constant("vec3", "root", `sqrt(clamp(baseF0, ${emit.vec3}(0.0), ${emit.vec3}(0.9999)))`),
-    emit.constant("vec3", "baseIor", `(${emit.vec3}(1.0) + root) / (${emit.vec3}(1.0) - root)`),
-    emit.constant(
-      "vec3",
-      "r1Root",
-      `(baseIor - ${emit.vec3}(filmIor)) / (baseIor + ${emit.vec3}(filmIor))`,
-    ),
-    emit.constant("vec3", "r23", "fSchlick(r1Root * r1Root, 1.0, cosTheta2)"),
-    emit.constant(
-      "vec3",
-      "phi",
-      `${emit.vec3}(phi21) + ${emit.vec3}(${emit.select("baseIor.x < filmIor", "PI_VAL", "0.0")}, ${emit.select("baseIor.y < filmIor", "PI_VAL", "0.0")}, ${emit.select("baseIor.z < filmIor", "PI_VAL", "0.0")})`,
-    ),
-    emit.constant("float", "opd", "2.0 * filmIor * thickness * cosTheta2"),
-    emit.constant("vec3", "r123", `clamp(r12 * r23, ${emit.vec3}(1e-5), ${emit.vec3}(0.9999))`),
-    emit.constant("vec3", "rs", `t121 * t121 * r23 / (${emit.vec3}(1.0) - r123)`),
-    emit.constant("vec3", "cm1", `(rs - ${emit.vec3}(t121)) * sqrt(r123)`),
-    emit.constant("vec3", "cm2", "cm1 * sqrt(r123)"),
-    `  return max(${emit.vec3}(r12) + rs + cm1 * filmSensitivity(opd, phi) * 2.0 + cm2 * filmSensitivity(2.0 * opd, 2.0 * phi) * 2.0, ${emit.vec3}(0.0));`,
-  ],
-});
+const fonAlbedo = (mu: SurfaceNode, rough: SurfaceNode, coefA: SurfaceNode): SurfaceNode => {
+  const mc = local(mu.oneMinus());
+  const inner = mc.mul(EON_FIT.fourth).add(EON_FIT.cubic).mul(mc).add(EON_FIT.square);
+  const overPi = mc.mul(mc.mul(inner).add(EON_FIT.linear));
+  return coefA.mul(rough.mul(overPi).add(ONE));
+};
 
-const schlickToF0Function = (emit: ShadingEmitter): ShadingFunctionSpec => ({
-  name: "schlickToF0",
-  returns: "vec3",
-  params: [
-    ["fresnel", "vec3"],
-    ["dotVh", "float"],
-  ],
-  body: [
-    emit.constant("float", "xx", "clamp(1.0 - dotVh, 0.0, 1.0)"),
-    emit.constant("float", "x5", "clamp(xx * xx * xx * xx * xx, 0.0, 0.9999)"),
-    `  return (fresnel - ${emit.vec3}(x5)) / (1.0 - x5);`,
-  ],
-});
+/** @hime5 effect-three.renderer.shading-layers.eon-base */
+interface EonBase {
+  readonly rho: SurfaceNode;
+  readonly coefA: SurfaceNode;
+  readonly average: SurfaceNode;
+}
 
-const filmFunctions = (emit: ShadingEmitter): readonly ShadingFunctionSpec[] => [
-  filmSensitivityFunction(emit),
-  filmFresnelFunction(emit),
-  schlickToF0Function(emit),
-];
+const eonBase = (albedo: SurfaceNode, rough: SurfaceNode): EonBase => {
+  const coefA = local(rough.mul(EON_FIT.scale).add(ONE).reciprocal());
+  return {
+    rho: local(tslSaturate(albedo)),
+    coefA,
+    average: local(coefA.mul(rough.mul(EON_FIT.average).add(ONE))),
+  };
+};
 
-export const layerFunctions = (
-  emit: ShadingEmitter,
-  features: ShadingFeatures,
-): readonly ShadingFunctionSpec[] => {
-  const groups: readonly (readonly [boolean, readonly ShadingFunctionSpec[]])[] = [
-    [features.sheen, sheenFunctions(emit)],
-    [features.anisotropy, anisotropyFunctions(emit)],
-    [features.diffuseRoughness, eonFunctions(emit)],
-    [features.iridescence, filmFunctions(emit)],
-  ];
-  const out: ShadingFunctionSpec[] = [];
-  for (const [enabled, specs] of groups) {
-    if (enabled) {
-      out.push(...specs);
-    }
-  }
-  return out;
+const eonMultiAlbedo = ({ rho, average }: EonBase): SurfaceNode => {
+  const bottom = rho.mul(average.oneMinus()).oneMinus().max(EON_FIT.floor);
+  return rho.mul(rho).mul(average).div(bottom);
+};
+
+/** @hime5 effect-three.renderer.shading-layers.eon-dots */
+interface EonDots {
+  readonly dotNl: SurfaceNode;
+  readonly dotNv: SurfaceNode;
+  readonly dotLv: SurfaceNode;
+}
+
+export const brdfEon = (albedo: SurfaceNode, rough: SurfaceNode, dots: EonDots): SurfaceNode => {
+  const base = eonBase(albedo, rough);
+  const { coefA, average } = base;
+  const spread = local(dots.dotLv.sub(dots.dotNl.mul(dots.dotNv)));
+  const bounded = spread.div(dots.dotNl.max(dots.dotNv).max(EON_FIT.floor));
+  const ratio = tslSelect(spread.greaterThan(ZERO), bounded, spread);
+  const miss = (mu: SurfaceNode): SurfaceNode =>
+    fonAlbedo(mu, rough, coefA).oneMinus().max(EON_FIT.floor);
+  const missing = miss(dots.dotNv).mul(miss(dots.dotNl));
+  const multi = eonMultiAlbedo(base).mul(missing.div(average.oneMinus().max(EON_FIT.floor)));
+  const single = base.rho.mul(coefA.mul(rough.mul(ratio).add(ONE)));
+  return single.add(multi).mul(INV_PI);
+};
+
+export const eonAlbedo = (
+  albedo: SurfaceNode,
+  rough: SurfaceNode,
+  dotNv: SurfaceNode,
+): SurfaceNode => {
+  const base = eonBase(albedo, rough);
+  const directional = local(fonAlbedo(dotNv, rough, base.coefA));
+  return base.rho.mul(directional).add(eonMultiAlbedo(base).mul(directional.oneMinus()));
+};
+
+/** @hime5 effect-three.renderer.shading-layers.film-curve */
+const FILM_CURVE = {
+  phase: 6.283185307179586e-9,
+  amplitude: { red: 5.4856e-13, green: 4.4201e-13, blue: 5.2481e-13 },
+  position: { red: 1.681e6, green: 1.7953e6, blue: 2.2084e6 },
+  variance: { red: 4.3278e9, green: 9.3046e9, blue: 6.6121e9 },
+  extra: { scale: 1.6440828550896444e-8, position: 2.2399e6, variance: 4.5282e9 },
+  normalize: 1.0685e-7,
+} as const;
+
+/** @hime5 effect-three.renderer.shading-layers.xyz-to-rec709 */
+const XYZ_TO_REC709 = {
+  red: { red: 3.2404542, green: -0.969266, blue: 0.0556434 },
+  green: { red: -1.5371385, green: 1.8760108, blue: -0.2040259 },
+  blue: { red: -0.4985314, green: 0.041556, blue: 1.0572252 },
+} as const;
+
+/** @hime5 effect-three.renderer.shading-layers.film-limits */
+const FILM_LIMITS = { thickness: 0.03, reflectance: 0.9999, floor: 1e-5 } as const;
+
+const tint = (color: Readonly<{ red: number; green: number; blue: number }>): SurfaceNode =>
+  tslVec3(color.red, color.green, color.blue);
+
+const filmRedTail = (phase: SurfaceNode, decay: SurfaceNode, shift: SurfaceNode): SurfaceNode => {
+  const { extra } = FILM_CURVE;
+  const wave = phase.mul(extra.position).add(shift.x).cos();
+  return wave.mul(extra.scale).mul(decay.mul(extra.variance).exp());
+};
+
+const xyzToRec709 = (): SurfaceNode => {
+  const { red, green, blue } = XYZ_TO_REC709;
+  return tslMat3(tint(red), tint(green), tint(blue));
+};
+
+const filmSensitivity = (opd: SurfaceNode, shift: SurfaceNode): SurfaceNode => {
+  const phase = local(opd.mul(FILM_CURVE.phase));
+  const decay = local(phase.mul(phase).negate());
+  const variance = local(tint(FILM_CURVE.variance));
+  const waves = tint(FILM_CURVE.position).mul(phase).add(shift).cos();
+  const height = tint(FILM_CURVE.amplitude).mul(variance.mul(TWO * Math.PI).sqrt());
+  const gauss = height.mul(waves).mul(decay.mul(variance).exp());
+  const red = filmRedTail(phase, decay, shift);
+  const xyz = gauss.add(tslVec3(red, ZERO, ZERO)).div(FILM_CURVE.normalize);
+  return local(xyzToRec709().mul(xyz));
+};
+
+/** @hime5 effect-three.renderer.shading-layers.film-spec */
+interface FilmSpec {
+  readonly eta2: SurfaceNode;
+  readonly cosTheta: SurfaceNode;
+  readonly thickness: SurfaceNode;
+  readonly baseF0: SurfaceNode;
+}
+
+/** @hime5 effect-three.renderer.shading-layers.film-path */
+interface FilmPath {
+  readonly filmIor: SurfaceNode;
+  readonly cosTheta2: SurfaceNode;
+  readonly r12: SurfaceNode;
+  readonly t121: SurfaceNode;
+}
+
+/** @hime5 effect-three.renderer.shading-layers.film-base */
+interface FilmBase {
+  readonly r23: SurfaceNode;
+  readonly phi: SurfaceNode;
+}
+
+const filmBaseReflection = (baseF0: SurfaceNode, path: FilmPath): FilmBase => {
+  const { filmIor } = path;
+  const root = local(baseF0.clamp(ZERO, FILM_LIMITS.reflectance).sqrt());
+  const baseIor = local(root.add(ONE).div(root.oneMinus()));
+  const r1Root = local(baseIor.sub(filmIor).div(baseIor.add(filmIor)));
+  const turn = (ior: SurfaceNode): SurfaceNode =>
+    tslSelect(ior.lessThan(filmIor), tslFloat(Math.PI), ZERO);
+  const phi21 = tslSelect(filmIor.lessThan(ONE), tslFloat(ZERO), Math.PI);
+  return {
+    r23: local(schlick(r1Root.mul(r1Root), ONE, path.cosTheta2)),
+    phi: local(tslVec3(turn(baseIor.x), turn(baseIor.y), turn(baseIor.zz)).add(phi21)),
+  };
+};
+
+const filmInterference = (path: FilmPath, spec: FilmSpec): SurfaceNode => {
+  const { r12, t121 } = path;
+  const { r23, phi } = filmBaseReflection(spec.baseF0, path);
+  const opd = local(path.filmIor.mul(TWO).mul(spec.thickness).mul(path.cosTheta2));
+  const r123 = local(r23.mul(r12).clamp(FILM_LIMITS.floor, FILM_LIMITS.reflectance));
+  const root = local(r123.sqrt());
+  const rs = local(r23.mul(t121.mul(t121)).div(r123.oneMinus()));
+  const cm1 = local(rs.sub(t121).mul(root));
+  const second = root.mul(filmSensitivity(opd.mul(TWO), phi.mul(TWO)));
+  const waves = filmSensitivity(opd, phi).add(second).mul(TWO);
+  return rs.add(r12).add(cm1.mul(waves)).max(ZERO);
+};
+
+export const filmFresnel = (spec: FilmSpec): SurfaceNode => {
+  const blend = tslSmoothstep(ZERO, FILM_LIMITS.thickness, spec.thickness);
+  const filmIor = local(tslMix(tslFloat(ONE), spec.eta2, blend));
+  const sine2 = spec.cosTheta.mul(spec.cosTheta).oneMinus();
+  const cos2Sq = local(sine2.div(filmIor.mul(filmIor)).oneMinus());
+  const result = local(tslVec3(ONE));
+  tslIf(cos2Sq.greaterThanEqual(ZERO), () => {
+    const r0Root = local(filmIor.sub(ONE).div(filmIor.add(ONE)));
+    const r12 = local(schlick(r0Root.mul(r0Root), ONE, spec.cosTheta));
+    const cosTheta2 = local(cos2Sq.sqrt());
+    const path = { filmIor, cosTheta2, r12, t121: local(r12.oneMinus()) };
+    result.assign(filmInterference(path, spec));
+  });
+  return result;
+};
+
+export const schlickToF0 = (fresnel: SurfaceNode, dotVh: SurfaceNode): SurfaceNode => {
+  const miss = local(tslSaturate(dotVh.oneMinus()));
+  const x5 = local(
+    miss.mul(miss).mul(miss).mul(miss).mul(miss).clamp(ZERO, FILM_LIMITS.reflectance),
+  );
+  return local(fresnel.sub(x5).div(x5.oneMinus()));
 };

@@ -105,6 +105,7 @@ class GlslVulkanLifter {
   readonly #samplers: { readonly name: string; readonly kind: string }[] = [];
   #loc = NUM.zero;
   #bind = NUM.one;
+  #uboLine: number = NUM.one;
 
   #liftSampler(line: string): void {
     const clean = EffString.replaceAll("highp ", "")(line);
@@ -152,10 +153,13 @@ class GlslVulkanLifter {
   public lift(glsl300: string): string {
     for (const line of EffString.split("\n")(glsl300)) {
       this.#pushLine(line);
+      if (line === "};") {
+        this.#uboLine = this.#out.length;
+      }
     }
     if (this.#ubo.length > NUM.zero) {
       this.#out.splice(
-        NUM.one,
+        this.#uboLine,
         NUM.zero,
         "layout(set = 0, binding = 0) uniform _GlslUbo {",
         ...this.#ubo,
@@ -326,8 +330,8 @@ const verifyUserResourcesAndPacking = (): boolean => {
     compiled.userUniforms.length === NUM.two &&
     compiled.userTextures.length === NUM.five &&
     checkUserResPackedValues(compiled) &&
-    EffString.includes("let finalRgb = litColor;")(compiled.fragmentWgsl) &&
-    EffString.includes("vec3 finalRgb = litColor;")(compiled.fragmentGlsl) &&
+    EffString.includes("var outColor = vec4<f32>(litColor, outAlpha);")(compiled.fragmentWgsl) &&
+    EffString.includes("vec4 outColor = vec4(litColor, outAlpha);")(compiled.fragmentGlsl) &&
     EffString.includes("_sampleDepth_")(compiled.fragmentWgsl) &&
     EffString.includes("uMaterial.uResolution.xy")(compiled.fragmentWgsl) &&
     EffString.includes("uResolution")(compiled.fragmentGlsl) &&

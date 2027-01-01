@@ -1,11 +1,10 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
 import { lookupTslResource, tslOutput, tslVec4 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
+import { Option, Predicate, String as EffString } from "effect";
 
 import type { LightInput, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { compileHookInput } from "./material-tsl-hooks.ts";
 import type { HookStage, ShaderDialect, UserUniformBinding } from "./material-tsl-hooks.ts";
 import { computeLightShadowMatrix } from "./shadow-camera.ts";
 
@@ -193,7 +192,7 @@ const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
     "  vec4 tsl_screen_coord = vec4(gl_FragCoord.x, uResolution.y - gl_FragCoord.y, gl_FragCoord.zw);",
   ],
   ["tsl_screenSize", "  vec2 tsl_screenSize = uResolution;"],
-  ["tsl_lightPosition", "  vec3 tsl_lightPosition = uLightPosType[0].xyz;"],
+  ["tsl_lightPosition", "  vec3 tsl_lightPosition = uLights.lightPosType[0].xyz;"],
   [
     "tsl_viewportLinearDepth",
     "  float _vpDepthRaw = texture(tsl_viewport_depth_texture, gl_FragCoord.xy / max(uResolution, vec2(1.0, 1.0))).x;\n  float tsl_viewportLinearDepth = clamp((uNearPlane * _vpDepthRaw) / max(uFarPlane - _vpDepthRaw * (uFarPlane - uNearPlane), 0.0001), 0.0, 1.0);",
@@ -281,36 +280,6 @@ export const emitVertPostPositionUpdates = (
   }
   return out;
 };
-
-const emitSlotLines = (
-  entry: CustomLightNodeSpec,
-  dialect: ShaderDialect,
-  apply: (code: string) => string,
-): readonly string[] => {
-  const compiled = compileHookInput(Option.some(entry.node), dialect);
-  if (Option.isNone(compiled)) {
-    return [];
-  }
-  let suffix = "";
-  if (dialect === "wgsl") {
-    suffix = "u";
-  }
-  return [
-    `    if (idx == ${String(entry.slot)}${suffix}) {`,
-    ...compiled.value.statements,
-    `      ${apply(compiled.value.code)}`,
-    "    }",
-  ];
-};
-
-export const emitLightNodeLines = (
-  nodes: readonly CustomLightNodeSpec[] | undefined,
-  dialect: ShaderDialect,
-  apply: (code: string) => string,
-): readonly string[] =>
-  EffArray.flatMap((entry: CustomLightNodeSpec) => emitSlotLines(entry, dialect, apply))(
-    nodes ?? [],
-  );
 
 const readNumProp = (obj: Readonly<Record<string, unknown>>, key: string): number => {
   const val = obj[key];

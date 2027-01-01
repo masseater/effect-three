@@ -10,11 +10,7 @@ import type {
 
 import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE, hasShaderIdent } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
-import {
-  compileHookInput,
-  resolveFogHookOption,
-  resolveSetupHookOption,
-} from "./material-tsl-hooks.ts";
+import { compileHookInput, resolveSetupHookOption } from "./material-tsl-hooks.ts";
 import type {
   HookStage,
   ShaderDialect,
@@ -22,7 +18,6 @@ import type {
   UserUniformBinding,
 } from "./material-tsl-hooks.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
-import { shadingEmitter } from "./shading-dialect.ts";
 
 export { declareLocalsOnce, finishWgslBody } from "./material-tsl-stmts.ts";
 
@@ -108,194 +103,6 @@ export const syncMutatedVertLocals = (lines: readonly string[]): readonly string
   }
   return out;
 };
-
-export const emitNormalOverride = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => {
-  const compiled = compileHookInput(material.hooks.normalNode, dialect);
-  if (Option.isNone(compiled)) {
-    return [];
-  }
-  const emit = shadingEmitter(dialect);
-  return [
-    ...compiled.value.statements,
-    `  norm = normalize((${emit.vec4}(${compiled.value.code}, 0.0) * ${emit.inputs.viewMatrix}).xyz);`,
-  ];
-};
-
-export const emitSurfaceOverrides = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => {
-  const lines: string[] = [];
-  const { hooks } = material;
-  const pairs: readonly (readonly [Option.Option<TslHookInput>, string, string])[] = [
-    [hooks.roughnessNode, "rough = ", ";"],
-    [hooks.metalnessNode, "metal = ", ";"],
-    [hooks.clearcoatNode, "coatVal = ", ";"],
-    [hooks.clearcoatRoughnessNode, "coatRough = ", ";"],
-    [hooks.aoNode, "aoFactor = ", ";"],
-    [hooks.emissiveNode, "emissiveCol = ", ";"],
-  ];
-  for (const [slot, prefix, suffix] of pairs) {
-    const compiled = compileHookInput(slot, dialect);
-    if (Option.isSome(compiled)) {
-      lines.push(...compiled.value.statements, `  ${prefix}${compiled.value.code}${suffix}`);
-    }
-  }
-  return lines;
-};
-
-const appendCompiledHook = (
-  slot: Option.Option<TslHookInput>,
-  dialect: ShaderDialect,
-  wrap: (code: string) => string,
-): readonly string[] => {
-  const compiled = compileHookInput(slot, dialect);
-  if (Option.isNone(compiled)) {
-    return [];
-  }
-  return [...compiled.value.statements, wrap(compiled.value.code)];
-};
-
-/** @hime5 effect-three.renderer.material-shader-slots.opacity-uniform */
-const OPACITY_UNIFORM: Readonly<Record<ShaderDialect, string>> = {
-  glsl: "uOpacity",
-  wgsl: "uMaterial.uBaseColor.w",
-};
-
-const emitColorOverride = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => {
-  const compiled = compileHookInput(material.hooks.colorNode, dialect);
-  if (Option.isNone(compiled)) {
-    return [];
-  }
-  const { statements, code, isVec4 } = compiled.value;
-  if (!isVec4) {
-    return [...statements, `  baseColor = ${code};`, `  outAlpha = ${OPACITY_UNIFORM[dialect]};`];
-  }
-  return [
-    ...statements,
-    shadingEmitter(dialect).constant("vec4", "nodeColor", code),
-    "  baseColor = nodeColor.rgb;",
-    `  outAlpha = nodeColor.a * ${OPACITY_UNIFORM[dialect]};`,
-  ];
-};
-
-const surfaceAlpha = (material: MaterialDescriptor, dialect: ShaderDialect): string => {
-  const color = compileHookInput(material.hooks.colorNode, dialect);
-  if (Option.isNone(color)) {
-    return "texAlpha";
-  }
-  if (color.value.isVec4) {
-    return "nodeColor.a";
-  }
-  return "1.0";
-};
-
-export const emitBaseAndMaskOverrides = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => [
-  ...appendCompiledHook(
-    material.hooks.maskNode,
-    dialect,
-    (code) => `  if (!(${code})) { discard; }`,
-  ),
-  ...emitColorOverride(material, dialect),
-  ...appendCompiledHook(
-    material.hooks.opacityNode,
-    dialect,
-    (code) => `  outAlpha = ${surfaceAlpha(material, dialect)} * (${code});`,
-  ),
-];
-
-const emitBackdropLines = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => {
-  const backdrop = compileHookInput(material.hooks.backdropNode, dialect);
-  if (Option.isNone(backdrop)) {
-    return [];
-  }
-  const alphaOpt = compileHookInput(material.hooks.backdropAlphaNode, dialect);
-  const alphaStmts = alphaOpt.pipe(
-    Option.map((item) => item.statements),
-    Option.getOrElse((): readonly string[] => []),
-  );
-  const alphaCode = alphaOpt.pipe(
-    Option.map((item) => item.code),
-    Option.getOrElse(() => "1.0"),
-  );
-  return [
-    ...alphaStmts,
-    ...backdrop.value.statements,
-    `  litColor = mix(litColor, ${backdrop.value.code}, ${alphaCode});`,
-  ];
-};
-
-const emitOutputNodeLines = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-): readonly string[] => {
-  const outHook = compileHookInput(material.hooks.outputNode, dialect);
-  if (Option.isNone(outHook)) {
-    return [];
-  }
-  if (!outHook.value.isVec4) {
-    return [...outHook.value.statements, `  litColor = ${outHook.value.code};`];
-  }
-  if (dialect === "wgsl") {
-    return [
-      ...outHook.value.statements,
-      `  let outOverride = ${outHook.value.code};`,
-      "  litColor = outOverride.xyz;",
-      "  outAlpha = outOverride.w;",
-    ];
-  }
-  return [
-    ...outHook.value.statements,
-    `  vec4 outOverride = ${outHook.value.code};`,
-    "  litColor = outOverride.rgb;",
-    "  outAlpha = outOverride.a;",
-  ];
-};
-
-const emitFogHookLines = (ctx: FragCompileContext, dialect: ShaderDialect): readonly string[] => {
-  const fogOpt = compileHookInput(
-    resolveFogHookOption(ctx.material, ctx.sceneFogNode, ctx.coord),
-    dialect,
-  );
-  if (Option.isNone(fogOpt)) {
-    return [];
-  }
-  if (dialect === "wgsl") {
-    return [
-      "  let tsl_output = vec4<f32>(litColor, outAlpha);",
-      ...fogOpt.value.statements,
-      `  let fogVal = ${fogOpt.value.code};`,
-      "  litColor = fogVal.xyz;",
-    ];
-  }
-  return [
-    "  vec4 tsl_output = vec4(litColor, outAlpha);",
-    ...fogOpt.value.statements,
-    `  vec4 fogVal = ${fogOpt.value.code};`,
-    "  litColor = fogVal.rgb;",
-  ];
-};
-
-export const emitPostLightHookLines = (
-  ctx: FragCompileContext,
-  dialect: ShaderDialect,
-): readonly string[] => [
-  ...emitBackdropLines(ctx.material, dialect),
-  ...emitOutputNodeLines(ctx.material, dialect),
-  ...emitFogHookLines(ctx, dialect),
-];
 
 /** @hime5 effect-three.renderer.material-slots.slot-type-map */
 const WGSL_SLOT_TYPE_MAP: Readonly<Record<string, string>> = {
@@ -497,7 +304,9 @@ const glslUniformDeclLines = (uniforms: readonly UserUniformBinding[]): readonly
   return out;
 };
 
-const glslTopDownHelpers = (tex: UserTextureBinding): readonly string[] => {
+export const glslTopDownHelpers = (
+  tex: Readonly<Pick<UserTextureBinding, "name" | "kind">>,
+): readonly string[] => {
   if (tex.kind === "cube" || tex.kind === "cube-compare" || tex.kind === "storage") {
     return [];
   }
