@@ -15,7 +15,7 @@ import {
 } from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import { dfgLutTexture } from "@effect-three/shading/materials";
-import { Option, Predicate } from "effect";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import { computeGpuProj } from "#/camera/index.ts";
 import type {
@@ -26,9 +26,16 @@ import type {
   TextureDescriptor,
 } from "#/types.ts";
 
+import {
+  resolveAttachmentBlend,
+  resolveGpuBlendFactor,
+  resolveGpuBlendOperation,
+  resolveGpuTextureFormat,
+  resolveMaterialBlend,
+} from "./material-blend.ts";
+import type { MaterialBlend } from "./material-blend.ts";
 import type {
   WebGpuBindEntry,
-  WebGpuBlendFactor,
   WebGpuBlendState,
   WebGpuColorTargetState,
   WebGpuTextureFormat,
@@ -36,11 +43,6 @@ import type {
 } from "./scene-types.ts";
 import { NO_ENVIRONMENT } from "./scene-utils.ts";
 import type { EnvironmentUniforms, ExtractedGeometry, PackedLights } from "./scene-utils.ts";
-import {
-  resolveGpuBlendFactor,
-  resolveGpuBlendOperation,
-  resolveGpuTextureFormat,
-} from "./texture-formats.ts";
 import { resolveUserTextureTarget } from "./webgpu-mip-blit.ts";
 
 export { dfgLutTexture } from "@effect-three/shading/materials";
@@ -108,22 +110,6 @@ export interface MaterialUniformPackSpec {
   readonly height?: number;
   readonly environment?: EnvironmentUniforms;
 }
-
-/** @hime5 effect-three.renderer.webgpu-pack.blend-presets */
-const PRESET_GPU_BLENDS: Readonly<Record<string, WebGpuBlendState>> = {
-  additive: {
-    color: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" },
-    alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
-  },
-  subtractive: {
-    color: { srcFactor: "src-alpha", dstFactor: "one", operation: "reverse-subtract" },
-    alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
-  },
-  multiply: {
-    color: { srcFactor: "dst", dstFactor: "one-minus-src-alpha", operation: "add" },
-    alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
-  },
-};
 
 export const alignBytesPerRow = (width: number, bytesPerPixel: number = FOUR): number =>
   Math.ceil((width * bytesPerPixel) / PACK.rowAlign) * PACK.rowAlign;
@@ -283,61 +269,25 @@ export const makeIdentityCameraState = (): CameraState => ({
   far: ONE,
 });
 
-const customBlendState = (material: MaterialDescriptor): WebGpuBlendState => {
-  const op = resolveGpuBlendOperation(material.blendEquation);
-  const srcFactor = resolveGpuBlendFactor(material.blendSrc);
-  const dstFactor = resolveGpuBlendFactor(material.blendDst);
-  return {
-    color: { srcFactor, dstFactor, operation: op },
-    alpha: { srcFactor, dstFactor, operation: op },
-  };
-};
+const gpuBlendComponent = ([
+  src,
+  dst,
+  equation = "add",
+]: MaterialBlend["color"]): WebGpuBlendState["color"] => ({
+  srcFactor: resolveGpuBlendFactor(src),
+  dstFactor: resolveGpuBlendFactor(dst),
+  operation: resolveGpuBlendOperation(equation),
+});
 
-const normalGpuBlendState = (premultiplied: boolean): WebGpuBlendState => {
-  let srcFactor: WebGpuBlendFactor = "src-alpha";
-  if (premultiplied) {
-    srcFactor = "one";
-  }
-  return {
-    color: { srcFactor, dstFactor: "one-minus-src-alpha", operation: "add" },
-    alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
-  };
-};
-
-const gpuBlendStateForMaterial = (
-  material: MaterialDescriptor,
-): Option.Option<WebGpuBlendState> => {
-  const opaqueNormal =
-    material.blending === "normal" && !material.transparent && material.opacity >= ONE;
-  if (material.blending === "none" || opaqueNormal) {
-    return Option.none();
-  }
-  if (material.blending === "custom") {
-    return Option.some(customBlendState(material));
-  }
-  const preset = PRESET_GPU_BLENDS[material.blending];
-  if (Predicate.isNotUndefined(preset)) {
-    return Option.some(preset);
-  }
-  return Option.some(normalGpuBlendState(material.premultipliedAlpha));
-};
-
-const colorTargetForAttachment = (
-  att: MrtAttachmentSpec,
-  matBlend: Option.Option<WebGpuBlendState>,
+const gpuColorTarget = (
+  format: WebGpuTextureFormat,
+  blend: Option.Option<MaterialBlend>,
 ): WebGpuColorTargetState => {
-  const format = resolveGpuTextureFormat(att.format);
-  const mode = att.blendMode ?? "material";
-  if (mode === "none") {
+  if (Option.isNone(blend)) {
     return { format };
   }
-  if (mode === "normal") {
-    return { format, blend: normalGpuBlendState(false) };
-  }
-  if (Option.isSome(matBlend)) {
-    return { format, blend: matBlend.value };
-  }
-  return { format };
+  const { color, alpha } = blend.value;
+  return { format, blend: { color: gpuBlendComponent(color), alpha: gpuBlendComponent(alpha) } };
 };
 
 export const buildGpuColorTargets = (
@@ -345,18 +295,12 @@ export const buildGpuColorTargets = (
   primaryFormat: WebGpuTextureFormat,
   attachments: readonly MrtAttachmentSpec[] | undefined,
 ): readonly WebGpuColorTargetState[] => {
-  const matBlend = gpuBlendStateForMaterial(material);
   if (Predicate.isUndefined(attachments) || attachments.length === ZERO) {
-    if (Option.isSome(matBlend)) {
-      return [{ format: primaryFormat, blend: matBlend.value }];
-    }
-    return [{ format: primaryFormat }];
+    return [gpuColorTarget(primaryFormat, resolveMaterialBlend(material))];
   }
-  const out: WebGpuColorTargetState[] = [];
-  for (const att of attachments) {
-    out.push(colorTargetForAttachment(att, matBlend));
-  }
-  return out;
+  return EffArray.map((att: MrtAttachmentSpec) =>
+    gpuColorTarget(resolveGpuTextureFormat(att.format), resolveAttachmentBlend(att, material)),
+  )(attachments);
 };
 
 export const environmentEntries = (

@@ -38,8 +38,7 @@ export class GlRtTargetStore {
   readonly #rtTexById = new Map<string, WebGLTexture>();
   readonly #targetTextures = new WeakSet<WebGLTexture>();
   #postTargets: Option.Option<GlPostTargets> = Option.none();
-  #viewportColorCopy: Option.Option<GlViewportCopySlot> = Option.none();
-  #viewportDepthCopy: Option.Option<GlViewportCopySlot> = Option.none();
+  readonly #viewportCopies = new Map<string, GlViewportCopySlot>();
   #viewportColor: Option.Option<WebGLTexture> = Option.none();
   #viewportDepth: Option.Option<WebGLTexture> = Option.none();
   #whiteTex: Option.Option<WebGLTexture> = Option.none();
@@ -84,26 +83,12 @@ export class GlRtTargetStore {
     return this.#fsVao.pipe(Option.map((entry) => entry.vao));
   }
 
-  #getCopySlot(kind: ViewportTextureKind): Option.Option<GlViewportCopySlot> {
-    if (kind === "depth") {
-      return this.#viewportDepthCopy;
-    }
-    return this.#viewportColorCopy;
-  }
-
-  #setCopySlot(kind: ViewportTextureKind, slot: Option.Option<GlViewportCopySlot>): void {
-    if (kind === "depth") {
-      this.#viewportDepthCopy = slot;
-      return;
-    }
-    this.#viewportColorCopy = slot;
-  }
-
   public ensureViewportCopy(
     kind: ViewportTextureKind,
     spec: Readonly<{ width: number; height: number; format: TextureFormat }>,
   ): Option.Option<GlViewportCopySlot> {
-    const current = this.#getCopySlot(kind);
+    const key = `${kind}:${spec.format}`;
+    const current = Option.fromUndefinedOr(this.#viewportCopies.get(key));
     if (matchesCachedViewportSpec(current, spec)) {
       return current;
     }
@@ -112,7 +97,7 @@ export class GlRtTargetStore {
       if (Option.isSome(current)) {
         deleteGlViewportCopySlot(this.#gl, current.value);
       }
-      this.#setCopySlot(kind, created);
+      this.#viewportCopies.set(key, created.value);
     }
     return created;
   }
@@ -236,14 +221,10 @@ export class GlRtTargetStore {
   }
 
   #disposeCopySlots(): void {
-    if (Option.isSome(this.#viewportColorCopy)) {
-      deleteGlViewportCopySlot(this.#gl, this.#viewportColorCopy.value);
-      this.#viewportColorCopy = Option.none();
+    for (const slot of this.#viewportCopies.values()) {
+      deleteGlViewportCopySlot(this.#gl, slot);
     }
-    if (Option.isSome(this.#viewportDepthCopy)) {
-      deleteGlViewportCopySlot(this.#gl, this.#viewportDepthCopy.value);
-      this.#viewportDepthCopy = Option.none();
-    }
+    this.#viewportCopies.clear();
   }
 
   #disposeTargets(): void {

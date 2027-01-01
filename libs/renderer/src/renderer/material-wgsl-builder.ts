@@ -10,6 +10,7 @@ import {
   emitSurfaceLines,
   surfaceNormalLines,
   wgslShadingBindingLines,
+  opaqueAlphaLines,
 } from "./material-lit-lines.ts";
 import {
   emitSetupPosViewLines,
@@ -227,9 +228,6 @@ const wgslToneFinalLine = (material: MaterialDescriptor): string => {
   if (!material.toneMapped) {
     return "  let finalRgb = litColor;";
   }
-  if (material.kind === "normal" || material.kind === "depth") {
-    return "  let finalRgb = clamp(litColor, vec3<f32>(0.0), vec3<f32>(1.0));";
-  }
   return "  let finalRgb = linearToSrgbVec(applyToneMap(litColor, uMaterial.uRenderParams.x));";
 };
 
@@ -262,7 +260,8 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
       ...boundNormalLines(ctx.material, "wgsl", corpus),
       ...WGSL_FRAG_ALBEDO_PREAMBLE,
       ...surface.base,
-      "  if (uMaterial.uRenderParams.y > 0.0 && outAlpha < uMaterial.uRenderParams.y) { discard; }",
+      "  if (uMaterial.uRenderParams.y > 0.0 && outAlpha <= uMaterial.uRenderParams.y) { discard; }",
+      ...opaqueAlphaLines(ctx.material),
       ...diffuseColorAlias("wgsl", corpus),
       ...surface.lit,
       ...surface.post,

@@ -3,6 +3,8 @@ import { Effect, Exit, Option, Ref, Scope, Semaphore } from "effect";
 
 import type { DrawCommand, GpuQueryKind, RenderBundleDescriptor, TextureFormat } from "#/types.ts";
 
+export { countBundleInstances } from "./scene-utils.ts";
+
 /** @hime5 effect-three.renderer.commands.query */
 export interface GpuQueryDescriptor {
   readonly id: string;

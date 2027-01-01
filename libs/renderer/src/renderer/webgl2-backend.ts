@@ -381,6 +381,7 @@ const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererServi
     backend: "webgl2",
     state: ctx.state,
     renderScene: (input) => Effect.sync(() => executeGlFrame(ctx, input)),
+    screenSize: () => currentGlSize(ctx),
     readPixels: (region) =>
       Effect.sync(() =>
         readGlPixelsOptionalRegion(

@@ -25,27 +25,28 @@ import {
   smoothstep,
   vec3,
 } from "three/tsl";
-import { LightingModel, Node, NodeMaterial, PointLightNode } from "three/webgpu";
-import type { LightingModelDirectInput, NodeBuilder } from "three/webgpu";
+import { LightingModel, NodeMaterial, PointLightNode } from "three/webgpu";
+import type { LightingModelDirectInput, Node, NodeBuilder } from "three/webgpu";
 
-import { nodeSurface, PORT, UPSTREAM } from "./node-case.ts";
+import { asVec3, nodeSurface, PORT, UPSTREAM } from "./node-case.ts";
+import { flash } from "./reach-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { ambient, LAMP, SUN } from "./surface-cases.ts";
 
 export { ENVIRONMENT_CASES } from "./environment-cases.ts";
+export { REACH_CASES } from "./reach-cases.ts";
 export { SHADOW_CASES } from "./shadow-cases.ts";
 
 /** @hime5 effect-three.pixel-match.cel-values */
-const CEL = { edge: 0.3, shade: 0.35, glint: 0.9, width: 0.75, ambient: 0.3, tilt: 0.8 } as const;
-
-const isVec3Node = (value: unknown): value is Node<"vec3"> => value instanceof Node;
-
-const asVec3 = (value: unknown): Node<"vec3"> => {
-  if (isVec3Node(value)) {
-    return value;
-  }
-  return vec3(ZERO);
-};
+const CEL = {
+  edge: 0.3,
+  shade: 0.35,
+  glint: 0.9,
+  width: 0.75,
+  ambient: 0.3,
+  tilt: 0.8,
+  reach: 3.2,
+} as const;
 
 const upstreamLit = (facing: Node<"float">): Node<"float"> => {
   const width = fwidth(facing).mul(CEL.width);
@@ -122,7 +123,7 @@ const tiltedPort = (): ReturnType<typeof tslVec3> => {
   return tslVec3(tslNormalize(tilted));
 };
 
-const celCase = (name: string, isTilted: boolean): SurfaceCase => ({
+const celCase = (name: string, isTilted: boolean, lamp = LAMP): SurfaceCase => ({
   name,
   upstream: (): NodeMaterial => {
     const material = Object.assign(new NodeMaterial(), {
@@ -142,13 +143,14 @@ const celCase = (name: string, isTilted: boolean): SurfaceCase => ({
     }
     return material.toDescriptor();
   },
-  lights: [SUN, LAMP, ambient(CEL.ambient)],
+  lights: [SUN, lamp, ambient(CEL.ambient)],
 });
 
 /** @hime5 effect-three.pixel-match.lighting-cases */
 export const LIGHTING_CASES: readonly SurfaceCase[] = [
   celCase("custom lighting model", false),
   celCase("custom lighting model with a normal node", true),
+  celCase("custom lighting model with a lamp cut off at its reach", false, flash(CEL.reach)),
   nodeSurface({
     name: "positionViewDirection",
     upstream: positionViewDirection,

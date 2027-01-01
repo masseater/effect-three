@@ -340,6 +340,7 @@ const buildGpuOpsCore = (
   "backend" | "state" | "dispatchCompute" | "dispatchComputeBatch"
 > => ({
   renderScene: (input) => Effect.sync(() => executeGpuFrame(ctx, input)),
+  screenSize: () => currentGpuSize(ctx),
   readPixels: (region) => readGpuScreenPixels(ctx, region),
   readRenderTargetPixels: (target, region) => readGpuRtPixels(ctx, target, region),
   compileAsync: (shaderSource): Effect.Effect<Fiber.Fiber<number>> =>

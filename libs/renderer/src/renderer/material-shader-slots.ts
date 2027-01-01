@@ -159,6 +159,43 @@ const appendCompiledHook = (
   return [...compiled.value.statements, wrap(compiled.value.code)];
 };
 
+/** @hime5 effect-three.renderer.material-shader-slots.opacity-uniform */
+const OPACITY_UNIFORM: Readonly<Record<ShaderDialect, string>> = {
+  glsl: "uOpacity",
+  wgsl: "uMaterial.uBaseColor.w",
+};
+
+const emitColorOverride = (
+  material: MaterialDescriptor,
+  dialect: ShaderDialect,
+): readonly string[] => {
+  const compiled = compileHookInput(material.hooks.colorNode, dialect);
+  if (Option.isNone(compiled)) {
+    return [];
+  }
+  const { statements, code, isVec4 } = compiled.value;
+  if (!isVec4) {
+    return [...statements, `  baseColor = ${code};`, `  outAlpha = ${OPACITY_UNIFORM[dialect]};`];
+  }
+  return [
+    ...statements,
+    shadingEmitter(dialect).constant("vec4", "nodeColor", code),
+    "  baseColor = nodeColor.rgb;",
+    `  outAlpha = nodeColor.a * ${OPACITY_UNIFORM[dialect]};`,
+  ];
+};
+
+const surfaceAlpha = (material: MaterialDescriptor, dialect: ShaderDialect): string => {
+  const color = compileHookInput(material.hooks.colorNode, dialect);
+  if (Option.isNone(color)) {
+    return "texAlpha";
+  }
+  if (color.value.isVec4) {
+    return "nodeColor.a";
+  }
+  return "1.0";
+};
+
 export const emitBaseAndMaskOverrides = (
   material: MaterialDescriptor,
   dialect: ShaderDialect,
@@ -168,8 +205,12 @@ export const emitBaseAndMaskOverrides = (
     dialect,
     (code) => `  if (!(${code})) { discard; }`,
   ),
-  ...appendCompiledHook(material.hooks.colorNode, dialect, (code) => `  baseColor = ${code};`),
-  ...appendCompiledHook(material.hooks.opacityNode, dialect, (code) => `  outAlpha = ${code};`),
+  ...emitColorOverride(material, dialect),
+  ...appendCompiledHook(
+    material.hooks.opacityNode,
+    dialect,
+    (code) => `  outAlpha = ${surfaceAlpha(material, dialect)} * (${code});`,
+  ),
 ];
 
 const emitBackdropLines = (

@@ -62,6 +62,9 @@ export interface MaterialDescriptor {
   readonly blendEquation: BlendEquationMode;
   readonly blendSrc: BlendFactorMode;
   readonly blendDst: BlendFactorMode;
+  readonly blendEquationAlpha: BlendEquationMode;
+  readonly blendSrcAlpha: BlendFactorMode;
+  readonly blendDstAlpha: BlendFactorMode;
   readonly depthWrite: boolean;
   readonly depthTest: boolean;
   readonly depthFunc: DepthFuncMode;
@@ -186,12 +189,35 @@ const surfaceDefaults = (
 
 const blendDefaults = (
   options: Partial<MaterialDescriptor>,
-): Pick<MaterialDescriptor, "blending" | "blendEquation" | "blendSrc" | "blendDst"> => ({
-  blending: options.blending ?? "normal",
-  blendEquation: options.blendEquation ?? "add",
-  blendSrc: options.blendSrc ?? "src-alpha",
-  blendDst: options.blendDst ?? "one-minus-src-alpha",
-});
+): Pick<
+  MaterialDescriptor,
+  | "blending"
+  | "blendEquation"
+  | "blendSrc"
+  | "blendDst"
+  | "blendEquationAlpha"
+  | "blendSrcAlpha"
+  | "blendDstAlpha"
+> => {
+  const {
+    blending = "normal",
+    blendEquation = "add",
+    blendSrc = "src-alpha",
+    blendDst = "one-minus-src-alpha",
+    blendEquationAlpha = blendEquation,
+    blendSrcAlpha = blendSrc,
+    blendDstAlpha = blendDst,
+  } = options;
+  return {
+    blending,
+    blendEquation,
+    blendSrc,
+    blendDst,
+    blendEquationAlpha,
+    blendSrcAlpha,
+    blendDstAlpha,
+  };
+};
 
 const depthStateDefaults = (
   options: Partial<MaterialDescriptor>,

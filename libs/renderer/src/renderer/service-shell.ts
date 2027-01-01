@@ -22,7 +22,7 @@ import type {
 } from "#/types.ts";
 
 import { computePassToDispatch, createCanvasTargetHandle } from "./canvas-targets.ts";
-import { countBundleTriangles } from "./commands.ts";
+import { countBundleInstances, countBundleTriangles } from "./commands.ts";
 import { executePmremFromScene } from "./pmrem-pass.ts";
 import {
   currentTimestampMs,
@@ -40,7 +40,7 @@ import type {
   PmremOptions,
   SceneRenderInput,
 } from "./scene-types.ts";
-import { countBundleInstances } from "./scene-utils.ts";
+import { makeScreenRenderer } from "./screen-frame.ts";
 
 /** @hime5 effect-three.renderer.service-shell.frame-counts */
 export interface FrameDrawCounts {
@@ -54,6 +54,7 @@ export interface BackendOps {
   readonly backend: BackendKind;
   readonly state: RendererRuntimeState;
   readonly renderScene: (input: SceneRenderInput) => Effect.Effect<FrameDrawCounts>;
+  readonly screenSize?: () => ReturnType<RendererRuntimeState["drawingBufferSize"]>;
   readonly readPixels: (region?: PixelReadRegion) => Effect.Effect<Uint8Array>;
   readonly dispatchCompute: (input: ComputeDispatchInput) => Effect.Effect<void>;
   readonly dispatchComputeBatch?: (
@@ -381,9 +382,13 @@ const buildStreamingControls = (
 });
 
 const makeRenderSceneRunner =
-  (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRendererService["renderScene"] =>
+  (
+    ops: BackendOps,
+    statsRef: Ref.Ref<RenderStats>,
+    draw = makeScreenRenderer(ops),
+  ): GpuRendererService["renderScene"] =>
   (input) =>
-    runPassWithInspector(ops.state, { name: "scene" }, ops.renderScene(input)).pipe(
+    runPassWithInspector(ops.state, { name: "scene" }, draw(input)).pipe(
       Effect.flatMap((res) =>
         Ref.updateAndGet(statsRef, (prev) => {
           if (ops.state.getFrameAutoUpdate()) {

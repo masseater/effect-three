@@ -3,6 +3,8 @@ import { Array as EffArray, Option } from "effect";
 
 import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
+import { isOpaqueMaterial } from "./material-blend.ts";
+
 /** @hime5 effect-three.renderer.shading-features.model */
 export type ShadingModel =
   | "unlit"
@@ -86,6 +88,7 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
       material.kind,
       material.side,
       String(material.flatShading),
+      String(isOpaqueMaterial(material)),
       String(features.clearcoat),
       String(features.sheen),
       String(features.iridescence),
@@ -95,4 +98,11 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
     ],
     ",",
   );
+};
+
+export const opaqueAlphaLines = (material: MaterialDescriptor): readonly string[] => {
+  if (isOpaqueMaterial(material)) {
+    return ["  outAlpha = 1.0;"];
+  }
+  return [];
 };

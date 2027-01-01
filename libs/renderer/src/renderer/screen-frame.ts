@@ -1,0 +1,109 @@
+import { createNodeMaterial } from "@effect-three/shading/materials";
+import { tslScreenUV, tslTexture } from "@effect-three/tsl/tsl";
+import { Array as EffArray, Effect, Option, Predicate } from "effect";
+
+import { tslRenderOutput } from "#/postprocessing/index.ts";
+import type {
+  MaterialInput,
+  NodeMaterialHandle,
+  RenderTargetHandle,
+  ToneMappingKind,
+} from "#/types.ts";
+
+import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
+import type { SceneRenderInput } from "./scene-types.ts";
+import { createRenderTarget } from "./targets.ts";
+
+type ScreenSize = ReturnType<RendererRuntimeState["drawingBufferSize"]>;
+
+interface ScreenFrameHost<TCounts> {
+  readonly state: RendererRuntimeState;
+  readonly screenSize?: () => ScreenSize;
+  readonly renderScene: (input: SceneRenderInput) => Effect.Effect<TCounts>;
+  readonly renderFullscreenQuad?: (
+    target: RenderTargetHandle | null,
+    material: MaterialInput,
+  ) => Effect.Effect<void>;
+}
+
+/** @hime5 effect-three.renderer.screen-frame.frame */
+interface ScreenFrame {
+  readonly target: RenderTargetHandle;
+  readonly outputs: Map<ToneMappingKind, NodeMaterialHandle>;
+}
+
+const makeFrame = (size: ScreenSize): ScreenFrame => ({
+  target: createRenderTarget({ id: "screen-frame", ...size, format: "rgba16float" }),
+  outputs: new Map(),
+});
+
+const makeOutput = (
+  target: RenderTargetHandle,
+  toneMapping: ToneMappingKind,
+): NodeMaterialHandle => {
+  const frame = tslTexture(target, tslScreenUV());
+  return createNodeMaterial({
+    id: `screen-output-${toneMapping}`,
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+    blending: "none",
+    outputNode: tslRenderOutput(frame, { toneMapping }),
+  });
+};
+
+const hasEnabledPass = EffArray.some<Readonly<{ enabled: boolean }>>(({ enabled }) => enabled);
+
+const hasPostPasses = ({ postPipeline }: SceneRenderInput): boolean =>
+  Predicate.isNotUndefined(postPipeline) && hasEnabledPass(postPipeline.passes);
+
+const makeFrameStore = (): ((size: ScreenSize) => ScreenFrame) => {
+  let kept: Option.Option<ScreenFrame> = Option.none();
+  return (size) => {
+    if (Option.isSome(kept)) {
+      kept.value.target.setSize(size.width, size.height);
+      return kept.value;
+    }
+    const made = makeFrame(size);
+    kept = Option.some(made);
+    return made;
+  };
+};
+
+const drawInto = <TCounts>(
+  host: ScreenFrameHost<TCounts>,
+  target: RenderTargetHandle,
+  input: SceneRenderInput,
+): Effect.Effect<TCounts> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      host.state.setActiveRenderTarget(Option.some(target));
+    }),
+    () => host.renderScene(input),
+    () =>
+      Effect.sync(() => {
+        host.state.setActiveRenderTarget(Option.none());
+      }),
+  );
+
+export const makeScreenRenderer = <TCounts>(
+  host: ScreenFrameHost<TCounts>,
+): ((input: SceneRenderInput) => Effect.Effect<TCounts>) => {
+  const { state, screenSize, renderFullscreenQuad } = host;
+  if (Predicate.isUndefined(screenSize) || Predicate.isUndefined(renderFullscreenQuad)) {
+    return host.renderScene;
+  }
+  const frameFor = makeFrameStore();
+  return (input) =>
+    Effect.suspend(() => {
+      if (Option.isSome(state.getActiveRenderTarget()) || hasPostPasses(input)) {
+        return host.renderScene(input);
+      }
+      const { target, outputs } = frameFor(screenSize());
+      const kind = state.getToneMapping();
+      const output = outputs.getOrInsertComputed(kind, () => makeOutput(target, kind));
+      return drawInto(host, target, input).pipe(
+        Effect.tap(() => renderFullscreenQuad(Option.getOrNull(Option.none()), output)),
+      );
+    });
+};

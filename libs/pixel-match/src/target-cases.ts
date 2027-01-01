@@ -19,6 +19,8 @@ import type { NodeCase } from "./node-case.ts";
 import { FRAME_SIZE } from "./pixels.ts";
 import type { SurfaceCase } from "./scenes.ts";
 
+export { DRAW_CASES } from "./draw-cases.ts";
+
 /** @hime5 effect-three.pixel-match.target-cases.upstream-target */
 const upstreamTarget = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
   type: FloatType,

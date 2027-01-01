@@ -179,7 +179,8 @@ export type BlendFactorMode =
   | "dst-alpha"
   | "one-minus-dst-alpha"
   | "dst-color"
-  | "one-minus-dst-color";
+  | "one-minus-dst-color"
+  | "src-alpha-saturate";
 
 /** @hime5 effect-three.types.material-kind */
 export type MaterialKind =

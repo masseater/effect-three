@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Array as EffArray, Option } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";
 
@@ -17,21 +17,28 @@ import { shadingEmitter } from "./shading-dialect.ts";
 import { resolveShadingFeatures, usesDfgLut, usesEnvironment } from "./shading-features.ts";
 import { emitShadingFunctions } from "./shading-functions.ts";
 
+export { opaqueAlphaLines } from "./shading-features.ts";
 export { surfaceNormalLines } from "./shading-dialect.ts";
 
 const scaleAttenuation = (code: string): string => `atten = atten * max(0.0, ${code});`;
 
 const scaleShadow = (code: string): string => `lightShadow = lightShadow * ${code};`;
 
-const emitMaterialLitLines = (ctx: FragCompileContext, dialect: ShaderDialect): readonly string[] =>
-  emitLitBody(shadingEmitter(dialect), {
+const emitMaterialLitLines = (
+  ctx: FragCompileContext,
+  dialect: ShaderDialect,
+): readonly string[] => {
+  const emit = shadingEmitter(dialect);
+  const customLights = emitLightNodeLines(ctx.customLightNodes, dialect, scaleAttenuation);
+  return emitLitBody(emit, {
     features: resolveShadingFeatures(ctx.material),
     maxLights: ctx.maxLights,
     overrides: emitSurfaceOverrides(ctx.material, dialect),
-    custom: customLightingLines(shadingEmitter(dialect), ctx.material),
-    customLights: emitLightNodeLines(ctx.customLightNodes, dialect, scaleAttenuation),
+    custom: customLightingLines(emit, ctx.material, EffArray.isReadonlyArrayNonEmpty(customLights)),
+    customLights,
     lightShadows: emitLightNodeLines(ctx.lightShadowNodes, dialect, scaleShadow),
   });
+};
 
 const shadedNormalLines = (
   material: MaterialDescriptor,

@@ -130,8 +130,7 @@ class GpuRtStoreImpl implements WebGpuRtStore {
   readonly #customRts = new Map<string, GpuCustomRenderTarget>();
   readonly #rtTexById = new Map<string, WebGpuTextureLike>();
   #targets: Option.Option<GpuRenderTargets> = Option.none();
-  #viewportColorCopy: Option.Option<CachedViewportGpuTex> = Option.none();
-  #viewportDepthCopy: Option.Option<CachedViewportGpuTex> = Option.none();
+  readonly #viewportCopies = new Map<string, CachedViewportGpuTex>();
   #viewportColor: Option.Option<WebGpuTextureLike> = Option.none();
   #viewportDepth: Option.Option<WebGpuTextureLike> = Option.none();
 
@@ -246,29 +245,12 @@ class GpuRtStoreImpl implements WebGpuRtStore {
     return this.#createAndRegisterRt(rt);
   }
 
-  #getViewportCopySlot(kind: ViewportTextureKind): Option.Option<CachedViewportGpuTex> {
-    if (kind === "depth") {
-      return this.#viewportDepthCopy;
-    }
-    return this.#viewportColorCopy;
-  }
-
-  #setViewportCopySlot(
-    kind: ViewportTextureKind,
-    entry: Option.Option<CachedViewportGpuTex>,
-  ): void {
-    if (kind === "depth") {
-      this.#viewportDepthCopy = entry;
-      return;
-    }
-    this.#viewportColorCopy = entry;
-  }
-
   public ensureViewportCopyTexture(
     kind: ViewportTextureKind,
     spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
   ): WebGpuTextureLike {
-    const current = this.#getViewportCopySlot(kind);
+    const key = `${kind}:${spec.format}`;
+    const current = Option.fromUndefinedOr(this.#viewportCopies.get(key));
     if (matchesCachedViewportSpec(current, spec) && Option.isSome(current)) {
       return current.value.texture;
     }
@@ -280,7 +262,7 @@ class GpuRtStoreImpl implements WebGpuRtStore {
       format: spec.format,
       usage: combineFlags([GPU_TEX_COPY_DST, GPU_TEX_BINDING]),
     });
-    this.#setViewportCopySlot(kind, Option.some({ ...spec, texture }));
+    this.#viewportCopies.set(key, { ...spec, texture });
     return texture;
   }
 
@@ -304,14 +286,10 @@ class GpuRtStoreImpl implements WebGpuRtStore {
   }
 
   #disposeViewportCopies(): void {
-    if (Option.isSome(this.#viewportColorCopy)) {
-      this.#viewportColorCopy.value.texture.destroy();
-      this.#viewportColorCopy = Option.none();
+    for (const copy of this.#viewportCopies.values()) {
+      copy.texture.destroy();
     }
-    if (Option.isSome(this.#viewportDepthCopy)) {
-      this.#viewportDepthCopy.value.texture.destroy();
-      this.#viewportDepthCopy = Option.none();
-    }
+    this.#viewportCopies.clear();
     this.#viewportColor = Option.none();
     this.#viewportDepth = Option.none();
   }

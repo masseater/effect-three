@@ -8,6 +8,7 @@ import {
   diffuseColorAlias,
   emitMaterialShadingFunctions,
   emitSurfaceLines,
+  opaqueAlphaLines,
 } from "./material-lit-lines.ts";
 import {
   emitSetupPosViewLines,
@@ -226,9 +227,6 @@ const glslToneFinalLine = (material: MaterialDescriptor): string => {
   if (!material.toneMapped) {
     return "  vec3 finalRgb = litColor;";
   }
-  if (material.kind === "normal" || material.kind === "depth") {
-    return "  vec3 finalRgb = clamp(litColor, 0.0, 1.0);";
-  }
   return "  vec3 finalRgb = linearToSrgbVec(applyToneMap(litColor, uExposure));";
 };
 
@@ -264,7 +262,8 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       ...boundNormalLines(ctx.material, "glsl", corpus),
       ...GLSL_FRAG_ALBEDO_PREAMBLE,
       ...surface.base,
-      "  if (uAlphaTest > 0.0 && outAlpha < uAlphaTest) { discard; }",
+      "  if (uAlphaTest > 0.0 && outAlpha <= uAlphaTest) { discard; }",
+      ...opaqueAlphaLines(ctx.material),
       ...diffuseColorAlias("glsl", corpus),
       ...surface.lit,
       ...surface.post,

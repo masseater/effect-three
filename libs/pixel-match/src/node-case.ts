@@ -1,4 +1,4 @@
-import { HALF, ONE, QUARTER, TWO } from "@effect-three/core/numbers";
+import { HALF, ONE, QUARTER, TWO, ZERO } from "@effect-three/core/numbers";
 import { createMeshBasicNodeMaterial } from "@effect-three/shading/materials";
 import {
   tslNormalize,
@@ -9,8 +9,7 @@ import {
 } from "@effect-three/tsl/tsl";
 import type { tslAbs } from "@effect-three/tsl/tsl";
 import { normalize, screenCoordinate, vec3, vec4 } from "three/tsl";
-import { ConvertNode, MeshBasicNodeMaterial } from "three/webgpu";
-import type { Node } from "three/webgpu";
+import { ConvertNode, MeshBasicNodeMaterial, Node } from "three/webgpu";
 
 import { FRAME_SIZE } from "./pixels.ts";
 import type { SurfaceCase } from "./scenes.ts";
@@ -67,3 +66,12 @@ export const nodeSurface = (test: NodeCase): SurfaceCase => ({
     createMeshBasicNodeMaterial({ id, outputNode: portColor(test.port) }).toDescriptor(),
   lights: [],
 });
+
+const isVec3Node = (value: unknown): value is Node<"vec3"> => value instanceof Node;
+
+export const asVec3 = (value: unknown): Node<"vec3"> => {
+  if (isVec3Node(value)) {
+    return value;
+  }
+  return vec3(ZERO);
+};

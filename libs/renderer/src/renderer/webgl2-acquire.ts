@@ -22,8 +22,11 @@ export interface GlParallelCompileExt {
 export interface GlDrawBuffersIndexedExt {
   readonly enableiOES: (target: number, index: number) => void;
   readonly disableiOES: (target: number, index: number) => void;
-  readonly blendEquationiOES: (buf: number, mode: number) => void;
-  readonly blendFunciOES: (buf: number, src: number, dst: number) => void;
+  readonly blendEquationSeparateiOES: (buf: number, color: number, alpha: number) => void;
+  readonly blendFuncSeparateiOES: (
+    buf: number,
+    ...factors: readonly [src: number, dst: number, srcAlpha: number, dstAlpha: number]
+  ) => void;
 }
 
 /** @hime5 effect-three.renderer.webgl2-acquire.extensions */
@@ -83,8 +86,8 @@ const isIndexedBlendExt = (raw: unknown): raw is GlDrawBuffersIndexedExt =>
   Predicate.isObject(raw) &&
   Predicate.isFunction(raw["enableiOES"]) &&
   Predicate.isFunction(raw["disableiOES"]) &&
-  Predicate.isFunction(raw["blendEquationiOES"]) &&
-  Predicate.isFunction(raw["blendFunciOES"]);
+  Predicate.isFunction(raw["blendEquationSeparateiOES"]) &&
+  Predicate.isFunction(raw["blendFuncSeparateiOES"]);
 
 const readDrawBuffersIndexedExt = (
   gl: WebGL2RenderingContext,

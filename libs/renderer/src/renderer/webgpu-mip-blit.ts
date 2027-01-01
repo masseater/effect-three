@@ -199,7 +199,7 @@ const resolveUnwrappedTexture = (
   if (isRenderTargetHandleLike(unwrapped)) {
     const first = tracker.ensureRenderTarget(unwrapped).colorTextures[ZERO];
     if (Predicate.isNotUndefined(first)) {
-      return { texture: first, descOpt: Option.some(unwrapped.texture) };
+      return { texture: first, descOpt: Option.some(normalizeTextureInput(unwrapped.texture)) };
     }
   }
   if (isTextureInputLike(unwrapped)) {

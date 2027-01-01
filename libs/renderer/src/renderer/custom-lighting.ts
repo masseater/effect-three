@@ -28,10 +28,13 @@ interface LightingPlan {
   readonly finish: TslHookInput;
 }
 
+/** @hime5 effect-three.renderer.custom-lighting.point-test */
+const POINT_TEST = "posType.w < 2.5";
+
 /** @hime5 effect-three.renderer.custom-lighting.kind-tests */
 const KIND_TESTS: readonly (readonly [DirectInput["lightKind"], string])[] = [
   ["directional", "posType.w < 1.5"],
-  ["point", "posType.w < 2.5"],
+  ["point", POINT_TEST],
   ["spot", "posType.w >= 2.5"],
 ];
 
@@ -116,7 +119,21 @@ const accumulateLines = (
   return lines;
 };
 
-const directLines = (emit: ShadingEmitter, plan: LightingPlan): readonly string[] => {
+const withinReach = (
+  lines: readonly string[],
+  spec: Readonly<{ test: string; skipsUnlitPoints: boolean }>,
+): readonly string[] => {
+  if (spec.skipsUnlitPoints && spec.test === POINT_TEST) {
+    return ["      if (atten > 0.0) {", ...lines, "      }"];
+  }
+  return lines;
+};
+
+const directLines = (
+  emit: ShadingEmitter,
+  plan: LightingPlan,
+  skipsUnlitPoints: boolean,
+): readonly string[] => {
   const lines: string[] = [
     emit.constant(
       "vec3",
@@ -129,10 +146,11 @@ const directLines = (emit: ShadingEmitter, plan: LightingPlan): readonly string[
   ];
   let opener = "    if";
   for (const [test, reflected] of plan.direct) {
-    lines.push(
-      `${opener} (${test}) {`,
-      ...accumulateLines(emit, reflected, { diffuse: "directDiffuse", specular: "directSpecular" }),
-    );
+    const body = accumulateLines(emit, reflected, {
+      diffuse: "directDiffuse",
+      specular: "directSpecular",
+    });
+    lines.push(`${opener} (${test}) {`, ...withinReach(body, { test, skipsUnlitPoints }));
     opener = "    } else if";
   }
   return [...lines, "    }"];
@@ -171,10 +189,11 @@ export interface CustomLightingLines {
 export const customLightingLines = (
   emit: ShadingEmitter,
   material: MaterialDescriptor,
+  skipsUnlitPoints: boolean,
 ): CustomLightingLines =>
   readPlan(material).pipe(
     Option.map((plan) => ({
-      direct: directLines(emit, plan),
+      direct: directLines(emit, plan, skipsUnlitPoints),
       settle: settleLines(emit, plan),
     })),
     Option.getOrElse((): CustomLightingLines => ({ direct: [], settle: [] })),

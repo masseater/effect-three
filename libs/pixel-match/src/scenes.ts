@@ -1,7 +1,6 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import type { detectGpuBackend } from "@effect-three/renderer/renderer";
 import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three/renderer/renderer";
-import type { directionalLight } from "@effect-three/shading/lights";
 import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
@@ -19,16 +18,23 @@ import {
   SphereGeometry,
   WebGPURenderer,
 } from "three/webgpu";
-import type { Light, Material } from "three/webgpu";
+import type { Light, Material, Object3D } from "three/webgpu";
 
 import { encodeSrgbByte, FRAME_SIZE, readCanvas } from "./pixels.ts";
 
-type PortLight = ReturnType<typeof directionalLight>;
+type PortLight = NonNullable<
+  Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["lights"]
+>[number];
 
 type PortMaterial = ReturnType<typeof standardMaterial>;
 
 type PortEnvironment = NonNullable<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["environment"]
+>;
+
+type PortScene = Pick<
+  Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
+  "scene" | "materials"
 >;
 
 export type PixelBackend = Exclude<ReturnType<typeof detectGpuBackend>, "headless">;
@@ -46,6 +52,10 @@ export interface SurfaceCase {
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
   readonly hasFloor?: boolean;
+  readonly scene?: Readonly<{
+    upstream: (material: Material) => readonly Object3D[];
+    port: (material: PortMaterial) => PortScene;
+  }>;
   readonly environment?: Readonly<{
     upstream: (renderer: WebGPURenderer, scene: Scene) => void;
     port: Effect.Effect<PortEnvironment, never, GpuRenderer>;
@@ -88,8 +98,11 @@ const upstreamFloor = (material: Material): Mesh => {
   return floor;
 };
 
-const upstreamMeshes = (surface: SurfaceCase): readonly Mesh[] => {
+const upstreamMeshes = (surface: SurfaceCase): readonly Object3D[] => {
   const material = surface.upstream();
+  if (Predicate.isNotUndefined(surface.scene)) {
+    return surface.scene.upstream(material);
+  }
   const sphere = new SphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
   const ball = new Mesh(sphere, material);
   if (surface.hasFloor !== true) {
@@ -184,7 +197,7 @@ const portCamera = (): ReturnType<typeof cameraLookAt> =>
     { x: ZERO, y: ZERO, zz: ZERO },
   );
 
-const portScene = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof sceneNode> => {
+const portMeshes = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof sceneNode> => {
   const shared = { materialId: name, castShadow: hasFloor, receiveShadow: hasFloor };
   const geometry = sphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
   const sphere = meshNode({ ...shared, id: "sphere", geometry });
@@ -198,6 +211,14 @@ const portScene = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof s
     position: VIEW.floorPosition,
   });
   return sceneNode({ id: "root", children: [sphere, floor] });
+};
+
+const portScene = (surface: SurfaceCase): PortScene => {
+  const material = surface.port(surface.name);
+  if (Predicate.isNotUndefined(surface.scene)) {
+    return surface.scene.port(material);
+  }
+  return { scene: portMeshes(surface), materials: { [surface.name]: material } };
 };
 
 const portSurroundings = ({
@@ -219,9 +240,8 @@ const renderPort = (
     const surroundings = yield* portSurroundings(surface);
     yield* renderer.renderScene({
       ...surroundings,
-      scene: portScene(surface),
+      ...portScene(surface),
       camera: portCamera(),
-      materials: { [surface.name]: surface.port(surface.name) },
       lights: EffArray.map((light: LightPair) => light.port())(surface.lights),
       clearColor: { red: ZERO, green: ZERO, blue: ZERO },
     });

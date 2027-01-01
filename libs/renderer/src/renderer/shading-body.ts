@@ -78,6 +78,12 @@ const lightLoopLines = (
     ...contribution,
   ]);
 
+const whenLit = (emit: ShadingEmitter, lines: readonly string[]): readonly string[] => [
+  `    if (dot(abs(lightColor), ${emit.vec3}(1.0)) > 0.0) {`,
+  ...lines,
+  "    }",
+];
+
 const toonSetupLines = (emit: ShadingEmitter): readonly string[] => [
   emit.constant("float", "toonCoord", "dot(norm, lightDir) * 0.5 + 0.5"),
   emit.constant("float", "toonWidth", "fwidth(toonCoord) * 0.5"),
@@ -95,10 +101,10 @@ const simpleContribution = (emit: ShadingEmitter, features: ShadingFeatures): re
   }
   const diffuse = "    directDiffuse = directDiffuse + lightColor * baseColor * (nDotL * INV_PI);";
   if (features.model === "phong") {
-    return [
+    return whenLit(emit, [
       diffuse,
       `    directSpecular = directSpecular + lightColor * nDotL * brdfBlinnPhong(lightDir, viewDir, norm, ${emit.inputs.specular}.xyz, max(${emit.inputs.specular}.w, 1e-4));`,
-    ];
+    ]);
   }
   return [diffuse];
 };
@@ -315,7 +321,7 @@ const physicalContribution = (
     fresnel = `mix(viewDirFresnel, retroDirFresnel, ${retro})`;
     specular = `mix(viewDirSpec, retroDirSpec, ${retro})`;
   }
-  return [
+  return whenLit(emit, [
     emit.mutable("vec3", "lightIrradiance", "lightColor * nDotL"),
     ...layerContributionLines(emit, features),
     ...specularLobeLines(emit, features, "viewDir"),
@@ -325,7 +331,7 @@ const physicalContribution = (
     ]),
     `    directDiffuse = directDiffuse + lightIrradiance * (${diffuseBrdfExpr(emit, features)}) * (${emit.vec3}(1.0) - ${fresnel});`,
     `    directSpecular = directSpecular + lightIrradiance * ${specular} * scatterBoost;`,
-  ];
+  ]);
 };
 
 const hemiRadianceExpr = (emit: ShadingEmitter, lookup: string): string =>
@@ -448,6 +454,15 @@ const matcapLines = (emit: ShadingEmitter): readonly string[] => [
   emit.mutable("vec3", "litColor", "baseColor * mix(0.2, 0.8, matcapV)"),
 ];
 
+const displayedColor = (emit: ShadingEmitter, color: string): readonly string[] => [
+  emit.constant("vec3", "displayColor", color),
+  emit.mutable(
+    "vec3",
+    "litColor",
+    `mix(pow(displayColor * 0.9478672986 + ${emit.vec3}(0.0521327014), ${emit.vec3}(2.4)), displayColor * 0.0773993808, step(displayColor, ${emit.vec3}(0.04045)))`,
+  ),
+];
+
 const depthLines = (emit: ShadingEmitter): readonly string[] => [
   emit.constant("float", "distCam", `length(${emit.inputs.cameraPos} - vWorldPos)`),
   emit.constant(
@@ -460,12 +475,11 @@ const depthLines = (emit: ShadingEmitter): readonly string[] => [
     "depthNorm",
     `1.0 - clamp((distCam - ${emit.inputs.cameraNear}) / span, 0.0, 1.0)`,
   ),
-  emit.mutable("vec3", "litColor", `${emit.vec3}(depthNorm)`),
+  ...displayedColor(emit, `${emit.vec3}(depthNorm)`),
 ];
 
-const normalLines = (emit: ShadingEmitter): readonly string[] => [
-  emit.mutable("vec3", "litColor", `${rotateToView(emit, "norm")} * 0.5 + ${emit.vec3}(0.5)`),
-];
+const normalLines = (emit: ShadingEmitter): readonly string[] =>
+  displayedColor(emit, `${rotateToView(emit, "norm")} * 0.5 + ${emit.vec3}(0.5)`);
 
 /** @hime5 effect-three.renderer.shading-body.lines-by-model */
 const LINES_BY_MODEL: Readonly<

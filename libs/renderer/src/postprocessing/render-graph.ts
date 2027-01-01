@@ -108,17 +108,20 @@ export interface RenderPipelineHandle {
   readonly dispose: () => void;
 }
 
-const resolveBlendMode = (raw: unknown): MrtAttachmentBlendMode => {
+const resolveBlendMode = (name: string, raw: unknown): MrtAttachmentBlendMode => {
   if (raw === "none" || raw === "normal" || raw === "material") {
     return raw;
   }
-  return "material";
+  if (name === "output") {
+    return "material";
+  }
+  return "none";
 };
 
 const applyMrtToTarget = (rt: RenderTargetHandle, mrt: PassMrtInput): void => {
   const blends = mrt.blendModes ?? {};
   for (const name of EffRecord.keys(mrt.attachments)) {
-    const mode = resolveBlendMode(blends[name]);
+    const mode = resolveBlendMode(name, blends[name]);
     if (name === "output") {
       rt.setAttachmentBlendMode("output", mode);
     } else if (name === "normal") {

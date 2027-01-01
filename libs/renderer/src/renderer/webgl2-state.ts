@@ -4,8 +4,9 @@ import { Option, Predicate } from "effect";
 
 import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
-import type { EnvironmentUniforms } from "./environment.ts";
-import type { PackedLights } from "./scene-utils.ts";
+import { resolveAttachmentBlend, resolveMaterialBlend } from "./material-blend.ts";
+import type { MaterialBlend } from "./material-blend.ts";
+import type { EnvironmentUniforms, PackedLights } from "./scene-utils.ts";
 import {
   resolveGlBlendEquation,
   resolveGlBlendFactor,
@@ -77,42 +78,25 @@ const applySideState = (
   gl.cullFace(gl.BACK);
 };
 
-const normalBlendSpec = (
+const glBlendArgs = (
   gl: WebGL2RenderingContext,
-  premultiplied: boolean,
-): readonly [number, number, number] => {
-  if (premultiplied) {
-    return [gl.FUNC_ADD, gl.ONE, gl.ONE_MINUS_SRC_ALPHA];
-  }
-  return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
+  { color, alpha }: MaterialBlend,
+): Readonly<{
+  equations: readonly [number, number];
+  factors: readonly [number, number, number, number];
+}> => {
+  const [src, dst, equation = "add"] = color;
+  const [srcAlpha, dstAlpha, equationAlpha = "add"] = alpha;
+  return {
+    equations: [resolveGlBlendEquation(gl, equation), resolveGlBlendEquation(gl, equationAlpha)],
+    factors: [
+      resolveGlBlendFactor(gl, src),
+      resolveGlBlendFactor(gl, dst),
+      resolveGlBlendFactor(gl, srcAlpha),
+      resolveGlBlendFactor(gl, dstAlpha),
+    ],
+  };
 };
-
-const blendSpecFor = (
-  gl: WebGL2RenderingContext,
-  material: MaterialDescriptor,
-): readonly [number, number, number] => {
-  if (material.blending === "custom") {
-    return [
-      resolveGlBlendEquation(gl, material.blendEquation),
-      resolveGlBlendFactor(gl, material.blendSrc),
-      resolveGlBlendFactor(gl, material.blendDst),
-    ];
-  }
-  if (material.blending === "additive") {
-    return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE];
-  }
-  if (material.blending === "subtractive") {
-    return [gl.FUNC_REVERSE_SUBTRACT, gl.SRC_ALPHA, gl.ONE];
-  }
-  if (material.blending === "multiply") {
-    return [gl.FUNC_ADD, gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA];
-  }
-  return normalBlendSpec(gl, material.premultipliedAlpha);
-};
-
-const isMaterialBlendDisabled = (material: MaterialDescriptor): boolean =>
-  material.blending === "none" ||
-  (material.blending === "normal" && !material.transparent && material.opacity >= ONE);
 
 const applyDepthAndOffsetState = (
   gl: WebGL2RenderingContext,
@@ -140,25 +124,15 @@ export const applyMaterialGlState = (
 ): void => {
   applyDepthAndOffsetState(gl, material);
   applySideState(gl, material.side, topology);
-  if (isMaterialBlendDisabled(material)) {
+  const blend = resolveMaterialBlend(material);
+  if (Option.isNone(blend)) {
     gl.disable(gl.BLEND);
     return;
   }
   gl.enable(gl.BLEND);
-  const [eq, srcFactor, dstFactor] = blendSpecFor(gl, material);
-  gl.blendEquation(eq);
-  gl.blendFunc(srcFactor, dstFactor);
-};
-
-const resolveIndexedBlendTriple = (
-  gl: WebGL2RenderingContext,
-  mode: Exclude<NonNullable<MrtAttachmentSpec["blendMode"]>, "none">,
-  material: MaterialDescriptor,
-): readonly [number, number, number] => {
-  if (mode === "normal") {
-    return [gl.FUNC_ADD, gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
-  }
-  return blendSpecFor(gl, material);
+  const { equations, factors } = glBlendArgs(gl, blend.value);
+  gl.blendEquationSeparate(...equations);
+  gl.blendFuncSeparate(...factors);
 };
 
 const applySingleIndexedBlend = (
@@ -166,15 +140,15 @@ const applySingleIndexedBlend = (
   ext: GlDrawBuffersIndexedExt,
   spec: Readonly<{ idx: number; att: MrtAttachmentSpec; material: MaterialDescriptor }>,
 ): void => {
-  const mode = spec.att.blendMode ?? "material";
-  if (mode === "none" || (mode === "material" && isMaterialBlendDisabled(spec.material))) {
+  const blend = resolveAttachmentBlend(spec.att, spec.material);
+  if (Option.isNone(blend)) {
     ext.disableiOES(gl.BLEND, spec.idx);
     return;
   }
   ext.enableiOES(gl.BLEND, spec.idx);
-  const [eq, srcFactor, dstFactor] = resolveIndexedBlendTriple(gl, mode, spec.material);
-  ext.blendEquationiOES(spec.idx, eq);
-  ext.blendFunciOES(spec.idx, srcFactor, dstFactor);
+  const { equations, factors } = glBlendArgs(gl, blend.value);
+  ext.blendEquationSeparateiOES(spec.idx, ...equations);
+  ext.blendFuncSeparateiOES(spec.idx, ...factors);
 };
 
 export const applyMrtAttachmentBlendModes = (

@@ -304,6 +304,7 @@ export const resolveGlBlendFactor = (
     "one-minus-dst-alpha": gl.ONE_MINUS_DST_ALPHA,
     "dst-color": gl.DST_COLOR,
     "one-minus-dst-color": gl.ONE_MINUS_DST_COLOR,
+    "src-alpha-saturate": gl.SRC_ALPHA_SATURATE,
   };
   return table[factor];
 };
@@ -320,6 +321,7 @@ const GPU_BLEND_FACTORS: Readonly<Record<BlendFactorMode, WebGpuBlendFactor>> = 
   "one-minus-dst-alpha": "one-minus-dst-alpha",
   "dst-color": "dst",
   "one-minus-dst-color": "one-minus-dst",
+  "src-alpha-saturate": "src-alpha-saturated",
 };
 
 export const resolveGpuBlendFactor = (factor: BlendFactorMode): WebGpuBlendFactor =>
