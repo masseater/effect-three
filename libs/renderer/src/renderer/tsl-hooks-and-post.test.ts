@@ -139,7 +139,7 @@ const verifyFogContextAndVec4Fragment = (): boolean => {
   return (
     keyDiff &&
     EffString.includes("outAlpha = tsl_frag_hook.w;")(fragCompiled.fragmentWgsl) &&
-    EffString.includes("outAlpha = tsl_frag_hook.a;")(fragCompiled.fragmentGlsl) &&
+    EffString.includes("outAlpha = tsl_frag_hook.w;")(fragCompiled.fragmentGlsl) &&
     validateWgsl(fogCompiled.fragmentWgsl) &&
     validateWgsl(fragCompiled.fragmentWgsl)
   );
@@ -201,7 +201,7 @@ const verifyViewportDepthAndKeyedLightsAndPostSkin = (): boolean => {
     hasViewportDepthTex(compiled.userTextures) &&
     EffString.includes("tsl_positionWorld = worldPos.xyz;")(compiled.vertexWgsl) &&
     compiled.userUniforms.length === NUM.four &&
-    EffString.includes("lightShadow = lightShadow *")(nodeCompiled.fragmentWgsl) &&
+    EffString.includes("lightShadow = (lightShadow *")(nodeCompiled.fragmentWgsl) &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl) &&
     validateWgsl(nodeCompiled.fragmentWgsl)

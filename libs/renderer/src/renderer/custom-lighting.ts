@@ -2,6 +2,7 @@ import { ZERO } from "@effect-three/core/numbers";
 import {
   tslAmbientOcclusion,
   tslFn,
+  tslIf,
   tslIrradiance,
   tslLightColor,
   tslLightDirection,
@@ -10,12 +11,15 @@ import {
   tslUnshadowedLightColor,
   tslVec3,
 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Predicate } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { LightingModel, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { compileHookInput } from "./material-tsl-hooks.ts";
-import type { ShadingEmitter } from "./shading-dialect.ts";
+import { isLocalLight, isSpotLight } from "./shading-functions.ts";
+import { eachLight, finishSurface, openSurface, rotateToView } from "./shading-surface.ts";
+import type { ShadedLight, ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
+import { inlineHook } from "./surface-nodes.ts";
+import type { SurfaceNode } from "./surface-nodes.ts";
 
 type DirectInput = Parameters<LightingModel["direct"]>[0];
 
@@ -23,20 +27,10 @@ type ReflectedLight = ReturnType<LightingModel["direct"]>;
 
 /** @hime5 effect-three.renderer.custom-lighting.plan */
 interface LightingPlan {
-  readonly direct: readonly (readonly [string, ReflectedLight])[];
+  readonly direct: Readonly<Record<DirectInput["lightKind"], ReflectedLight>>;
   readonly indirect: ReflectedLight;
   readonly finish: TslHookInput;
 }
-
-/** @hime5 effect-three.renderer.custom-lighting.point-test */
-const POINT_TEST = "posType.w < 2.5";
-
-/** @hime5 effect-three.renderer.custom-lighting.kind-tests */
-const KIND_TESTS: readonly (readonly [DirectInput["lightKind"], string])[] = [
-  ["directional", "posType.w < 1.5"],
-  ["point", POINT_TEST],
-  ["spot", "posType.w >= 2.5"],
-];
 
 /** @hime5 effect-three.renderer.custom-lighting.plans */
 const PLANS = new WeakMap<LightingModel, LightingPlan>();
@@ -50,22 +44,26 @@ const captureReflected = (reflect: () => ReflectedLight): ReflectedLight => {
   return { ...reflected, diffuse: captured };
 };
 
+const planDirect = (model: LightingModel, lightKind: DirectInput["lightKind"]): ReflectedLight => {
+  const input: DirectInput = {
+    lightKind,
+    lightDirection: tslLightDirection(),
+    lightColor: tslLightColor(),
+    unshadowedLightColor: tslUnshadowedLightColor(),
+    lightShadow: tslLightShadow(),
+  };
+  return captureReflected(() => model.direct(input));
+};
+
 const planLighting = (model: LightingModel): LightingPlan => {
-  const direct: (readonly [string, ReflectedLight])[] = [];
-  for (const [lightKind, test] of KIND_TESTS) {
-    const input: DirectInput = {
-      lightKind,
-      lightDirection: tslLightDirection(),
-      lightColor: tslLightColor(),
-      unshadowedLightColor: tslUnshadowedLightColor(),
-      lightShadow: tslLightShadow(),
-    };
-    direct.push([test, captureReflected(() => model.direct(input))]);
-  }
   const irradiance = tslIrradiance();
   const ambientOcclusion = tslAmbientOcclusion();
   return {
-    direct,
+    direct: {
+      directional: planDirect(model, "directional"),
+      point: planDirect(model, "point"),
+      spot: planDirect(model, "spot"),
+    },
     indirect: captureReflected(() => model.indirect({ irradiance, ambientOcclusion })),
     finish: tslFn(() => model.finish({ outgoingLight: tslOutgoingLight() }))(),
   };
@@ -94,107 +92,83 @@ export const lightingModelNodes = (
     return [];
   }
   const nodes: TslHookInput[] = [];
-  for (const [, reflected] of plan.value.direct) {
+  for (const reflected of EffRecord.values(plan.value.direct)) {
     nodes.push(...reflectedNodes(reflected));
   }
   nodes.push(...reflectedNodes(plan.value.indirect), plan.value.finish);
   return EffArray.map((node: TslHookInput) => Option.some(node))(nodes);
 };
 
-const accumulateLines = (
-  emit: ShadingEmitter,
+const accumulate = (
   reflected: ReflectedLight,
-  targets: Readonly<{ diffuse: string; specular: string }>,
-): readonly string[] => {
-  const lines: string[] = [];
-  for (const [node, target] of [
-    [reflected.diffuse, targets.diffuse],
-    [reflected.specular, targets.specular],
-  ] as const) {
-    const compiled = compileHookInput(Option.fromUndefinedOr(node), emit.dialect);
-    if (Option.isSome(compiled)) {
-      lines.push(...compiled.value.statements, `  ${target} = ${target} + ${compiled.value.code};`);
-    }
+  targets: Readonly<{ diffuse: SurfaceNode; specular: SurfaceNode }>,
+): void => {
+  if (Predicate.isNotUndefined(reflected.diffuse)) {
+    targets.diffuse.addAssign(inlineHook(reflected.diffuse, "vec3"));
   }
-  return lines;
+  if (Predicate.isNotUndefined(reflected.specular)) {
+    targets.specular.addAssign(inlineHook(reflected.specular, "vec3"));
+  }
 };
 
-const withinReach = (
-  lines: readonly string[],
-  spec: Readonly<{ test: string; skipsUnlitPoints: boolean }>,
-): readonly string[] => {
-  if (spec.skipsUnlitPoints && spec.test === POINT_TEST) {
-    return ["      if (atten > 0.0) {", ...lines, "      }"];
-  }
-  return lines;
+const bindLight = ({ record, direction, color, atten, shadow }: ShadedLight): void => {
+  rotateToView(direction).normalize().toVar("tsl_lightDirection");
+  color.toVar("tsl_lightColor");
+  record.colorInt.xyz.mul(atten).toVar("tsl_unshadowedLightColor");
+  shadow.toVar("tsl_lightShadow");
 };
 
-const directLines = (
-  emit: ShadingEmitter,
-  plan: LightingPlan,
-  skipsUnlitPoints: boolean,
-): readonly string[] => {
-  const lines: string[] = [
-    emit.constant(
-      "vec3",
-      "tsl_lightDirection",
-      `normalize((${emit.inputs.viewMatrix} * ${emit.vec4}(lightDir, 0.0)).xyz)`,
-    ),
-    emit.constant("vec3", "tsl_lightColor", "lightColor"),
-    emit.constant("vec3", "tsl_unshadowedLightColor", "colorInt.xyz * atten"),
-    emit.constant("float", "tsl_lightShadow", "lightShadow"),
-  ];
-  let opener = "    if";
-  for (const [test, reflected] of plan.direct) {
-    const body = accumulateLines(emit, reflected, {
-      diffuse: "directDiffuse",
-      specular: "directSpecular",
+const whenReached = (light: ShadedLight, spec: ShadingBodySpec, body: () => void): void => {
+  if (spec.customLights.length > ZERO) {
+    tslIf(light.atten.greaterThan(ZERO), body);
+    return;
+  }
+  body();
+};
+
+const addDirect = (
+  spec: ShadingBodySpec,
+  scene: Readonly<{ plan: LightingPlan; state: SurfaceState }>,
+  light: ShadedLight,
+): void => {
+  const { plan, state } = scene;
+  const { posType } = light.record;
+  const targets = { diffuse: state.directDiffuse, specular: state.directSpecular };
+  bindLight(light);
+  tslIf(isLocalLight(posType).not(), () => {
+    accumulate(plan.direct.directional, targets);
+  })
+    .ElseIf(isSpotLight(posType), () => {
+      accumulate(plan.direct.spot, targets);
+    })
+    .Else(() => {
+      whenReached(light, spec, () => {
+        accumulate(plan.direct.point, targets);
+      });
     });
-    lines.push(`${opener} (${test}) {`, ...withinReach(body, { test, skipsUnlitPoints }));
-    opener = "    } else if";
+};
+
+const settle = (plan: LightingPlan, state: SurfaceState): void => {
+  state.irradiance.toVar("tsl_irradiance");
+  state.aoFactor.toVar("tsl_ambientOcclusion");
+  const indirect = {
+    diffuse: tslVec3(ZERO).toVar("indirectDiffuse"),
+    specular: tslVec3(ZERO).toVar("indirectSpecular"),
+  };
+  accumulate(plan.indirect, indirect);
+  const diffuse = state.directDiffuse.add(indirect.diffuse);
+  const specular = state.directSpecular.add(indirect.specular);
+  diffuse.add(specular).toVar("tsl_outgoingLight");
+  finishSurface(inlineHook(plan.finish, "vec3").add(state.emissive));
+};
+
+export const shadeCustom = (spec: ShadingBodySpec): void => {
+  const plan = readPlan(spec.material);
+  if (Option.isSome(plan)) {
+    const state = openSurface(spec);
+    eachLight(spec, (light) => {
+      addDirect(spec, { plan: plan.value, state }, light);
+    });
+    settle(plan.value, state);
   }
-  return [...lines, "    }"];
 };
-
-const settleLines = (emit: ShadingEmitter, plan: LightingPlan): readonly string[] => {
-  const targets = { diffuse: "indirectDiffuse", specular: "indirectSpecular" };
-  const finish = compileHookInput(Option.some(plan.finish), emit.dialect);
-  const statements = Option.match(finish, { onNone: () => [], onSome: (hook) => hook.statements });
-  const outgoing = Option.match(finish, {
-    onNone: () => "tsl_outgoingLight",
-    onSome: (hook) => hook.code,
-  });
-  return [
-    emit.constant("vec3", "tsl_irradiance", "irradiance"),
-    emit.constant("float", "tsl_ambientOcclusion", "aoFactor"),
-    emit.mutable("vec3", "indirectDiffuse", `${emit.vec3}(0.0)`),
-    emit.mutable("vec3", "indirectSpecular", `${emit.vec3}(0.0)`),
-    ...accumulateLines(emit, plan.indirect, targets),
-    emit.constant(
-      "vec3",
-      "tsl_outgoingLight",
-      "directDiffuse + indirectDiffuse + directSpecular + indirectSpecular",
-    ),
-    ...statements,
-    emit.mutable("vec3", "litColor", `${outgoing} + emissiveCol`),
-  ];
-};
-
-/** @hime5 effect-three.renderer.custom-lighting.lines */
-export interface CustomLightingLines {
-  readonly direct: readonly string[];
-  readonly settle: readonly string[];
-}
-
-export const customLightingLines = (
-  emit: ShadingEmitter,
-  material: MaterialDescriptor,
-  skipsUnlitPoints: boolean,
-): CustomLightingLines =>
-  readPlan(material).pipe(
-    Option.map((plan) => ({
-      direct: directLines(emit, plan, skipsUnlitPoints),
-      settle: settleLines(emit, plan),
-    })),
-    Option.getOrElse((): CustomLightingLines => ({ direct: [], settle: [] })),
-  );

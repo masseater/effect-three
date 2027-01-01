@@ -210,7 +210,15 @@ export {
   tslUniformArray,
   tslVarying,
 } from "./resources.ts";
-export { tslBreak, tslDiscard, tslFn, tslIf, tslLoop, tslOnObjectUpdate } from "./scope.ts";
+export {
+  tslBreak,
+  tslDiscard,
+  tslFn,
+  tslIf,
+  tslInline,
+  tslLoop,
+  tslOnObjectUpdate,
+} from "./scope.ts";
 export {
   breakStmt,
   builtinNode,

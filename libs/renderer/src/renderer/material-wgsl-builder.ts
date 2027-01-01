@@ -1,17 +1,5 @@
-import { Array as EffArray, Option, Record as EffRecord } from "effect";
+import { Array as EffArray, Option } from "effect";
 
-import { emitWgslToneAndSrgbChunk } from "#/output-color/index.ts";
-import type { MaterialDescriptor } from "#/types.ts";
-
-import {
-  boundNormalLines,
-  diffuseColorAlias,
-  emitMaterialShadingFunctions,
-  emitSurfaceLines,
-  surfaceNormalLines,
-  wgslShadingBindingLines,
-  opaqueAlphaLines,
-} from "./material-lit-lines.ts";
 import {
   emitSetupPosViewLines,
   emitVertexSlotLines,
@@ -29,20 +17,13 @@ import {
   wgslVaryingStructFields,
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
-import { extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
+import { resolveStageHook } from "./material-tsl-hooks.ts";
 import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
+import { wgslShadingBindingLines } from "./shading-features.ts";
+import { surfaceFragment } from "./surface-blocks.ts";
 
 export { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
-
-/** @hime5 effect-three.renderer.material-wgsl.albedo-preamble */
-const WGSL_FRAG_ALBEDO_PREAMBLE: readonly string[] = [
-  "  let texSample = textureSample(uAlbedoMap, uAlbedoSampler, vUv);",
-  "  let texRgb = mix(vec3<f32>(1.0), texSample.xyz, uMaterial.uRenderParams.z);",
-  "  let texAlpha = mix(1.0, texSample.w, uMaterial.uRenderParams.z);",
-  "  var outAlpha = uMaterial.uBaseColor.w * texAlpha;",
-  "  var baseColor = uMaterial.uBaseColor.xyz * texRgb;",
-];
 
 export const wgslModelMatLines = (hasInstanceMatrix: boolean): readonly string[] => {
   if (hasInstanceMatrix) {
@@ -178,7 +159,7 @@ const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     "@group(0) @binding(1) var<uniform> uMaterial: MaterialUniforms;",
     "@group(0) @binding(2) var<uniform> uLights: LightUniforms;",
     "@group(0) @binding(3) var uAlbedoMap: texture_2d<f32>;",
-    "@group(0) @binding(4) var uAlbedoSampler: sampler;",
+    "@group(0) @binding(4) var uAlbedoMap_sampler: sampler;",
     ...wgslShadingBindingLines(ctx.material),
     ...wgslUserBindingHeader(ctx.resources, "fragment"),
     "struct FragmentInput {",
@@ -198,37 +179,11 @@ const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
   return base;
 };
 
-const wgslOutRgbLine = (premultiplied: boolean): string => {
-  if (premultiplied) {
-    return "  let outRgb = finalRgb * outAlpha;";
+const wgslReturnLine = (hasMrtNormal: boolean): string => {
+  if (hasMrtNormal) {
+    return "  return FragOut(outColor, outNormal);";
   }
-  return "  let outRgb = finalRgb;";
-};
-
-const buildWgslReturnLines = (ctx: FragCompileContext): readonly string[] => {
-  const outRgbLine = wgslOutRgbLine(ctx.material.premultipliedAlpha);
-  if (!ctx.hasMrtNormal) {
-    return [outRgbLine, "  return vec4<f32>(outRgb, outAlpha);"];
-  }
-  const mrtHook = extractMrtNormalHook(ctx.material.hooks.mrtNode, "wgsl");
-  if (Option.isSome(mrtHook)) {
-    return [
-      outRgbLine,
-      ...mrtHook.value.statements,
-      `  return FragOut(vec4<f32>(outRgb, outAlpha), ${mrtHook.value.code});`,
-    ];
-  }
-  return [
-    outRgbLine,
-    "  return FragOut(vec4<f32>(outRgb, outAlpha), vec4<f32>(normalize(vNormal) * 0.5 + vec3<f32>(0.5), 1.0));",
-  ];
-};
-
-const wgslToneFinalLine = (material: MaterialDescriptor): string => {
-  if (!material.toneMapped) {
-    return "  let finalRgb = litColor;";
-  }
-  return "  let finalRgb = linearToSrgbVec(applyToneMap(litColor, uMaterial.uRenderParams.x));";
+  return "  return outColor;";
 };
 
 const wgslFragReturnType = (hasMrtNormal: boolean): string => {
@@ -243,43 +198,18 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   if (Option.isSome(hook.fullOverride)) {
     return hook.fullOverride.value;
   }
-  const surface = emitSurfaceLines(ctx, "wgsl");
-  const retLines = buildWgslReturnLines(ctx);
-  const corpus = EffArray.join(
-    EffArray.flatten([...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines]),
-    "\n",
-  );
+  const { corpus, lines } = surfaceFragment(ctx, "wgsl", hook.inlineLines);
   const body = finishWgslBody(
     [
       `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
       "  _ = uLights.lightPosType[0];",
       ...wgslFragVaryingLocals(ctx.resources.varyings),
-      ...surfaceNormalLines(ctx.material, "wgsl"),
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
-      ...emitReferencedAliases(corpus, "wgsl", "fragment"),
-      ...boundNormalLines(ctx.material, "wgsl", corpus),
-      ...WGSL_FRAG_ALBEDO_PREAMBLE,
-      ...surface.base,
-      "  if (uMaterial.uRenderParams.y > 0.0 && outAlpha <= uMaterial.uRenderParams.y) { discard; }",
-      ...opaqueAlphaLines(ctx.material),
-      ...diffuseColorAlias("wgsl", corpus),
-      ...surface.lit,
-      ...surface.post,
-      ...hook.statements,
-      ...hook.inlineLines,
-      wgslToneFinalLine(ctx.material),
-      ...retLines,
+      ...lines,
+      wgslReturnLine(ctx.hasMrtNormal),
       "}",
     ],
     ctx.resources.userTextures,
   );
-  return EffArray.join(
-    [
-      ...wgslFragmentHeader(ctx),
-      ...emitMaterialShadingFunctions(ctx.material, "wgsl"),
-      emitWgslToneAndSrgbChunk(ctx.toneMapping),
-      ...body,
-    ],
-    "\n",
-  );
+  return EffArray.join([...wgslFragmentHeader(ctx), ...body], "\n");
 };

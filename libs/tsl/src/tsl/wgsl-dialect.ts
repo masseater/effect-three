@@ -33,7 +33,12 @@ const WGSL_TYPES: Readonly<Record<TslTypeTag, string>> = {
 
 export const wgslType = (tag: TslTypeTag): string => WGSL_TYPES[tag];
 
-const wgslUnaryName = (kind: TslUnaryOp): string => kind;
+const wgslUnaryName = (kind: TslUnaryOp): string => {
+  if (kind === "dpdy") {
+    return "-dpdy";
+  }
+  return kind;
+};
 
 const wgslBinaryName = (kind: TslBinaryOp): string => kind;
 

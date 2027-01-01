@@ -1,4 +1,4 @@
-export { emitGlslToneAndSrgbChunk, emitWgslToneAndSrgbChunk } from "./tone-chunks.ts";
+export { toneMappedNode } from "./tone-node.ts";
 export {
   acesFilmicToneMapping,
   agxToneMapping,

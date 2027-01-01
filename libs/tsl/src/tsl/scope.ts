@@ -4,13 +4,14 @@ import { Option, Predicate } from "effect";
 import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";
 
 import { exprOf, intNode, varRefNode } from "./ast.ts";
-import type { TslAst, TslStatement } from "./ast.ts";
+import type { Expr, TslAst, TslStatement } from "./ast.ts";
 import { coerceAst, isExprInput } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
 import type { TslExpr, TslIfHandle } from "./fluent-types.ts";
 import { createFluentExpr, tslExpr } from "./fluent.ts";
 import {
   defaultBuildContext,
+  extractExprDeps,
   hasActiveScope,
   hoistExprDependencies,
   nextLocalName,
@@ -194,6 +195,13 @@ export const tslOnObjectUpdate = (
 ): Readonly<{ kind: "on-object-update"; onUpdate: TslObjectUpdateCallback }> => {
   recordOnObjectUpdate(onUpdate);
   return { kind: "on-object-update", onUpdate };
+};
+
+export const tslInline = <TTag extends TslTypeTag>(expr: Expr<TTag>): TslExpr<TTag> => {
+  const { statements, onObjectUpdates } = extractExprDeps(expr);
+  recordStatements(statements ?? []);
+  recordObjectUpdates(onObjectUpdates ?? []);
+  return tslExpr(exprOf(expr.type, expr.ast));
 };
 
 const finalizeFnResult = (

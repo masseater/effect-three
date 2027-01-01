@@ -1,24 +1,15 @@
-import { Array as EffArray, Option, Record as EffRecord } from "effect";
+import { Array as EffArray, Option } from "effect";
 
-import { emitGlslToneAndSrgbChunk } from "#/output-color/index.ts";
-import type { MaterialDescriptor } from "#/types.ts";
-
-import {
-  boundNormalLines,
-  diffuseColorAlias,
-  emitMaterialShadingFunctions,
-  emitSurfaceLines,
-  opaqueAlphaLines,
-} from "./material-lit-lines.ts";
 import {
   emitSetupPosViewLines,
   emitVertexSlotLines,
+  glslTopDownHelpers,
   glslUserBindingHeader,
   syncMutatedVertLocals,
 } from "./material-shader-slots.ts";
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
 import { emitReferencedAliases } from "./material-tsl-aliases.ts";
-import { extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
+import { resolveStageHook } from "./material-tsl-hooks.ts";
 import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
   declareLocalsOnce,
@@ -28,7 +19,7 @@ import {
   glslVaryingDecls,
   glslVertVaryingAssignLines,
 } from "./material-tsl-stmts.ts";
-import { surfaceNormalLines } from "./shading-dialect.ts";
+import { surfaceFragment } from "./surface-blocks.ts";
 
 export {
   glslExtraVertInputs,
@@ -156,7 +147,7 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform float uAlphaTest;",
   "uniform float uHasAlbedoMap;",
   "uniform sampler2D uAlbedoMap;",
-  "uniform float uTopDown_uAlbedoMap;",
+  ...glslTopDownHelpers({ name: "uAlbedoMap", kind: "2d" }),
   "uniform vec3 uCameraPos;",
   "uniform float uNearPlane;",
   "uniform float uFarPlane;",
@@ -175,9 +166,20 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec4 uFilm;",
   "uniform vec4 uLobes;",
   "uniform sampler2D uDfgLut;",
+  ...glslTopDownHelpers({ name: "uDfgLut", kind: "2d" }),
   "uniform samplerCube uEnvMap;",
   "uniform vec4 uEnvironment;",
   "uniform mat4 uEnvRotation;",
+];
+
+const glslLightUniforms = (maxLights: number): readonly string[] => [
+  "struct LightUniforms {",
+  `  vec4 lightPosType[${String(maxLights)}];`,
+  `  vec4 lightColorInt[${String(maxLights)}];`,
+  `  vec4 lightDirDecay[${String(maxLights)}];`,
+  `  vec4 lightSpotParams[${String(maxLights)}];`,
+  "};",
+  "uniform LightUniforms uLights;",
 ];
 
 const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
@@ -187,11 +189,8 @@ const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     "precision highp sampler2DArray;",
     "precision highp sampler2DShadow;",
     ...glslVaryingDecls(ctx.resources.varyings, false),
+    ...glslLightUniforms(ctx.maxLights),
     ...GLSL_FRAG_BASE_UNIFORMS,
-    `uniform vec4 uLightPosType[${String(ctx.maxLights)}];`,
-    `uniform vec4 uLightColorInt[${String(ctx.maxLights)}];`,
-    `uniform vec4 uLightDirDecay[${String(ctx.maxLights)}];`,
-    `uniform vec4 uLightSpotParams[${String(ctx.maxLights)}];`,
     ...glslUserBindingHeader(ctx.resources, "fragment"),
     "layout(location = 0) out vec4 fragColor;",
   ];
@@ -201,76 +200,25 @@ const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
   return base;
 };
 
-const glslOutRgbLine = (premultiplied: boolean): string => {
-  if (premultiplied) {
-    return "  vec3 outRgb = finalRgb * outAlpha;";
+const glslReturnLines = (hasMrtNormal: boolean): readonly string[] => {
+  if (hasMrtNormal) {
+    return ["  fragColor = outColor;", "  fragNormal = outNormal;"];
   }
-  return "  vec3 outRgb = finalRgb;";
+  return ["  fragColor = outColor;"];
 };
-
-const buildGlslReturnLines = (ctx: FragCompileContext): readonly string[] => {
-  const lines: string[] = [
-    glslOutRgbLine(ctx.material.premultipliedAlpha),
-    "  fragColor = vec4(outRgb, outAlpha);",
-  ];
-  if (!ctx.hasMrtNormal) {
-    return lines;
-  }
-  const mrtHook = extractMrtNormalHook(ctx.material.hooks.mrtNode, "glsl");
-  if (Option.isSome(mrtHook)) {
-    return [...lines, ...mrtHook.value.statements, `  fragNormal = ${mrtHook.value.code};`];
-  }
-  return [...lines, "  fragNormal = vec4(normalize(vNormal) * 0.5 + vec3(0.5), 1.0);"];
-};
-
-const glslToneFinalLine = (material: MaterialDescriptor): string => {
-  if (!material.toneMapped) {
-    return "  vec3 finalRgb = litColor;";
-  }
-  return "  vec3 finalRgb = linearToSrgbVec(applyToneMap(litColor, uExposure));";
-};
-
-/** @hime5 effect-three.renderer.material-glsl-builder.albedo-preamble */
-const GLSL_FRAG_ALBEDO_PREAMBLE: readonly string[] = [
-  "  vec4 texSample = texture(uAlbedoMap, vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTopDown_uAlbedoMap)));",
-  "  vec3 texRgb = mix(vec3(1.0), texSample.rgb, uHasAlbedoMap);",
-  "  float texAlpha = mix(1.0, texSample.a, uHasAlbedoMap);",
-  "  float outAlpha = uOpacity * texAlpha;",
-  "  vec3 baseColor = uBaseColor * texRgb;",
-];
 
 export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   const hook = resolveStageHook(ctx.material.hooks.fragmentNode, "glsl", "fragment");
   if (Option.isSome(hook.fullOverride)) {
     return hook.fullOverride.value;
   }
-  const surface = emitSurfaceLines(ctx, "glsl");
-  const retLines = buildGlslReturnLines(ctx);
-  const corpus = EffArray.join(
-    EffArray.flatten([...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines]),
-    "\n",
-  );
   return EffArray.join(
     declareLocalsOnce([
       ...glslFragmentHeader(ctx),
-      ...emitMaterialShadingFunctions(ctx.material, "glsl"),
-      emitGlslToneAndSrgbChunk(ctx.toneMapping),
       "void main() {",
       ...glslFragAttrVaryingLocals(ctx.resources.varyings),
-      ...surfaceNormalLines(ctx.material, "glsl"),
-      ...emitReferencedAliases(corpus, "glsl", "fragment"),
-      ...boundNormalLines(ctx.material, "glsl", corpus),
-      ...GLSL_FRAG_ALBEDO_PREAMBLE,
-      ...surface.base,
-      "  if (uAlphaTest > 0.0 && outAlpha <= uAlphaTest) { discard; }",
-      ...opaqueAlphaLines(ctx.material),
-      ...diffuseColorAlias("glsl", corpus),
-      ...surface.lit,
-      ...surface.post,
-      ...hook.statements,
-      ...hook.inlineLines,
-      glslToneFinalLine(ctx.material),
-      ...retLines,
+      ...surfaceFragment(ctx, "glsl", hook.inlineLines).lines,
+      ...glslReturnLines(ctx.hasMrtNormal),
       "}",
     ]),
     "\n",
