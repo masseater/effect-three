@@ -25,13 +25,12 @@ export {
 export type { HeadlessCpuBuffers } from "./canvas-targets.ts";
 export { createRendererRuntimeState, currentTimestampMs } from "./renderer-runtime-state.ts";
 export type { RendererRuntimeState } from "./renderer-runtime-state.ts";
-export { normalizeCameraInput, readSceneFogNode } from "./scene-collect.ts";
+export { normalizeCameraInput } from "./scene-collect.ts";
 export {
   packSceneLights,
   resolveClearRgbaTuple,
   resolveDrawIndexRangeCount,
   resolvePrimitiveDivisor,
-  shouldRunShadowPass,
 } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
 export {
@@ -43,7 +42,7 @@ export {
 } from "./scene-utils.ts";
 export type { SceneDrawItem } from "./scene-utils.ts";
 export { makeBackendService, noopDispatchCompute } from "./service-shell.ts";
-export { collectShadowPassPlan } from "./shadow-pass.ts";
+export { planShadows } from "./shadow-pass.ts";
 export type { ShadowPassEntry } from "./shadow-pass.ts";
 export {
   buildHeadlessStoredTex,

@@ -3,6 +3,7 @@ import {
   createCustomPointLight,
   createDirectionalShadowCaster,
   directionalLight,
+  tslShadow,
 } from "@effect-three/shading/lights";
 import { standardMaterial } from "@effect-three/shading/materials";
 import { tslFloat, tslTexture, tslUniform, tslVec3 } from "@effect-three/tsl/tsl";
@@ -11,14 +12,12 @@ import type { Observation, Verdict } from "@tanstack/oracles";
 import { Option, Predicate, String as EffString } from "effect";
 import { parseWgsl, validate } from "naga-wasm";
 
-import { collectShadowPassPlan, createRendererRuntimeState } from "./backend-shared.ts";
 import { compileMaterialShaders } from "./material-shaders.ts";
-import {
-  collectCustomLightNodes,
-  resolveCombinedShadowNode,
-  resolveEffectiveShadowBias,
-} from "./shadow-light-hooks.ts";
+import { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 import { pipelineCacheKey } from "./webgpu-pipelines.ts";
+
+type TslHookInput = ReturnType<typeof collectCustomLightNodes>[number]["node"];
+type CompiledShaders = ReturnType<typeof compileMaterialShaders>;
 
 /** @hime5 effect-three.test.shadow-light-hooks.nums */
 const NUM = {
@@ -27,28 +26,13 @@ const NUM = {
   two: 2,
   size: 64,
   biasA: 0.0006,
-  biasB: 0.00012,
-  swellA: 0.24,
-  swellB: 0.08,
-  softA: 1.9,
-  softB: 2.1,
   reach: 130,
   half: 0.5,
 } as const;
 
 /** @hime5 effect-three.test.shadow-light-hooks.authority */
 const AUTHORITY =
-  "Multi-caster shadow plans, directional caster hooks (setupShadowCoord, setupShadowFilter, depthBiasLift, normalOffsetSwell, softness), and custom point light hooks (rangeNode, attenuationNode, setupLight) compile to naga-valid WGSL and produce distinct pipeline cache keys.";
-
-const makeTestState = (): ReturnType<typeof createRendererRuntimeState> =>
-  createRendererRuntimeState({
-    backend: "webgpu",
-    width: NUM.size,
-    height: NUM.size,
-    pixelRatio: NUM.one,
-    toneMapping: "none",
-    toneMappingExposure: NUM.one,
-  });
+  "Multi-caster shadow plans, directional caster hooks (setupShadowCoord, setupShadowFilter), and custom point light hooks (rangeNode, attenuationNode, setupLight) compile to naga-valid WGSL and produce distinct pipeline cache keys.";
 
 const validateWgsl = (source: string): boolean => {
   const mod = parseWgsl(source);
@@ -57,40 +41,18 @@ const validateWgsl = (source: string): boolean => {
   return true;
 };
 
+const compileWithShadow = (id: string, node: TslHookInput): CompiledShaders =>
+  compileMaterialShaders({
+    material: standardMaterial({ id }),
+    lightShadowNodes: [{ slot: NUM.zero, node }],
+  });
+
 const verifyMultiCasterComposition = (): boolean => {
-  const state = makeTestState();
-  const still = createDirectionalShadowCaster({
-    id: "sun-still",
-    mapSize: NUM.size,
-    depthBiasLift: NUM.biasA,
-    normalOffsetSwell: NUM.swellA,
-    softness: NUM.softA,
-  });
-  const live = createDirectionalShadowCaster({
-    id: "sun-live",
-    mapSize: NUM.size,
-    depthBiasLift: NUM.biasB,
-    normalOffsetSwell: NUM.swellB,
-    softness: NUM.softB,
-  });
-  const plan = collectShadowPassPlan([], [still, live], {
-    store: state.shadowTargets,
-    depthMode: "webgpu-zero-to-one",
-  });
-  const first = plan[NUM.zero];
-  const combined = resolveCombinedShadowNode(plan);
-  if (Predicate.isUndefined(first) || Option.isNone(combined)) {
-    return false;
-  }
-  const compiled = compileMaterialShaders({
-    material: standardMaterial({ id: "dual-shadow-mat" }),
-    hasShadowMap: true,
-    customShadowNode: combined.value,
-  });
+  const still = createDirectionalShadowCaster({ id: "sun-still", mapSize: NUM.size });
+  const live = createDirectionalShadowCaster({ id: "sun-live", mapSize: NUM.size });
+  const compiled = compileWithShadow("dual-shadow-mat", tslShadow(still).min(tslShadow(live)));
   return (
-    plan.length === NUM.two &&
-    resolveEffectiveShadowBias(first) === NUM.biasA &&
-    compiled.userTextures.length >= NUM.two &&
+    compiled.userTextures.length === NUM.two &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl)
   );
@@ -100,20 +62,14 @@ const buildHookedCaster = (): ReturnType<typeof createDirectionalShadowCaster> =
   createDirectionalShadowCaster({
     id: "hooked-sun",
     mapSize: NUM.size,
-    bias: NUM.biasA,
-    setupShadowCoord: () => tslVec3(NUM.half, NUM.half, NUM.half),
-    setupShadowFilter: ({ depthTexture, shadowCoord }) => {
-      if (Predicate.isObject(shadowCoord) && "ast" in shadowCoord && "type" in shadowCoord) {
-        const coord = tslVec3(NUM.half, NUM.half, NUM.half);
-        return tslTexture(depthTexture, coord.xy).compare(coord.zz);
-      }
-      return tslFloat(NUM.one);
-    },
+    setupShadowCoord: (shadowPosition) => tslVec3(shadowPosition.xyz.add(NUM.biasA)),
+    setupShadowFilter: ({ depthTexture, shadowCoord }) =>
+      tslTexture(depthTexture, shadowCoord.xy).compare(shadowCoord.zz),
   });
 
 const checkShadowKeyDifference = (
   mat: ReturnType<typeof standardMaterial>,
-  customShadowNode: NonNullable<Parameters<typeof compileMaterialShaders>[0]["customShadowNode"]>,
+  node: TslHookInput,
 ): boolean => {
   const baseReq = {
     material: mat,
@@ -121,29 +77,16 @@ const checkShadowKeyDifference = (
     colorFormat: "rgba8unorm" as const,
     layout: { key: "", extras: [] },
     topology: "triangle-list" as const,
-    hasShadowMap: true,
   };
-  return pipelineCacheKey(baseReq) !== pipelineCacheKey({ ...baseReq, customShadowNode });
+  const lightShadowNodes = [{ slot: NUM.zero, node }];
+  return pipelineCacheKey(baseReq) !== pipelineCacheKey({ ...baseReq, lightShadowNodes });
 };
 
 const verifyCustomCasterHooksAndKeys = (): boolean => {
-  const state = makeTestState();
-  const plan = collectShadowPassPlan([], [buildHookedCaster()], {
-    store: state.shadowTargets,
-    depthMode: "webgpu-zero-to-one",
-  });
-  const nodeOpt = resolveCombinedShadowNode(plan);
-  if (Option.isNone(nodeOpt)) {
-    return false;
-  }
-  const mat = standardMaterial({ id: "hooked-shadow-mat" });
-  const compiled = compileMaterialShaders({
-    material: mat,
-    hasShadowMap: true,
-    customShadowNode: nodeOpt.value,
-  });
+  const node = tslShadow(buildHookedCaster());
+  const compiled = compileWithShadow("hooked-shadow-mat", node);
   return (
-    checkShadowKeyDifference(mat, nodeOpt.value) &&
+    checkShadowKeyDifference(standardMaterial({ id: "hooked-shadow-mat" }), node) &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl)
   );
@@ -203,7 +146,7 @@ const checkObs = (
 oracleProperty({
   id: "effect-three.renderer.shadow-and-point-light-hooks",
   owns: [
-    "src/renderer/shadow-light-hooks.ts#resolveCombinedShadowNode",
+    "src/renderer/material-lit-lines.ts#emitMaterialLitFragment",
     "src/renderer/shadow-light-hooks.ts#collectCustomLightNodes",
   ],
   law: {

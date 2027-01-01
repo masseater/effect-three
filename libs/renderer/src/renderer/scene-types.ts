@@ -16,7 +16,6 @@ import type {
   RenderStats,
   RenderTargetHandle,
   RgbColor,
-  ShadowFilterKind,
   TextureInput,
   TextureRegionUpload,
   ToneMappingKind,
@@ -417,10 +416,7 @@ export interface GpuRendererService {
   readonly setToneMapping: (kind: ToneMappingKind, exposure?: number) => Effect.Effect<void>;
   readonly getToneMapping: Effect.Effect<ToneMappingKind>;
   readonly getToneMappingExposure: Effect.Effect<number>;
-  readonly setShadowMapEnabled: (
-    enabled: boolean,
-    filter?: ShadowFilterKind,
-  ) => Effect.Effect<void>;
+  readonly setShadowMapEnabled: (enabled: boolean) => Effect.Effect<void>;
   readonly getBackendInfo: Effect.Effect<BackendInfo>;
   readonly waitForGpuIdle: Effect.Effect<void>;
   readonly onDeviceLost: (handler: (info: DeviceLostInfo) => void) => Effect.Effect<() => void>;

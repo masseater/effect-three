@@ -11,7 +11,7 @@ import {
 } from "./material-shader-slots.ts";
 import type { FragCompileContext } from "./material-shader-slots.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
-import { emitCustomLightNodeLines, hasShaderIdent } from "./material-tsl-light-bindings.ts";
+import { emitLightNodeLines, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { emitLitBody } from "./shading-body.ts";
 import { shadingEmitter } from "./shading-dialect.ts";
 import { resolveShadingFeatures, usesDfgLut } from "./shading-features.ts";
@@ -19,13 +19,18 @@ import { emitShadingFunctions } from "./shading-functions.ts";
 
 export { surfaceNormalLines } from "./shading-dialect.ts";
 
+const scaleAttenuation = (code: string): string => `atten = atten * max(0.0, ${code});`;
+
+const scaleShadow = (code: string): string => `lightShadow = lightShadow * ${code};`;
+
 const emitMaterialLitLines = (ctx: FragCompileContext, dialect: ShaderDialect): readonly string[] =>
   emitLitBody(shadingEmitter(dialect), {
     features: resolveShadingFeatures(ctx.material),
     maxLights: ctx.maxLights,
     overrides: emitSurfaceOverrides(ctx.material, dialect),
     custom: customLightingLines(shadingEmitter(dialect), ctx.material),
-    customLights: emitCustomLightNodeLines(ctx.customLightNodes, dialect),
+    customLights: emitLightNodeLines(ctx.customLightNodes, dialect, scaleAttenuation),
+    lightShadows: emitLightNodeLines(ctx.lightShadowNodes, dialect, scaleShadow),
   });
 
 const shadedNormalLines = (

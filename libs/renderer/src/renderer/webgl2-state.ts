@@ -5,7 +5,6 @@ import { Option, Predicate } from "effect";
 import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
 import type { PackedLights } from "./scene-utils.ts";
-import type { ShadowPassEntry } from "./shadow-pass.ts";
 import {
   resolveGlBlendEquation,
   resolveGlBlendFactor,
@@ -15,7 +14,6 @@ import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
 import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
 import { dfgLutTexture, packLayerUniforms } from "./webgpu-pack.ts";
 
-export { resolveGlDepthFunc } from "./texture-formats.ts";
 export {
   bindGlUserTextures,
   bindGlUserUniforms,
@@ -25,9 +23,6 @@ export { GL_NULL } from "./webgl2-textures.ts";
 
 /** @hime5 effect-three.renderer.webgl2-state.dfg-unit */
 const DFG_TEXTURE_UNIT = FIFTEEN;
-
-/** @hime5 effect-three.renderer.webgl2-state.shadow-bias */
-const DEFAULT_SHADOW_BIAS = 0.002;
 
 /** @hime5 effect-three.renderer.webgl2-state.clip-gpu-to-gl */
 const CLIP_GPU_TO_GL: Mat4 = [
@@ -59,16 +54,6 @@ interface GlDrawUniformInput {
   readonly exposure: number;
   readonly hasAlbedoMap: number;
   readonly resolution?: readonly [number, number];
-}
-
-/** @hime5 effect-three.renderer.webgl2-state.active-shadow */
-export interface ActiveGlShadow {
-  readonly depthTexture: WebGLTexture;
-  readonly lightShadowMatrix: Mat4;
-  readonly compareFunc: number;
-  readonly mapWidth: number;
-  readonly mapHeight: number;
-  readonly bias?: number;
 }
 
 const applySideState = (
@@ -255,13 +240,6 @@ const computeGlProj = (camera: CameraState): Mat4 => {
 export const computeGlViewProj = (camera: CameraState): Mat4 =>
   mat4Multiply(computeGlProj(camera), camera.viewMatrix);
 
-export const toGlShadowMatrix = (entry: ShadowPassEntry): Mat4 => {
-  if (entry.shadowCamera.depthMode === "webgpu-zero-to-one") {
-    return mat4Multiply(CLIP_GPU_TO_GL, entry.lightShadowMatrix);
-  }
-  return entry.lightShadowMatrix;
-};
-
 export const bindGlTransformUniforms = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
@@ -388,7 +366,6 @@ export const bindGlShadowCameraUniforms = (
   program: WebGLProgram,
   spec: Readonly<{
     modelMatrix: Mat4;
-    lightMatrix: Mat4;
     camera: CameraState;
     width: number;
     height: number;
@@ -396,7 +373,7 @@ export const bindGlShadowCameraUniforms = (
 ): void => {
   bindGlTransformUniforms(gl, program, {
     modelMatrix: spec.modelMatrix,
-    viewProjMatrix: spec.lightMatrix,
+    viewProjMatrix: computeGlViewProj(spec.camera),
     viewMatrix: spec.camera.viewMatrix,
     projMatrix: computeGlProj(spec.camera),
     cameraWorldMatrix: spec.camera.worldMatrix,
@@ -433,26 +410,6 @@ export const bindGlLightUniforms = (
       gl.uniform4fv(loc, values);
     });
   }
-};
-
-export const bindGlShadowUniforms = (
-  gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  shadowOpt: Option.Option<ActiveGlShadow>,
-): void => {
-  if (Option.isNone(shadowOpt)) {
-    return;
-  }
-  const shadow = shadowOpt.value;
-  gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, shadow.depthTexture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, shadow.compareFunc);
-  withUniformLoc(gl, { program, name: "uShadowMap" }, (loc) => {
-    gl.uniform1i(loc, ONE);
-  });
-  setUniformMat4(gl, program, { name: "uLightShadowMatrix", matrix: shadow.lightShadowMatrix });
-  setUniform1f(gl, program, { name: "uShadowBias", value: shadow.bias ?? DEFAULT_SHADOW_BIAS });
 };
 
 export const applyGlViewportRect = (

@@ -1,4 +1,4 @@
-import { createDirectionalShadowCaster } from "@effect-three/shading/lights";
+import { createDirectionalShadowCaster, tslShadow } from "@effect-three/shading/lights";
 import {
   createMeshStandardNodeMaterial,
   createNodeMaterial,
@@ -58,7 +58,7 @@ const NUM = {
   five: 5,
   eight: 8,
   ten: 10,
-  fourteen: 14,
+  twelve: 12,
   sixteen: 16,
   half: 0.5,
   quarter: 0.25,
@@ -252,13 +252,14 @@ const buildFullyHookedMaterial = (): ReturnType<typeof createNodeMaterial> => {
 const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
   const layout = extractVertexLayoutSchema(buildGeometryWithExtraAttrs());
   const mat = buildFullyHookedMaterial();
+  const sun = createDirectionalShadowCaster({ id: "hooked-sun" });
   const compiled = compileMaterialShaders({
     material: mat,
     toneMapping: mode,
     vertexLayout: layout,
     mrtAttachmentCount: NUM.two,
     hasInstanceMatrix: true,
-    hasShadowMap: true,
+    lightShadowNodes: [{ slot: NUM.zero, node: tslShadow(sun) }],
     sceneFogNode: tslVec3(NUM.quarter, NUM.quarter, NUM.quarter),
   });
   const shadow = compileShadowMaterialShaders(mat.toDescriptor(), layout.extras, "webgpu");
@@ -270,8 +271,8 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
     EffString.includes("uProjMatrix * vec4(_viewPos, 1.0)")(compiled.vertexGlsl) &&
     EffString.includes("aInstMat0")(compiled.vertexWgsl) &&
     EffString.includes("aInstMat0")(compiled.shadowVertexWgsl) &&
-    EffString.includes("uShadowMap")(compiled.fragmentWgsl) &&
-    EffString.includes("uShadowMap")(compiled.fragmentGlsl)
+    EffString.includes("textureSampleCompareLevel(")(compiled.fragmentWgsl) &&
+    EffString.includes("sampler2DShadow")(compiled.fragmentGlsl)
   );
 };
 
@@ -386,8 +387,7 @@ const verifyHookKeysAndExports = (): boolean => {
     id: "sun",
     mapSize: { width: NUM.sizeSmall, height: NUM.sizeSmall },
   });
-  const gpuMat = computeLightShadowMatrix(caster, "webgpu-zero-to-one");
-  const glMat = computeLightShadowMatrix(caster, "webgl-neg-one-to-one");
+  const shadowMatrix = computeLightShadowMatrix(caster);
   const canvasTarget = createCanvasTarget(
     { width: NUM.sizeSmall, height: NUM.sizeSmall, getContext: () => Option.none() },
     { width: NUM.sizeSmall, height: NUM.sizeSmall, pixelRatio: NUM.one },
@@ -395,7 +395,7 @@ const verifyHookKeysAndExports = (): boolean => {
   const prewarm = createPrewarmController();
   return (
     verifyDistinctSetupKeys() &&
-    (gpuMat[NUM.ten] !== glMat[NUM.ten] || gpuMat[NUM.fourteen] !== glMat[NUM.fourteen]) &&
+    Math.abs(shadowMatrix[NUM.twelve] - NUM.half) < NUM.eps &&
     canvasTarget.width === NUM.sizeSmall &&
     !prewarm.isPrewarming()
   );

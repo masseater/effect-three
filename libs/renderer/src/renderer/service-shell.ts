@@ -253,9 +253,9 @@ const buildTelemetryControls = (
     }),
   getToneMapping: Effect.sync(() => ops.state.getToneMapping()),
   getToneMappingExposure: Effect.sync(() => ops.state.getToneMappingExposure()),
-  setShadowMapEnabled: (enabled, filter) =>
+  setShadowMapEnabled: (enabled) =>
     Effect.sync(() => {
-      ops.state.setShadowMapEnabled(enabled, filter);
+      ops.state.setShadowMapEnabled(enabled);
     }),
   ...buildBackendQueries(ops),
   ...buildProfiler(ops),

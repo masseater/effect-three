@@ -1,59 +1,28 @@
-import { FIVE, HALF, ONE, ZERO } from "@effect-three/core/numbers";
-import { Predicate } from "effect";
+import { EIGHT, ONE, ZERO } from "@effect-three/core/numbers";
 
 import type {
-  DepthCompareMode,
   LightDescriptor,
-  MaterialSetupContext,
   MutableRgbColor,
   MutableVec3,
+  ReadonlyShadowFrustumBounds,
   RgbColor,
   ShadowFilterKind,
+  ShadowFrustumBounds,
+  ShadowMapSize,
   TextureFormat,
   TslHookInput,
   Vec3,
 } from "#/types.ts";
 
-import { directionalLight, shadowConfig } from "./descriptors.ts";
-
-/** @hime5 effect-three.lights.handles.default-map-size */
-const DEFAULT_MAP_SIZE = 512;
-
-/** @hime5 effect-three.lights.handles.default-shadow-far */
-const DEFAULT_SHADOW_FAR = 500;
-
-/** @hime5 effect-three.lights.handles.shadow-frustum-bounds */
-export interface ShadowFrustumBounds {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-  nearPlane: number;
-  farPlane: number;
-}
-
-export type ReadonlyShadowFrustumBounds = Readonly<ShadowFrustumBounds>;
-
-/** @hime5 effect-three.lights.handles.shadow-map-size */
-export interface ShadowMapSize {
-  width: number;
-  height: number;
-}
-
-export type ReadonlyShadowMapSize = Readonly<ShadowMapSize>;
-
-/** @hime5 effect-three.lights.handles.shadow-filter-context */
-export interface ShadowFilterContext {
-  readonly shadowCoord: TslHookInput;
-  readonly depthTexture?: unknown;
-  readonly setupContext?: MaterialSetupContext;
-}
-
-/** @hime5 effect-three.lights.handles.shadow-coord-hook */
-export type ShadowCoordHook = (context?: MaterialSetupContext) => TslHookInput;
-
-/** @hime5 effect-three.lights.handles.shadow-filter-hook */
-export type ShadowFilterHook = (context: ShadowFilterContext) => TslHookInput;
+import {
+  directionalLight,
+  resolveShadowFrustum,
+  resolveShadowMapSize,
+  shadowConfig,
+} from "./descriptors.ts";
+import { createShadowMap } from "./shadow-map.ts";
+import type { ShadowMap } from "./shadow-map.ts";
+import type { ShadowCoordHook, ShadowFilterHook } from "./shadow-node.ts";
 
 /** @hime5 effect-three.lights.handles.caster-options */
 export interface DirectionalShadowCasterOptions {
@@ -65,16 +34,14 @@ export interface DirectionalShadowCasterOptions {
   readonly target?: Vec3;
   readonly layer?: number;
   readonly frustum?: Readonly<Partial<ReadonlyShadowFrustumBounds>>;
-  readonly mapSize?: number | Readonly<Partial<ReadonlyShadowMapSize>>;
+  readonly mapSize?: number | Partial<ShadowMapSize>;
   readonly filter?: ShadowFilterKind;
   readonly bias?: number;
   readonly normalBias?: number;
   readonly radius?: number;
-  readonly depthBiasLift?: number;
-  readonly normalOffsetSwell?: number;
-  readonly softness?: number;
+  readonly shadowIntensity?: number;
+  readonly blurSamples?: number;
   readonly depthFormat?: TextureFormat;
-  readonly compareFunction?: DepthCompareMode;
   readonly shadowNode?: TslHookInput | undefined;
   readonly setupShadowCoord?: ShadowCoordHook | undefined;
   readonly setupShadowFilter?: ShadowFilterHook | undefined;
@@ -94,15 +61,14 @@ export interface DirectionalShadowCasterHandle {
   layer: number;
   readonly frustum: ShadowFrustumBounds;
   readonly mapSize: ShadowMapSize;
+  readonly shadowMap: ShadowMap;
   filter: ShadowFilterKind;
   bias: number;
   normalBias: number;
   radius: number;
-  depthBiasLift: number;
-  normalOffsetSwell: number;
-  softness: number;
+  shadowIntensity: number;
+  blurSamples: number;
   depthFormat: TextureFormat;
-  compareFunction: DepthCompareMode;
   shadowNode: TslHookInput | undefined;
   setupShadowCoord: ShadowCoordHook | undefined;
   setupShadowFilter: ShadowFilterHook | undefined;
@@ -131,72 +97,7 @@ export const cloneColor = (source: RgbColor): MutableRgbColor => ({
   blue: source.blue,
 });
 
-const clampSize = (val: number): number => Math.max(ONE, Math.trunc(val));
-
 const clampLayer = (val: number): number => Math.max(ZERO, Math.trunc(val));
-
-const resolveMapSize = (
-  input: number | Readonly<Partial<ReadonlyShadowMapSize>> | undefined,
-): ShadowMapSize => {
-  if (Predicate.isNumber(input)) {
-    const dim = clampSize(input);
-    return { width: dim, height: dim };
-  }
-  const spec = input ?? {};
-  return {
-    width: clampSize(spec.width ?? DEFAULT_MAP_SIZE),
-    height: clampSize(spec.height ?? spec.width ?? DEFAULT_MAP_SIZE),
-  };
-};
-
-const resolveFrustum = (
-  input: Readonly<Partial<ReadonlyShadowFrustumBounds>> | undefined,
-): ShadowFrustumBounds => {
-  const spec = input ?? {};
-  return {
-    minX: spec.minX ?? -FIVE,
-    maxX: spec.maxX ?? FIVE,
-    minY: spec.minY ?? -FIVE,
-    maxY: spec.maxY ?? FIVE,
-    nearPlane: spec.nearPlane ?? HALF,
-    farPlane: spec.farPlane ?? DEFAULT_SHADOW_FAR,
-  };
-};
-
-const hasCustomShadowHooks = (
-  spec: Readonly<{
-    shadowNode?: TslHookInput | undefined;
-    setupShadowCoord?: ShadowCoordHook | undefined;
-    setupShadowFilter?: ShadowFilterHook | undefined;
-  }>,
-): boolean =>
-  Predicate.isNotUndefined(spec.shadowNode) ||
-  Predicate.isNotUndefined(spec.setupShadowCoord) ||
-  Predicate.isNotUndefined(spec.setupShadowFilter);
-
-const pickNonZero = (primary: number, fallback: number): number => {
-  if (primary !== ZERO) {
-    return primary;
-  }
-  return fallback;
-};
-
-const pickPositive = (primary: number, fallback: number): number => {
-  if (primary > ZERO) {
-    return primary;
-  }
-  return fallback;
-};
-
-const resolveDefaultFilter = (options: DirectionalShadowCasterOptions): ShadowFilterKind => {
-  if (Predicate.isNotUndefined(options.filter)) {
-    return options.filter;
-  }
-  if (hasCustomShadowHooks(options)) {
-    return "custom";
-  }
-  return "pcf-soft";
-};
 
 class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public id: string;
@@ -207,22 +108,21 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public position: MutableVec3;
   public target: MutableVec3;
   public readonly frustum: ShadowFrustumBounds;
-  public readonly mapSize: ShadowMapSize;
-  public filter: ShadowFilterKind = "pcf-soft";
+  public readonly shadowMap: ShadowMap;
+  public filter: ShadowFilterKind = "pcf";
   public bias = ZERO;
   public normalBias = ZERO;
   public radius = ONE;
-  public depthBiasLift = ZERO;
-  public normalOffsetSwell = ZERO;
-  public softness = ZERO;
-  public depthFormat: TextureFormat = "depth16unorm";
-  public compareFunction: DepthCompareMode = "less-equal";
+  public shadowIntensity = ONE;
+  public blurSamples = EIGHT;
+  public depthFormat: TextureFormat = "depth24plus";
   public shadowNode: TslHookInput | undefined;
   public setupShadowCoord: ShadowCoordHook | undefined;
   public setupShadowFilter: ShadowFilterHook | undefined;
   public autoUpdate = true;
 
-  #layer: number;
+  #mapSize: ShadowMapSize;
+  #layer: number = ZERO;
   #needsUpdate = true;
   #version = ZERO;
   #disposed = false;
@@ -234,38 +134,34 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
     this.intensity = options.intensity ?? ONE;
     this.position = cloneVec3(options.position ?? { x: ZERO, y: ONE, zz: ZERO });
     this.target = cloneVec3(options.target ?? { x: ZERO, y: ZERO, zz: ZERO });
-    this.frustum = resolveFrustum(options.frustum);
-    this.mapSize = resolveMapSize(options.mapSize);
-    this.#layer = clampLayer(options.layer ?? ZERO);
+    this.frustum = resolveShadowFrustum(options.frustum);
+    this.#mapSize = resolveShadowMapSize(options.mapSize);
+    this.shadowMap = createShadowMap(this.id);
     this.#applyShadowTuning(options);
   }
 
   #applyShadowTuning(options: DirectionalShadowCasterOptions): void {
-    this.filter = resolveDefaultFilter(options);
+    this.#layer = clampLayer(options.layer ?? ZERO);
+    this.filter = options.filter ?? "pcf";
     this.bias = options.bias ?? ZERO;
     this.normalBias = options.normalBias ?? ZERO;
     this.radius = options.radius ?? ONE;
-    this.depthBiasLift = options.depthBiasLift ?? ZERO;
-    this.normalOffsetSwell = options.normalOffsetSwell ?? ZERO;
-    this.softness = options.softness ?? ZERO;
+    this.shadowIntensity = options.shadowIntensity ?? ONE;
+    this.blurSamples = options.blurSamples ?? EIGHT;
     this.#applyShadowHooks(options);
   }
 
   #applyShadowHooks(options: DirectionalShadowCasterOptions): void {
     this.#needsUpdate = options.needsUpdate ?? true;
-    this.depthFormat = options.depthFormat ?? "depth16unorm";
-    this.compareFunction = options.compareFunction ?? "less-equal";
+    this.depthFormat = options.depthFormat ?? "depth24plus";
     this.autoUpdate = options.autoUpdate ?? true;
     this.shadowNode = options.shadowNode;
     this.setupShadowCoord = options.setupShadowCoord;
     this.setupShadowFilter = options.setupShadowFilter;
   }
 
-  #effectiveFilter(): ShadowFilterKind {
-    if (hasCustomShadowHooks(this)) {
-      return "custom";
-    }
-    return this.filter;
+  public get mapSize(): ShadowMapSize {
+    return this.#mapSize;
   }
 
   public get layer(): number {
@@ -315,8 +211,7 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   }
 
   public setMapSize(width: number, height?: number): void {
-    this.mapSize.width = clampSize(width);
-    this.mapSize.height = clampSize(height ?? width);
+    this.#mapSize = resolveShadowMapSize({ width, height: height ?? width });
     this.needsUpdate = true;
   }
 
@@ -334,16 +229,14 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
       target: cloneVec3(this.target),
       layer: this.#layer,
       frustum: { ...this.frustum },
-      mapSize: { ...this.mapSize },
+      mapSize: this.#mapSize,
       filter: this.filter,
       bias: this.bias,
       normalBias: this.normalBias,
       radius: this.radius,
-      depthBiasLift: this.depthBiasLift,
-      normalOffsetSwell: this.normalOffsetSwell,
-      softness: this.softness,
+      shadowIntensity: this.shadowIntensity,
+      blurSamples: this.blurSamples,
       depthFormat: this.depthFormat,
-      compareFunction: this.compareFunction,
       shadowNode: this.shadowNode,
       setupShadowCoord: this.setupShadowCoord,
       setupShadowFilter: this.setupShadowFilter,
@@ -355,6 +248,7 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
 
   public dispose(): void {
     this.#disposed = true;
+    this.shadowMap.depthTexture.dispose();
   }
 
   public toDescriptor(): LightDescriptor {
@@ -366,13 +260,16 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
       target: cloneVec3(this.target),
       shadow: shadowConfig({
         enabled: this.castShadow,
-        filter: this.#effectiveFilter(),
-        mapSize: this.mapSize.width,
-        bias: pickNonZero(this.bias, this.depthBiasLift),
-        normalBias: pickNonZero(this.normalBias, this.normalOffsetSwell),
-        radius: pickPositive(this.softness, this.radius),
-        near: this.frustum.nearPlane,
-        far: this.frustum.farPlane,
+        filter: this.filter,
+        mapSize: this.#mapSize,
+        depthFormat: this.depthFormat,
+        bias: this.bias,
+        normalBias: this.normalBias,
+        radius: this.radius,
+        intensity: this.shadowIntensity,
+        blurSamples: this.blurSamples,
+        frustum: { ...this.frustum },
+        layer: this.#layer,
         shadowNode: this.shadowNode,
       }),
     });

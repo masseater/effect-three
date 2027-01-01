@@ -1,22 +1,21 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIVE, HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3 } from "@effect-three/math/math";
-import { Option } from "effect";
+import { Option, Predicate } from "effect";
 
 import type {
   FogDescriptor,
   LightDescriptor,
   LightKind,
+  ReadonlyShadowFrustumBounds,
   RgbColor,
   ShadowConfig,
-  ShadowFilterKind,
+  ShadowFrustumBounds,
+  ShadowMapSize,
   TslHookInput,
 } from "#/types.ts";
 
 /** @hime5 effect-three.lights.descriptors.default-map-size */
 const DEFAULT_SHADOW_MAP_SIZE = 512;
-
-/** @hime5 effect-three.lights.descriptors.default-shadow-near */
-const DEFAULT_SHADOW_NEAR = 0.5;
 
 /** @hime5 effect-three.lights.descriptors.default-shadow-far */
 const DEFAULT_SHADOW_FAR = 500;
@@ -57,33 +56,59 @@ const makeZeroSh = (): readonly number[] => {
 /** @hime5 effect-three.lights.descriptors.zero-sh */
 const ZERO_SH: readonly number[] = makeZeroSh();
 
-export const shadowConfig = (
-  options: Readonly<
-    Partial<{
-      enabled: boolean;
-      filter: ShadowFilterKind;
-      mapSize: number;
-      bias: number;
-      normalBias: number;
-      radius: number;
-      near: number;
-      far: number;
-      cascadeCount: number;
-      customTag: string;
-      shadowNode: TslHookInput | undefined;
-    }>
-  > = {},
-): ShadowConfig => ({
-  enabled: options.enabled ?? false,
-  filter: options.filter ?? "pcf-soft",
-  mapSize: Math.max(ONE, Math.trunc(options.mapSize ?? DEFAULT_SHADOW_MAP_SIZE)),
-  bias: options.bias ?? ZERO,
-  normalBias: options.normalBias ?? ZERO,
-  radius: options.radius ?? ONE,
-  near: options.near ?? DEFAULT_SHADOW_NEAR,
-  far: options.far ?? DEFAULT_SHADOW_FAR,
-  cascadeCount: Math.max(ONE, Math.trunc(options.cascadeCount ?? DEFAULT_CASCADES)),
-  customTag: Option.fromUndefinedOr(options.customTag),
+export const resolveShadowMapSize = (
+  input: number | Partial<ShadowMapSize> = {},
+): ShadowMapSize => {
+  if (Predicate.isNumber(input)) {
+    return resolveShadowMapSize({ width: input });
+  }
+  const width = input.width ?? DEFAULT_SHADOW_MAP_SIZE;
+  return {
+    width: Math.max(ONE, Math.trunc(width)),
+    height: Math.max(ONE, Math.trunc(input.height ?? width)),
+  };
+};
+
+export const resolveShadowFrustum = (
+  bounds: Partial<ReadonlyShadowFrustumBounds> = {},
+): ShadowFrustumBounds => ({
+  minX: bounds.minX ?? -FIVE,
+  maxX: bounds.maxX ?? FIVE,
+  minY: bounds.minY ?? -FIVE,
+  maxY: bounds.maxY ?? FIVE,
+  nearPlane: bounds.nearPlane ?? HALF,
+  farPlane: bounds.farPlane ?? DEFAULT_SHADOW_FAR,
+});
+
+/** @hime5 effect-three.lights.descriptors.shadow-options */
+export interface ShadowConfigOptions extends Partial<
+  Omit<ShadowConfig, "mapSize" | "frustum" | "shadowNode">
+> {
+  readonly mapSize?: number | Partial<ShadowMapSize>;
+  readonly frustum?: Partial<ReadonlyShadowFrustumBounds>;
+  readonly shadowNode?: TslHookInput | undefined;
+}
+
+/** @hime5 effect-three.lights.descriptors.shadow-defaults */
+const SHADOW_DEFAULTS = {
+  enabled: false,
+  filter: "pcf",
+  depthFormat: "depth24plus",
+  bias: 0,
+  normalBias: 0,
+  radius: 1,
+  intensity: 1,
+  blurSamples: 8,
+  focus: 1,
+  aspect: 1,
+  layer: 0,
+} as const;
+
+export const shadowConfig = (options: ShadowConfigOptions = {}): ShadowConfig => ({
+  ...SHADOW_DEFAULTS,
+  ...options,
+  mapSize: resolveShadowMapSize(options.mapSize),
+  frustum: resolveShadowFrustum(options.frustum),
   shadowNode: Option.fromUndefinedOr(options.shadowNode),
 });
 

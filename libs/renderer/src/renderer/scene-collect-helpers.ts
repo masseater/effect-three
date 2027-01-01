@@ -245,6 +245,7 @@ export interface SceneDrawItem {
   readonly topology: DrawPrimitiveTopology;
   readonly renderOrder: number;
   readonly castShadow: boolean;
+  readonly receiveShadow: boolean;
   readonly sourceObject?: unknown;
 }
 
@@ -264,6 +265,7 @@ export interface MutableNodeProbe {
   readonly layers?: unknown;
   readonly renderOrder?: unknown;
   readonly castShadow?: unknown;
+  readonly receiveShadow?: unknown;
   readonly matrixWorld?: unknown;
   readonly geometry?: unknown;
   readonly material?: unknown;

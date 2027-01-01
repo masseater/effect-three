@@ -471,7 +471,6 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uHemiDir: vec4<f32>,",
   "  uResolution: vec4<f32>,",
   "  uViewMatrix: mat4x4<f32>,",
-  "  uLightShadowMatrix: mat4x4<f32>,",
   "  uProjMatrix: mat4x4<f32>,",
   "  uCameraWorldMatrix: mat4x4<f32>,",
   "  uSpecular: vec4<f32>,",
@@ -480,28 +479,3 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uLobes: vec4<f32>,",
   "}",
 ];
-
-/** @hime5 effect-three.renderer.material-wgsl.shadow-helper */
-export const WGSL_SHADOW_HELPER: readonly string[] = [
-  "@group(0) @binding(5) var uShadowMap: texture_depth_2d;",
-  "@group(0) @binding(6) var uShadowSampler: sampler_comparison;",
-  "fn sampleShadowFactor(worldPos: vec3<f32>) -> f32 {",
-  "  let clipPos = uMaterial.uLightShadowMatrix * vec4<f32>(worldPos, 1.0);",
-  "  let ndc = clipPos.xyz / max(clipPos.w, 1e-6);",
-  "  let suv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);",
-  "  let bias = select(uMaterial.uHemiDir.w, 0.002, uMaterial.uHemiDir.w <= 0.0);",
-  "  let cmpDepth = clamp(ndc.z - bias, 0.0, 1.0);",
-  "  let raw = textureSampleCompareLevel(uShadowMap, uShadowSampler, clamp(suv, vec2<f32>(0.0), vec2<f32>(1.0)), cmpDepth);",
-  "  let inBounds = suv.x >= 0.0 && suv.x <= 1.0 && suv.y >= 0.0 && suv.y <= 1.0 && ndc.z >= 0.0 && ndc.z <= 1.0;",
-  "  return select(1.0, raw, inBounds);",
-  "}",
-];
-
-export const assembleFragCorpus = (
-  blocks: readonly (readonly string[])[],
-  makeShadowLines: (baseCorpus: string) => readonly string[],
-): Readonly<{ shadowLines: readonly string[]; corpus: string }> => {
-  const baseCorpus = EffArray.join(EffArray.flatten(blocks), "\n");
-  const shadowLines = makeShadowLines(baseCorpus);
-  return { shadowLines, corpus: `${baseCorpus}\n${EffArray.join(shadowLines, "\n")}` };
-};

@@ -33,7 +33,7 @@ import type {
 import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
-  serializeShadowNodeKey,
+  shadowSideOf,
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -56,11 +56,10 @@ export interface GpuPipelineRequest {
   readonly topology: DrawPrimitiveTopology;
   readonly attachments?: readonly MrtAttachmentSpec[];
   readonly sceneFogNode?: TslHookInput;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
   readonly prewarm?: PrewarmController;
   readonly hasInstanceMatrix?: boolean;
-  readonly hasShadowMap?: boolean;
   readonly fullscreenQuad?: boolean;
   readonly hasDepth?: boolean;
   readonly depthFormat?: WebGpuTextureFormat;
@@ -81,7 +80,6 @@ export interface CachedGpuPipeline {
   readonly userUniforms: CompiledMaterialShaders["userUniforms"];
   readonly userTextures: CompiledMaterialShaders["userTextures"];
   readonly hasDrawBinding: boolean;
-  readonly hasShadowBinding: boolean;
   readonly hasDfgBinding: boolean;
   readonly hasGroup0: boolean;
   readonly hasGroup1: boolean;
@@ -252,10 +250,9 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       req.layout.key,
       serializeMrt(req.attachments),
       computeMaterialHooksKey(material),
-      serializeShadowNodeKey(req.customShadowNode),
+      serializeCustomLightNodesKey(req.lightShadowNodes),
       serializeCustomLightNodesKey(req.customLightNodes),
       String(req.hasInstanceMatrix === true),
-      String(req.hasShadowMap === true),
       String(req.fullscreenQuad === true),
       String(req.hasDepth !== false),
       req.depthFormat ?? "",
@@ -275,8 +272,8 @@ const attachOptionalShaderHooks = (
   if (Predicate.isNotUndefined(req.sceneFogNode)) {
     out = { ...out, sceneFogNode: req.sceneFogNode };
   }
-  if (Predicate.isNotUndefined(req.customShadowNode)) {
-    out = { ...out, customShadowNode: req.customShadowNode };
+  if (Predicate.isNotUndefined(req.lightShadowNodes)) {
+    out = { ...out, lightShadowNodes: req.lightShadowNodes };
   }
   if (Predicate.isNotUndefined(req.customLightNodes) && req.customLightNodes.length > ZERO) {
     out = { ...out, customLightNodes: req.customLightNodes };
@@ -297,7 +294,6 @@ const buildShaderSpecForGpu = (req: GpuPipelineRequest): MaterialShaderSpec => {
       mrtAttachmentCount: mrtCount,
       coordinateSystem: "webgpu",
       hasInstanceMatrix: req.hasInstanceMatrix === true,
-      hasShadowMap: req.hasShadowMap === true,
       fullscreenQuad: req.fullscreenQuad === true,
     },
     req,
@@ -341,7 +337,6 @@ const makeCachedPipeEntry = (
     userUniforms: compiled.userUniforms,
     userTextures: compiled.userTextures,
     hasDrawBinding: EffString.includes("@group(0) @binding(0)")(wgsl),
-    hasShadowBinding: EffString.includes("@group(0) @binding(5)")(wgsl),
     hasDfgBinding: EffString.includes("@group(0) @binding(7)")(wgsl),
     hasGroup0: EffString.includes("@group(0)")(wgsl),
     hasGroup1: hasUser && EffString.includes("@group(1)")(wgsl),
@@ -427,7 +422,7 @@ export const compileShadowGpuPipeline = (
     fragModule: device.createShaderModule({ code: compiled.shadowFragmentWgsl }),
     vertexBuffers: buildMeshVertexBuffers(req.layout, hasInst),
     targets: [],
-    cullMode: gpuCullMode(req.material.side, "triangle-list"),
+    cullMode: gpuCullMode(shadowSideOf(req.material.side), "triangle-list"),
     depthWriteEnabled: true,
     depthCompare: "less-equal",
     depthFormat: req.depthFormat,

@@ -58,7 +58,6 @@ export {
   tslUnpackRGBToNormal,
   tslUv,
   tslViewportDepthTexture,
-  tslShadowFactor,
   tslToneMappingExposure,
   tslUnshadowedLightColor,
   tslViewportLinearDepth,

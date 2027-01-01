@@ -202,20 +202,41 @@ export type MaterialKind =
   | "node";
 
 /** @hime5 effect-three.types.shadow-filter */
-export type ShadowFilterKind = "basic" | "pcf" | "pcf-soft" | "vsm" | "csm" | "contact" | "custom";
+export type ShadowFilterKind = "basic" | "pcf" | "vsm";
+
+/** @hime5 effect-three.types.shadow-frustum-bounds */
+export interface ShadowFrustumBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  nearPlane: number;
+  farPlane: number;
+}
+
+export type ReadonlyShadowFrustumBounds = Readonly<ShadowFrustumBounds>;
+
+/** @hime5 effect-three.types.shadow-map-size */
+export interface ShadowMapSize {
+  readonly width: number;
+  readonly height: number;
+}
 
 /** @hime5 effect-three.types.shadow-config */
 export interface ShadowConfig {
   readonly enabled: boolean;
   readonly filter: ShadowFilterKind;
-  readonly mapSize: number;
+  readonly mapSize: ShadowMapSize;
+  readonly depthFormat: TextureFormat;
   readonly bias: number;
   readonly normalBias: number;
   readonly radius: number;
-  readonly near: number;
-  readonly far: number;
-  readonly cascadeCount: number;
-  readonly customTag: Option.Option<string>;
+  readonly intensity: number;
+  readonly blurSamples: number;
+  readonly frustum: ReadonlyShadowFrustumBounds;
+  readonly focus: number;
+  readonly aspect: number;
+  readonly layer: number;
   readonly shadowNode: Option.Option<TslHookInput>;
 }
 

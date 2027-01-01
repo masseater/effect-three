@@ -16,11 +16,10 @@ import {
   syncMutatedVertLocals,
 } from "./material-shader-slots.ts";
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
-import { emitReferencedAliases, hasShaderIdent } from "./material-tsl-aliases.ts";
-import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
+import { emitReferencedAliases } from "./material-tsl-aliases.ts";
+import { extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
 import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
-  assembleFragCorpus,
   declareLocalsOnce,
   glslExtraVertInputs,
   glslFragAttrVaryingLocals,
@@ -37,24 +36,6 @@ export {
   glslVaryingDecls,
   glslVertVaryingAssignLines,
 } from "./material-tsl-stmts.ts";
-
-/** @hime5 effect-three.renderer.material-glsl.shadow-helper */
-const GLSL_SHADOW_HELPER: readonly string[] = [
-  "uniform highp sampler2DShadow uShadowMap;",
-  "uniform float uShadowBias;",
-  "float sampleShadowFactor(vec3 worldPos) {",
-  "  vec4 clipPos = uLightShadowMatrix * vec4(worldPos, 1.0);",
-  "  vec3 ndc = clipPos.xyz / max(clipPos.w, 1e-6);",
-  "  vec3 sc = ndc * 0.5 + vec3(0.5);",
-  "  float bias = uShadowBias;",
-  "  if (bias <= 0.0) { bias = 0.002; }",
-  "  float raw = texture(uShadowMap, vec3(clamp(sc.xy, vec2(0.0), vec2(1.0)), clamp(sc.z - bias, 0.0, 1.0)));",
-  "  if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0 || sc.z < 0.0 || sc.z > 1.0) {",
-  "    return 1.0;",
-  "  }",
-  "  return raw;",
-  "}",
-];
 
 const buildGlslFullscreenVertex = (ctx: VertCompileContext): string =>
   EffArray.join(
@@ -160,26 +141,6 @@ export const buildMaterialVertexGlsl = (ctx: VertCompileContext): string => {
   );
 };
 
-const glslShadowFactorLines = (
-  ctx: FragCompileContext,
-  needsShadowFactor: boolean,
-): readonly string[] => {
-  if (!ctx.hasShadowMap) {
-    if (needsShadowFactor) {
-      return ["  float shadowFactor = 1.0;"];
-    }
-    return [];
-  }
-  const customOpt = compileHookInput(Option.fromUndefinedOr(ctx.customShadowNode), "glsl");
-  if (Option.isSome(customOpt)) {
-    return [
-      ...customOpt.value.statements,
-      `  float shadowFactor = clamp(${customOpt.value.code}, 0.0, 1.0);`,
-    ];
-  }
-  return ["  float shadowFactor = sampleShadowFactor(vWorldPos);"];
-};
-
 /** @hime5 effect-three.renderer.material-glsl.frag-base-uniforms */
 const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec3 uBaseColor;",
@@ -215,10 +176,7 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform sampler2D uDfgLut;",
 ];
 
-const glslFragmentHeader = (
-  ctx: FragCompileContext,
-  needsLightShadowMat: boolean,
-): readonly string[] => {
+const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
   const base: string[] = [
     "#version 300 es",
     "precision highp float;",
@@ -230,17 +188,9 @@ const glslFragmentHeader = (
     `uniform vec4 uLightColorInt[${String(ctx.maxLights)}];`,
     `uniform vec4 uLightDirDecay[${String(ctx.maxLights)}];`,
     `uniform vec4 uLightSpotParams[${String(ctx.maxLights)}];`,
-  ];
-  if (ctx.hasShadowMap || needsLightShadowMat) {
-    base.push("uniform mat4 uLightShadowMatrix;");
-  }
-  if (ctx.hasShadowMap) {
-    base.push(...GLSL_SHADOW_HELPER);
-  }
-  base.push(
     ...glslUserBindingHeader(ctx.resources, "fragment"),
     "layout(location = 0) out vec4 fragColor;",
-  );
+  ];
   if (ctx.hasMrtNormal) {
     base.push("layout(location = 1) out vec4 fragNormal;");
   }
@@ -279,16 +229,6 @@ const glslToneFinalLine = (material: MaterialDescriptor): string => {
   return "  vec3 finalRgb = linearToSrgbVec(applyToneMap(litColor, uExposure));";
 };
 
-const glslShadowAliasLines = (ctx: FragCompileContext, baseCorpus: string): readonly string[] => {
-  const needsAlias = hasShaderIdent(baseCorpus, "tsl_shadowFactor");
-  const needsFactor = needsAlias || hasShaderIdent(baseCorpus, "shadowFactor");
-  const lines = glslShadowFactorLines(ctx, needsFactor);
-  if (needsAlias) {
-    return [...lines, "  float tsl_shadowFactor = shadowFactor;"];
-  }
-  return lines;
-};
-
 /** @hime5 effect-three.renderer.material-glsl-builder.albedo-preamble */
 const GLSL_FRAG_ALBEDO_PREAMBLE: readonly string[] = [
   "  vec4 texSample = texture(uAlbedoMap, vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTopDown_uAlbedoMap)));",
@@ -305,21 +245,19 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   }
   const surface = emitSurfaceLines(ctx, "glsl");
   const retLines = buildGlslReturnLines(ctx);
-  const { shadowLines, corpus } = assembleFragCorpus(
-    [...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines],
-    (base) => glslShadowAliasLines(ctx, base),
+  const corpus = EffArray.join(
+    EffArray.flatten([...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines]),
+    "\n",
   );
-  const needsLightMatrix = hasShaderIdent(corpus, "tsl_lightShadowMatrix");
   return EffArray.join(
     declareLocalsOnce([
-      ...glslFragmentHeader(ctx, needsLightMatrix),
+      ...glslFragmentHeader(ctx),
       ...emitMaterialShadingFunctions(ctx.material, "glsl"),
       emitGlslToneAndSrgbChunk(ctx.toneMapping),
       "void main() {",
       ...glslFragAttrVaryingLocals(ctx.resources.varyings),
       ...surfaceNormalLines(ctx.material, "glsl"),
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
-      ...shadowLines,
       ...boundNormalLines(ctx.material, "glsl", corpus),
       ...GLSL_FRAG_ALBEDO_PREAMBLE,
       ...surface.base,

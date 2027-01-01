@@ -13,7 +13,6 @@ import type { CompiledMaterialShaders, compileMaterialShaders } from "./material
 import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
-  serializeShadowNodeKey,
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -60,9 +59,8 @@ export interface GlMaterialProgramReq {
   readonly mrtAttachmentCount: number;
   readonly sceneFogNode?: TslHookInput;
   readonly hasInstanceMatrix?: boolean;
-  readonly hasShadowMap?: boolean;
   readonly fullscreenQuad?: boolean;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
 }
 
@@ -269,14 +267,13 @@ export const buildGlMatShaderSpec = (
     mrtAttachmentCount: req.mrtAttachmentCount,
     coordinateSystem: "webgl2",
     hasInstanceMatrix: req.hasInstanceMatrix === true,
-    hasShadowMap: req.hasShadowMap === true,
     fullscreenQuad: req.fullscreenQuad === true,
   };
   if (Predicate.isNotUndefined(req.sceneFogNode)) {
     base = { ...base, sceneFogNode: req.sceneFogNode };
   }
-  if (Predicate.isNotUndefined(req.customShadowNode)) {
-    base = { ...base, customShadowNode: req.customShadowNode };
+  if (Predicate.isNotUndefined(req.lightShadowNodes)) {
+    base = { ...base, lightShadowNodes: req.lightShadowNodes };
   }
   if (Predicate.isNotUndefined(req.customLightNodes) && req.customLightNodes.length > ZERO) {
     base = { ...base, customLightNodes: req.customLightNodes };
@@ -285,7 +282,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.hasShadowMap === true)}:${String(req.fullscreenQuad === true)}:${serializeShadowNodeKey(req.customShadowNode)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
+  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

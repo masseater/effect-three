@@ -1,5 +1,4 @@
-import { FIVE, FOUR, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
-import { mat4Identity } from "@effect-three/math/math";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
@@ -7,7 +6,6 @@ import type {
   Mat4,
   MaterialDescriptor,
   TextureDescriptor,
-  TslHookInput,
   ViewportRect,
 } from "#/types.ts";
 
@@ -54,15 +52,6 @@ export interface GpuPassHelperHost {
   readonly currentSize: () => Readonly<{ width: number; height: number }>;
 }
 
-/** @hime5 effect-three.renderer.webgpu-draw.active-shadow */
-export interface ActiveGpuShadowInfo {
-  readonly lightShadowMatrix: Mat4;
-  readonly depthTexture: WebGpuTextureLike;
-  readonly depthDescriptor: Option.Option<TextureDescriptor>;
-  readonly bias: number;
-  readonly customShadowNode?: Option.Option<TslHookInput>;
-}
-
 /** @hime5 effect-three.renderer.webgpu-draw.user-pipe */
 export interface UserBindingPipeline {
   readonly pipeline: WebGpuPipelineLike;
@@ -81,7 +70,6 @@ export interface SceneDrawEncodeSpec {
   readonly lights: PackedLights;
   readonly lightBuf: WebGpuBufferLike;
   readonly size: Readonly<{ width: number; height: number }>;
-  readonly shadowOpt: Option.Option<ActiveGpuShadowInfo>;
 }
 
 type GeomBuffersRef = ReturnType<WebGpuResourceTracker["getGeometryBuffers"]>;
@@ -177,7 +165,7 @@ const resolveUserSampler = (
   }>,
 ): object => {
   if (spec.kind === "depth-compare") {
-    return tracker.getBuiltinSampler("shadow");
+    return tracker.getSampler(Option.getOrUndefined(spec.descOpt));
   }
   if (spec.isDepthSampled) {
     return tracker.getBuiltinSampler("nearest");
@@ -295,7 +283,6 @@ export const buildGroup0Entries = (
     lightBuf: WebGpuBufferLike;
     albedoTex: WebGpuTextureLike;
     albedoSampler: object;
-    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
   }>,
 ): readonly WebGpuBindEntry[] => {
   const entries: WebGpuBindEntry[] = [];
@@ -311,19 +298,6 @@ export const buildGroup0Entries = (
     },
     { binding: FOUR, resource: { kind: "sampler", sampler: spec.albedoSampler } },
   );
-  if (spec.pipe.hasShadowBinding && Option.isSome(spec.shadowOpt)) {
-    const { depthTexture } = spec.shadowOpt.value;
-    entries.push(
-      {
-        binding: FIVE,
-        resource: { kind: "texture-view", view: depthTexture.createView({ dimension: "2d" }) },
-      },
-      {
-        binding: SIX,
-        resource: { kind: "sampler", sampler: host.tracker.getBuiltinSampler("shadow") },
-      },
-    );
-  }
   if (spec.pipe.hasDfgBinding) {
     entries.push(...dfgLutEntries(host.tracker));
   }
@@ -354,16 +328,8 @@ const packMainMatBuf = (
   host: GpuPassHelperHost,
   draw: SceneDrawEncodeSpec,
   hasAlbedoMap: number,
-): WebGpuBufferLike => {
-  const shadow = Option.match(draw.shadowOpt, {
-    onNone: () => ({ hasShadowMap: ZERO, shadowBias: ZERO, lightShadowMatrix: mat4Identity() }),
-    onSome: (val) => ({
-      hasShadowMap: ONE,
-      shadowBias: val.bias,
-      lightShadowMatrix: val.lightShadowMatrix,
-    }),
-  });
-  return host.tracker.writeUniform(
+): WebGpuBufferLike =>
+  host.tracker.writeUniform(
     `mat:${String(draw.slot)}`,
     packMaterialUniforms({
       material: draw.item.material,
@@ -373,10 +339,8 @@ const packMainMatBuf = (
       hasAlbedoMap,
       width: draw.size.width,
       height: draw.size.height,
-      ...shadow,
     }),
   );
-};
 
 export const bindMainDrawGroups = (
   host: GpuPassHelperHost,
@@ -398,7 +362,6 @@ export const bindMainDrawGroups = (
       lightBuf: spec.draw.lightBuf,
       albedoTex: albedo.texture,
       albedoSampler: albedo.sampler,
-      shadowOpt: spec.draw.shadowOpt,
     });
     const bg0 = host.device.createBindGroup({
       layout: spec.pipe.pipeline.getBindGroupLayout(ZERO),

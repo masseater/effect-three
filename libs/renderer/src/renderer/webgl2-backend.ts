@@ -58,7 +58,6 @@ import type {
   CustomLightNodeEntry,
   GlBoundSceneTarget,
   GlPassHelperContext,
-  GlShadowRunResult,
   GlViewportSnapSession,
   PendingGlTimerQuery,
 } from "./webgl2-post.ts";
@@ -71,7 +70,6 @@ import {
   applyMrtAttachmentBlendModes,
   bindGlLightUniforms,
   bindGlMaterialUniforms,
-  bindGlShadowUniforms,
   computeGlViewProj,
 } from "./webgl2-state.ts";
 
@@ -98,7 +96,7 @@ interface GlSceneFrame {
   readonly viewProj: ReturnType<typeof computeGlViewProj>;
   readonly lights: PackedLights;
   readonly customLightNodes: readonly CustomLightNodeEntry[];
-  readonly shadow: GlShadowRunResult;
+  readonly shadowNodes: readonly CustomLightNodeEntry[];
   readonly snapSession: GlViewportSnapSession;
   readonly mrtCount: number;
   readonly attachments: readonly MrtAttachmentSpec[];
@@ -200,7 +198,6 @@ const bindAndIssueGlItem = (
     resolution: [spec.frame.size.width, spec.frame.size.height],
   });
   bindGlLightUniforms(ctx.gl, spec.progEntry.program, spec.frame.lights);
-  bindGlShadowUniforms(ctx.gl, spec.progEntry.program, spec.frame.shadow.activeShadow);
   bindGlProgramUserResources(spec.frame.helperCtx, spec.progEntry);
   return issueGlDraw(ctx.gl, spec.vao, {
     item,
@@ -241,7 +238,7 @@ const drawSingleGlItem = (
   const progEntry = resolveGlMatProgram(frame.helperCtx, {
     item,
     input: frame.input,
-    shadow: frame.shadow,
+    shadowNodes: frame.shadowNodes,
     customLightNodes: frame.customLightNodes,
     mrtCount: frame.mrtCount,
     layout: vaoEntry.value.schema,
@@ -293,7 +290,7 @@ const buildGlSceneFrame = (
   helperCtx: GlPassHelperContext,
   spec: Readonly<{
     input: SceneRenderInput;
-    shadow: GlShadowRunResult;
+    shadowNodes: readonly CustomLightNodeEntry[];
     customLightNodes: readonly CustomLightNodeEntry[];
     bound: GlBoundSceneTarget;
     size: Readonly<{ width: number; height: number }>;
@@ -307,7 +304,7 @@ const buildGlSceneFrame = (
     viewProj: computeGlViewProj(camera),
     lights: packSceneLights(spec.input.lights),
     customLightNodes: spec.customLightNodes,
-    shadow: spec.shadow,
+    shadowNodes: spec.shadowNodes,
     snapSession: createGlViewportSnapSession(helperCtx.gl, helperCtx.tracker, spec.bound),
     mrtCount: spec.bound.mrtCount,
     attachments: spec.bound.attachments,
@@ -326,7 +323,7 @@ const prepareGlFrameSetup = (
   bound: GlBoundSceneTarget;
   frame: GlSceneFrame;
 }> => {
-  const shadow = runGlShadowPasses(helperCtx, input);
+  const shadowNodes = runGlShadowPasses(helperCtx, input);
   const enabledPasses = collectEnabledPasses(input);
   const size = currentGlSize(ctx);
   const draws = collectSceneDrawItems(input);
@@ -335,11 +332,11 @@ const prepareGlFrameSetup = (
     size,
     draws,
     input,
-    shadow,
+    shadowNodes,
     customLightNodes,
     hasPost: enabledPasses.length > ZERO,
   });
-  const frame = buildGlSceneFrame(helperCtx, { input, shadow, customLightNodes, bound, size });
+  const frame = buildGlSceneFrame(helperCtx, { input, shadowNodes, customLightNodes, bound, size });
   return { draws, enabledPasses, size, bound, frame };
 };
 

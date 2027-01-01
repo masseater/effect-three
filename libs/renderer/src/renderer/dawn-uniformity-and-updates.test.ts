@@ -91,16 +91,23 @@ const buildUniformityVpMaterial = (): ReturnType<typeof createNodeMaterial> =>
     })(),
   });
 
-const verifyUniformityCodegen = (): boolean => {
-  const compiled = compileMaterialShaders({
-    material: buildUniformityVpMaterial(),
-    hasShadowMap: true,
-    customShadowNode: buildUniformityShadowNode(),
+const verifyShadowUniformityCodegen = (): boolean => {
+  const { fragmentWgsl } = compileMaterialShaders({
+    material: createMeshStandardNodeMaterial({ id: "non-uniform-shadow" }),
+    lightShadowNodes: [{ slot: NUM.zero, node: buildUniformityShadowNode() }],
   });
+  return (
+    !EffString.includes("textureSampleCompare(")(fragmentWgsl) &&
+    EffString.includes("textureSampleCompareLevel(")(fragmentWgsl) &&
+    validateWgsl(fragmentWgsl)
+  );
+};
+
+const verifyUniformityCodegen = (): boolean => {
+  const compiled = compileMaterialShaders({ material: buildUniformityVpMaterial() });
   const frag = compiled.fragmentWgsl;
   return (
-    !EffString.includes("textureSampleCompare(")(frag) &&
-    EffString.includes("textureSampleCompareLevel(uShadowMap, uShadowSampler")(frag) &&
+    verifyShadowUniformityCodegen() &&
     EffString.includes(
       "textureSampleLevel(tsl_viewport_depth_texture, tsl_viewport_depth_texture_sampler, uv, 0)",
     )(frag) &&
@@ -187,7 +194,7 @@ const runUpdatesForMatA = (onHit: (tag: string) => void): void => {
   const matA = buildTrackedMatA(onHit);
   const updates = collectMaterialObjectUpdates(normalizeMaterialInput(matA), {
     coordinateSystem: "webgpu",
-    customShadowNode: makeTrackedExpr(onHit, "custom-shadow"),
+    lightShadowNodes: [{ slot: NUM.zero, node: makeTrackedExpr(onHit, "custom-shadow") }],
     customLightNodes: [{ slot: NUM.zero, node: makeTrackedExpr(onHit, "custom-light") }],
   });
   for (const fn of updates) {

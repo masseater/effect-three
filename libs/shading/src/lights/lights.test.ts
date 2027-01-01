@@ -114,7 +114,7 @@ const runLightsCheck = (plan: LightPlan): boolean => {
   const splits = computeCsmSplits(NEAR, FAR, { cascades: CASCADES });
   const dirOk =
     evaluateLightContribution(
-      directionalLight({ shadow: shadowConfig({ filter: "csm", enabled: true }) }),
+      directionalLight({ shadow: shadowConfig({ filter: "vsm", enabled: true }) }),
       vec3(),
       vec3(ZERO, ONE, ZERO),
     ).red >= ZERO;

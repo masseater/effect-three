@@ -22,21 +22,15 @@ import {
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
 import {
   emitReferencedAliases,
-  hasShaderIdent,
   wgslExtraVertInputs,
   wgslFragVaryingLocals,
   wgslVaryingAssignLines,
   wgslVaryingStructFields,
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
-import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
+import { extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
 import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
-import {
-  WGSL_DRAW_UNIFORM_HEADER,
-  WGSL_MATERIAL_UNIFORM_STRUCT,
-  WGSL_SHADOW_HELPER,
-  assembleFragCorpus,
-} from "./material-tsl-stmts.ts";
+import { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
 
 export { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
 
@@ -171,28 +165,6 @@ export const buildMaterialVertexWgsl = (ctx: VertCompileContext): string => {
   );
 };
 
-const wgslShadowFactorLines = (
-  ctx: FragCompileContext,
-  needsShadowFactor: boolean,
-): readonly string[] => {
-  if (!ctx.hasShadowMap) {
-    if (needsShadowFactor) {
-      return ["  let shadowFactor = 1.0;"];
-    }
-    return [];
-  }
-  const customOpt = compileHookInput(Option.fromUndefinedOr(ctx.customShadowNode), "wgsl");
-  if (Option.isSome(customOpt)) {
-    return [
-      "  let _baseShadow = sampleShadowFactor(vWorldPos);",
-      "  _ = _baseShadow;",
-      ...customOpt.value.statements,
-      `  let shadowFactor = clamp(${customOpt.value.code}, 0.0, 1.0);`,
-    ];
-  }
-  return ["  let shadowFactor = sampleShadowFactor(vWorldPos);"];
-};
-
 const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
   const base: string[] = [
     ...WGSL_MATERIAL_UNIFORM_STRUCT,
@@ -207,18 +179,13 @@ const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     "@group(0) @binding(3) var uAlbedoMap: texture_2d<f32>;",
     "@group(0) @binding(4) var uAlbedoSampler: sampler;",
     ...wgslDfgBindingLines(ctx.material),
-  ];
-  if (ctx.hasShadowMap) {
-    base.push(...WGSL_SHADOW_HELPER);
-  }
-  base.push(
     ...wgslUserBindingHeader(ctx.resources, "fragment"),
     "struct FragmentInput {",
     "  @builtin(position) fragCoord: vec4<f32>,",
     "  @builtin(front_facing) isFront: bool,",
     ...wgslVaryingStructFields(ctx.resources.varyings),
     "}",
-  );
+  ];
   if (ctx.hasMrtNormal) {
     base.push(
       "struct FragOut {",
@@ -273,19 +240,6 @@ const wgslFragReturnType = (hasMrtNormal: boolean): string => {
   return "@location(0) vec4<f32>";
 };
 
-const wgslShadowAliasLines = (ctx: FragCompileContext, baseCorpus: string): readonly string[] => {
-  const needsAlias = hasShaderIdent(baseCorpus, "tsl_shadowFactor");
-  const needsFactor = needsAlias || hasShaderIdent(baseCorpus, "shadowFactor");
-  const lines = wgslShadowFactorLines(ctx, needsFactor);
-  if (needsAlias) {
-    return [...lines, "  let tsl_shadowFactor = shadowFactor;"];
-  }
-  if (ctx.hasShadowMap && !needsFactor) {
-    return [...lines, "  _ = shadowFactor;"];
-  }
-  return lines;
-};
-
 export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   const hook = resolveStageHook(ctx.material.hooks.fragmentNode, "wgsl", "fragment");
   if (Option.isSome(hook.fullOverride)) {
@@ -293,9 +247,9 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   }
   const surface = emitSurfaceLines(ctx, "wgsl");
   const retLines = buildWgslReturnLines(ctx);
-  const { shadowLines, corpus } = assembleFragCorpus(
-    [...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines],
-    (base) => wgslShadowAliasLines(ctx, base),
+  const corpus = EffArray.join(
+    EffArray.flatten([...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines]),
+    "\n",
   );
   const body = finishWgslBody(
     [
@@ -305,7 +259,6 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
       ...surfaceNormalLines(ctx.material, "wgsl"),
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
       ...emitReferencedAliases(corpus, "wgsl", "fragment"),
-      ...shadowLines,
       ...boundNormalLines(ctx.material, "wgsl", corpus),
       ...WGSL_FRAG_ALBEDO_PREAMBLE,
       ...surface.base,

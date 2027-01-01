@@ -5,7 +5,7 @@ import { meshNode, sceneNode } from "@effect-three/spatial/scene";
 import { tslFn, tslOnObjectUpdate, tslPositionLocal } from "@effect-three/tsl/tsl";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation, Verdict } from "@tanstack/oracles";
-import { Function as EffFunction, Option, Predicate } from "effect";
+import { Function as EffFunction, Option } from "effect";
 
 import { createRendererRuntimeState } from "./backend-shared.ts";
 import { createRenderTarget } from "./targets.ts";
@@ -315,7 +315,7 @@ const buildShadowTestInput = (
       scene: sceneNode({ id: "root", children: [mesh] }),
       camera: makeIdentityCam(),
       materials: { [mat.id]: mat },
-      shadowCasters: [still, live],
+      lights: [still, live],
     },
   };
 };
@@ -334,6 +334,7 @@ const makeSceneDrawItem = (
   instanceCount: NUM.one,
   renderOrder: NUM.zero,
   castShadow: true,
+  receiveShadow: true,
   sourceObject: mesh,
 });
 
@@ -343,26 +344,18 @@ const verifyShadowPipelineForwarding = (
     mesh: ReturnType<typeof meshNode>;
     mat: ReturnType<typeof createMeshStandardNodeMaterial>;
     input: Parameters<typeof runGpuShadowPasses>[2];
-    shadowOpt: ReturnType<typeof runGpuShadowPasses>;
+    shadowNodes: ReturnType<typeof runGpuShadowPasses>;
   }>,
 ): boolean => {
-  if (Option.isNone(spec.shadowOpt)) {
-    return false;
-  }
   const pipeReq = buildScenePipelineReq(host, {
     item: makeSceneDrawItem(spec.mesh, spec.mat),
     input: spec.input,
     layout: { key: "", extras: [] },
     hasInstanceMatrix: false,
-    shadowOpt: spec.shadowOpt,
+    shadowNodes: spec.shadowNodes,
     customLightNodes: [],
   });
-  return (
-    spec.shadowOpt.value.bias === NUM.biasCustom &&
-    Predicate.isNotUndefined(spec.shadowOpt.value.customShadowNode) &&
-    Option.isSome(spec.shadowOpt.value.customShadowNode) &&
-    Predicate.isNotUndefined(pipeReq.customShadowNode)
-  );
+  return spec.shadowNodes.length === NUM.two && pipeReq.lightShadowNodes === spec.shadowNodes;
 };
 
 const makeShadowTestHost = (): Readonly<{ device: SpyDevice; host: GpuPassHelperHost }> => {
@@ -380,8 +373,8 @@ const verifyShadowUpdatesAndMultiCasterForwarding = (): boolean => {
     updateCalls += NUM.one;
   });
   const { mesh, input } = buildShadowTestInput(mat);
-  const shadowOpt = runGpuShadowPasses(device.createCommandEncoder(), host, input);
-  const forwardOk = verifyShadowPipelineForwarding(host, { mesh, mat, input, shadowOpt });
+  const shadowNodes = runGpuShadowPasses(device.createCommandEncoder(), host, input);
+  const forwardOk = verifyShadowPipelineForwarding(host, { mesh, mat, input, shadowNodes });
   host.tracker.dispose();
   return updateCalls >= NUM.two && forwardOk;
 };

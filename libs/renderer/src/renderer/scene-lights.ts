@@ -29,6 +29,9 @@ export interface PackedLights {
   readonly spotParams: Float32Array;
 }
 
+export const isDirectLightKind = (kind: LightInput["kind"]): boolean =>
+  kind === "directional" || kind === "point" || kind === "spot";
+
 const packPointOrSpotLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
   let kindCode = TWO;
   if (light.kind === "spot") {
@@ -100,7 +103,7 @@ const accumulateLight = (state: PackedLights, light: LightDescriptor): PackedLig
   if (light.kind === "hemisphere") {
     return withHemiLight(state, light);
   }
-  if (light.kind === "directional" || light.kind === "point" || light.kind === "spot") {
+  if (isDirectLightKind(light.kind)) {
     return packDirectLightSlot(state, light);
   }
   return state;

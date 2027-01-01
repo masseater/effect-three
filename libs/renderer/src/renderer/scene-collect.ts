@@ -255,6 +255,7 @@ const buildMultiDrawItem = (
       topology: resolveTopology("batched-mesh", spec.material),
       renderOrder: asNumberOr(node.renderOrder, ZERO),
       castShadow: node.castShadow === true,
+      receiveShadow: node.receiveShadow === true,
       sourceObject: node,
     },
   ];
@@ -295,6 +296,7 @@ const buildSingleMutableDraw = (
     topology: resolveTopology(asStringOr(node.kind, spec.defaultKind), spec.material),
     renderOrder: asNumberOr(node.renderOrder, ZERO),
     castShadow: node.castShadow === true,
+    receiveShadow: node.receiveShadow === true,
     sourceObject: node,
   };
   if (Predicate.isNotUndefined(spec.instanceMatrices)) {
