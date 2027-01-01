@@ -172,8 +172,6 @@ export const tslViewportLinearDepth = (): TslExpr<"float"> =>
 export const tslToneMappingExposure = (): TslExpr<"float"> =>
   stageBuiltin("float", "toneMappingExposure");
 
-export const tslShadowFactor = (): TslExpr<"float"> => stageBuiltin("float", "shadowFactor");
-
 export const tslDiffuseColor = (): TslExpr<"vec4"> => stageBuiltin("vec4", "diffuseColor");
 
 export const tslAmbientOcclusion = (): TslExpr<"float"> =>
@@ -199,7 +197,7 @@ export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> => {
   return expr;
 };
 
-export const tslLightShadowMatrix = (light?: unknown): TslExpr<"mat4"> => {
+export const tslLightShadowMatrix = (light: unknown): TslExpr<"mat4"> => {
   const key = resolveLightKey(light);
   const expr = stageBuiltin("mat4", "lightShadowMatrix", key);
   registerLightBuiltin(expr.ast, "lightShadowMatrix", { key, light });

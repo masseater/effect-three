@@ -77,7 +77,7 @@ interface TexAccumEntry {
 export interface MaterialAnalyzeSpec {
   readonly coordinateSystem?: CoordinateSystemKind;
   readonly sceneFogNode?: TslHookInput;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
 }
 
@@ -115,7 +115,6 @@ const isViewportTexName = (name: string): boolean =>
   name === "tsl_viewport_depth_texture" || name === "tsl_viewport_texture";
 
 class TslMaterialAnalyzer {
-  readonly #coord: CoordinateSystemKind;
   readonly #uniforms = new Map<string, UserUniformBinding>();
   readonly #textures = new Map<string, TexAccumEntry>();
   readonly #vertTexNames = new Set<string>();
@@ -128,10 +127,6 @@ class TslMaterialAnalyzer {
   >();
   #vertHasUniforms = false;
   #fragHasUniforms = false;
-
-  public constructor(coord: CoordinateSystemKind) {
-    this.#coord = coord;
-  }
 
   #recordTexture(
     spec: Readonly<{
@@ -230,7 +225,7 @@ class TslMaterialAnalyzer {
       const builtinName = ast.name;
       this.#markStageUniform(stage);
       this.#uniforms.getOrInsertComputed(targetName, () =>
-        resolveKeyedLightUniform({ builtinName, targetName, ast, coord: this.#coord }),
+        resolveKeyedLightUniform({ builtinName, targetName, ast }),
       );
     }
   }
@@ -414,9 +409,9 @@ const collectFragHookSlots = (
   extractMrtNormalHookInput(material.hooks.mrtNode),
   material.hooks.maskShadowNode,
   material.hooks.castShadowNode,
-  Option.fromUndefinedOr(spec.customShadowNode),
   ...lightingModelNodes(material),
   ...collectCustomLightSlots(spec.customLightNodes),
+  ...collectCustomLightSlots(spec.lightShadowNodes),
 ];
 
 export const analyzeMaterialTsl = (
@@ -425,7 +420,7 @@ export const analyzeMaterialTsl = (
   extras: readonly ExtraVertexAttribute[],
 ): MaterialTslResources => {
   const coord = spec.coordinateSystem ?? "webgpu";
-  const analyzer = new TslMaterialAnalyzer(coord);
+  const analyzer = new TslMaterialAnalyzer();
   for (const slot of collectVertHookSlots(material, coord)) {
     analyzer.walkHook(slot, "vertex");
   }

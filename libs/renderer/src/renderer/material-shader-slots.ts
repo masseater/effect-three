@@ -41,9 +41,8 @@ export interface FragCompileContext {
   readonly toneMapping: ToneMappingKind;
   readonly maxLights: number;
   readonly hasMrtNormal: boolean;
-  readonly hasShadowMap: boolean;
   readonly sceneFogNode?: TslHookInput;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
   readonly coord: CoordinateSystemKind;
   readonly resources: MaterialTslResources;

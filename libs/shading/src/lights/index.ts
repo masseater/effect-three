@@ -22,3 +22,5 @@ export {
 } from "./evaluation.ts";
 export { createDirectionalShadowCaster } from "./handles.ts";
 export { createCustomPointLight } from "./point-handle.ts";
+export { createShadowMap, syncShadowMap } from "./shadow-map.ts";
+export { tslShadow } from "./shadow-node.ts";

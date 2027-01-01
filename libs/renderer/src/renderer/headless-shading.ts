@@ -1,31 +1,21 @@
+import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import {
-  EIGHT,
-  ELEVEN,
-  FIFTEEN,
-  FIVE,
-  FOUR,
-  FOURTEEN,
-  HALF,
-  NINE,
-  ONE,
-  SEVEN,
-  SIX,
-  TEN,
-  THIRTEEN,
-  THREE,
-  TWELVE,
-  TWO,
-  ZERO,
-} from "@effect-three/core/numbers";
-import { linearToSrgb, vec3Length, vec3Normalize, vec3Sub } from "@effect-three/math/math";
+  linearToSrgb,
+  vec3Add,
+  vec3ApplyMat4,
+  vec3Length,
+  vec3Normalize,
+  vec3Scale,
+  vec3Sub,
+} from "@effect-three/math/math";
 import { evaluateLightContribution } from "@effect-three/shading/lights";
 import { sampleTexture2D } from "@effect-three/shading/textures";
-import { Number as EffNumber, Option, Predicate } from "effect";
+import { Array as EffArray, Number as EffNumber, Option } from "effect";
 
 import { applyToneMapping } from "#/output-color/index.ts";
 import type {
+  DirectionalShadowCasterHandle,
   LightDescriptor,
-  Mat4,
   MaterialDescriptor,
   RgbColor,
   TextureDescriptor,
@@ -36,13 +26,8 @@ import type {
 
 import { addRgb, shadeDirect, shadeIndirect } from "./headless-brdf.ts";
 import type { HeadlessSurface } from "./headless-brdf.ts";
+import { isDirectLightKind } from "./scene-lights.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
-
-/** @hime5 effect-three.renderer.headless-shading.min-w */
-const MIN_EPS = 1e-5;
-
-/** @hime5 effect-three.renderer.headless-shading.shadow-bias */
-const SHADOW_DEPTH_BIAS = 0.005;
 
 /** @hime5 effect-three.renderer.headless-shading.min-depth-span */
 const MIN_DEPTH_SPAN = 1e-4;
@@ -52,8 +37,8 @@ export interface HeadlessShadowMap {
   readonly width: number;
   readonly height: number;
   readonly depthBuf: Float32Array;
-  readonly lightShadowMatrix: Mat4;
-  readonly isWebGlDepth: boolean;
+  readonly lightSlot: number;
+  readonly shadowMap: DirectionalShadowCasterHandle["shadowMap"];
 }
 
 /** @hime5 effect-three.renderer.headless-shading.frag-input */
@@ -84,101 +69,58 @@ const directLightDirection = (light: LightDescriptor, worldPos: Vec3): Vec3 => {
   return vec3Normalize(vec3Sub(light.position, worldPos));
 };
 
-const mapShadowDepth = (ndcZ: number, isWebGlDepth: boolean): number => {
-  if (isWebGlDepth) {
-    return ndcZ * HALF + HALF;
-  }
-  return ndcZ;
-};
-
 const projectToShadowUv = (
   worldPos: Vec3,
-  shadow: HeadlessShadowMap,
-): Option.Option<Readonly<{ uVal: number; vVal: number; depth: number }>> => {
-  const mat = shadow.lightShadowMatrix;
-  const cw =
-    mat[THREE] * worldPos.x + mat[SEVEN] * worldPos.y + mat[ELEVEN] * worldPos.zz + mat[FIFTEEN];
-  if (Math.abs(cw) <= MIN_EPS) {
-    return Option.none();
-  }
-  const invW = ONE / cw;
-  const ndcX =
-    (mat[ZERO] * worldPos.x + mat[FOUR] * worldPos.y + mat[EIGHT] * worldPos.zz + mat[TWELVE]) *
-    invW;
-  const ndcY =
-    (mat[ONE] * worldPos.x + mat[FIVE] * worldPos.y + mat[NINE] * worldPos.zz + mat[THIRTEEN]) *
-    invW;
-  const ndcZ =
-    (mat[TWO] * worldPos.x + mat[SIX] * worldPos.y + mat[TEN] * worldPos.zz + mat[FOURTEEN]) * invW;
-  return Option.some({
-    uVal: ndcX * HALF + HALF,
-    vVal: ndcY * HALF + HALF,
-    depth: mapShadowDepth(ndcZ, shadow.isWebGlDepth),
-  });
+  normal: Vec3,
+  { shadowMap }: HeadlessShadowMap,
+): Vec3 => {
+  const shifted = vec3Add(worldPos, vec3Scale(normal, shadowMap.normalBias.value));
+  const coord = vec3ApplyMat4(shifted, shadowMap.matrix.value);
+  return { x: coord.x, y: coord.y, zz: coord.zz + shadowMap.bias.value };
 };
 
-const sampleShadowDepthTest = (
-  primary: HeadlessShadowMap,
-  proj: Readonly<{ uVal: number; vVal: number; depth: number }>,
-): number => {
-  if (
-    !EffNumber.between(proj.uVal, { minimum: ZERO, maximum: ONE }) ||
-    !EffNumber.between(proj.vVal, { minimum: ZERO, maximum: ONE }) ||
-    !EffNumber.between(proj.depth, { minimum: ZERO, maximum: ONE })
-  ) {
+const isUnit = EffNumber.between({ minimum: ZERO, maximum: ONE });
+
+const texelIndex = (coord: number, size: number): number =>
+  EffNumber.clamp(Math.floor(coord * size), { minimum: ZERO, maximum: size - ONE });
+
+const sampleShadowDepthTest = (shadow: HeadlessShadowMap, coord: Vec3): number => {
+  if (!isUnit(coord.x) || !isUnit(coord.y) || coord.zz > ONE) {
     return ONE;
   }
-  const sx = EffNumber.clamp(Math.floor(proj.uVal * primary.width), {
-    minimum: ZERO,
-    maximum: primary.width - ONE,
-  });
-  const sy = EffNumber.clamp(Math.floor(proj.vVal * primary.height), {
-    minimum: ZERO,
-    maximum: primary.height - ONE,
-  });
-  if (proj.depth - SHADOW_DEPTH_BIAS > (primary.depthBuf[sy * primary.width + sx] ?? ONE)) {
-    return ZERO;
+  const row = texelIndex(coord.y, shadow.height);
+  const col = texelIndex(coord.x, shadow.width);
+  if (coord.zz > (shadow.depthBuf[row * shadow.width + col] ?? ONE)) {
+    return ONE - shadow.shadowMap.intensity.value;
   }
   return ONE;
 };
 
-const evaluateShadowVisibility = (
-  worldPos: Vec3,
-  shadowMaps?: readonly HeadlessShadowMap[],
-): number => {
-  if (Predicate.isUndefined(shadowMaps)) {
-    return ONE;
-  }
-  const primary = shadowMaps[ZERO];
-  if (Predicate.isUndefined(primary)) {
-    return ONE;
-  }
-  const projOpt = projectToShadowUv(worldPos, primary);
-  if (Option.isNone(projOpt)) {
-    return ONE;
-  }
-  return sampleShadowDepthTest(primary, projOpt.value);
-};
-
-const resolveLightShadowVis = (
-  light: LightDescriptor,
-  worldPos: Vec3,
-  shadowMaps?: readonly HeadlessShadowMap[],
-): number => {
-  if (light.kind === "directional") {
-    return evaluateShadowVisibility(worldPos, shadowMaps);
-  }
-  return ONE;
-};
+const shadowVisibility = (
+  frag: FragmentInput,
+  shadowMaps: readonly HeadlessShadowMap[],
+  slot: number,
+): number =>
+  EffArray.findFirst(shadowMaps, (map) => map.lightSlot === slot).pipe(
+    Option.match({
+      onNone: () => ONE,
+      onSome: (map) =>
+        sampleShadowDepthTest(map, projectToShadowUv(frag.worldPos, frag.normal, map)),
+    }),
+  );
 
 const lightContrib = (
   light: LightDescriptor,
   frag: FragmentInput,
-  ctx: Readonly<{ surface: HeadlessSurface; shadowMaps: readonly HeadlessShadowMap[] | undefined }>,
+  ctx: Readonly<{
+    surface: HeadlessSurface;
+    shadowMaps: readonly HeadlessShadowMap[];
+    slot: number;
+  }>,
 ): RgbColor => {
-  if (light.kind === "directional" || light.kind === "point" || light.kind === "spot") {
+  if (isDirectLightKind(light.kind)) {
     const lightDir = directLightDirection(light, frag.worldPos);
-    const vis = resolveLightShadowVis(light, frag.worldPos, ctx.shadowMaps);
+    const vis = shadowVisibility(frag, ctx.shadowMaps, ctx.slot);
     const lit = shadeDirect(
       evaluateLightContribution(light, frag.worldPos, lightDir),
       ctx.surface,
@@ -203,8 +145,13 @@ const evaluateLitColor = (frag: FragmentInput, baseColor: RgbColor, env: Shading
     green: emissive.green * emissiveIntensity,
     blue: emissive.blue * emissiveIntensity,
   };
+  const shadowMaps = env.shadowMaps ?? [];
+  let slot = ZERO;
   for (const light of env.lights) {
-    acc = addRgb(acc, lightContrib(light, frag, { surface, shadowMaps: env.shadowMaps }));
+    acc = addRgb(acc, lightContrib(light, frag, { surface, shadowMaps, slot }));
+    if (isDirectLightKind(light.kind)) {
+      slot += ONE;
+    }
   }
   return acc;
 };

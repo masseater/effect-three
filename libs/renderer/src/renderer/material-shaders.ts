@@ -31,9 +31,8 @@ export interface MaterialShaderSpec {
   readonly sceneFogNode?: TslHookInput;
   readonly coordinateSystem?: CoordinateSystemKind;
   readonly hasInstanceMatrix?: boolean;
-  readonly hasShadowMap?: boolean;
   readonly fullscreenQuad?: boolean;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
 }
 
@@ -68,8 +67,8 @@ const buildFragContext = (
   if (Predicate.isNotUndefined(spec.sceneFogNode)) {
     ctx = { ...ctx, sceneFogNode: spec.sceneFogNode };
   }
-  if (Predicate.isNotUndefined(spec.customShadowNode)) {
-    ctx = { ...ctx, customShadowNode: spec.customShadowNode };
+  if (Predicate.isNotUndefined(spec.lightShadowNodes)) {
+    ctx = { ...ctx, lightShadowNodes: spec.lightShadowNodes };
   }
   if (Predicate.isNotUndefined(spec.customLightNodes)) {
     ctx = { ...ctx, customLightNodes: spec.customLightNodes };
@@ -101,7 +100,6 @@ export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMateri
     toneMapping,
     maxLights,
     hasMrtNormal,
-    hasShadowMap: spec.hasShadowMap === true,
     coord,
     resources,
   });

@@ -19,4 +19,5 @@ export {
   shadowConfig,
   spotAttenuation,
   spotLight,
+  tslShadow,
 } from "@effect-three/shading/lights";

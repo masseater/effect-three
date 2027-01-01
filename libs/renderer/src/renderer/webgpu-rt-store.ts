@@ -27,7 +27,7 @@ export type {
 } from "./webgpu-acquire.ts";
 
 /** @hime5 effect-three.renderer.webgpu-rt-store.builtin-sampler-kind */
-export type BuiltinGpuSamplerKind = "default" | "shadow" | "nearest";
+export type BuiltinGpuSamplerKind = "default" | "nearest";
 
 export const samplerCacheKey = (desc: TextureDescriptor): string =>
   `${desc.wrapS}:${desc.wrapT}:${desc.wrapR}:${desc.minFilter}:${desc.magFilter}:${String(desc.anisotropy)}:${desc.format}:${Option.getOrElse(desc.compareFunction, () => "none")}`;
@@ -36,15 +36,6 @@ export const createBuiltinGpuSampler = (
   device: WebGpuDeviceLike,
   kind: BuiltinGpuSamplerKind,
 ): object => {
-  if (kind === "shadow") {
-    return device.createSampler({
-      addressModeU: "clamp-to-edge",
-      addressModeV: "clamp-to-edge",
-      magFilter: "linear",
-      minFilter: "linear",
-      compare: "less-equal",
-    });
-  }
   if (kind === "nearest") {
     return device.createSampler({
       addressModeU: "clamp-to-edge",

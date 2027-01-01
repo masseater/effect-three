@@ -1,4 +1,4 @@
-import { floatNode, vec3Node } from "@effect-three/tsl/tsl";
+import { floatNode, tslFloat, tslVec3 } from "@effect-three/tsl/tsl";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Option, Predicate } from "effect";
@@ -88,8 +88,8 @@ const verifyShadowCasterHandle = (plan: LightHandlePlan): boolean => {
     mapSize: mapDim,
     autoUpdate: false,
     shadowNode: floatNode(ONE),
-    setupShadowCoord: (): TslHookInput => vec3Node(ZERO, ONE, ZERO),
-    setupShadowFilter: (ctx): TslHookInput => ctx.shadowCoord,
+    setupShadowCoord: () => tslVec3(ZERO, ONE, ZERO),
+    setupShadowFilter: (ctx) => tslFloat(ctx.shadowCoord.zz),
   });
   caster.setSpan(plan.span);
   caster.setFrustum({ nearPlane: ONE, farPlane: FAR_CLIP });
@@ -112,10 +112,10 @@ const verifyShadowCasterHandle = (plan: LightHandlePlan): boolean => {
     !caster.disposed &&
     cloneOk &&
     desc.shadow.enabled &&
-    desc.shadow.filter === "custom" &&
+    desc.shadow.filter === "pcf" &&
     Option.isSome(desc.shadow.shadowNode) &&
-    desc.shadow.mapSize === mapDim &&
-    desc.shadow.far === FAR_CLIP
+    desc.shadow.mapSize.width === mapDim &&
+    desc.shadow.frustum.farPlane === FAR_CLIP
   );
 };
 
@@ -162,25 +162,18 @@ const verifyCustomPointLightHandle = (plan: LightHandlePlan): boolean => {
 };
 
 const verifyLightDefaultBranches = (): boolean => {
-  const plainCaster = createDirectionalShadowCaster({ filter: "pcf" });
-  plainCaster.setMapSize(TWO ** MIN_MAP_POW);
+  const basicCaster = createDirectionalShadowCaster({ filter: "basic", bias: HALF });
+  basicCaster.setMapSize(TWO ** MIN_MAP_POW);
   const defaultCaster = createDirectionalShadowCaster();
-  const hookedCaster = createDirectionalShadowCaster({
-    depthBiasLift: HALF / TEN,
-    normalOffsetSwell: HALF,
-    softness: TWO,
-    setupShadowCoord: (): TslHookInput => vec3Node(ZERO, ONE, ZERO),
-  });
-  const hookedDesc = hookedCaster.toDescriptor();
+  const basicDesc = basicCaster.toDescriptor();
   const rangedPoint = createCustomPointLight({ rangeSquared: TEN * TEN, intensity: ZERO });
   const idlePoint = createCustomPointLight({ intensity: ZERO, distance: POINT_REACH });
   return (
-    plainCaster.toDescriptor().shadow.filter === "pcf" &&
-    defaultCaster.toDescriptor().shadow.filter === "pcf-soft" &&
-    hookedDesc.shadow.filter === "custom" &&
-    hookedDesc.shadow.bias === HALF / TEN &&
-    hookedDesc.shadow.normalBias === HALF &&
-    hookedDesc.shadow.radius === TWO &&
+    basicDesc.shadow.filter === "basic" &&
+    basicDesc.shadow.bias === HALF &&
+    basicDesc.shadow.mapSize.height === TWO ** MIN_MAP_POW &&
+    defaultCaster.toDescriptor().shadow.filter === "pcf" &&
+    defaultCaster.toDescriptor().shadow.bias === ZERO &&
     rangedPoint.rangeSquared === TEN * TEN &&
     rangedPoint.toDescriptor().distance === TEN &&
     idlePoint.rangeSquared === ZERO

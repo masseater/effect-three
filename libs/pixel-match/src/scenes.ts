@@ -4,11 +4,12 @@ import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three
 import type { directionalLight } from "@effect-three/shading/lights";
 import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
-import { sphereGeometry } from "@effect-three/spatial/geometry";
+import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
 import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
 import type { Context, Scope } from "effect";
 import {
+  BoxGeometry,
   FloatType,
   LinearSRGBColorSpace,
   Mesh,
@@ -40,6 +41,7 @@ export interface SurfaceCase {
   readonly upstream: () => Material;
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
+  readonly hasFloor?: boolean;
   readonly before?: Readonly<{
     upstream?: (renderer: WebGPURenderer) => void;
     port: Effect.Effect<void, never, GpuRenderer>;
@@ -55,6 +57,8 @@ const VIEW = {
   radius: 1,
   widthSegments: 32,
   heightSegments: 16,
+  floor: { width: 5, height: 0.2, depth: 5 },
+  floorPosition: { x: 0, y: -1.1, zz: 0 },
 } as const;
 
 const makeUpstream = (backend: PixelBackend): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
@@ -69,10 +73,28 @@ const makeUpstream = (backend: PixelBackend): Effect.Effect<WebGPURenderer, neve
     (renderer) => Effect.promise(() => Promise.resolve(renderer.dispose())),
   );
 
+const upstreamFloor = (material: Material): Mesh => {
+  const { width, height, depth } = VIEW.floor;
+  const floor = new Mesh(new BoxGeometry(width, height, depth), material);
+  floor.position.y = VIEW.floorPosition.y;
+  return floor;
+};
+
+const upstreamMeshes = (surface: SurfaceCase): readonly Mesh[] => {
+  const material = surface.upstream();
+  const sphere = new SphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
+  const ball = new Mesh(sphere, material);
+  if (surface.hasFloor !== true) {
+    return [ball];
+  }
+  return EffArray.map((mesh: Mesh) =>
+    Object.assign(mesh, { castShadow: true, receiveShadow: true }),
+  )([ball, upstreamFloor(material)]);
+};
+
 const upstreamScene = (surface: SurfaceCase): Scene => {
   const scene = new Scene();
-  const sphere = new SphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
-  scene.add(new Mesh(sphere, surface.upstream()));
+  scene.add(...upstreamMeshes(surface));
   for (const light of surface.lights) {
     scene.add(light.upstream());
   }
@@ -151,10 +173,20 @@ const portCamera = (): ReturnType<typeof cameraLookAt> =>
     { x: ZERO, y: ZERO, zz: ZERO },
   );
 
-const portScene = (materialId: string): ReturnType<typeof sceneNode> => {
+const portScene = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof sceneNode> => {
+  const shared = { materialId: name, castShadow: hasFloor, receiveShadow: hasFloor };
   const geometry = sphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
-  const sphere = meshNode({ id: "sphere", geometry, materialId });
-  return sceneNode({ id: "root", children: [sphere] });
+  const sphere = meshNode({ ...shared, id: "sphere", geometry });
+  if (!hasFloor) {
+    return sceneNode({ id: "root", children: [sphere] });
+  }
+  const floor = meshNode({
+    ...shared,
+    id: "floor",
+    geometry: boxGeometry(VIEW.floor),
+    position: VIEW.floorPosition,
+  });
+  return sceneNode({ id: "root", children: [sphere, floor] });
 };
 
 const renderPort = (
@@ -165,7 +197,7 @@ const renderPort = (
   Effect.gen(function* render() {
     const renderer = yield* GpuRenderer;
     yield* renderer.renderScene({
-      scene: portScene(surface.name),
+      scene: portScene(surface),
       camera: portCamera(),
       materials: { [surface.name]: surface.port(surface.name) },
       lights: EffArray.map((light: LightPair) => light.port())(surface.lights),

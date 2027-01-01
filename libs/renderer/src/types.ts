@@ -61,7 +61,6 @@ export type TslHookInput = Parameters<typeof normalizeTslHook>[0];
 export type LightingModel = ReturnType<typeof createLightingModel>;
 export type NodeMaterialHandle = ReturnType<typeof createNodeMaterial>;
 export type LightDescriptor = ReturnType<typeof directionalLight>;
-export type ShadowFilterKind = LightDescriptor["shadow"]["filter"];
 export type DirectionalShadowCasterHandle = ReturnType<typeof createDirectionalShadowCaster>;
 export type CustomPointLightHandle = ReturnType<typeof createCustomPointLight>;
 export type BufferGeometry = ReturnType<typeof boxGeometry>;

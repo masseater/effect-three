@@ -88,8 +88,6 @@ export interface WebGpuResourceTracker {
   readonly getBuiltinSampler: (kind: BuiltinGpuSamplerKind) => object;
   readonly writeUniform: (key: string, data: ArrayBufferView) => WebGpuBufferLike;
   readonly writeInstanceBuffer: (key: string, data: Float32Array) => WebGpuBufferLike;
-  readonly markShadowRendered: (id: string) => void;
-  readonly isShadowRendered: (id: string) => boolean;
   readonly ensureTargets: (
     width: number,
     height: number,
@@ -121,7 +119,6 @@ class GpuResourcePool implements WebGpuResourceTracker {
   readonly #texById = new Map<string, WebGpuTextureLike>();
   readonly #samplers = new Map<string, object>();
   readonly #fallbacks = new Map<string, WebGpuTextureLike>();
-  readonly #renderedShadows = new Set<string>();
   readonly #hooked = new WeakSet<object>();
   readonly #uniforms = new Map<string, SizedGpuBuf>();
   readonly #instBufs = new Map<string, SizedGpuBuf>();
@@ -380,12 +377,6 @@ class GpuResourcePool implements WebGpuResourceTracker {
   public readonly writeInstanceBuffer = (key: string, data: Float32Array): WebGpuBufferLike =>
     this.#writePool("instance", key, data);
 
-  public readonly markShadowRendered = (id: string): void => {
-    this.#renderedShadows.add(id);
-  };
-
-  public readonly isShadowRendered = (id: string): boolean => this.#renderedShadows.has(id);
-
   public readonly ensureTargets = (
     width: number,
     height: number,
@@ -423,7 +414,6 @@ class GpuResourcePool implements WebGpuResourceTracker {
       this.#computePipes,
       this.#texById,
       this.#samplers,
-      this.#renderedShadows,
     ]) {
       col.clear();
     }

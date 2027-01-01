@@ -192,13 +192,23 @@ const attachRtColorSlot = (
   return Option.some(tex);
 };
 
+const depthCompareFilter = (
+  gl: WebGL2RenderingContext,
+  depthDesc: Option.Option.Value<RenderTargetHandle["depthTexture"]>,
+): number => {
+  if (depthDesc.magFilter === "nearest") {
+    return gl.NEAREST;
+  }
+  return gl.LINEAR;
+};
+
 const applyRtDepthParams = (
   gl: WebGL2RenderingContext,
   dTex: WebGLTexture,
   depthDesc: Option.Option.Value<RenderTargetHandle["depthTexture"]>,
 ): void => {
   if (Option.isSome(depthDesc.compareFunction)) {
-    configureRtTex2D(gl, dTex, gl.LINEAR);
+    configureRtTex2D(gl, dTex, depthCompareFilter(gl, depthDesc));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(
       gl.TEXTURE_2D,

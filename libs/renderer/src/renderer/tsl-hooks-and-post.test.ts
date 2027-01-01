@@ -5,6 +5,7 @@ import {
 import {
   createMeshStandardNodeMaterial,
   createNodeMaterial,
+  standardMaterial,
 } from "@effect-three/shading/materials";
 import { perspectiveCamera } from "@effect-three/spatial/cameras";
 import {
@@ -21,7 +22,6 @@ import {
   tslOutput,
   tslPositionLocal,
   tslPositionWorld,
-  tslShadowFactor,
   tslVarying,
   tslVec3,
   tslVec4,
@@ -44,9 +44,9 @@ const NUM = {
   two: 2,
   four: 4,
   twelve: 12,
+  fiftySix: 56,
   seventyTwo: 72,
   eighty: 80,
-  eightyEight: 88,
   half: 0.5,
   quarter: 0.25,
   pointEight: 0.8,
@@ -81,8 +81,8 @@ const makeEmptyLights = (): Parameters<typeof packMaterialUniforms>[0]["lights"]
 
 const checkPackedCamMats = (drawBuf: Float32Array, matBuf: Float32Array, proj0: number): boolean =>
   Math.abs((drawBuf[NUM.eighty + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps &&
-  Math.abs((matBuf[NUM.seventyTwo] ?? NUM.zero) - proj0) < NUM.eps &&
-  Math.abs((matBuf[NUM.eightyEight + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps;
+  Math.abs((matBuf[NUM.fiftySix] ?? NUM.zero) - proj0) < NUM.eps &&
+  Math.abs((matBuf[NUM.seventyTwo + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps;
 
 const verifyCameraMatricesAndPacking = (): boolean => {
   const localPos4 = tslVec4(tslPositionLocal(), NUM.one);
@@ -193,20 +193,15 @@ const hasViewportDepthTex = (
 
 const verifyViewportDepthAndKeyedLightsAndPostSkin = (): boolean => {
   const compiled = compileMaterialShaders({ material: buildDepthLightSkinMaterial() });
-  const nodeShadowMat = createNodeMaterial({
-    id: "daylight-open",
-    colorNode: tslVec3(tslShadowFactor(), tslShadowFactor(), tslShadowFactor()),
-  });
   const nodeCompiled = compileMaterialShaders({
-    material: nodeShadowMat,
-    hasShadowMap: true,
-    customShadowNode: tslPositionWorld().y.clamp(NUM.zero, NUM.one),
+    material: standardMaterial({ id: "daylight-open" }),
+    lightShadowNodes: [{ slot: NUM.zero, node: tslPositionWorld().y.clamp(NUM.zero, NUM.one) }],
   });
   return (
     hasViewportDepthTex(compiled.userTextures) &&
     EffString.includes("tsl_positionWorld = worldPos.xyz;")(compiled.vertexWgsl) &&
     compiled.userUniforms.length === NUM.four &&
-    EffString.includes("let tsl_shadowFactor = shadowFactor;")(nodeCompiled.fragmentWgsl) &&
+    EffString.includes("lightShadow = lightShadow *")(nodeCompiled.fragmentWgsl) &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl) &&
     validateWgsl(nodeCompiled.fragmentWgsl)

@@ -62,14 +62,12 @@ export const GPU_TEX_BINDING = 4;
 export const GPU_TEX_RENDER_ATTACHMENT = 16;
 /** @hime5 effect-three.renderer.webgpu-pack.vert-stride */
 export const GPU_VERTEX_STRIDE_BYTES = 32;
-/** @hime5 effect-three.renderer.webgpu-pack.default-shadow-bias */
-export const DEFAULT_SHADOW_BIAS = 0.002;
 
 /** @hime5 effect-three.renderer.webgpu-pack.layout-consts */
 const PACK = {
   rowAlign: 256,
   drawFloats: 96,
-  matFloats: 120,
+  matFloats: 104,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -85,7 +83,6 @@ const PACK = {
   off80: 80,
   off88: 88,
   off96: 96,
-  off104: 104,
 } as const;
 
 /** @hime5 effect-three.renderer.webgpu-pack.mat-uniform-spec */
@@ -97,9 +94,6 @@ export interface MaterialUniformPackSpec {
   readonly hasAlbedoMap: number;
   readonly width?: number;
   readonly height?: number;
-  readonly hasShadowMap?: number;
-  readonly shadowBias?: number;
-  readonly lightShadowMatrix?: Mat4;
 }
 
 /** @hime5 effect-three.renderer.webgpu-pack.blend-presets */
@@ -202,11 +196,7 @@ export const packLayerUniforms = (material: MaterialDescriptor): Float32Array =>
   ]);
 };
 
-const packLightEnvUniforms = (
-  out: Float32Array,
-  lights: PackedLights,
-  shadow: Readonly<{ hasShadowMap: number; shadowBias: number }>,
-): void => {
+const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {
   out.set(
     [lights.ambient[ZERO], lights.ambient[ONE], lights.ambient[TWO], lights.lightCount],
     PACK.off20,
@@ -216,13 +206,10 @@ const packLightEnvUniforms = (
     PACK.off24,
   );
   out.set(
-    [lights.hemiGround[ZERO], lights.hemiGround[ONE], lights.hemiGround[TWO], shadow.hasShadowMap],
+    [lights.hemiGround[ZERO], lights.hemiGround[ONE], lights.hemiGround[TWO], ZERO],
     PACK.off28,
   );
-  out.set(
-    [lights.hemiDir[ZERO], lights.hemiDir[ONE], lights.hemiDir[TWO], shadow.shadowBias],
-    PACK.off32,
-  );
+  out.set([lights.hemiDir[ZERO], lights.hemiDir[ONE], lights.hemiDir[TWO], ZERO], PACK.off32);
 };
 
 const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): void => {
@@ -230,10 +217,9 @@ const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): voi
   const safeH = Math.max(ONE, spec.height ?? ONE);
   out.set([safeW, safeH, ONE / safeW, ONE / safeH], PACK.off36);
   out.set(spec.camera.viewMatrix, PACK.off40);
-  out.set(spec.lightShadowMatrix ?? mat4Identity(), PACK.off56);
-  out.set(computeGpuProj(spec.camera), PACK.off72);
-  out.set(spec.camera.worldMatrix, PACK.off88);
-  out.set(packLayerUniforms(spec.material), PACK.off104);
+  out.set(computeGpuProj(spec.camera), PACK.off56);
+  out.set(spec.camera.worldMatrix, PACK.off72);
+  out.set(packLayerUniforms(spec.material), PACK.off88);
 };
 
 export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Array => {
@@ -255,10 +241,7 @@ export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Arra
   );
   out.set([spec.exposure, material.alphaTest, spec.hasAlbedoMap, camera.near], TWELVE);
   out.set([camera.position.x, camera.position.y, camera.position.zz, camera.far], SIXTEEN);
-  packLightEnvUniforms(out, lights, {
-    hasShadowMap: spec.hasShadowMap ?? ZERO,
-    shadowBias: spec.shadowBias ?? ZERO,
-  });
+  packLightEnvUniforms(out, lights);
   packMaterialTail(out, spec);
   return out;
 };

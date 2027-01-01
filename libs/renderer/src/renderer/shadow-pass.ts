@@ -1,290 +1,176 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
-import { mat4Multiply } from "@effect-three/math/math";
-import { depthTexture } from "@effect-three/shading/textures";
-import { cameraLookAt, orthographicCamera } from "@effect-three/spatial/cameras";
-import { layerMaskOf } from "@effect-three/spatial/scene";
-import { Option, Predicate } from "effect";
+import { NEG_ONE } from "@effect-three/core/numbers";
+import { syncShadowMap, tslShadow } from "@effect-three/shading/lights";
+import { Array as EffArray, Function as EffFunction, Option } from "effect";
 
 import type {
   CameraState,
-  DepthCompareMode,
   DirectionalShadowCasterHandle,
+  LightDescriptor,
   LightInput,
   Mat4,
   RenderTargetHandle,
-  TextureFormat,
   TslHookInput,
 } from "#/types.ts";
 
-import type { ShadowTargetStore } from "./renderer-runtime-state.ts";
-import { createRenderTarget, normalizeLightInput } from "./targets.ts";
+import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
+import { normalizeCameraInput } from "./scene-collect.ts";
+import { isDirectLightKind, MAX_SCENE_LIGHTS, shouldRunShadowPass } from "./scene-lights.ts";
+import type { SceneRenderInput } from "./scene-types.ts";
+import {
+  layerMaskFor,
+  normalizeLightInput,
+  shadowCameraOf,
+  shadowProjectionOf,
+  toShadowMatrix,
+} from "./shadow-camera.ts";
+import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 
-/** @hime5 effect-three.renderer.shadow-pass.default-extent */
-const DEFAULT_SHADOW_HALF_EXTENT = 10;
+type ShadowMap = DirectionalShadowCasterHandle["shadowMap"];
 
-/** @hime5 effect-three.renderer.shadow-pass.rt-gen */
-const SHADOW_RT_GEN = { next: ZERO };
-
-export type ShadowDepthMode = CameraState["depthMode"];
-
-/** @hime5 effect-three.renderer.shadow-pass.plan-opts */
-export type ShadowPlanTargetArg =
-  | ShadowTargetStore
-  | Readonly<{ store: ShadowTargetStore; depthMode?: ShadowDepthMode }>;
-
-/** @hime5 effect-three.renderer.shadow-pass.plan-entry */
+/** @hime5 effect-three.renderer.shadow-pass.entry */
 export interface ShadowPassEntry {
-  readonly id: string;
-  readonly lightShadowMatrix: Mat4;
+  readonly viewProjection: Mat4;
   readonly shadowCamera: CameraState;
+  readonly shadowMap: ShadowMap;
   readonly layerMask: number;
-  readonly mapWidth: number;
-  readonly mapHeight: number;
-  readonly bias: number;
-  readonly normalBias: number;
-  readonly depthBiasLift: number;
-  readonly normalOffsetSwell: number;
-  readonly softness: number;
+  readonly lightSlot: number;
   readonly renderTarget: RenderTargetHandle;
-  readonly customShadowNode: Option.Option<TslHookInput>;
-  readonly setupShadowCoord?: DirectionalShadowCasterHandle["setupShadowCoord"];
-  readonly setupShadowFilter?: DirectionalShadowCasterHandle["setupShadowFilter"];
-  readonly caster?: DirectionalShadowCasterHandle;
   readonly needsRender: boolean;
   readonly markRendered: () => void;
+}
+
+/** @hime5 effect-three.renderer.shadow-pass.plan */
+export interface ShadowPlan {
+  readonly entries: readonly ShadowPassEntry[];
+  readonly lightNodes: readonly CustomLightNodeEntry[];
 }
 
 const isCasterHandle = (light: LightInput): light is DirectionalShadowCasterHandle =>
   "consumeUpdate" in light;
 
-const resolvePlanConfig = (
-  arg: ShadowPlanTargetArg,
-): Readonly<{ store: ShadowTargetStore; depthMode: ShadowDepthMode }> => {
-  if ("store" in arg) {
-    return { store: arg.store, depthMode: arg.depthMode ?? "webgpu-zero-to-one" };
-  }
-  return { store: arg, depthMode: "webgpu-zero-to-one" };
-};
+/** @hime5 effect-three.renderer.shadow-pass.planner */
+interface ShadowPlanner {
+  readonly state: RendererRuntimeState;
+  readonly viewMask: number;
+}
 
-export const buildShadowCameraForCaster = (
-  caster: DirectionalShadowCasterHandle,
-  depthMode: ShadowDepthMode = "webgpu-zero-to-one",
-): CameraState => {
-  const base = orthographicCamera({
-    left: caster.frustum.minX,
-    right: caster.frustum.maxX,
-    top: caster.frustum.maxY,
-    bottom: caster.frustum.minY,
-    near: caster.frustum.nearPlane,
-    far: caster.frustum.farPlane,
-    position: { x: caster.position.x, y: caster.position.y, zz: caster.position.zz },
-    depthMode,
-  });
-  return cameraLookAt(base, { x: caster.target.x, y: caster.target.y, zz: caster.target.zz });
-};
-
-export const computeLightShadowMatrix = (
-  caster: DirectionalShadowCasterHandle,
-  depthMode: ShadowDepthMode = "webgpu-zero-to-one",
-): Mat4 => {
-  const cam = buildShadowCameraForCaster(caster, depthMode);
-  return mat4Multiply(cam.projectionMatrix, cam.viewMatrix);
-};
-
-const createShadowDepthTarget = (
-  id: string,
-  dims: Readonly<{
-    width: number;
-    height: number;
-    format: TextureFormat;
-    compare: DepthCompareMode;
-  }>,
-): RenderTargetHandle => {
-  SHADOW_RT_GEN.next += ONE;
-  const tag = `${id}-shadow-${String(SHADOW_RT_GEN.next)}`;
-  return createRenderTarget({
-    id: `${tag}-rt`,
-    width: dims.width,
-    height: dims.height,
-    colorCount: ZERO,
-    hasDepth: true,
-    depthTexture: depthTexture({
-      id: `${tag}-depth`,
-      width: dims.width,
-      height: dims.height,
-      format: dims.format,
-      compareFunction: dims.compare,
-    }),
-  });
-};
-
-const ensureCachedShadowRt = (
-  store: ShadowTargetStore,
-  spec: Readonly<{
-    id: string;
-    width: number;
-    height: number;
-    format: TextureFormat;
-    compare: DepthCompareMode;
-  }>,
-): RenderTargetHandle => {
-  const existing = store.get(spec.id);
-  if (
-    Predicate.isNotUndefined(existing) &&
-    !existing.disposed &&
-    existing.width === spec.width &&
-    existing.height === spec.height
-  ) {
-    return existing;
-  }
-  if (Predicate.isNotUndefined(existing) && !existing.disposed) {
-    existing.dispose();
-  }
-  const created = createShadowDepthTarget(spec.id, spec);
-  store.set(spec.id, created);
-  return created;
-};
-
-const buildEntryFromCaster = (
-  caster: DirectionalShadowCasterHandle,
-  cfg: Readonly<{ store: ShadowTargetStore; depthMode: ShadowDepthMode }>,
-): ShadowPassEntry => {
-  const cam = buildShadowCameraForCaster(caster, cfg.depthMode);
-  const rt = ensureCachedShadowRt(cfg.store, {
-    id: caster.id,
-    width: caster.mapSize.width,
-    height: caster.mapSize.height,
-    format: caster.depthFormat,
-    compare: caster.compareFunction,
-  });
+const planEntry = (
+  planner: ShadowPlanner,
+  light: LightDescriptor,
+  spec: Readonly<{ shadowMap: ShadowMap; lightSlot: number }>,
+): Omit<ShadowPassEntry, "markRendered"> => {
+  const { shadowMap, lightSlot } = spec;
+  syncShadowMap(shadowMap, light.shadow);
+  const shadowCamera = shadowCameraOf(light);
+  shadowMap.matrix.value = toShadowMatrix(shadowCamera);
+  const { renderTarget, isFresh } = planner.state.shadowTargets.targetFor(shadowMap);
   return {
-    id: caster.id,
-    lightShadowMatrix: mat4Multiply(cam.projectionMatrix, cam.viewMatrix),
-    shadowCamera: cam,
-    layerMask: layerMaskOf(caster.layer),
-    mapWidth: caster.mapSize.width,
-    mapHeight: caster.mapSize.height,
-    bias: caster.bias,
-    normalBias: caster.normalBias,
-    depthBiasLift: caster.depthBiasLift,
-    normalOffsetSwell: caster.normalOffsetSwell,
-    softness: caster.softness,
-    renderTarget: rt,
-    customShadowNode: Option.fromUndefinedOr(caster.shadowNode),
-    setupShadowCoord: caster.setupShadowCoord,
-    setupShadowFilter: caster.setupShadowFilter,
-    caster,
-    needsRender: caster.castShadow && (caster.autoUpdate || caster.needsUpdate),
+    viewProjection: shadowProjectionOf(shadowCamera),
+    shadowCamera,
+    shadowMap,
+    layerMask: layerMaskFor(planner.viewMask, light.shadow.layer),
+    lightSlot,
+    renderTarget,
+    needsRender: isFresh,
+  };
+};
+
+const planCaster = (
+  planner: ShadowPlanner,
+  caster: DirectionalShadowCasterHandle,
+  lightSlot: number,
+): ShadowPassEntry => {
+  const { shadowMap } = caster;
+  const entry = planEntry(planner, caster.toDescriptor(), { shadowMap, lightSlot });
+  return {
+    ...entry,
+    needsRender: entry.needsRender || caster.autoUpdate || caster.needsUpdate,
     markRendered: (): void => {
       caster.consumeUpdate();
     },
   };
 };
 
-const buildDescShadowCam = (
-  desc: ReturnType<typeof normalizeLightInput>,
-  depthMode: ShadowDepthMode,
-): CameraState =>
-  cameraLookAt(
-    orthographicCamera({
-      left: -DEFAULT_SHADOW_HALF_EXTENT,
-      right: DEFAULT_SHADOW_HALF_EXTENT,
-      top: DEFAULT_SHADOW_HALF_EXTENT,
-      bottom: -DEFAULT_SHADOW_HALF_EXTENT,
-      near: desc.shadow.near,
-      far: desc.shadow.far,
-      position: desc.position,
-      depthMode,
-    }),
-    desc.target,
-  );
+/** @hime5 effect-three.renderer.shadow-pass.planned-light */
+interface PlannedLight {
+  readonly node: TslHookInput;
+  readonly entry: Option.Option<ShadowPassEntry>;
+}
 
-const buildEntryFromLightDescriptor = (
+const planDescriptor = (
+  planner: ShadowPlanner,
+  light: LightDescriptor,
+  slot: number,
+): PlannedLight => {
+  const { shadow } = light;
+  if (Option.isSome(shadow.shadowNode)) {
+    return { node: shadow.shadowNode.value, entry: Option.none() };
+  }
+  const shadowMap = planner.state.shadowTargets.mapForSlot(slot, light.id);
+  const entry = planEntry(planner, light, { shadowMap, lightSlot: slot });
+  return {
+    node: tslShadow({ shadowMap, filter: shadow.filter }),
+    entry: Option.some({ ...entry, needsRender: true, markRendered: EffFunction.constVoid }),
+  };
+};
+
+const planLight = (
+  planner: ShadowPlanner,
   light: LightInput,
-  cfg: Readonly<{ store: ShadowTargetStore; depthMode: ShadowDepthMode }>,
-): Option.Option<ShadowPassEntry> => {
-  const desc = normalizeLightInput(light);
-  if (desc.kind !== "directional" || !desc.shadow.enabled) {
+  slot: number,
+): Option.Option<PlannedLight> => {
+  const descriptor = normalizeLightInput(light);
+  if (!descriptor.shadow.enabled || descriptor.kind === "point") {
     return Option.none();
   }
-  const cam = buildDescShadowCam(desc, cfg.depthMode);
-  const size = Math.max(ONE, Math.trunc(desc.shadow.mapSize));
-  const rt = ensureCachedShadowRt(cfg.store, {
-    id: desc.id,
-    width: size,
-    height: size,
-    format: "depth16unorm",
-    compare: "less-equal",
-  });
+  if (!isCasterHandle(light)) {
+    return Option.some(planDescriptor(planner, descriptor, slot));
+  }
+  if (light.disposed) {
+    return Option.none();
+  }
   return Option.some({
-    id: desc.id,
-    lightShadowMatrix: mat4Multiply(cam.projectionMatrix, cam.viewMatrix),
-    shadowCamera: cam,
-    layerMask: ONE,
-    mapWidth: size,
-    mapHeight: size,
-    bias: desc.shadow.bias,
-    normalBias: desc.shadow.normalBias,
-    depthBiasLift: ZERO,
-    normalOffsetSwell: ZERO,
-    softness: ZERO,
-    renderTarget: rt,
-    customShadowNode: desc.shadow.shadowNode,
-    needsRender: true,
-    markRendered: (): void => {
-      if (size < ZERO) {
-        cfg.store.clear();
-      }
-    },
+    node: light.shadowNode ?? tslShadow(light),
+    entry: Option.some(planCaster(planner, light, slot)),
   });
 };
 
-const buildEntryForLight = (
-  light: LightInput,
-  cfg: Readonly<{ store: ShadowTargetStore; depthMode: ShadowDepthMode }>,
-): Option.Option<ShadowPassEntry> => {
-  if (isCasterHandle(light)) {
-    if (light.disposed) {
-      return Option.none();
+const planLights = (
+  planner: ShadowPlanner,
+  lights: readonly LightInput[],
+): Readonly<{ entries: readonly ShadowPassEntry[]; lightNodes: ShadowPlan["lightNodes"] }> => {
+  const entries: ShadowPassEntry[] = [];
+  const lightNodes: CustomLightNodeEntry[] = [];
+  const direct = EffArray.filter<LightInput>((light) => isDirectLightKind(light.kind))(lights);
+  for (const [slot, light] of EffArray.take(direct, MAX_SCENE_LIGHTS).entries()) {
+    const planned = planLight(planner, light, slot);
+    if (Option.isSome(planned)) {
+      lightNodes.push({ slot, node: planned.value.node });
+      entries.push(...Option.toArray(planned.value.entry));
     }
-    return Option.some(buildEntryFromCaster(light, cfg));
   }
-  return buildEntryFromLightDescriptor(light, cfg);
+  return { entries, lightNodes };
 };
 
-const gatherShadowCandidates = (
-  lights: readonly LightInput[] | undefined,
-  explicitCasters: readonly DirectionalShadowCasterHandle[] | undefined,
-  cfg: Readonly<{ store: ShadowTargetStore; depthMode: ShadowDepthMode }>,
-): readonly ShadowPassEntry[] => {
-  const raw: ShadowPassEntry[] = [];
-  for (const caster of explicitCasters ?? []) {
-    if (!caster.disposed) {
-      raw.push(buildEntryFromCaster(caster, cfg));
-    }
+export const planShadows = (state: RendererRuntimeState, input: SceneRenderInput): ShadowPlan => {
+  if (!shouldRunShadowPass(state, input)) {
+    return { entries: [], lightNodes: [] };
   }
-  for (const light of lights ?? []) {
-    const built = buildEntryForLight(light, cfg);
-    if (Option.isSome(built)) {
-      raw.push(built.value);
-    }
-  }
-  return raw;
-};
-
-export const collectShadowPassPlan = (
-  lights: readonly LightInput[] | undefined,
-  explicitCasters: readonly DirectionalShadowCasterHandle[] | undefined,
-  storeOrOpts: ShadowPlanTargetArg,
-): readonly ShadowPassEntry[] => {
-  const cfg = resolvePlanConfig(storeOrOpts);
-  const out: ShadowPassEntry[] = [];
-  const seen = new Set<string>();
-  for (const entry of gatherShadowCandidates(lights, explicitCasters, cfg)) {
-    if (!seen.has(entry.id)) {
-      seen.add(entry.id);
-      out.push(entry);
-    }
-  }
-  return out;
+  state.shadowTargets.releaseDisposed();
+  const viewMask = normalizeCameraInput(input.camera, input.cameraLayers).layersMask;
+  const planner = { state, viewMask };
+  const { entries, lightNodes } = planLights(planner, input.lights ?? []);
+  const planned = new Set(EffArray.map((entry: ShadowPassEntry) => entry.shadowMap)(entries));
+  const extra = EffArray.filter<DirectionalShadowCasterHandle>(
+    (caster) => !caster.disposed && caster.castShadow && !planned.has(caster.shadowMap),
+  )(input.shadowCasters ?? []);
+  return {
+    entries: [
+      ...entries,
+      ...EffArray.map((caster: DirectionalShadowCasterHandle) =>
+        planCaster(planner, caster, NEG_ONE),
+      )(extra),
+    ],
+    lightNodes,
+  };
 };

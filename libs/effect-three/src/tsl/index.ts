@@ -262,7 +262,6 @@ export {
   tslScreenSize,
   tslScreenUV,
   tslSelect,
-  tslShadowFactor,
   tslShapeCircle,
   tslSign,
   tslSin,

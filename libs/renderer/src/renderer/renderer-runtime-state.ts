@@ -9,7 +9,6 @@ import type {
   RenderTargetHandle,
   ResourceLogEntry,
   RgbColor,
-  ShadowFilterKind,
   ToneMappingKind,
   ViewportRect,
 } from "#/types.ts";
@@ -18,6 +17,8 @@ import { createCanvasTargetHandle } from "./canvas-targets.ts";
 import { createPrewarmController } from "./prewarm.ts";
 import type { PrewarmController } from "./prewarm.ts";
 import type { CanvasSurface, CanvasTargetHandle } from "./scene-types.ts";
+import { createShadowTargetStore } from "./shadow-store.ts";
+import type { ShadowTargetStore } from "./shadow-store.ts";
 
 /** @hime5 effect-three.renderer.runtime-state.init */
 export interface RuntimeStateInit {
@@ -28,13 +29,6 @@ export interface RuntimeStateInit {
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
-}
-
-/** @hime5 effect-three.renderer.runtime-state.shadow-store */
-export interface ShadowTargetStore {
-  readonly get: (id: string) => RenderTargetHandle | undefined;
-  readonly set: (id: string, target: RenderTargetHandle) => void;
-  readonly clear: () => void;
 }
 
 /** @hime5 effect-three.renderer.runtime-state.box */
@@ -52,7 +46,6 @@ export interface RendererRuntimeState {
   readonly getFrameAutoUpdate: () => boolean;
   readonly getFrameId: () => number;
   readonly getShadowMapEnabled: () => boolean;
-  readonly getShadowFilter: () => ShadowFilterKind;
   readonly getActiveRenderTarget: () => Option.Option<RenderTargetHandle>;
   readonly getActiveViewport: () => Option.Option<ViewportRect>;
   readonly getActiveCanvasTarget: () => Option.Option<CanvasTargetHandle>;
@@ -67,7 +60,7 @@ export interface RendererRuntimeState {
   readonly setClearColor: (color: RgbColor, alpha: number) => void;
   readonly setFrameAutoUpdate: (enabled: boolean) => void;
   readonly advanceFrame: (delta: number) => number;
-  readonly setShadowMapEnabled: (enabled: boolean, filter?: ShadowFilterKind) => void;
+  readonly setShadowMapEnabled: (enabled: boolean) => void;
   readonly setActiveRenderTarget: (target: Option.Option<RenderTargetHandle>) => void;
   readonly setActiveViewport: (rect: Option.Option<ViewportRect>) => void;
   readonly setActiveCanvasTarget: (target: Option.Option<CanvasTargetHandle>) => void;
@@ -90,10 +83,9 @@ export const currentTimestampMs = (): number => {
 class RuntimeStateCore implements RendererRuntimeState {
   public readonly backend: BackendKind;
   public readonly prewarm: PrewarmController = createPrewarmController();
-  public readonly shadowTargets: ShadowTargetStore;
+  public readonly shadowTargets: ShadowTargetStore = createShadowTargetStore();
   readonly #resourceLog: ResourceLogEntry[] = [];
   readonly #passTimings: PassTimingEntry[] = [];
-  readonly #shadowMap = new Map<string, RenderTargetHandle>();
   readonly #homeCanvasTarget: Option.Option<CanvasTargetHandle>;
   #width: number;
   #height: number;
@@ -106,7 +98,6 @@ class RuntimeStateCore implements RendererRuntimeState {
   #frameId: number = ZERO;
   #elapsedSeconds: number = ZERO;
   #shadowMapEnabled = false;
-  #shadowFilter: ShadowFilterKind = "pcf";
   #activeRenderTarget: Option.Option<RenderTargetHandle> = Option.none();
   #activeViewport: Option.Option<ViewportRect> = Option.none();
   #activeCanvasTarget: Option.Option<CanvasTargetHandle>;
@@ -122,7 +113,6 @@ class RuntimeStateCore implements RendererRuntimeState {
     this.#toneMappingExposure = Math.max(ZERO, init.toneMappingExposure);
     this.#homeCanvasTarget = this.#buildHomeCanvas(init.canvas);
     this.#activeCanvasTarget = this.#homeCanvasTarget;
-    this.shadowTargets = this.#makeShadowStore();
   }
 
   #buildHomeCanvas(
@@ -138,18 +128,6 @@ class RuntimeStateCore implements RendererRuntimeState {
         pixelRatio: this.#pixelRatio,
       }),
     );
-  }
-
-  #makeShadowStore(): ShadowTargetStore {
-    return {
-      get: (id: string): RenderTargetHandle | undefined => this.#shadowMap.get(id),
-      set: (id: string, target: RenderTargetHandle): void => {
-        this.#shadowMap.set(id, target);
-      },
-      clear: (): void => {
-        this.#shadowMap.clear();
-      },
-    };
   }
 
   public getWidth(): number {
@@ -190,10 +168,6 @@ class RuntimeStateCore implements RendererRuntimeState {
 
   public getShadowMapEnabled(): boolean {
     return this.#shadowMapEnabled;
-  }
-
-  public getShadowFilter(): ShadowFilterKind {
-    return this.#shadowFilter;
   }
 
   public getActiveRenderTarget(): Option.Option<RenderTargetHandle> {
@@ -262,11 +236,8 @@ class RuntimeStateCore implements RendererRuntimeState {
     return this.#frameId;
   }
 
-  public setShadowMapEnabled(enabled: boolean, filter?: ShadowFilterKind): void {
+  public setShadowMapEnabled(enabled: boolean): void {
     this.#shadowMapEnabled = enabled;
-    if (Predicate.isNotUndefined(filter)) {
-      this.#shadowFilter = filter;
-    }
   }
 
   public setActiveRenderTarget(target: Option.Option<RenderTargetHandle>): void {

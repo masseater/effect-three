@@ -3,16 +3,11 @@ import { mat4Identity } from "@effect-three/math/math";
 import { lookupTslResource, tslOutput, tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
-import type {
-  CoordinateSystemKind,
-  DirectionalShadowCasterHandle,
-  MaterialDescriptor,
-  TslHookInput,
-} from "#/types.ts";
+import type { LightInput, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
 import { compileHookInput } from "./material-tsl-hooks.ts";
 import type { HookStage, ShaderDialect, UserUniformBinding } from "./material-tsl-hooks.ts";
-import { computeLightShadowMatrix } from "./shadow-pass.ts";
+import { computeLightShadowMatrix } from "./shadow-camera.ts";
 
 /** @hime5 effect-three.renderer.material-light-bindings.custom-light-node */
 export interface CustomLightNodeSpec {
@@ -153,7 +148,6 @@ const WGSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ["tsl_screen_coord", "  let tsl_screen_coord = fragCoord;"],
   ["tsl_screenSize", "  let tsl_screenSize = uMaterial.uResolution.xy;"],
   ["tsl_lightPosition", "  let tsl_lightPosition = uLights.lightPosType[0].xyz;"],
-  ["tsl_lightShadowMatrix", "  let tsl_lightShadowMatrix = uMaterial.uLightShadowMatrix;"],
   [
     "tsl_viewportLinearDepth",
     "  let _vpDepthRaw = _sampleDepth_tsl_viewport_depth_texture(fragCoord.xy / max(uMaterial.uResolution.xy, vec2<f32>(1.0, 1.0))).x;\n  let tsl_viewportLinearDepth = clamp((uMaterial.uRenderParams.w * _vpDepthRaw) / max(uMaterial.uCameraAndDepth.w - _vpDepthRaw * (uMaterial.uCameraAndDepth.w - uMaterial.uRenderParams.w), 0.0001), 0.0, 1.0);",
@@ -200,7 +194,6 @@ const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ],
   ["tsl_screenSize", "  vec2 tsl_screenSize = uResolution;"],
   ["tsl_lightPosition", "  vec3 tsl_lightPosition = uLightPosType[0].xyz;"],
-  ["tsl_lightShadowMatrix", "  mat4 tsl_lightShadowMatrix = uLightShadowMatrix;"],
   [
     "tsl_viewportLinearDepth",
     "  float _vpDepthRaw = texture(tsl_viewport_depth_texture, gl_FragCoord.xy / max(uResolution, vec2(1.0, 1.0))).x;\n  float tsl_viewportLinearDepth = clamp((uNearPlane * _vpDepthRaw) / max(uFarPlane - _vpDepthRaw * (uFarPlane - uNearPlane), 0.0001), 0.0, 1.0);",
@@ -289,44 +282,35 @@ export const emitVertPostPositionUpdates = (
   return out;
 };
 
-const emitSingleCustomLightNode = (
+const emitSlotLines = (
   entry: CustomLightNodeSpec,
   dialect: ShaderDialect,
+  apply: (code: string) => string,
 ): readonly string[] => {
   const compiled = compileHookInput(Option.some(entry.node), dialect);
   if (Option.isNone(compiled)) {
     return [];
   }
-  const slotStr = String(entry.slot);
+  let suffix = "";
   if (dialect === "wgsl") {
-    return [
-      `    if (idx == ${slotStr}u) {`,
-      ...compiled.value.statements,
-      `      atten = atten * max(0.0, ${compiled.value.code});`,
-      "    }",
-    ];
+    suffix = "u";
   }
   return [
-    `    if (idx == ${slotStr}) {`,
+    `    if (idx == ${String(entry.slot)}${suffix}) {`,
     ...compiled.value.statements,
-    `      atten *= max(0.0, ${compiled.value.code});`,
+    `      ${apply(compiled.value.code)}`,
     "    }",
   ];
 };
 
-export const emitCustomLightNodeLines = (
+export const emitLightNodeLines = (
   nodes: readonly CustomLightNodeSpec[] | undefined,
   dialect: ShaderDialect,
-): readonly string[] => {
-  if (Predicate.isUndefined(nodes) || nodes.length === ZERO) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const entry of nodes) {
-    out.push(...emitSingleCustomLightNode(entry, dialect));
-  }
-  return out;
-};
+  apply: (code: string) => string,
+): readonly string[] =>
+  EffArray.flatMap((entry: CustomLightNodeSpec) => emitSlotLines(entry, dialect, apply))(
+    nodes ?? [],
+  );
 
 const readNumProp = (obj: Readonly<Record<string, unknown>>, key: string): number => {
   const val = obj[key];
@@ -349,36 +333,12 @@ const readLightPositionVec = (light: unknown): readonly [number, number, number]
   return [xVal, yVal, readNumProp(pos, "z")];
 };
 
-const isShadowCasterObj = (light: unknown): light is DirectionalShadowCasterHandle =>
-  Predicate.isObject(light) &&
-  "consumeUpdate" in light &&
-  "frustum" in light &&
-  "position" in light &&
-  "target" in light;
+const isLightInput = (light: unknown): light is LightInput =>
+  Predicate.isObject(light) && "position" in light && "kind" in light && "intensity" in light;
 
-const extractNumericList = (raw: readonly unknown[]): readonly number[] => {
-  const out: number[] = [];
-  for (const val of raw) {
-    if (Predicate.isNumber(val)) {
-      out.push(val);
-    }
-  }
-  return out;
-};
-
-const readLightShadowMat = (light: unknown, coord: CoordinateSystemKind): readonly number[] => {
-  if (isShadowCasterObj(light)) {
-    let depthMode: Parameters<typeof computeLightShadowMatrix>[1] = "webgpu-zero-to-one";
-    if (coord === "webgl2") {
-      depthMode = "webgl-neg-one-to-one";
-    }
-    return computeLightShadowMatrix(light, depthMode);
-  }
-  if (Predicate.isObject(light) && EffArray.isArray(light["shadowMatrix"])) {
-    const nums = extractNumericList(light["shadowMatrix"]);
-    if (nums.length > ZERO) {
-      return nums;
-    }
+const readLightShadowMat = (light: unknown): readonly number[] => {
+  if (isLightInput(light)) {
+    return computeLightShadowMatrix(light);
   }
   return mat4Identity();
 };
@@ -388,7 +348,6 @@ export const resolveKeyedLightUniform = (
     builtinName: "lightPosition" | "lightShadowMatrix";
     targetName: string;
     ast: object;
-    coord: CoordinateSystemKind;
   }>,
 ): UserUniformBinding => {
   const metaOpt = lookupTslResource(spec.ast);
@@ -411,7 +370,7 @@ export const resolveKeyedLightUniform = (
   return {
     name: spec.targetName,
     type: "mat4",
-    readValue: (): unknown => readLightShadowMat(lightObj, spec.coord),
+    readValue: (): unknown => readLightShadowMat(lightObj),
   };
 };
 

@@ -137,7 +137,7 @@ export const computeMaterialHooksKey = (
 export interface MaterialUpdateCollectSpec {
   readonly coordinateSystem?: CoordinateSystemKind;
   readonly sceneFogNode?: TslHookInput;
-  readonly customShadowNode?: TslHookInput;
+  readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
 }
 
@@ -148,7 +148,7 @@ const collectSpecHookSlots = (
   const {
     coordinateSystem = "webgpu",
     sceneFogNode,
-    customShadowNode,
+    lightShadowNodes = [],
     customLightNodes = [],
   } = spec;
   const slots: Option.Option<TslHookInput>[] = [
@@ -156,9 +156,8 @@ const collectSpecHookSlots = (
     resolveSetupHookOption(material.hooks.setupPosition, coordinateSystem, "vertex"),
     resolveSetupHookOption(material.hooks.setupPositionView, coordinateSystem, "vertex"),
     resolveFogHookOption(material, sceneFogNode, coordinateSystem),
-    Option.fromUndefinedOr(customShadowNode),
   ];
-  for (const entry of customLightNodes) {
+  for (const entry of [...lightShadowNodes, ...customLightNodes]) {
     slots.push(Option.some(entry.node));
   }
   return slots;

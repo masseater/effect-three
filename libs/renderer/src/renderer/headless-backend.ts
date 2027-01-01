@@ -18,7 +18,7 @@ import {
   clampPixelRegion,
   clearCpuBuffers,
   collectSceneDrawItems,
-  collectShadowPassPlan,
+  planShadows,
   countDrawItemInstances,
   createRendererRuntimeState,
   currentTimestampMs,
@@ -36,7 +36,6 @@ import {
   packRgbaFloatToFormatBytes,
   resolveAlbedoTexture,
   resolveClearRgbaTuple,
-  shouldRunShadowPass,
 } from "./backend-shared.ts";
 import type {
   HeadlessCpuBuffers as HeadlessBuffers,
@@ -135,16 +134,19 @@ const rasterizeShadowEntry = (
     height: bufs.height,
     linearBuf: bufs.linearBuf,
     depthBuf: bufs.depthBuf,
-    isWebGlDepth: spec.entry.shadowCamera.depthMode === "webgl-neg-one-to-one",
+    isWebGlDepth: false,
     env: EMPTY_SHADOW_ENV,
     depthOnly: true,
   };
-  for (const item of collectSceneDrawItems(spec.input, {
-    castShadowOnly: true,
-    layerMaskOverride: spec.entry.layerMask,
-  })) {
+  for (const item of collectSceneDrawItems(
+    { ...spec.input, camera: spec.entry.shadowCamera },
+    {
+      castShadowOnly: true,
+      layerMaskOverride: spec.entry.layerMask,
+    },
+  )) {
     rasterizeDrawItem(item, extractGeometryData(item.geometry), {
-      viewProj: spec.entry.lightShadowMatrix,
+      viewProj: spec.entry.viewProjection,
       albedoTex: Option.none(),
       target,
     });
@@ -164,15 +166,8 @@ const runHeadlessShadowPasses = (
   pool: HeadlessPoolApi,
   input: SceneRenderInput,
 ): readonly HeadlessShadowMap[] => {
-  if (!shouldRunShadowPass(state, input)) {
-    return [];
-  }
   const maps: HeadlessShadowMap[] = [];
-  for (const entry of collectShadowPassPlan(
-    input.lights,
-    input.shadowCasters,
-    state.shadowTargets,
-  )) {
+  for (const entry of planShadows(state, input).entries) {
     const bufs = pool.getTarget(entry.renderTarget);
     if (entry.needsRender) {
       rasterizeShadowEntry(state, bufs, { entry, input });
@@ -181,8 +176,8 @@ const runHeadlessShadowPasses = (
       width: bufs.width,
       height: bufs.height,
       depthBuf: bufs.depthBuf,
-      lightShadowMatrix: entry.lightShadowMatrix,
-      isWebGlDepth: entry.shadowCamera.depthMode === "webgl-neg-one-to-one",
+      lightSlot: entry.lightSlot,
+      shadowMap: entry.shadowMap,
     });
   }
   return maps;
@@ -213,7 +208,7 @@ const invokeHeadlessRaster = (
   baseCtx: Readonly<{
     viewProj: ReturnType<typeof mat4Multiply>;
     albedoTex: ReturnType<typeof resolveAlbedoTexture>;
-    target: Parameters<typeof rasterizeDrawItem>[2]["target"];
+    target: HeadlessTarget;
   }>,
   evalOpt: ReturnType<ReturnType<typeof createHeadlessDrawTslSession>["prepareDraw"]>,
 ): number => {
@@ -224,12 +219,24 @@ const invokeHeadlessRaster = (
   return rasterizeDrawItem(item, geom, baseCtx);
 };
 
+type HeadlessTarget = Parameters<typeof rasterizeDrawItem>[2]["target"];
+
+const receiverTarget = (
+  target: HeadlessTarget,
+  item: ReturnType<typeof collectSceneDrawItems>[number],
+): HeadlessTarget => {
+  if (item.receiveShadow) {
+    return target;
+  }
+  return { ...target, env: { ...target.env, shadowMaps: [] } };
+};
+
 const rasterizeOneHeadlessDraw = (
   item: ReturnType<typeof collectSceneDrawItems>[number],
   spec: Readonly<{
     viewProj: ReturnType<typeof mat4Multiply>;
     input: SceneRenderInput;
-    target: Parameters<typeof rasterizeDrawItem>[2]["target"];
+    target: HeadlessTarget;
     session: ReturnType<typeof createHeadlessDrawTslSession>;
   }>,
 ): number => {
@@ -239,7 +246,7 @@ const rasterizeOneHeadlessDraw = (
     {
       viewProj: spec.viewProj,
       albedoTex: resolveAlbedoTexture(spec.input.textures, item.material.id),
-      target: spec.target,
+      target: receiverTarget(spec.target, item),
     },
     evalOpt,
   );

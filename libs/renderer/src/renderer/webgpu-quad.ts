@@ -99,7 +99,6 @@ const buildQuadGroup0 = (
     lightBuf,
     albedoTex: host.tracker.getWhiteTexture(),
     albedoSampler: host.tracker.getSampler(),
-    shadowOpt: Option.none(),
   });
   return host.device.createBindGroup({ layout: pipe.pipeline.getBindGroupLayout(ZERO), entries });
 };

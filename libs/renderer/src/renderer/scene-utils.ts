@@ -107,6 +107,7 @@ const buildInstancedNodeItem = (
       topology: resolveTopology(node.kind, material),
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
+      receiveShadow: node.receiveShadow,
       sourceObject: node,
     },
   ];
@@ -133,6 +134,7 @@ const meshDrawItems = (node: MeshNode, material: MaterialDescriptor): readonly S
       topology: resolveTopology(node.kind, material),
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
+      receiveShadow: node.receiveShadow,
       sourceObject: node,
     },
   ];
@@ -209,6 +211,7 @@ const batchedDrawItems = (
       topology: resolveTopology(node.kind, material),
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
+      receiveShadow: node.receiveShadow,
       sourceObject: node,
     },
   ];

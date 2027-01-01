@@ -44,7 +44,6 @@ export type TslBuiltinName =
   | "viewportDepthTexture"
   | "viewportLinearDepth"
   | "toneMappingExposure"
-  | "shadowFactor"
   | "diffuseColor"
   | "ambientOcclusion"
   | "irradiance"

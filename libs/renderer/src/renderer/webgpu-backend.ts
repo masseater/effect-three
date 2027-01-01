@@ -49,7 +49,6 @@ import {
   runGpuShadowPasses,
 } from "./webgpu-pass.ts";
 import type {
-  ActiveGpuShadowInfo,
   CustomLightNodeEntry,
   GpuPassHelperHost,
   GpuScenePassSession,
@@ -155,6 +154,7 @@ const encodeGpuDraw = (
   spec: Readonly<{
     draw: SceneDrawEncodeSpec;
     customLightNodes: readonly CustomLightNodeEntry[];
+    shadowNodes: readonly CustomLightNodeEntry[];
   }>,
 ): number => {
   const geomBufs = ctx.tracker.getGeometryBuffers(
@@ -168,7 +168,7 @@ const encodeGpuDraw = (
       input: spec.draw.input,
       layout: geomBufs.schema,
       hasInstanceMatrix: Option.isSome(instBuf),
-      shadowOpt: spec.draw.shadowOpt,
+      shadowNodes: spec.shadowNodes,
       customLightNodes: spec.customLightNodes,
     }),
   );
@@ -191,7 +191,7 @@ const encodeAllGpuDraws = (
     input: SceneRenderInput;
     camera: ReturnType<typeof normalizeCameraInput>["state"];
     lights: PackedLights;
-    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
+    shadowNodes: readonly CustomLightNodeEntry[];
   }>,
 ): number => {
   const viewProj = computeGpuViewProj(spec.camera);
@@ -204,6 +204,7 @@ const encodeAllGpuDraws = (
     if (Predicate.isNotUndefined(item)) {
       triangles += encodeGpuDraw(ctx, session, {
         customLightNodes,
+        shadowNodes: spec.shadowNodes,
         draw: {
           slot,
           item,
@@ -213,7 +214,6 @@ const encodeAllGpuDraws = (
           lights: spec.lights,
           lightBuf,
           size,
-          shadowOpt: spec.shadowOpt,
         },
       });
     }
@@ -242,14 +242,14 @@ const encodeAndSubmitScene = (
 ): number => {
   const encoder = ctx.device.createCommandEncoder();
   const host = makePassHost(ctx);
-  const shadowOpt = runGpuShadowPasses(encoder, host, spec.input);
+  const shadowNodes = runGpuShadowPasses(encoder, host, spec.input);
   const activeTarget = ctx.state.getActiveRenderTarget();
   const session = beginGpuSceneSession(encoder, host, {
     target: activeTarget,
     clearColor: resolveClearRgbaTuple(ctx.state, spec.input),
     swapColorTex: resolveSwapColorOpt(ctx, activeTarget),
   });
-  const triangles = encodeAllGpuDraws(ctx, session, { ...spec, shadowOpt });
+  const triangles = encodeAllGpuDraws(ctx, session, { ...spec, shadowNodes });
   session.finish();
   ctx.device.queue.submit([encoder.finish()]);
   return triangles;

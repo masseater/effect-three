@@ -297,7 +297,7 @@ const verifyTargetsShadowsAndPmrem = (
 ): Effect.Effect<boolean> =>
   Effect.gen(function* checkTargets() {
     const rt = buildMrtRenderTarget();
-    yield* ren.setShadowMapEnabled(true, "pcf-soft");
+    yield* ren.setShadowMapEnabled(true);
     yield* ren.setRenderTarget(rt);
     yield* ren.setViewport({ x: NUM.zero, y: NUM.zero, width: NUM.size, height: NUM.size });
     const input = {
@@ -440,7 +440,7 @@ oracleProperty({
   id: "effect-three.renderer.wave2-runtime-webgpu-and-headless",
   owns: [
     "src/renderer/targets.ts#createRenderTarget",
-    "src/renderer/shadow-pass.ts#computeLightShadowMatrix",
+    "src/renderer/shadow-camera.ts#computeLightShadowMatrix",
   ],
   law: {
     statement: AUTHORITY,

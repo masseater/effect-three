@@ -9,6 +9,7 @@ export interface ShadingBodySpec {
   readonly custom: CustomLightingLines;
   readonly overrides: readonly string[];
   readonly customLights: readonly string[];
+  readonly lightShadows: readonly string[];
 }
 
 const rotateToView = (emit: ShadingEmitter, vec: string): string =>
@@ -66,7 +67,8 @@ const lightLoopLines = (
       "evalLightAtten(posType, colorInt, dirDecay, spotParams, lightDir, dirDist.w)",
     ),
     ...spec.customLights,
-    emit.constant("float", "lightShadow", emit.select("posType.w < 1.5", "shadowFactor", "1.0")),
+    emit.mutable("float", "lightShadow", "1.0"),
+    ...spec.lightShadows,
     emit.constant("vec3", "lightColor", "colorInt.xyz * (atten * lightShadow)"),
     ...contribution,
   ]);

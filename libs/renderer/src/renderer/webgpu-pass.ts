@@ -3,13 +3,7 @@ import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle } from "#/types.ts";
 
-import {
-  collectSceneDrawItems,
-  collectShadowPassPlan,
-  packSceneLights,
-  readSceneFogNode,
-  shouldRunShadowPass,
-} from "./backend-shared.ts";
+import { collectSceneDrawItems, planShadows, packSceneLights } from "./backend-shared.ts";
 import type { PackedLights, SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import type {
   SceneRenderInput,
@@ -20,7 +14,7 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { resolveCombinedShadowNode, resolveEffectiveShadowBias } from "./shadow-light-hooks.ts";
+import { sceneNodesFor } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import {
@@ -29,7 +23,7 @@ import {
   emitGpuIndexedOrMultiDraw,
   invokeDrawHooks,
 } from "./webgpu-draw.ts";
-import type { ActiveGpuShadowInfo, GpuPassHelperHost } from "./webgpu-draw.ts";
+import type { GpuPassHelperHost } from "./webgpu-draw.ts";
 import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
 import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 
@@ -43,13 +37,7 @@ export {
   emitGpuIndexedOrMultiDraw,
   invokeDrawHooks,
 } from "./webgpu-draw.ts";
-export type { ActiveGpuShadowInfo, GpuPassHelperHost, SceneDrawEncodeSpec } from "./webgpu-draw.ts";
-
-/** @hime5 effect-three.renderer.webgpu-pass.ready-shadow */
-interface ReadyGpuShadowEntry {
-  readonly entry: ShadowPassEntry;
-  readonly depthTexture: WebGpuTextureLike;
-}
+export type { GpuPassHelperHost, SceneDrawEncodeSpec } from "./webgpu-draw.ts";
 
 const resolveShadowDepthFormat = (rt: RenderTargetHandle): WebGpuTextureFormat => {
   if (Option.isSome(rt.depthTexture)) {
@@ -70,7 +58,7 @@ const writeShadowGroup0 = (
 ): object => {
   const drawBuf = host.tracker.writeUniform(
     `sdraw:${String(spec.slot)}`,
-    packDrawUniforms(spec.item.modelMatrix, spec.entry.lightShadowMatrix, spec.entry.shadowCamera),
+    packDrawUniforms(spec.item.modelMatrix, spec.entry.viewProjection, spec.entry.shadowCamera),
   );
   const matBuf = host.tracker.writeUniform(
     `smat:${String(spec.slot)}`,
@@ -80,8 +68,8 @@ const writeShadowGroup0 = (
       lights: spec.emptyLights,
       exposure: host.state.getToneMappingExposure(),
       hasAlbedoMap: ZERO,
-      width: spec.entry.mapWidth,
-      height: spec.entry.mapHeight,
+      width: spec.entry.renderTarget.width,
+      height: spec.entry.renderTarget.height,
     }),
   );
   return host.device.createBindGroup({
@@ -186,76 +174,34 @@ const runSingleShadowEntry = (
   if (Option.isNone(rtGpu.depthTexture)) {
     return spec.slotBase;
   }
-  const draws = collectSceneDrawItems(spec.input, {
-    castShadowOnly: true,
-    layerMaskOverride: spec.entry.layerMask,
-  });
+  const draws = collectSceneDrawItems(
+    { ...spec.input, camera: spec.entry.shadowCamera },
+    {
+      castShadowOnly: true,
+      layerMaskOverride: spec.entry.layerMask,
+    },
+  );
   const pass = beginShadowDepthPass(encoder, rtGpu.depthTexture.value);
   encodeAllShadowEntryDraws(host, pass, { ...spec, draws });
   pass.end();
   spec.entry.markRendered();
-  host.tracker.markShadowRendered(spec.entry.id);
   return spec.slotBase + draws.length;
-};
-
-const finalizeActiveGpuShadow = (
-  ready: readonly ReadyGpuShadowEntry[],
-): Option.Option<ActiveGpuShadowInfo> => {
-  const primary = ready[ZERO];
-  if (Predicate.isUndefined(primary)) {
-    return Option.none();
-  }
-  const entries: ShadowPassEntry[] = [];
-  for (const item of ready) {
-    entries.push(item.entry);
-  }
-  return Option.some({
-    lightShadowMatrix: primary.entry.lightShadowMatrix,
-    depthTexture: primary.depthTexture,
-    depthDescriptor: primary.entry.renderTarget.depthTexture,
-    bias: resolveEffectiveShadowBias(primary.entry),
-    customShadowNode: resolveCombinedShadowNode(entries),
-  });
-};
-
-const runShadowPlanLoop = (
-  encoder: WebGpuCommandEncoderLike,
-  host: GpuPassHelperHost,
-  spec: Readonly<{ plan: readonly ShadowPassEntry[]; input: SceneRenderInput }>,
-): Option.Option<ActiveGpuShadowInfo> => {
-  const emptyLights = packSceneLights([]);
-  let slotBase = ZERO;
-  const ready: ReadyGpuShadowEntry[] = [];
-  for (const entry of spec.plan) {
-    const rtGpu = host.tracker.ensureRenderTarget(entry.renderTarget);
-    if (entry.needsRender) {
-      slotBase = runSingleShadowEntry(encoder, host, {
-        entry,
-        input: spec.input,
-        slotBase,
-        emptyLights,
-      });
-    }
-    if (Option.isSome(rtGpu.depthTexture) && host.tracker.isShadowRendered(entry.id)) {
-      ready.push({ entry, depthTexture: rtGpu.depthTexture.value });
-    }
-  }
-  return finalizeActiveGpuShadow(ready);
 };
 
 export const runGpuShadowPasses = (
   encoder: WebGpuCommandEncoderLike,
   host: GpuPassHelperHost,
   input: SceneRenderInput,
-): Option.Option<ActiveGpuShadowInfo> => {
-  if (!shouldRunShadowPass(host.state, input)) {
-    return Option.none();
+): readonly CustomLightNodeEntry[] => {
+  const { entries, lightNodes } = planShadows(host.state, input);
+  const emptyLights = packSceneLights([]);
+  let slotBase = ZERO;
+  for (const entry of entries) {
+    if (entry.needsRender) {
+      slotBase = runSingleShadowEntry(encoder, host, { entry, input, slotBase, emptyLights });
+    }
   }
-  const plan = collectShadowPassPlan(input.lights, input.shadowCasters, {
-    store: host.state.shadowTargets,
-    depthMode: "webgpu-zero-to-one",
-  });
-  return runShadowPlanLoop(encoder, host, { plan, input });
+  return lightNodes;
 };
 
 const attachActiveRtFields = (
@@ -278,42 +224,6 @@ const attachActiveRtFields = (
   return withRt;
 };
 
-const readCustomShadowNode = (
-  shadowOpt: Option.Option<ActiveGpuShadowInfo>,
-): Option.Option<NonNullable<GpuPipelineRequest["customShadowNode"]>> => {
-  if (Option.isNone(shadowOpt)) {
-    return Option.none();
-  }
-  const customOpt = shadowOpt.value.customShadowNode;
-  if (Predicate.isUndefined(customOpt)) {
-    return Option.none();
-  }
-  return customOpt;
-};
-
-const attachSceneHooks = (
-  base: GpuPipelineRequest,
-  spec: Readonly<{
-    input: SceneRenderInput;
-    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
-    customLightNodes: readonly CustomLightNodeEntry[];
-  }>,
-): GpuPipelineRequest => {
-  let req = base;
-  const fogNode = readSceneFogNode(spec.input.scene, spec.input.sceneFogNode);
-  if (Predicate.isNotUndefined(fogNode)) {
-    req = { ...req, sceneFogNode: fogNode };
-  }
-  const shadowNode = readCustomShadowNode(spec.shadowOpt);
-  if (Option.isSome(shadowNode)) {
-    req = { ...req, customShadowNode: shadowNode.value };
-  }
-  if (spec.customLightNodes.length > ZERO) {
-    req = { ...req, customLightNodes: spec.customLightNodes };
-  }
-  return req;
-};
-
 export const buildScenePipelineReq = (
   host: GpuPassHelperHost,
   spec: Readonly<{
@@ -321,11 +231,11 @@ export const buildScenePipelineReq = (
     input: SceneRenderInput;
     layout: ReturnType<GpuPassHelperHost["tracker"]["getGeometryBuffers"]>["schema"];
     hasInstanceMatrix: boolean;
-    shadowOpt: Option.Option<ActiveGpuShadowInfo>;
+    shadowNodes: readonly CustomLightNodeEntry[];
     customLightNodes: readonly CustomLightNodeEntry[];
   }>,
-): GpuPipelineRequest => {
-  const withRt = attachActiveRtFields(host, {
+): GpuPipelineRequest =>
+  attachActiveRtFields(host, {
     material: spec.item.material,
     toneMapping: host.state.getToneMapping(),
     colorFormat: host.format,
@@ -333,12 +243,6 @@ export const buildScenePipelineReq = (
     topology: spec.item.topology,
     prewarm: host.state.prewarm,
     hasInstanceMatrix: spec.hasInstanceMatrix,
-    hasShadowMap: Option.isSome(spec.shadowOpt),
     hasDepth: true,
+    ...sceneNodesFor(spec),
   });
-  return attachSceneHooks(withRt, {
-    input: spec.input,
-    shadowOpt: spec.shadowOpt,
-    customLightNodes: spec.customLightNodes,
-  });
-};
