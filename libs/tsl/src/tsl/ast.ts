@@ -32,6 +32,8 @@ export type TslBuiltinName =
   | "screenCoordinate"
   | "screenSize"
   | "globalId"
+  | "vertexIndex"
+  | "instanceIndex"
   | "cameraPosition"
   | "cameraNear"
   | "cameraFar"

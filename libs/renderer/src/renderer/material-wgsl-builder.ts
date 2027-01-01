@@ -1,16 +1,16 @@
 import { Array as EffArray, Option } from "effect";
 
 import {
-  emitSetupPosViewLines,
-  emitVertexSlotLines,
   finishWgslBody,
-  syncMutatedVertLocals,
   wgslUserBindingHeader,
   wgslUserUniformLocals,
 } from "./material-shader-slots.ts";
-import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
+import type {
+  FragCompileContext,
+  PlacedVertexPlan,
+  VertCompileContext,
+} from "./material-shader-slots.ts";
 import {
-  emitReferencedAliases,
   wgslExtraVertInputs,
   wgslFragVaryingLocals,
   wgslVaryingAssignLines,
@@ -18,133 +18,111 @@ import {
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
 import { resolveStageHook } from "./material-tsl-hooks.ts";
-import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
 import { wgslShadingBindingLines } from "./shading-features.ts";
 import { surfaceFragment } from "./surface-blocks.ts";
+import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
 
-export { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
+export { WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
 
-export const wgslModelMatLines = (hasInstanceMatrix: boolean): readonly string[] => {
-  if (hasInstanceMatrix) {
-    return [
-      "  let instMat = mat4x4<f32>(inVert.aInstMat0, inVert.aInstMat1, inVert.aInstMat2, inVert.aInstMat3);",
-      "  let modelMat = uDraw.uModelMatrix * instMat;",
-      "  let vertNormMat = mat3x3<f32>(modelMat[0].xyz, modelMat[1].xyz, modelMat[2].xyz);",
-    ];
-  }
-  return ["  let modelMat = uDraw.uModelMatrix;", "  let vertNormMat = uDraw.uNormalMatrix;"];
-};
+/** @hime5 effect-three.renderer.material-wgsl.vertex-builtins */
+const WGSL_VERTEX_BUILTINS: readonly string[] = [
+  "  @builtin(vertex_index) vertexIndex: u32,",
+  "  @builtin(instance_index) instanceIndex: u32,",
+];
+
+const wgslVertexOutput = (resources: VertCompileContext["resources"]): readonly string[] => [
+  "struct VertexOutput {",
+  "  @builtin(position) position: vec4<f32>,",
+  ...wgslVaryingStructFields(resources.varyings),
+  "}",
+];
+
+/** @hime5 effect-three.renderer.material-wgsl.vertex-outputs */
+const WGSL_VERTEX_OUTPUTS: readonly string[] = [
+  "  var outVert: VertexOutput;",
+  "  outVert.position = clipPos;",
+  "  outVert.vWorldPos = worldPos.xyz;",
+  "  outVert.vNormal = worldNormal;",
+  "  outVert.vUv = mapUv;",
+  "  outVert.vLocalPos = localPos;",
+];
 
 const buildWgslFullscreenVertex = (ctx: VertCompileContext): string =>
   EffArray.join(
     [
       ...WGSL_DRAW_UNIFORM_HEADER,
-      "struct VertexOutput {",
-      "  @builtin(position) position: vec4<f32>,",
-      ...wgslVaryingStructFields(ctx.resources.varyings),
+      "struct VertexInput {",
+      ...WGSL_VERTEX_BUILTINS,
       "}",
-      "@vertex fn main(@builtin(vertex_index) vid: u32) -> VertexOutput {",
+      ...wgslVertexOutput(ctx.resources),
+      "@vertex fn main(inVert: VertexInput) -> VertexOutput {",
       "  _ = uDraw.uCameraPos;",
-      "  var pos = vec2<f32>(-1.0, 3.0);",
-      "  if (vid == 1u) { pos = vec2<f32>(-1.0, -1.0); }",
-      "  if (vid == 2u) { pos = vec2<f32>(3.0, -1.0); }",
-      "  var outVert: VertexOutput;",
-      "  outVert.position = vec4<f32>(pos, 0.0, 1.0);",
-      "  outVert.vWorldPos = vec3<f32>(pos, 0.0);",
-      "  outVert.vNormal = vec3<f32>(0.0, 0.0, 1.0);",
-      "  outVert.vUv = vec2<f32>(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5);",
-      "  outVert.vLocalPos = vec3<f32>(pos, 0.0);",
+      ...fullscreenLines("wgsl"),
+      ...WGSL_VERTEX_OUTPUTS,
       "  return outVert;",
       "}",
     ],
     "\n",
   );
 
-const wgslVertexHeader = (ctx: VertCompileContext): readonly string[] => [
+const wgslVertexHeader = (
+  resources: VertCompileContext["resources"],
+  hasInstanceMatrix: boolean,
+): readonly string[] => [
   ...WGSL_DRAW_UNIFORM_HEADER,
-  ...wgslUserBindingHeader(ctx.resources, "vertex"),
+  ...wgslUserBindingHeader(resources, "vertex"),
   "struct VertexInput {",
+  ...WGSL_VERTEX_BUILTINS,
   "  @location(0) aPosition: vec3<f32>,",
   "  @location(1) aNormal: vec3<f32>,",
   "  @location(2) aUv: vec2<f32>,",
-  ...wgslExtraVertInputs(ctx.resources.extraVertAttrs, ctx.hasInstanceMatrix),
+  ...wgslExtraVertInputs(resources.extraVertAttrs, hasInstanceMatrix),
   "}",
-  "struct VertexOutput {",
-  "  @builtin(position) position: vec4<f32>,",
-  ...wgslVaryingStructFields(ctx.resources.varyings),
-  "}",
+  ...wgslVertexOutput(resources),
 ];
 
-const wgslClipOverrideLine = (resolved: ReturnType<typeof resolveStageHook>): readonly string[] => {
-  if (resolved.isClipOverride && Option.isSome(resolved.clipExpr)) {
-    return [`  outVert.position = ${resolved.clipExpr.value};`];
-  }
-  return [];
-};
-
-const buildWgslStandardVertexBody = (
-  ctx: VertCompileContext,
-  resolved: ReturnType<typeof resolveStageHook>,
-): readonly string[] => {
-  const slotLines = emitVertexSlotLines(ctx.material, "wgsl", ctx.coord);
-  const viewLines = emitSetupPosViewLines(ctx.material, "wgsl", ctx.coord);
-  const varyAssign = wgslVaryingAssignLines(ctx.resources.varyings);
-  const clipOverride = wgslClipOverrideLine(resolved);
-  const corpus = EffArray.join(
+export const buildPlacedVertexWgsl = (plan: PlacedVertexPlan): string => {
+  const varyingLines = wgslVaryingAssignLines(plan.ctx.resources.varyings);
+  const { corpus, lines } = vertexFragment(plan.ctx, "wgsl", {
+    rawLines: plan.rawLines,
+    varyingLines,
+    isShadow: plan.isShadow,
+  });
+  const resources = plan.scope(corpus);
+  const body = [
+    "@vertex fn main(inVert: VertexInput) -> VertexOutput {",
+    ...wgslUserUniformLocals(resources, "vertex", corpus),
+    ...wgslVertexAttrLocals(resources.extraVertAttrs, corpus),
+    ...lines,
+    ...WGSL_VERTEX_OUTPUTS,
+    ...varyingLines,
+    "  return outVert;",
+    "}",
+  ];
+  return EffArray.join(
     [
-      ...slotLines,
-      ...viewLines,
-      ...resolved.statements,
-      ...resolved.inlineLines,
-      ...clipOverride,
-      ...varyAssign,
+      ...wgslVertexHeader(resources, plan.ctx.hasInstanceMatrix),
+      ...finishWgslBody(body, resources.userTextures),
     ],
     "\n",
-  );
-  return finishWgslBody(
-    [
-      "@vertex fn main(inVert: VertexInput) -> VertexOutput {",
-      ...wgslModelMatLines(ctx.hasInstanceMatrix),
-      ...wgslUserUniformLocals(ctx.resources, "vertex", corpus),
-      ...wgslVertexAttrLocals(ctx.resources.extraVertAttrs, corpus),
-      ...emitReferencedAliases(corpus, "wgsl", "vertex"),
-      "  var localPos = inVert.aPosition;",
-      "  var localNorm = inVert.aNormal;",
-      ...slotLines,
-      ...syncMutatedVertLocals(slotLines),
-      "  var worldPos = modelMat * vec4<f32>(localPos, 1.0);",
-      ...emitVertPostPositionUpdates(corpus, "wgsl"),
-      ...resolved.statements,
-      ...resolved.inlineLines,
-      "  var outVert: VertexOutput;",
-      "  outVert.position = uDraw.uViewProjMatrix * worldPos;",
-      ...viewLines,
-      ...clipOverride,
-      "  outVert.vWorldPos = worldPos.xyz;",
-      "  outVert.vNormal = normalize(vertNormMat * localNorm);",
-      "  outVert.vUv = inVert.aUv;",
-      "  outVert.vLocalPos = localPos;",
-      ...varyAssign,
-      "  return outVert;",
-      "}",
-    ],
-    ctx.resources.userTextures,
   );
 };
 
 export const buildMaterialVertexWgsl = (ctx: VertCompileContext): string => {
-  const resolved = resolveStageHook(ctx.material.hooks.vertexNode, "wgsl", "vertex");
-  if (Option.isSome(resolved.fullOverride)) {
-    return resolved.fullOverride.value;
+  const hook = resolveStageHook(ctx.material.hooks.vertexNode, "wgsl", "vertex");
+  if (Option.isSome(hook.fullOverride)) {
+    return hook.fullOverride.value;
   }
   if (ctx.fullscreenQuad) {
     return buildWgslFullscreenVertex(ctx);
   }
-  return EffArray.join(
-    [...wgslVertexHeader(ctx), ...buildWgslStandardVertexBody(ctx, resolved)],
-    "\n",
-  );
+  return buildPlacedVertexWgsl({
+    ctx,
+    rawLines: hook.inlineLines,
+    isShadow: false,
+    scope: () => ctx.resources,
+  });
 };
 
 const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {

@@ -1,5 +1,5 @@
 import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
-import { Array as EffArray, Option, Predicate } from "effect";
+import { Option, Predicate } from "effect";
 
 import type {
   RenderTargetHandle,
@@ -17,6 +17,7 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
+import { wgslCopyShaders } from "./screen-copy-shaders.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.tex-lookup-host */
@@ -28,31 +29,6 @@ interface UserTexLookupHost {
   readonly getTexture: (input: TextureInput) => WebGpuTextureLike;
   readonly getFallbackTexture: (kind: UserTextureKind) => WebGpuTextureLike;
 }
-
-/** @hime5 effect-three.renderer.webgpu-pack.blit-vert */
-const MIP_BLIT_VERT_WGSL = EffArray.join(
-  [
-    "struct BlitOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> }",
-    "@vertex fn main(@builtin(vertex_index) idx: u32) -> BlitOut {",
-    "  var pts = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));",
-    "  var uvs = array<vec2<f32>, 3>(vec2<f32>(0.0, 1.0), vec2<f32>(2.0, 1.0), vec2<f32>(0.0, -1.0));",
-    "  return BlitOut(vec4<f32>(pts[idx], 0.0, 1.0), uvs[idx]);",
-    "}",
-  ],
-  "\n",
-);
-
-/** @hime5 effect-three.renderer.webgpu-pack.blit-frag */
-const MIP_BLIT_FRAG_WGSL = EffArray.join(
-  [
-    "@group(0) @binding(0) var srcTex: texture_2d<f32>;",
-    "@group(0) @binding(1) var srcSmp: sampler;",
-    "@fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {",
-    "  return textureSample(srcTex, srcSmp, uv);",
-    "}",
-  ],
-  "\n",
-);
 
 /** @hime5 effect-three.renderer.webgpu-pack.blit-pipes */
 const MIP_BLIT_PIPELINES = new WeakMap<WebGpuDeviceLike, Map<string, WebGpuPipelineLike>>();
@@ -74,18 +50,19 @@ const getMipBlitPipeline = (
   MIP_BLIT_PIPELINES.getOrInsertComputed(
     device,
     () => new Map<string, WebGpuPipelineLike>(),
-  ).getOrInsertComputed(format, () =>
-    device.createRenderPipeline({
-      vertModule: device.createShaderModule({ code: MIP_BLIT_VERT_WGSL }),
-      fragModule: device.createShaderModule({ code: MIP_BLIT_FRAG_WGSL }),
+  ).getOrInsertComputed(format, () => {
+    const { vertex, fragment } = wgslCopyShaders();
+    return device.createRenderPipeline({
+      vertModule: device.createShaderModule({ code: vertex }),
+      fragModule: device.createShaderModule({ code: fragment }),
       vertexBuffers: [],
       targets: [{ format }],
       cullMode: "none",
       depthWriteEnabled: false,
       depthCompare: "always",
       hasDepth: false,
-    }),
-  );
+    });
+  });
 
 const getMipBlitSampler = (device: WebGpuDeviceLike): object =>
   MIP_BLIT_SAMPLERS.getOrInsertComputed(device, () =>

@@ -229,21 +229,33 @@ const emitWgslVertexOutputStruct = (varyings: readonly TslStageIo[]): readonly s
   return lines;
 };
 
-const emitWgslVertexHeader = (program: TslProgram): string => {
-  if (!hasVertexStageIo(program)) {
-    return `@vertex fn ${program.entryName}() -> @builtin(position) vec4<f32> {`;
-  }
-  if ((program.attributes ?? []).length > ZERO) {
-    return `@vertex fn ${program.entryName}(in_vert: VertexInput) -> VertexOutput {`;
-  }
-  return `@vertex fn ${program.entryName}() -> VertexOutput {`;
-};
-
 /** @hime5 effect-three.tsl.wgsl.builtin-sets */
 interface WgslBuiltinSets {
   readonly all: ReadonlySet<TslBuiltinName>;
   readonly helpers: ReadonlySet<TslBuiltinName>;
 }
+
+const wgslVertexParams = (program: TslProgram, sets: WgslBuiltinSets): string => {
+  const params: string[] = [];
+  if ((program.attributes ?? []).length > ZERO) {
+    params.push("in_vert: VertexInput");
+  }
+  if (sets.all.has("vertexIndex")) {
+    params.push("@builtin(vertex_index) tsl_vertexIndex: u32");
+  }
+  if (sets.all.has("instanceIndex")) {
+    params.push("@builtin(instance_index) tsl_instanceIndex: u32");
+  }
+  return EffArray.join(params, ", ");
+};
+
+const emitWgslVertexHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
+  const params = wgslVertexParams(program, sets);
+  if (!hasVertexStageIo(program)) {
+    return `@vertex fn ${program.entryName}(${params}) -> @builtin(position) vec4<f32> {`;
+  }
+  return `@vertex fn ${program.entryName}(${params}) -> VertexOutput {`;
+};
 
 const emitWgslFragmentHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
   const params: string[] = [];
@@ -278,7 +290,7 @@ const wgslEntryHeader = (program: TslProgram, sets: WgslBuiltinSets): string => 
     return emitWgslComputeHeader(program, sets);
   }
   if (program.stage === "vertex") {
-    return emitWgslVertexHeader(program);
+    return emitWgslVertexHeader(program, sets);
   }
   return emitWgslFragmentHeader(program, sets);
 };

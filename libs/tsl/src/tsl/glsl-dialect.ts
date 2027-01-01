@@ -61,6 +61,12 @@ const formatGlslBuiltin = (name: TslBuiltinName, key?: string): string => {
   if (name === "screenCoordinate") {
     return "gl_FragCoord";
   }
+  if (name === "vertexIndex") {
+    return "uint(gl_VertexID)";
+  }
+  if (name === "instanceIndex") {
+    return "uint(gl_InstanceID)";
+  }
   return builtinTargetName(name, key);
 };
 
@@ -196,10 +202,13 @@ const makeGlslDialect = (target: GlslTarget): ShaderExprDialect => ({
     `((${condCode}) ? (${trueCode}) : (${falseCode}))`,
   formatVarying: (name) => name,
   formatBuiltin: (name, key): string => {
-    if (target === "material" && name === "screenCoordinate") {
+    if (target !== "material") {
+      return formatGlslBuiltin(name, key);
+    }
+    if (name === "screenCoordinate") {
       return "tsl_screen_coord";
     }
-    return formatGlslBuiltin(name, key);
+    return builtinTargetName(name, key);
   },
   formatShiftCount: (code) => code,
   unaryName: glslUnaryName,

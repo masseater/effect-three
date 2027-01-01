@@ -271,8 +271,8 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
     validateShaderPair(compiled) &&
     validateWgslClean(shadow.shadowVertexWgsl) &&
     compiled.hasMrtNormal &&
-    EffString.includes("uDraw.uProjMatrix * vec4<f32>(_viewPos, 1.0)")(compiled.vertexWgsl) &&
-    EffString.includes("uProjMatrix * vec4(_viewPos, 1.0)")(compiled.vertexGlsl) &&
+    EffString.includes("in_projection * vec4<f32>(viewPos, 1.0)")(compiled.vertexWgsl) &&
+    EffString.includes("in_projection * vec4(viewPos, 1.0)")(compiled.vertexGlsl) &&
     EffString.includes("aInstMat0")(compiled.vertexWgsl) &&
     EffString.includes("aInstMat0")(compiled.shadowVertexWgsl) &&
     EffString.includes("textureSampleCompareLevel(")(compiled.fragmentWgsl) &&
