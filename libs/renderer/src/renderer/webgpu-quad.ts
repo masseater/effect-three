@@ -100,6 +100,7 @@ const buildQuadGroup0 = (
     albedoTex: host.tracker.getWhiteTexture(),
     albedoSampler: host.tracker.getSampler(),
     environment: NO_ENVIRONMENT,
+    lights: emptyLights,
   });
   return host.device.createBindGroup({ layout: pipe.pipeline.getBindGroupLayout(ZERO), entries });
 };

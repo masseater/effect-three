@@ -12,6 +12,7 @@ import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE, hasShaderIdent } from "./material-t
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
 import type { HookStage, UserTextureBinding, UserUniformBinding } from "./material-tsl-hooks.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+import type { LightLayout } from "./scene-utils.ts";
 
 export { declareLocalsOnce, finishWgslBody } from "./material-tsl-stmts.ts";
 
@@ -28,7 +29,7 @@ export interface VertCompileContext {
 export interface FragCompileContext {
   readonly material: MaterialDescriptor;
   readonly toneMapping: ToneMappingKind;
-  readonly maxLights: number;
+  readonly lightLayout: LightLayout;
   readonly hasMrtNormal: boolean;
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeSpec[];

@@ -55,7 +55,8 @@ export { NO_ENVIRONMENT, resolveEnvironment } from "./environment.ts";
 export type { EnvironmentUniforms } from "./environment.ts";
 export type { SceneDrawItem } from "./scene-collect.ts";
 export { SPRITE_CENTER } from "./scene-collect-helpers.ts";
-export { MAX_SCENE_LIGHTS } from "./scene-lights.ts";
+export { lightLayoutFor } from "./scene-lights.ts";
+export type { LightLayout } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
 
 /** @hime5 effect-three.renderer.scene-utils.extracted-geometry */

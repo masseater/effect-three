@@ -1,4 +1,4 @@
-import { FOG_CASES } from "./fog-cases.ts";
+import { AREA_CASES, FOG_CASES, SPOT_CASES } from "./area-cases.ts";
 import { ENVIRONMENT_CASES, LIGHTING_CASES, REACH_CASES, SHADOW_CASES } from "./lighting-cases.ts";
 import { MAP_CASES } from "./map-cases.ts";
 import { MARK_CASES } from "./mark-cases.ts";
@@ -25,4 +25,6 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...POST_CASES,
   ...MARK_CASES,
   ...FOG_CASES,
+  ...AREA_CASES,
+  ...SPOT_CASES,
 ];

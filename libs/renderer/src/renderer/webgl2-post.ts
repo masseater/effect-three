@@ -6,7 +6,6 @@ import {
   planShadows,
   resolveDrawIndexRangeCount,
   countPrimitives,
-  NO_ENVIRONMENT,
 } from "./backend-shared.ts";
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
@@ -15,6 +14,7 @@ import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { readsViewport } from "./viewport-textures.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-alloc.ts";
 import {
+  NO_SURROUNDINGS,
   bindGlProgramUserResources,
   bindGlSceneFramebuffer,
   invokeGlMaterialHooks,
@@ -183,7 +183,7 @@ const bindAndDrawShadow = (
     width: spec.width,
     height: spec.height,
   });
-  bindGlProgramUserResources(ctx, spec.progEntry, NO_ENVIRONMENT);
+  bindGlProgramUserResources(ctx, spec.progEntry, NO_SURROUNDINGS);
   issueGlDraw(ctx.gl, spec.vao, {
     item: spec.item,
     totalIndices: spec.totalIndices,

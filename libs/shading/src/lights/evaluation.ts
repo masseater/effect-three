@@ -10,8 +10,15 @@ import {
   TWO,
   ZERO,
 } from "@effect-three/core/numbers";
-import { vec3Cross, vec3Dot, vec3Length, vec3Normalize, vec3Sub } from "@effect-three/math/math";
-import { Number as EffNumber } from "effect";
+import {
+  vec3Cross,
+  vec3Dot,
+  vec3Length,
+  vec3Normalize,
+  vec3Scale,
+  vec3Sub,
+} from "@effect-three/math/math";
+import { Array as EffArray, Number as EffNumber } from "effect";
 
 import type { FogDescriptor, LightDescriptor, RgbColor, Vec3 } from "#/types.ts";
 
@@ -42,8 +49,8 @@ const LTC_B1 = 4.1616724;
 /** @hime5 effect-three.lights.evaluation.ltc-edge-eps */
 const LTC_EDGE_EPS = 1e-7;
 
-/** @hime5 effect-three.lights.evaluation.pole-threshold */
-const POLE_THRESHOLD = 0.99;
+/** @hime5 effect-three.lights.evaluation.axis-nudge */
+const AXIS_NUDGE = 0.0001;
 
 /** @hime5 effect-three.lights.evaluation.max-distance-exp */
 const DIST_FALLOFF_POW = 4;
@@ -172,15 +179,28 @@ const ltcEdgeVectorFormFactor = (first: Vec3, second: Vec3): Vec3 => {
   return { x: cross.x * thetaSin, y: cross.y * thetaSin, zz: cross.zz * thetaSin };
 };
 
-const rectLightBasis = (light: LightDescriptor): Readonly<{ right: Vec3; up: Vec3; fwd: Vec3 }> => {
-  const fwd = vec3Normalize(vec3Sub(light.target, light.position));
-  let refUp: Vec3 = { x: ZERO, y: ONE, zz: ZERO };
-  if (Math.abs(fwd.y) > POLE_THRESHOLD) {
-    refUp = { x: ZERO, y: ZERO, zz: ONE };
+const nudgedAxis = (toward: Vec3, up: Vec3): Vec3 => {
+  if (vec3Length(vec3Cross(up, toward)) > ZERO) {
+    return toward;
   }
-  const right = vec3Normalize(vec3Cross(fwd, refUp));
-  const up = vec3Normalize(vec3Cross(right, fwd));
-  return { right, up, fwd };
+  if (Math.abs(up.zz) === ONE) {
+    return vec3Normalize({ ...toward, x: toward.x + AXIS_NUDGE });
+  }
+  return vec3Normalize({ ...toward, zz: toward.zz + AXIS_NUDGE });
+};
+
+const rectLightBasis = (light: LightDescriptor): Readonly<{ right: Vec3; up: Vec3; fwd: Vec3 }> => {
+  const away = nudgedAxis(vec3Normalize(vec3Sub(light.position, light.target)), light.up);
+  const right = vec3Normalize(vec3Cross(light.up, away));
+  return { right, up: vec3Cross(away, right), fwd: vec3Scale(away, -ONE) };
+};
+
+export const areaLightSides = (light: LightDescriptor): Readonly<{ width: Vec3; height: Vec3 }> => {
+  const { right, up } = rectLightBasis(light);
+  return {
+    width: vec3Scale(right, light.width * HALF),
+    height: vec3Scale(up, light.height * HALF),
+  };
 };
 
 const rectCorner = (
@@ -193,19 +213,16 @@ const rectCorner = (
   zz: center.zz + basis.right.zz * offset.rx + basis.up.zz * offset.uy,
 });
 
-const rectCornersRelative = (
-  light: LightDescriptor,
-  surfacePos: Vec3,
-  basis: Readonly<{ right: Vec3; up: Vec3 }>,
-): readonly [Vec3, Vec3, Vec3, Vec3] => {
+const rectRays = (light: LightDescriptor, surfacePos: Vec3): readonly Vec3[] => {
+  const basis = rectLightBasis(light);
   const hw = light.width * HALF;
   const hh = light.height * HALF;
   const rel = vec3Sub(light.position, surfacePos);
   return [
-    vec3Normalize(rectCorner(rel, { rx: -hw, uy: -hh }, basis)),
-    vec3Normalize(rectCorner(rel, { rx: hw, uy: -hh }, basis)),
-    vec3Normalize(rectCorner(rel, { rx: hw, uy: hh }, basis)),
-    vec3Normalize(rectCorner(rel, { rx: -hw, uy: hh }, basis)),
+    rectCorner(rel, { rx: -hw, uy: -hh }, basis),
+    rectCorner(rel, { rx: hw, uy: -hh }, basis),
+    rectCorner(rel, { rx: hw, uy: hh }, basis),
+    rectCorner(rel, { rx: -hw, uy: hh }, basis),
   ];
 };
 
@@ -217,26 +234,37 @@ const sumVec3 = (items: readonly Vec3[]): Vec3 => {
   return acc;
 };
 
+/** @hime5 effect-three.lights.evaluation.area-lobe */
+export interface AreaLobe {
+  readonly axis: Vec3;
+  readonly turn: (ray: Vec3) => Vec3;
+}
+
+export const evaluateAreaLobe = (
+  light: LightDescriptor,
+  surfacePos: Vec3,
+  { axis, turn }: AreaLobe,
+): number => {
+  if (vec3Dot(rectLightBasis(light).fwd, vec3Sub(surfacePos, light.position)) < ZERO) {
+    return ZERO;
+  }
+  const rays = EffArray.map((ray: Vec3) => vec3Normalize(turn(ray)))(rectRays(light, surfacePos));
+  const edges: Vec3[] = [];
+  for (const [index, ray] of rays.entries()) {
+    edges.push(ltcEdgeVectorFormFactor(ray, rays[(index + ONE) % rays.length] ?? ray));
+  }
+  const form = sumVec3(edges);
+  const reach = vec3Length(form);
+  return Math.max(ZERO, (reach * reach + vec3Dot(form, axis)) / (reach + ONE));
+};
+
 export const evaluateRectAreaLtc = (
   light: LightDescriptor,
   surfacePos: Vec3,
   surfaceNormal: Vec3,
 ): RgbColor => {
-  const basis = rectLightBasis(light);
-  if (vec3Dot(basis.fwd, vec3Sub(surfacePos, light.position)) < ZERO) {
-    return { red: ZERO, green: ZERO, blue: ZERO };
-  }
-  const normal = vec3Normalize(surfaceNormal);
-  const corners = rectCornersRelative(light, surfacePos, basis);
-  const form = sumVec3([
-    ltcEdgeVectorFormFactor(corners[ZERO], corners[ONE]),
-    ltcEdgeVectorFormFactor(corners[ONE], corners[TWO]),
-    ltcEdgeVectorFormFactor(corners[TWO], corners[THREE]),
-    ltcEdgeVectorFormFactor(corners[THREE], corners[ZERO]),
-  ]);
-  const fLen = vec3Length(form);
-  const fz = vec3Dot(form, normal);
-  const factor = Math.max(ZERO, (fLen * fLen + fz) / (fLen + ONE)) * light.intensity;
+  const lobe = { axis: vec3Normalize(surfaceNormal), turn: (ray: Vec3): Vec3 => ray };
+  const factor = evaluateAreaLobe(light, surfacePos, lobe) * light.intensity;
   return {
     red: light.color.red * factor,
     green: light.color.green * factor,

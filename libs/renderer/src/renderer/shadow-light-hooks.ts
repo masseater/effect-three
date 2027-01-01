@@ -19,8 +19,10 @@ import type {
 import { compileHookInput } from "./material-tsl-hooks.ts";
 import { readSceneFogNode } from "./scene-collect.ts";
 import type { CasterRule, SceneDrawItem } from "./scene-collect.ts";
-import { isDirectLightKind, MAX_SCENE_LIGHTS } from "./scene-lights.ts";
+import { isDirectLightKind, lightLayoutFor } from "./scene-lights.ts";
+import type { LightLayout } from "./scene-lights.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
+import { spotNodes } from "./spot-projection.ts";
 
 export { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
 export { shadingVariantKey } from "./shading-features.ts";
@@ -29,6 +31,7 @@ export { shadingVariantKey } from "./shading-features.ts";
 export interface CustomLightNodeEntry {
   readonly slot: number;
   readonly node: TslHookInput;
+  readonly isTint?: boolean;
 }
 
 type TslInputParam = NonNullable<Parameters<typeof tslFloat>[0]>;
@@ -124,14 +127,27 @@ const buildCustomPointLightFactor = (
   return foldMulFloats(factors);
 };
 
-const customEntryForDirectLight = (
-  light: LightInput,
-  slot: number,
-): Option.Option<CustomLightNodeEntry> => {
-  if (!isCustomPointLightHandle(light) || light.disposed) {
-    return Option.none();
+const spotEntries = (light: LightInput, slot: number): readonly CustomLightNodeEntry[] => {
+  if (!("projection" in light)) {
+    return [];
   }
-  return buildCustomPointLightFactor(light).pipe(Option.map((node) => ({ slot, node })));
+  const { strength, tint } = spotNodes(light, slot);
+  return EffArray.getSomes([
+    strength.pipe(Option.map((node) => ({ slot, node }))),
+    tint.pipe(Option.map((node) => ({ slot, node, isTint: true }))),
+  ]);
+};
+
+const customEntriesFor = (light: LightInput, slot: number): readonly CustomLightNodeEntry[] => {
+  if (!isCustomPointLightHandle(light)) {
+    return spotEntries(light, slot);
+  }
+  if (light.disposed) {
+    return [];
+  }
+  return EffArray.fromOption(
+    buildCustomPointLightFactor(light).pipe(Option.map((node) => ({ slot, node }))),
+  );
 };
 
 export const collectCustomLightNodes = (
@@ -140,11 +156,8 @@ export const collectCustomLightNodes = (
   const out: CustomLightNodeEntry[] = [];
   let slot = ZERO;
   for (const light of lights ?? []) {
-    if (isDirectLightKind(light.kind) && slot < MAX_SCENE_LIGHTS) {
-      const entry = customEntryForDirectLight(light, slot);
-      if (Option.isSome(entry)) {
-        out.push(entry.value);
-      }
+    if (isDirectLightKind(light.kind)) {
+      out.push(...customEntriesFor(light, slot));
       slot += ONE;
     }
   }
@@ -187,6 +200,13 @@ const serializeShadowNodeKey = (node: TslHookInput | undefined): string => {
   return `${EffArray.join(compiled.value.statements, ";")}:${compiled.value.code}`;
 };
 
+export const serializeLightLayout = (layout: LightLayout | undefined): string => {
+  if (Predicate.isUndefined(layout)) {
+    return "";
+  }
+  return `${String(layout.capacity)}${String(layout.hasArea)}`;
+};
+
 export const serializeCustomLightNodesKey = (
   nodes: readonly CustomLightNodeEntry[] | undefined,
 ): string => {
@@ -202,6 +222,7 @@ export const serializeCustomLightNodesKey = (
 
 /** @hime5 effect-three.renderer.shadow-light-hooks.scene-nodes */
 interface SceneNodes {
+  readonly lightLayout: LightLayout;
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
@@ -216,7 +237,7 @@ interface SceneNodesSpec {
 }
 
 export const sceneNodesFor = (spec: SceneNodesSpec): SceneNodes => {
-  let nodes: SceneNodes = {};
+  let nodes: SceneNodes = { lightLayout: lightLayoutFor(spec.input.lights) };
   const sceneFogNode = readSceneFogNode(spec.input);
   if (Predicate.isNotUndefined(sceneFogNode)) {
     nodes = { ...nodes, sceneFogNode };

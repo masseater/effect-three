@@ -56,6 +56,7 @@ export type TslBuiltinName =
   | "lightShadow"
   | "outgoingLight"
   | "lightPosition"
+  | "lightTargetPosition"
   | "lightShadowMatrix";
 
 /** @hime5 effect-three.tsl.ast.binary-op */

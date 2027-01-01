@@ -3,7 +3,7 @@ import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle } from "#/types.ts";
 
-import { collectSceneDrawItems, planShadows, packSceneLights } from "./backend-shared.ts";
+import { collectSceneDrawItems, planShadows } from "./backend-shared.ts";
 import type { PackedLights, SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import type {
   SceneRenderInput,
@@ -24,7 +24,12 @@ import {
   invokeDrawHooks,
 } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
-import { measureScreen, packMaterialUniforms, packSurfaceDraw } from "./webgpu-pack.ts";
+import {
+  measureScreen,
+  packMaterialUniforms,
+  packSceneLights,
+  packSurfaceDraw,
+} from "./webgpu-pack.ts";
 import { runGpuFullscreenQuad } from "./webgpu-quad.ts";
 import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 

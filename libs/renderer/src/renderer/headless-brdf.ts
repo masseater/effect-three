@@ -12,7 +12,7 @@ import { Number as EffNumber } from "effect";
 import type { LightDescriptor, MaterialDescriptor, RgbColor, Vec3 } from "#/types.ts";
 
 /** @hime5 effect-three.renderer.headless-brdf.constants */
-const BRDF = {
+export const BRDF = {
   dielectricF0: 0.04,
   minRoughness: 0.045,
   minShininess: 1e-4,
@@ -23,7 +23,7 @@ const BRDF = {
 } as const;
 
 /** @hime5 effect-three.renderer.headless-brdf.dielectric */
-const DIELECTRIC: RgbColor = {
+export const DIELECTRIC: RgbColor = {
   red: BRDF.dielectricF0,
   green: BRDF.dielectricF0,
   blue: BRDF.dielectricF0,
@@ -57,7 +57,7 @@ export const addRgb = (first: RgbColor, second: RgbColor): RgbColor => ({
   blue: first.blue + second.blue,
 });
 
-const isPhysical = (material: MaterialDescriptor): boolean =>
+export const isPhysical = (material: MaterialDescriptor): boolean =>
   material.kind === "standard" || material.kind === "physical";
 
 const coatWeight = (material: MaterialDescriptor): number => {
@@ -81,7 +81,7 @@ const phongBrdf = (surface: HeadlessSurface, lightDir: Vec3): RgbColor => {
   };
 };
 
-const applyClearcoat = (
+export const applyClearcoat = (
   base: RgbColor,
   surface: HeadlessSurface,
   coatLight: RgbColor,

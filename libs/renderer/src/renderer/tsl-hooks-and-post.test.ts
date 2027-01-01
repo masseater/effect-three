@@ -35,7 +35,7 @@ import { parseWgsl, validate } from "naga-wasm";
 
 import { compileMaterialShaders } from "./material-shaders.ts";
 import { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
-import { packDrawUniforms, packMaterialUniforms } from "./webgpu-pack.ts";
+import { packDrawUniforms, packMaterialUniforms, packSceneLights } from "./webgpu-pack.ts";
 
 /** @hime5 effect-three.test.tsl-hooks-post.nums */
 const NUM = {
@@ -44,8 +44,8 @@ const NUM = {
   two: 2,
   four: 4,
   twelve: 12,
-  fiftySix: 56,
-  seventyTwo: 72,
+  fortyEight: 48,
+  sixtyFour: 64,
   eighty: 80,
   half: 0.5,
   quarter: 0.25,
@@ -66,23 +66,10 @@ const validateWgsl = (wgsl: string): boolean => {
   }
 };
 
-const makeEmptyLights = (): Parameters<typeof packMaterialUniforms>[0]["lights"] => ({
-  lightCount: NUM.zero,
-  ambient: [NUM.zero, NUM.zero, NUM.zero],
-  hemiSky: [NUM.zero, NUM.zero, NUM.zero],
-  hemiGround: [NUM.zero, NUM.zero, NUM.zero],
-  hemiDir: [NUM.zero, NUM.one, NUM.zero],
-  hasHemi: NUM.zero,
-  posType: new Float32Array(NUM.four),
-  colorInt: new Float32Array(NUM.four),
-  dirDecay: new Float32Array(NUM.four),
-  spotParams: new Float32Array(NUM.four),
-});
-
 const checkPackedCamMats = (drawBuf: Float32Array, matBuf: Float32Array, proj0: number): boolean =>
   Math.abs((drawBuf[NUM.eighty + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps &&
-  Math.abs((matBuf[NUM.fiftySix] ?? NUM.zero) - proj0) < NUM.eps &&
-  Math.abs((matBuf[NUM.seventyTwo + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps;
+  Math.abs((matBuf[NUM.fortyEight] ?? NUM.zero) - proj0) < NUM.eps &&
+  Math.abs((matBuf[NUM.sixtyFour + NUM.twelve] ?? NUM.zero) - NUM.one) < NUM.eps;
 
 const verifyCameraMatricesAndPacking = (): boolean => {
   const localPos4 = tslVec4(tslPositionLocal(), NUM.one);
@@ -103,7 +90,7 @@ const verifyCameraMatricesAndPacking = (): boolean => {
   const matBuf = packMaterialUniforms({
     material: mat.toDescriptor(),
     camera: cam,
-    lights: makeEmptyLights(),
+    lights: packSceneLights(),
     exposure: NUM.one,
     hasAlbedoMap: NUM.zero,
   });

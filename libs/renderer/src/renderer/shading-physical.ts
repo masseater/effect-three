@@ -1,8 +1,9 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import { tslIf, tslMix, tslReflect, tslVec3 } from "@effect-three/tsl/tsl";
 
 import { DIELECTRIC_F0, openPhysical } from "./physical-surface.ts";
 import type { PhysicalSurface } from "./physical-surface.ts";
+import { addAreaLight } from "./shading-area.ts";
 import { environmentReader } from "./shading-environment.ts";
 import {
   INV_PI,
@@ -23,7 +24,9 @@ import {
   sheenLobe,
 } from "./shading-layer-functions.ts";
 import {
+  eachArea,
   eachLight,
+  eachSky,
   finishSurface,
   overBackdrop,
   shadedNormal,
@@ -181,8 +184,8 @@ const addRadiance = (
 const gatherRadiance = (surface: PhysicalSurface, spec: ShadingBodySpec): PhysicalRadiance => {
   const ambient = surfaceInput("ambient").mul(INV_PI);
   const radiance = { base: local(ambient), coat: local(ambient) };
-  tslIf(surfaceInput("hasHemi").greaterThan(HALF), () => {
-    addRadiance(surface, radiance, hemiRadiance);
+  eachSky((light) => {
+    addRadiance(surface, radiance, (lookup) => hemiRadiance(lookup, light));
   });
   tslIf(surfaceInput("environment").x.greaterThan(ZERO), () => {
     addRadiance(surface, radiance, environmentReader(spec.material));
@@ -283,6 +286,11 @@ export const shadePhysical = (spec: ShadingBodySpec): void => {
       addDirectLight(surface, light);
     });
   });
+  if (spec.hasAreaLights) {
+    eachArea((light) => {
+      addAreaLight(surface, light);
+    });
+  }
   const indirect = indirectLight(surface, spec);
   const diffuse = settle(state.directDiffuse.add(indirect.diffuse));
   const color = finishSurface(diffuse.add(state.directSpecular).add(indirect.specular));

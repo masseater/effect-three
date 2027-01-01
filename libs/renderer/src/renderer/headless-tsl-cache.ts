@@ -162,6 +162,7 @@ export const buildQuadPixelBuiltins = (
     cameraWorldMatrix: overrides.cameraWorldMatrix ?? mat4Identity(),
     toneMappingExposure: [res.exposure],
     lightPosition: [ZERO, ZERO, ZERO],
+    lightTargetPosition: [ZERO, ZERO, ZERO],
     lightShadowMatrix: mat4Identity(),
     viewportLinearDepth: [
       linearizeViewportDepth(res.textures, { uVal: coords.uVal, vVal: coords.vVal, near, far }),

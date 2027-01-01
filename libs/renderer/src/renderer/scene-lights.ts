@@ -1,16 +1,23 @@
 import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Normalize, vec3Sub } from "@effect-three/math/math";
-import { Number as EffNumber, Predicate } from "effect";
+import { areaLightSides } from "@effect-three/shading/lights";
+import { Array as EffArray, Number as EffNumber, Option, Predicate, pipe } from "effect";
 
-import type { LightDescriptor, LightInput, TextureInput } from "#/types.ts";
+import type {
+  LightDescriptor,
+  LightInput,
+  RgbColor,
+  TextureDescriptor,
+  TextureInput,
+} from "#/types.ts";
 
 import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 import type { SceneDrawItem } from "./scene-collect.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 import { normalizeLightInput, normalizeTextureInput } from "./targets.ts";
 
-/** @hime5 effect-three.renderer.scene-lights.max-lights */
-export const MAX_SCENE_LIGHTS = 8;
+/** @hime5 effect-three.renderer.scene-lights.least-lights */
+const LEAST_LIGHTS = 8;
 
 /** @hime5 effect-three.renderer.scene-lights.stride */
 const LIGHT_VEC4_STRIDE = 4;
@@ -18,11 +25,9 @@ const LIGHT_VEC4_STRIDE = 4;
 /** @hime5 effect-three.renderer.scene-lights.packed */
 export interface PackedLights {
   readonly ambient: readonly [number, number, number];
-  readonly hemiSky: readonly [number, number, number];
-  readonly hemiGround: readonly [number, number, number];
-  readonly hemiDir: readonly [number, number, number];
-  readonly hasHemi: number;
-  readonly lightCount: number;
+  readonly counts: readonly [number, number, number];
+  readonly capacity: number;
+  readonly areaTable: Option.Option<TextureDescriptor>;
   readonly posType: Float32Array;
   readonly colorInt: Float32Array;
   readonly dirDecay: Float32Array;
@@ -32,6 +37,20 @@ export interface PackedLights {
 export const isDirectLightKind = (kind: LightInput["kind"]): boolean =>
   kind === "directional" || kind === "point" || kind === "spot";
 
+const scaledColor = (color: RgbColor, scale: number): readonly [number, number, number] => [
+  color.red * scale,
+  color.green * scale,
+  color.blue * scale,
+];
+
+const spotCone = ({ angle, penumbra, projection }: LightDescriptor): readonly [number, number] => {
+  if (Option.exists(projection, ({ shape }) => shape !== "cone")) {
+    return [-TWO, -ONE];
+  }
+  const soft = EffNumber.clamp(penumbra, { minimum: ZERO, maximum: ONE });
+  return [Math.cos(angle), Math.cos(angle * (ONE - soft))];
+};
+
 const packPointOrSpotLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
   let kindCode = TWO;
   if (light.kind === "spot") {
@@ -40,93 +59,120 @@ const packPointOrSpotLight = (target: PackedLights, light: LightDescriptor, off:
   target.posType.set([light.position.x, light.position.y, light.position.zz, kindCode], off);
   const axis = vec3Normalize(vec3Sub(light.position, light.target));
   target.dirDecay.set([axis.x, axis.y, axis.zz, light.decay], off);
-  const pen = EffNumber.clamp(light.penumbra, { minimum: ZERO, maximum: ONE });
-  target.spotParams.set(
-    [Math.cos(light.angle), Math.cos(light.angle * (ONE - pen)), ZERO, ZERO],
-    off,
-  );
+  target.spotParams.set(spotCone(light), off);
 };
 
-const packDirectLightSlot = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  if (state.lightCount >= MAX_SCENE_LIGHTS) {
-    return state;
-  }
-  const off = state.lightCount * LIGHT_VEC4_STRIDE;
-  state.colorInt.set(
-    [
-      light.color.red * light.intensity,
-      light.color.green * light.intensity,
-      light.color.blue * light.intensity,
-      light.distance,
-    ],
-    off,
-  );
+const packAreaLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
+  const { width, height } = areaLightSides(light);
+  target.posType.set([light.position.x, light.position.y, light.position.zz], off);
+  target.dirDecay.set([width.x, width.y, width.zz], off);
+  target.spotParams.set([height.x, height.y, height.zz], off);
+};
+
+const packHemisphereLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
+  const up = vec3Normalize(light.position);
+  target.posType.set([up.x, up.y, up.zz], off);
+  target.dirDecay.set(scaledColor(light.groundColor, light.intensity), off);
+};
+
+const packDirectLight = (target: PackedLights, light: LightDescriptor, off: number): void => {
+  target.colorInt.set([light.distance], off + THREE);
   if (light.kind === "directional") {
     const dir = vec3Normalize(vec3Sub(light.position, light.target));
-    state.posType.set([dir.x, dir.y, dir.zz, ONE], off);
-  } else {
-    packPointOrSpotLight(state, light, off);
+    target.posType.set([dir.x, dir.y, dir.zz, ONE], off);
+    return;
   }
-  return { ...state, lightCount: state.lightCount + ONE };
+  packPointOrSpotLight(target, light, off);
 };
 
-const withHemiLight = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  const dir = vec3Normalize(light.position);
+const isAreaLight = ({ kind, areaTable }: LightDescriptor): boolean =>
+  kind === "rect-area" && Option.isSome(areaTable);
+
+const sumAmbient = (lights: readonly LightDescriptor[]): PackedLights["ambient"] => {
+  const total = { red: ZERO, green: ZERO, blue: ZERO };
+  for (const { kind, color, intensity } of lights) {
+    if (kind === "ambient") {
+      total.red += color.red * intensity;
+      total.green += color.green * intensity;
+      total.blue += color.blue * intensity;
+    }
+  }
+  return [total.red, total.green, total.blue];
+};
+
+/** @hime5 effect-three.renderer.scene-lights.layout */
+export interface LightLayout {
+  readonly capacity: number;
+  readonly hasArea: boolean;
+}
+
+export const lightLayoutFor = (lights: readonly LightInput[] = []): LightLayout => {
+  const listed = EffArray.map(normalizeLightInput)(lights);
+  const packed = pipe(
+    listed,
+    EffArray.filter(
+      ({ kind }) => isDirectLightKind(kind) || kind === "rect-area" || kind === "hemisphere",
+    ),
+  );
+  const rounded = TWO ** Math.ceil(Math.log2(Math.max(ONE, packed.length)));
   return {
-    ...state,
-    hemiSky: [
-      light.color.red * light.intensity,
-      light.color.green * light.intensity,
-      light.color.blue * light.intensity,
-    ],
-    hemiGround: [
-      light.groundColor.red * light.intensity,
-      light.groundColor.green * light.intensity,
-      light.groundColor.blue * light.intensity,
-    ],
-    hemiDir: [dir.x, dir.y, dir.zz],
-    hasHemi: ONE,
+    capacity: Math.max(LEAST_LIGHTS, rounded),
+    hasArea: pipe(listed, EffArray.some(isAreaLight)),
   };
 };
 
-const accumulateLight = (state: PackedLights, light: LightDescriptor): PackedLights => {
-  if (light.kind === "ambient") {
-    return {
-      ...state,
-      ambient: [
-        state.ambient[ZERO] + light.color.red * light.intensity,
-        state.ambient[ONE] + light.color.green * light.intensity,
-        state.ambient[TWO] + light.color.blue * light.intensity,
-      ],
-    };
-  }
-  if (light.kind === "hemisphere") {
-    return withHemiLight(state, light);
-  }
-  if (isDirectLightKind(light.kind)) {
-    return packDirectLightSlot(state, light);
-  }
-  return state;
-};
-
-export const packSceneLights = (lights: readonly LightInput[] | undefined): PackedLights => {
-  const bufSize = MAX_SCENE_LIGHTS * LIGHT_VEC4_STRIDE;
-  let state: PackedLights = {
+const emptyLights = (capacity: number): PackedLights => {
+  const bufSize = capacity * LIGHT_VEC4_STRIDE;
+  return {
     ambient: [ZERO, ZERO, ZERO],
-    hemiSky: [ZERO, ZERO, ZERO],
-    hemiGround: [ZERO, ZERO, ZERO],
-    hemiDir: [ZERO, ONE, ZERO],
-    hasHemi: ZERO,
-    lightCount: ZERO,
+    counts: [ZERO, ZERO, ZERO],
+    capacity,
+    areaTable: Option.none(),
     posType: new Float32Array(bufSize),
     colorInt: new Float32Array(bufSize),
     dirDecay: new Float32Array(bufSize),
     spotParams: new Float32Array(bufSize),
   };
-  for (const light of lights ?? []) {
-    state = accumulateLight(state, normalizeLightInput(light));
-  }
-  return state;
+};
+
+export const packSceneLights = (lights: readonly LightInput[] = []): PackedLights => {
+  const listed = EffArray.map(normalizeLightInput)(lights);
+  const packed = emptyLights(lightLayoutFor(lights).capacity);
+  let slot = ZERO;
+  const packGroup = (
+    group: readonly LightDescriptor[],
+    pack: (target: PackedLights, light: LightDescriptor, off: number) => void,
+  ): number => {
+    for (const light of group) {
+      const off = slot * LIGHT_VEC4_STRIDE;
+      packed.colorInt.set(scaledColor(light.color, light.intensity), off);
+      pack(packed, light, off);
+      slot += ONE;
+    }
+    return group.length;
+  };
+  const direct = pipe(
+    listed,
+    EffArray.filter(({ kind }) => isDirectLightKind(kind)),
+  );
+  const areas = pipe(listed, EffArray.filter(isAreaLight));
+  const skies = pipe(
+    listed,
+    EffArray.filter(({ kind }) => kind === "hemisphere"),
+  );
+  return {
+    ...packed,
+    ambient: sumAmbient(listed),
+    counts: [
+      packGroup(direct, packDirectLight),
+      packGroup(areas, packAreaLight),
+      packGroup(skies, packHemisphereLight),
+    ],
+    areaTable: EffArray.head(areas).pipe(
+      Option.flatMap(({ areaTable }) => areaTable),
+      Option.map((read) => read()),
+    ),
+  };
 };
 
 export const resolveClearRgbaTuple = (

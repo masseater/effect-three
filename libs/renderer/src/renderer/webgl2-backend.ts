@@ -205,7 +205,10 @@ const bindAndIssueGlItem = (
     input: spec.frame.input,
     store: ctx.state.environments,
   });
-  bindGlProgramUserResources(spec.frame.helperCtx, spec.progEntry, environment);
+  bindGlProgramUserResources(spec.frame.helperCtx, spec.progEntry, {
+    environment,
+    areaTable: spec.frame.lights.areaTable,
+  });
   return issueGlDraw(ctx.gl, spec.vao, {
     item,
     totalIndices: spec.indexCount,

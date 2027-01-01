@@ -1,8 +1,23 @@
-import { FIFTEEN, FOURTEEN, FOUR, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import {
+  FIFTEEN,
+  FOUR,
+  FOURTEEN,
+  NEG_ONE,
+  ONE,
+  THIRTEEN,
+  TWO,
+  ZERO,
+} from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
-import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
+import type {
+  CameraState,
+  Mat4,
+  MaterialDescriptor,
+  MrtAttachmentSpec,
+  TextureDescriptor,
+} from "#/types.ts";
 
 import { resolveAttachmentBlend, resolveMaterialBlend } from "./material-blend.ts";
 import type { MaterialBlend } from "./material-blend.ts";
@@ -34,6 +49,9 @@ export { GL_NULL } from "./webgl2-textures.ts";
 
 /** @hime5 effect-three.renderer.webgl2-state.dfg-unit */
 const DFG_TEXTURE_UNIT = FIFTEEN;
+
+/** @hime5 effect-three.renderer.webgl2-state.area-unit */
+const AREA_TEXTURE_UNIT = THIRTEEN;
 
 /** @hime5 effect-three.renderer.webgl2-state.environment-unit */
 const ENVIRONMENT_TEXTURE_UNIT = FOURTEEN;
@@ -307,19 +325,46 @@ const bindLayerUniforms = (
   }
 };
 
-export const bindGlDfgLut = (
+/** @hime5 effect-three.renderer.webgl2-state.table-slot */
+interface TableSlot {
+  readonly name: string;
+  readonly unit: number;
+  readonly table: TextureDescriptor;
+}
+
+/** @hime5 effect-three.renderer.webgl2-state.table-resolver */
+type TableResolver = (texture: TextureDescriptor) => Option.Option<WebGLTexture>;
+
+const bindGlTable = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-  resolveTexture: (texture: ReturnType<typeof dfgLutTexture>) => Option.Option<WebGLTexture>,
+  { name, unit, resolveTexture, table }: TableSlot & Readonly<{ resolveTexture: TableResolver }>,
 ): void => {
-  withUniformLoc(gl, { program, name: "uDfgLut" }, (loc) => {
-    gl.activeTexture(gl.TEXTURE0 + DFG_TEXTURE_UNIT);
-    const texture = resolveTexture(dfgLutTexture());
+  withUniformLoc(gl, { program, name }, (loc) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const texture = resolveTexture(table);
     if (Option.isSome(texture)) {
       gl.bindTexture(gl.TEXTURE_2D, texture.value);
-      gl.uniform1i(loc, DFG_TEXTURE_UNIT);
+      gl.uniform1i(loc, unit);
     }
   });
+};
+
+export const bindGlTables = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  spec: Readonly<{
+    areaTable: Option.Option<TextureDescriptor>;
+    resolveTexture: TableResolver;
+  }>,
+): void => {
+  const { areaTable, resolveTexture } = spec;
+  const dfg = { name: "uDfgLut", unit: DFG_TEXTURE_UNIT, table: dfgLutTexture() };
+  bindGlTable(gl, program, { ...dfg, resolveTexture });
+  if (Option.isSome(areaTable)) {
+    const area = { name: "uAreaTable", unit: AREA_TEXTURE_UNIT, table: areaTable.value };
+    bindGlTable(gl, program, { ...area, resolveTexture });
+  }
 };
 
 export const bindGlEnvironment = (
@@ -423,13 +468,7 @@ export const bindGlLightUniforms = (
   lights: PackedLights,
 ): void => {
   setUniform3f(gl, program, { name: "uAmbientColor", values: lights.ambient });
-  setUniform3f(gl, program, { name: "uHemiSky", values: lights.hemiSky });
-  setUniform3f(gl, program, { name: "uHemiGround", values: lights.hemiGround });
-  setUniform3f(gl, program, { name: "uHemiDir", values: lights.hemiDir });
-  setUniform1f(gl, program, { name: "uHasHemi", value: lights.hasHemi });
-  withUniformLoc(gl, { program, name: "uLightCount" }, (loc) => {
-    gl.uniform1i(loc, lights.lightCount);
-  });
+  setUniform3f(gl, program, { name: "uLightCounts", values: lights.counts });
   for (const [name, values] of [
     ["uLights.lightPosType", lights.posType],
     ["uLights.lightColorInt", lights.colorInt],

@@ -66,9 +66,11 @@ const waveBytes = (index: number): readonly number[] => {
 };
 
 /** @hime5 effect-three.pixel-match.map-data */
-const MAP_DATA = new Uint8Array(EffArray.makeBy(MAP_SIZE * MAP_SIZE, waveBytes).flat());
+export const MAP_DATA = new Uint8Array(EffArray.makeBy(MAP_SIZE * MAP_SIZE, waveBytes).flat());
 
 type MapPoint = ReturnType<typeof vec2>;
+
+export { dataTexture } from "@effect-three/shading/textures";
 
 /** @hime5 effect-three.pixel-match.map-origin */
 const ORIGIN: MapPoint = { x: 0, y: 0 };
