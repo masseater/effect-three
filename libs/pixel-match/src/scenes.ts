@@ -20,6 +20,7 @@ import {
 } from "three/webgpu";
 import type { Light, Material, Object3D } from "three/webgpu";
 
+import { paintClassic } from "./classic-painter.ts";
 import { encodeSrgbByte, FRAME_SIZE, readCanvas } from "./pixels.ts";
 
 type PortLight = NonNullable<
@@ -52,6 +53,7 @@ export interface SurfaceCase {
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
   readonly hasFloor?: boolean;
+  readonly isClassic?: boolean;
   readonly scene?: Readonly<{
     upstream: (material: Material) => readonly Object3D[];
     port: (material: PortMaterial) => PortScene;
@@ -158,6 +160,9 @@ const renderUpstream = (
     surface.environment.upstream(renderer, scene);
   }
   const camera = upstreamCamera();
+  if (surface.isClassic === true) {
+    return paintClassic(scene, camera);
+  }
   if (backend === "webgl2") {
     renderer.render(scene, camera);
     return readCanvas(renderer.domElement);

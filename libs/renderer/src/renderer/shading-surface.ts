@@ -31,6 +31,7 @@ import { lightMapValue, occlusionValue, surfaceValue } from "./surface-maps.ts";
 import { inlineHook, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 
+export { packDepth } from "./shading-depth.ts";
 export { blendSurroundings } from "./shading-environment.ts";
 
 /** @hime5 effect-three.renderer.shading-surface.spec */

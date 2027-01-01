@@ -23,7 +23,8 @@ const NUM = {
   minDiff: 20,
   sceneSize: 32,
   fov: 50,
-  depthMin: 64,
+  depthMin: 4,
+  depthMax: 20,
   sphereRadius: 0.75,
   near: 0.1,
   far: 10,
@@ -232,7 +233,9 @@ const runHeadlessProgram = (
         stats.triangles > NUM.zero &&
         (center[NUM.zero] ?? NUM.zero) - (center[NUM.two] ?? NUM.zero) > NUM.minDiff &&
         (center[NUM.zero] ?? NUM.zero) > (corner[NUM.zero] ?? NUM.zero) + NUM.minDiff,
-      depthOk: (depthPx[NUM.zero] ?? NUM.zero) > NUM.depthMin,
+      depthOk:
+        (depthPx[NUM.zero] ?? NUM.zero) > NUM.depthMin &&
+        (depthPx[NUM.zero] ?? NUM.zero) < NUM.depthMax,
       coatOk,
       batchOk,
     };
