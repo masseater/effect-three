@@ -2,6 +2,7 @@ import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers
 import {
   tslMat3,
   tslMat4,
+  tslPositionLocal,
   tslSelect,
   tslUInt,
   tslVec2,
@@ -14,7 +15,9 @@ import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/t
 
 import { isRawHook, resolveSetupHookOption } from "./material-tsl-hooks.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
+import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { declareAliases, syncPlacedAliases, withStageInputs } from "./stage-aliases.ts";
+import { displacementNode } from "./surface-maps.ts";
 import {
   emitNodeBlock,
   inlineColorHook,
@@ -74,14 +77,31 @@ const placeBy = (hook: Option.Option<TslHookInput>): void => {
   }
 };
 
+const displace = (material: MaterialDescriptor): void => {
+  const texel = displacementNode(material);
+  if (Option.isSome(texel)) {
+    const level = vertexInput("displacement");
+    const lift = texel.value.x.mul(level.x).add(level.y);
+    localPos().addAssign(localNorm().normalize().mul(lift));
+    tslPositionLocal().assign(localPos());
+  }
+};
+
 const placeLocal = ({ material, coord }: VertexSource, isShadow: boolean): void => {
   const { hooks } = material;
+  displace(material);
   if (isShadow && Option.isSome(hooks.castShadowPositionNode)) {
     placeBy(hooks.castShadowPositionNode);
     return;
   }
   placeBy(resolveSetupHookOption(hooks.setupPosition, coord, "vertex"));
   placeBy(hooks.positionNode);
+};
+
+const publishLocals = (corpus: string): void => {
+  if (hasShaderIdent(corpus, "tsl_positionLocal")) {
+    tslPositionLocal().assign(localPos());
+  }
 };
 
 const syncLocals = (written: string): void => {
@@ -188,6 +208,7 @@ export const vertexFragment = (
   const corpus = EffArray.join([...local, ...node, ...rawLines, ...clip, ...varyingLines], "\n");
   const world = emitNodeBlock(dialect, "world", () => {
     syncLocals(EffArray.join(local, "\n"));
+    publishLocals(corpus);
     namedNode("mat4", "modelMat").mul(tslVec4(localPos(), ONE)).toVar("worldPos");
     syncPlacedAliases(corpus);
   });

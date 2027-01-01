@@ -32,7 +32,7 @@ import { isDepthTextureFormat } from "./texture-formats.ts";
 import {
   dfgLutEntries,
   environmentEntries,
-  packDrawUniforms,
+  packSurfaceDraw,
   packMaterialUniforms,
   resolveUserTextureTarget,
 } from "./webgpu-pack.ts";
@@ -358,7 +358,7 @@ export const bindMainDrawGroups = (
   const albedo = resolveAlbedoTex(host, spec.draw.input, spec.draw.item.material.id);
   const drawBuf = host.tracker.writeUniform(
     `draw:${String(spec.draw.slot)}`,
-    packDrawUniforms(spec.draw.item.modelMatrix, spec.draw.viewProj, spec.draw.camera),
+    packSurfaceDraw(spec.draw),
   );
   const matBuf = packMainMatBuf(host, spec.draw, albedo.hasAlbedoMap);
   pass.setPipeline(spec.pipe.pipeline);

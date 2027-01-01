@@ -11,7 +11,7 @@ import {
   prepareGlUploadData,
   resolveGlDepthFunc,
   resolveGlFiltersForDesc,
-  resolveGlTextureFormat,
+  resolveGlTexelFormat,
   resolveGlTextureTarget,
   resolveGlUploadType,
   resolveGlWrapMode,
@@ -86,7 +86,7 @@ const allocStorage3D = (
   if (!hasGlMethod(gl, "texStorage3D")) {
     return false;
   }
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   gl.texStorage3D(
     target,
     resolveMipLevels(desc),
@@ -112,7 +112,7 @@ const allocateStorageIfSupported = (
   if (!hasGlMethod(gl, "texStorage2D")) {
     return false;
   }
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   gl.texStorage2D(
     target,
     resolveMipLevels(desc),
@@ -169,7 +169,7 @@ const uploadCubeFaces = (
   desc: TextureDescriptor,
   spec: Readonly<{ input: TextureInput; immutable: boolean }>,
 ): void => {
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   const width = Math.max(ONE, Math.trunc(desc.width));
   const height = Math.max(ONE, Math.trunc(desc.height));
   const faces = readCubeFaces(spec.input);
@@ -196,7 +196,7 @@ const uploadCanvasTex = (
   desc: TextureDescriptor,
   canvasSrc: TexImageSource,
 ): void => {
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, desc.flipY);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, desc.premultiplyAlpha);
   gl.texImage2D(gl.TEXTURE_2D, ZERO, fmt.internalFormat, fmt.format, fmt.type, canvasSrc);
@@ -210,7 +210,7 @@ const upload3DOrArrayTex = (
   spec: Readonly<{ input: TextureInput; immutable: boolean }>,
 ): void => {
   const target = resolveGlTextureTarget(gl, desc.kind);
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   const width = Math.max(ONE, Math.trunc(desc.width));
   const height = Math.max(ONE, Math.trunc(desc.height));
   const depth = Math.max(ONE, Math.trunc(desc.depth));
@@ -281,7 +281,7 @@ const uploadStandard2DTex = (
 ): void => {
   const width = Math.max(ONE, Math.trunc(desc.width));
   const height = Math.max(ONE, Math.trunc(desc.height));
-  const fmt = resolveGlTextureFormat(gl, desc.format);
+  const fmt = resolveGlTexelFormat(gl, desc);
   const pixels = resolveStandard2DBytes(desc, spec.ready, { width, height });
   withGlUnpackStore(gl, { bpp: fmt.bytesPerPixel }, () => {
     write2DTargetPixels(gl, gl.TEXTURE_2D, {

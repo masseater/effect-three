@@ -14,7 +14,7 @@ import {
 } from "./texture-formats.ts";
 import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
 import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
-import { dfgLutTexture, packLayerUniforms } from "./webgpu-pack.ts";
+import { dfgLutTexture, packLayerUniforms, packMapUniforms } from "./webgpu-pack.ts";
 
 export {
   bindGlUserTextures,
@@ -224,6 +224,7 @@ export const bindGlTransformUniforms = (
   mats: Readonly<{
     modelMatrix: Mat4;
     viewProjMatrix: Mat4;
+    material: MaterialDescriptor;
     viewMatrix?: Mat4;
     projMatrix?: Mat4;
     cameraWorldMatrix?: Mat4;
@@ -240,6 +241,9 @@ export const bindGlTransformUniforms = (
   if (Predicate.isNotUndefined(mats.cameraWorldMatrix)) {
     setUniformMat4(gl, program, { name: "uCameraWorldMatrix", matrix: mats.cameraWorldMatrix });
   }
+  withUniformLoc(gl, { program, name: "uDisplacement" }, (loc) => {
+    gl.uniform2f(loc, mats.material.displacementScale, mats.material.displacementBias);
+  });
   withUniformLoc(gl, { program, name: "uNormalMatrix" }, (loc) => {
     gl.uniformMatrix3fv(loc, false, new Float32Array(mat3NormalMatrix(mats.modelMatrix)));
   });
@@ -274,6 +278,12 @@ const bindLayerUniforms = (
   material: MaterialDescriptor,
 ): void => {
   const packed = packLayerUniforms(material);
+  const mapped = packMapUniforms(material);
+  for (const [slot, name] of ["uMapScales", "uMapLevels"].entries()) {
+    withUniformLoc(gl, { program, name }, (loc) => {
+      gl.uniform4fv(loc, mapped, slot * FOUR, FOUR);
+    });
+  }
   for (const [slot, name] of ["uSpecular", "uSheen", "uFilm", "uLobes"].entries()) {
     withUniformLoc(gl, { program, name }, (loc) => {
       gl.uniform4fv(loc, packed, slot * FOUR, FOUR);
@@ -343,6 +353,7 @@ export const bindGlMaterialUniforms = (
   spec: GlDrawUniformInput,
 ): void => {
   bindGlTransformUniforms(gl, spec.program, {
+    material: spec.material,
     modelMatrix: spec.modelMatrix,
     viewProjMatrix: spec.viewProjMatrix,
     viewMatrix: spec.camera.viewMatrix,
@@ -364,6 +375,7 @@ export const bindGlShadowCameraUniforms = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
   spec: Readonly<{
+    material: MaterialDescriptor;
     modelMatrix: Mat4;
     camera: CameraState;
     width: number;
@@ -371,6 +383,7 @@ export const bindGlShadowCameraUniforms = (
   }>,
 ): void => {
   bindGlTransformUniforms(gl, program, {
+    material: spec.material,
     modelMatrix: spec.modelMatrix,
     viewProjMatrix: computeGlViewProj(spec.camera),
     viewMatrix: spec.camera.viewMatrix,
@@ -381,6 +394,7 @@ export const bindGlShadowCameraUniforms = (
     name: "uCameraPos",
     values: [spec.camera.position.x, spec.camera.position.y, spec.camera.position.zz],
   });
+  setUniform1f(gl, program, { name: "uAlphaTest", value: spec.material.alphaTest });
   setUniform1f(gl, program, { name: "uNearPlane", value: spec.camera.near });
   setUniform1f(gl, program, { name: "uFarPlane", value: spec.camera.far });
   bindGlResolutionUniform(gl, program, { width: spec.width, height: spec.height });

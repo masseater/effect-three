@@ -38,6 +38,7 @@ const glslVertexHeader = (
   "uniform mat4 uProjMatrix;",
   "uniform mat4 uCameraWorldMatrix;",
   "uniform vec3 uCameraPos;",
+  "uniform vec2 uDisplacement;",
   ...glslUserBindingHeader(resources, "vertex"),
   ...glslVaryingDecls(resources.varyings, true),
 ];
@@ -135,6 +136,8 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec4 uSheen;",
   "uniform vec4 uFilm;",
   "uniform vec4 uLobes;",
+  "uniform vec4 uMapScales;",
+  "uniform vec4 uMapLevels;",
   "uniform sampler2D uDfgLut;",
   ...glslTopDownHelpers({ name: "uDfgLut", kind: "2d" }),
   "uniform samplerCube uEnvMap;",

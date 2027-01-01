@@ -7,7 +7,6 @@ import { attributeNode, exprOf, uniformNode, varyingNode } from "./ast.ts";
 import type { Expr, TslAst, TslBinding, TslStatement } from "./ast.ts";
 import { coerceAst, isExprInput } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
-import { ensureFluent } from "./constructors.ts";
 import type {
   TslExpr,
   TslMrtHandle,
@@ -23,6 +22,7 @@ import { putNameResource, registerAstResource, resolveTextureName } from "./reso
 import type { TslTextureResourceKind } from "./resource-registry.ts";
 import { attachExprDeps, nextGlobalName, recordStatement } from "./scope-state.ts";
 import type { TslRenderGroup } from "./scope-state.ts";
+import { isTslTexWrapper, tslTextureUv } from "./texture-uv.ts";
 
 export { lookupTslResource, registerLightBuiltin, resolveLightKey } from "./resource-registry.ts";
 
@@ -198,12 +198,6 @@ export const tslVarying = <TTag extends TslTypeTag>(
 const isStorageTexHandle = (tex: unknown): tex is TslStorageTextureHandle =>
   Predicate.isObject(tex) && "isStorage" in tex && tex["isStorage"] === true;
 
-const isTslTexWrapper = (tex: unknown): tex is Readonly<{ textureName: string; value: unknown }> =>
-  Predicate.isObject(tex) &&
-  "textureName" in tex &&
-  Predicate.isString(tex["textureName"]) &&
-  "value" in tex;
-
 const registerNonStringTexture = (ast: object, name: string, tex: unknown): void => {
   if (Predicate.isString(tex)) {
     return;
@@ -257,10 +251,7 @@ const makeTextureHandle = (
 
 export const tslTexture = (tex: unknown, uv?: TslInput, lod?: TslInput): TslTextureHandle => {
   const textureName = resolveTextureName(tex, "t_tex");
-  let uvAst: TslAst = { op: "builtin", type: "vec2", name: "uv" };
-  if (Predicate.isNotUndefined(uv)) {
-    uvAst = coerceAst(uv, "vec2");
-  }
+  const uvAst = coerceAst(uv ?? tslTextureUv(tex), "vec2");
   let ast: TslAst = { op: "texture", name: textureName, uv: uvAst };
   if (Predicate.isNotUndefined(lod)) {
     ast = { op: "texture-level", name: textureName, uv: uvAst, lod: coerceAst(lod, "float") };
@@ -361,10 +352,10 @@ export const tslSample = (
 ): TslSampleHandle => ({
   kind: "sample",
   sample: (uv: TslInput): TslExpr<TslTypeTag> => {
-    const uvExpr = ensureFluent(uv, "vec2");
-    const uvArg = tslExpr(attachExprDeps(exprOf("vec2", uvExpr.ast), [uvExpr]));
+    const place = exprOf("vec2", coerceAst(uv, "vec2"));
+    const uvArg = tslExpr(attachExprDeps(place, [uv]));
     const sampled = sampler(uvArg);
-    return tslExpr(attachExprDeps(sampled, [uvExpr, sampled]));
+    return tslExpr(attachExprDeps(sampled, [uvArg, sampled]));
   },
 });
 

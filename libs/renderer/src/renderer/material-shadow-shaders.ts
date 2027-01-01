@@ -1,5 +1,4 @@
-import { tslDiscard, tslIf } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, String as EffString } from "effect";
+import { Array as EffArray, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor } from "#/types.ts";
 
@@ -23,8 +22,8 @@ import {
 } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
 import { WGSL_MATERIAL_UNIFORM_STRUCT, buildPlacedVertexWgsl } from "./material-wgsl-builder.ts";
-import { declareAliases, withStageInputs } from "./stage-aliases.ts";
-import { emitNodeBlock, inlineHook } from "./surface-nodes.ts";
+import { shadowFragLines } from "./shadow-cast.ts";
+import { withStageInputs } from "./stage-aliases.ts";
 import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
 /** @hime5 effect-three.renderer.material-shadow.compiled */
@@ -75,23 +74,6 @@ const shadowVertexPlan = (plan: ShadowShaderCompilePlan): PlacedVertexPlan => ({
   scope: (corpus) => filterStageResources(plan.resources, corpus),
 });
 
-const shadowFragLines = (
-  { hooks }: MaterialDescriptor,
-  dialect: Parameters<typeof declareAliases>[1],
-): readonly string[] => {
-  const written = emitNodeBlock(dialect, "cast", () => {
-    const mask = Option.orElse(hooks.maskShadowNode, () => hooks.maskNode);
-    if (Option.isSome(mask)) {
-      tslIf(inlineHook(mask.value, "bool").not(), tslDiscard);
-    }
-    if (Option.isSome(hooks.castShadowNode)) {
-      inlineHook(hooks.castShadowNode.value, "vec4").toVar("castShadow");
-    }
-  });
-  const corpus = EffArray.join(written, "\n");
-  return [...declareAliases("fragment", dialect, corpus), ...written];
-};
-
 const buildShadowFragmentWgsl = (plan: ShadowShaderCompilePlan): string => {
   const lines = shadowFragLines(plan.material, "wgsl");
   const corpus = EffArray.join(lines, "\n");
@@ -134,6 +116,7 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
       "precision highp sampler2DShadow;",
       ...glslVaryingDecls(plan.resources.varyings, false),
       "uniform vec3 uCameraPos;",
+      "uniform float uAlphaTest;",
       "uniform float uNearPlane;",
       "uniform float uFarPlane;",
       "uniform vec2 uResolution;",

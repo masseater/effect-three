@@ -124,8 +124,6 @@ export const tslVertexIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "verte
 
 export const tslInstanceIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "instanceIndex");
 
-export const tslUv = (): TslExpr<"vec2"> => stageBuiltin("vec2", "uv");
-
 export const tslScreenUV = (): TslExpr<"vec2"> => stageBuiltin("vec2", "screenUV");
 
 export const tslScreenCoordinate = (): TslExpr<"vec4"> => stageBuiltin("vec4", "screenCoordinate");

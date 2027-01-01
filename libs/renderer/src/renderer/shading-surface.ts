@@ -20,12 +20,13 @@ import {
 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
-import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
+import type { MaterialDescriptor } from "#/types.ts";
 
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 import type { ShadingFeatures } from "./shading-features.ts";
 import { envRadiance, lightAttenuation, lightPath, saturatedDot } from "./shading-functions.ts";
 import type { LightRecord } from "./shading-functions.ts";
+import { lightMapValue, occlusionValue, surfaceValue } from "./surface-maps.ts";
 import { inlineHook, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 
@@ -70,44 +71,29 @@ export interface SurfaceState {
   readonly irradiance: SurfaceNode;
 }
 
-const assignHook = (
-  target: SurfaceNode,
-  hook: Option.Option<TslHookInput>,
-  shape: Parameters<typeof inlineHook>[1] = "float",
-): void => {
-  if (Option.isSome(hook)) {
-    target.assign(inlineHook(hook.value, shape));
-  }
-};
-
 type SurfaceValues = Omit<SurfaceState, "directDiffuse" | "directSpecular" | "irradiance">;
 
-const surfaceValues = ({ hooks }: MaterialDescriptor): SurfaceValues => {
-  const values = {
-    viewDir: viewDirection(),
-    rough: surfaceInput("roughness").toVar("rough"),
-    metal: surfaceInput("metalness").toVar("metal"),
-    coatVal: surfaceInput("clearcoat").toVar("coatVal"),
-    coatRough: surfaceInput("clearcoatRoughness").toVar("coatRough"),
-    aoFactor: tslFloat(ONE).toVar("aoFactor"),
-    emissive: surfaceInput("emissive").toVar("emissiveCol"),
-  };
-  assignHook(values.rough, hooks.roughnessNode);
-  assignHook(values.metal, hooks.metalnessNode);
-  assignHook(values.coatVal, hooks.clearcoatNode);
-  assignHook(values.coatRough, hooks.clearcoatRoughnessNode);
-  assignHook(values.aoFactor, hooks.aoNode);
-  assignHook(values.emissive, hooks.emissiveNode, "vec3");
-  return values;
-};
+const surfaceValues = (material: MaterialDescriptor): SurfaceValues => ({
+  viewDir: viewDirection(),
+  rough: surfaceValue(material, "roughness").toVar("rough"),
+  metal: surfaceValue(material, "metalness").toVar("metal"),
+  coatVal: surfaceValue(material, "clearcoat").toVar("coatVal"),
+  coatRough: surfaceValue(material, "clearcoatRoughness").toVar("coatRough"),
+  aoFactor: occlusionValue(material).toVar("aoFactor"),
+  emissive: surfaceValue(material, "emissive").toVar("emissiveCol"),
+});
 
-const gatherIrradiance = (features: ShadingFeatures): SurfaceNode => {
+const gatherIrradiance = ({ features, material }: ShadingBodySpec): SurfaceNode => {
   const norm = shadedNormal();
   const irradiance = surfaceInput("ambient").toVar("irradiance");
   tslIf(surfaceInput("hasHemi").greaterThan(HALF), () => {
     const weight = norm.dot(surfaceInput("hemiDir")).mul(HALF).add(HALF);
     irradiance.addAssign(tslMix(surfaceInput("hemiGround"), surfaceInput("hemiSky"), weight));
   });
+  const baked = lightMapValue(material);
+  if (Option.isSome(baked)) {
+    irradiance.addAssign(baked.value);
+  }
   if (features.environment) {
     tslIf(surfaceInput("environment").x.greaterThan(ZERO), () => {
       const lookup = { direction: norm, normal: norm, rough: tslFloat(ONE) };
@@ -121,7 +107,7 @@ export const openSurface = (spec: ShadingBodySpec): SurfaceState => ({
   ...surfaceValues(spec.material),
   directDiffuse: tslVec3(ZERO).toVar("directDiffuse"),
   directSpecular: tslVec3(ZERO).toVar("directSpecular"),
-  irradiance: gatherIrradiance(spec.features),
+  irradiance: gatherIrradiance(spec),
 });
 
 /** @hime5 effect-three.renderer.shading-surface.light */

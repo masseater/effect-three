@@ -85,7 +85,19 @@ export const isFloatTextureFormat = (format: TextureFormat): boolean =>
   format === "rgba32float" ||
   format === "rg32float";
 
+type TexelLayout = Pick<TextureDescriptor, "format" | "colorSpace" | "kind">;
+
+export const isSrgbTexture = ({ format, colorSpace, kind }: TexelLayout): boolean =>
+  format === "rgba8unorm" && colorSpace === "srgb" && kind !== "storage";
+
 export const resolveGpuTextureFormat = (format: TextureFormat): WebGpuTextureFormat => format;
+
+export const resolveGpuTexelFormat = (layout: TexelLayout): WebGpuTextureFormat => {
+  if (isSrgbTexture(layout)) {
+    return "rgba8unorm-srgb";
+  }
+  return resolveGpuTextureFormat(layout.format);
+};
 
 export const resolveGlTextureTarget = (gl: WebGL2RenderingContext, kind: TextureKind): number => {
   if (kind === "array") {
@@ -216,6 +228,17 @@ export const resolveGlTextureFormat = (
     isDepth: false,
     isFloat: false,
   };
+};
+
+export const resolveGlTexelFormat = (
+  gl: WebGL2RenderingContext,
+  layout: TexelLayout,
+): GlTextureFormatInfo => {
+  const info = resolveGlTextureFormat(gl, layout.format);
+  if (isSrgbTexture(layout)) {
+    return { ...info, internalFormat: gl.SRGB8_ALPHA8 };
+  }
+  return info;
 };
 
 export const resolveGlFilterMode = (

@@ -181,6 +181,8 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
     [
       `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
       "  _ = uLights.lightPosType[0];",
+      "  _ = uAlbedoMap;",
+      "  _ = uAlbedoMap_sampler;",
       ...wgslFragVaryingLocals(ctx.resources.varyings),
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
       ...lines,

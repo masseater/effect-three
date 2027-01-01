@@ -13,8 +13,11 @@ import type {
   TextureWrapMode,
 } from "#/types.ts";
 
+import { placeUv } from "./uv-matrix.ts";
+import type { UvPlacement } from "./uv-matrix.ts";
+
 /** @hime5 effect-three.textures.descriptors.options */
-export interface TextureOptions {
+export interface TextureOptions extends Partial<UvPlacement> {
   readonly id?: string;
   readonly width?: number;
   readonly height?: number;
@@ -32,6 +35,7 @@ export interface TextureOptions {
   readonly compareFunction?: DepthCompareMode;
   readonly flipY?: boolean;
   readonly premultiplyAlpha?: boolean;
+  readonly channel?: number;
 }
 
 /** @hime5 effect-three.textures.descriptors.target-options */
@@ -102,6 +106,8 @@ const makeTexture = (kind: TextureKind, options: TextureOptions = {}): TextureDe
   ...textureWrapDefaults(options),
   ...textureFilterDefaults(options),
   ...texturePayloadDefaults(kind, options),
+  channel: options.channel ?? ZERO,
+  uvMatrix: placeUv(options),
 });
 
 export const texture2D = (options: TextureOptions = {}): TextureDescriptor =>

@@ -64,18 +64,21 @@ const shadingModelOf = (material: MaterialDescriptor): ShadingModel => {
 export const usesEnvironment = (material: MaterialDescriptor): boolean =>
   MODEL_BY_KIND[material.kind] === "physical";
 
+const uses = (amount: number, hook: MaterialDescriptor["hooks"]["sheenNode"]): boolean =>
+  amount > ZERO || Option.isSome(hook);
+
 export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFeatures => {
   const layered = material.kind === "physical";
+  const { hooks } = material;
   return {
     model: shadingModelOf(material),
     layered,
-    clearcoat:
-      layered && (material.clearcoat > ZERO || Option.isSome(material.hooks.clearcoatNode)),
-    sheen: layered && material.sheen > ZERO,
-    iridescence: layered && material.iridescence > ZERO,
-    anisotropy: layered && material.anisotropy > ZERO,
-    retroreflection: layered && material.retroreflectivity > ZERO,
-    diffuseRoughness: layered && material.diffuseRoughness > ZERO,
+    clearcoat: layered && uses(material.clearcoat, hooks.clearcoatNode),
+    sheen: layered && uses(material.sheen, hooks.sheenNode),
+    iridescence: layered && uses(material.iridescence, hooks.iridescenceNode),
+    anisotropy: layered && uses(material.anisotropy, hooks.anisotropyNode),
+    retroreflection: layered && uses(material.retroreflectivity, hooks.retroreflectivityNode),
+    diffuseRoughness: layered && uses(material.diffuseRoughness, hooks.diffuseRoughnessNode),
     environment: usesEnvironment(material),
   };
 };

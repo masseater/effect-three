@@ -26,6 +26,7 @@ import {
   tslUVec2,
   tslUniform,
   tslUniformArray,
+  tslUv,
   tslVarying,
   tslVec2,
   tslVec3,
@@ -293,6 +294,14 @@ const checkUserResPackedValues = (compiled: ReturnType<typeof compileMaterialSha
   return Math.abs((packed[NUM.zero] ?? NUM.zero) - NUM.threeHalf) < NUM.eps;
 };
 
+const readDepths = (extra: ReturnType<typeof tslFloat>): ReturnType<typeof tslVec3> => {
+  const compared = createDepthTexture({ id: "tdcmp", width: NUM.two, height: NUM.two });
+  const sampled = createDepthTexture({ id: "tdsamp", width: NUM.two, height: NUM.two });
+  const mapUv = tslUv();
+  const shade = tslTexture(compared, mapUv).compare(NUM.half);
+  return tslVec3(shade, tslTexture(sampled, mapUv).x, extra);
+};
+
 const buildUserResourceMaterial = (
   uGain: ReturnType<typeof tslUniform<number>>,
 ): ReturnType<typeof createNodeMaterial> => {
@@ -300,20 +309,12 @@ const buildUserResourceMaterial = (
   const tex2d = texture2D({ id: "t2d", width: NUM.two, height: NUM.two });
   const texArr = dataArrayTexture({ id: "tarr", width: NUM.two, height: NUM.two, depth: NUM.two });
   const texCube = cubeTexture({ id: "tcube", width: NUM.two, height: NUM.two });
-  const texDepthCmp = createDepthTexture({ id: "tdcmp", width: NUM.two, height: NUM.two });
-  const texDepthSamp = createDepthTexture({ id: "tdsamp", width: NUM.two, height: NUM.two });
   const mat = createNodeMaterial({ id: "wave2-user-res", toneMapped: false, fog: false });
   mat.positionNode = tslPositionLocal().add(tslAttribute("aOffset", "vec3"));
   mat.colorNode = tslTexture(tex2d)
     .xyz.add(tslTexture(texArr).depth(NUM.zero).xyz)
     .add(tslCubeTexture(texCube).xyz)
-    .add(
-      tslVec3(
-        tslTexture(texDepthCmp).compare(NUM.half),
-        tslTexture(texDepthSamp).x,
-        uArr.element(NUM.one),
-      ),
-    )
+    .add(readDepths(uArr.element(NUM.one)))
     .add(tslVarying(tslAttribute("aTint", "vec3").mul(uGain), "vCustomTint"))
     .add(tslVec3(tslScreenUV(), tslScreenSize().x))
     .add(tslNormalView());

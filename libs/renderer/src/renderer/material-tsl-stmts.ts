@@ -442,6 +442,7 @@ export const WGSL_DRAW_UNIFORM_HEADER: readonly string[] = [
   "  uViewMatrix: mat4x4<f32>,",
   "  uProjMatrix: mat4x4<f32>,",
   "  uCameraWorldMatrix: mat4x4<f32>,",
+  "  uDisplacement: vec4<f32>,",
   "}",
   "@group(0) @binding(0) var<uniform> uDraw: DrawUniforms;",
 ];
@@ -468,5 +469,7 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uLobes: vec4<f32>,",
   "  uEnvironment: vec4<f32>,",
   "  uEnvRotation: mat4x4<f32>,",
+  "  uMapScales: vec4<f32>,",
+  "  uMapLevels: vec4<f32>,",
   "}",
 ];

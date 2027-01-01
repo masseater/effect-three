@@ -1,12 +1,7 @@
 import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
 import { Option, Predicate } from "effect";
 
-import type {
-  RenderTargetHandle,
-  TextureDescriptor,
-  TextureFormat,
-  TextureInput,
-} from "#/types.ts";
+import type { RenderTargetHandle, TextureDescriptor, TextureInput } from "#/types.ts";
 
 import { normalizeTextureInput } from "./backend-shared.ts";
 import type { UserTextureKind } from "./material-shader-chunks.ts";
@@ -18,7 +13,6 @@ import type {
   WebGpuTextureLike,
 } from "./scene-types.ts";
 import { wgslCopyShaders } from "./screen-copy-shaders.ts";
-import { resolveGpuTextureFormat } from "./texture-formats.ts";
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.tex-lookup-host */
 interface UserTexLookupHost {
@@ -36,8 +30,9 @@ const MIP_BLIT_PIPELINES = new WeakMap<WebGpuDeviceLike, Map<string, WebGpuPipel
 /** @hime5 effect-three.renderer.webgpu-pack.blit-samplers */
 const MIP_BLIT_SAMPLERS = new WeakMap<WebGpuDeviceLike, object>();
 
-export const canGpuBlitMipmaps = (format: TextureFormat): boolean =>
+export const canGpuBlitMipmaps = (format: WebGpuTextureFormat): boolean =>
   format === "rgba8unorm" ||
+  format === "rgba8unorm-srgb" ||
   format === "rg8unorm" ||
   format === "r8unorm" ||
   format === "rgba16float" ||
@@ -122,12 +117,12 @@ const encodeBlitMipLevel = (
 export const generateGpuBlitMipmaps = (
   device: WebGpuDeviceLike,
   tex: WebGpuTextureLike,
-  spec: Readonly<{ format: TextureFormat; mipLevelCount: number; layer: number }>,
+  spec: Readonly<{ format: WebGpuTextureFormat; mipLevelCount: number; layer: number }>,
 ): void => {
   if (spec.mipLevelCount <= ONE || !canGpuBlitMipmaps(spec.format)) {
     return;
   }
-  const pipe = getMipBlitPipeline(device, resolveGpuTextureFormat(spec.format));
+  const pipe = getMipBlitPipeline(device, spec.format);
   const sampler = getMipBlitSampler(device);
   const enc = device.createCommandEncoder();
   for (let mip = ONE; mip < spec.mipLevelCount; mip += ONE) {

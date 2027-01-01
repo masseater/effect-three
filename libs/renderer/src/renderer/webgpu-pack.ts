@@ -78,8 +78,8 @@ export const GPU_VERTEX_STRIDE_BYTES = 32;
 /** @hime5 effect-three.renderer.webgpu-pack.layout-consts */
 const PACK = {
   rowAlign: 256,
-  drawFloats: 96,
-  matFloats: 124,
+  drawFloats: 100,
+  matFloats: 132,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -97,6 +97,7 @@ const PACK = {
   off96: 96,
   off104: 104,
   off108: 108,
+  off124: 124,
 } as const;
 
 /** @hime5 effect-three.renderer.webgpu-pack.mat-uniform-spec */
@@ -166,6 +167,20 @@ export const packDrawUniforms = (
   out.set(camera.viewMatrix, PACK.off48);
   out.set(computeGpuProj(camera), PACK.off64);
   out.set(camera.worldMatrix, PACK.off80);
+  out.set([ONE, ZERO], PACK.off96);
+  return out;
+};
+
+/** @hime5 effect-three.renderer.webgpu-pack.surface-draw */
+interface SurfaceDraw {
+  readonly item: Readonly<{ modelMatrix: Mat4; material: MaterialDescriptor }>;
+  readonly viewProj: Mat4;
+  readonly camera: CameraState;
+}
+
+export const packSurfaceDraw = ({ item, viewProj, camera }: SurfaceDraw): Float32Array => {
+  const out = packDrawUniforms(item.modelMatrix, viewProj, camera);
+  out.set([item.material.displacementScale, item.material.displacementBias], PACK.off96);
   return out;
 };
 
@@ -195,6 +210,18 @@ export const packLayerUniforms = (material: MaterialDescriptor): Float32Array =>
   ]);
 };
 
+export const packMapUniforms = (material: MaterialDescriptor): Float32Array =>
+  new Float32Array([
+    material.normalScale.x,
+    material.normalScale.y,
+    material.clearcoatNormalScale.x,
+    material.clearcoatNormalScale.y,
+    material.aoMapIntensity,
+    material.lightMapIntensity,
+    material.bumpScale,
+    material.iridescenceThicknessMinimum,
+  ]);
+
 const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {
   out.set(
     [lights.ambient[ZERO], lights.ambient[ONE], lights.ambient[TWO], lights.lightCount],
@@ -211,6 +238,16 @@ const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => 
   out.set([lights.hemiDir[ZERO], lights.hemiDir[ONE], lights.hemiDir[TWO], ZERO], PACK.off32);
 };
 
+const packSurfaceExtras = (
+  out: Float32Array,
+  { material, environment = NO_ENVIRONMENT }: MaterialUniformPackSpec,
+): void => {
+  out.set(packLayerUniforms(material), PACK.off88);
+  out.set(environment.params, PACK.off104);
+  out.set(environment.rotation, PACK.off108);
+  out.set(packMapUniforms(material), PACK.off124);
+};
+
 const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): void => {
   const safeW = Math.max(ONE, spec.width ?? ONE);
   const safeH = Math.max(ONE, spec.height ?? ONE);
@@ -218,10 +255,7 @@ const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): voi
   out.set(spec.camera.viewMatrix, PACK.off40);
   out.set(computeGpuProj(spec.camera), PACK.off56);
   out.set(spec.camera.worldMatrix, PACK.off72);
-  out.set(packLayerUniforms(spec.material), PACK.off88);
-  const { params, rotation } = spec.environment ?? NO_ENVIRONMENT;
-  out.set(params, PACK.off104);
-  out.set(rotation, PACK.off108);
+  packSurfaceExtras(out, spec);
 };
 
 export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Array => {
