@@ -34,6 +34,7 @@ import type {
   TextureInput,
 } from "#/types.ts";
 
+import { sortDrawItems } from "./draw-order.ts";
 import {
   collectMutableSceneDraws,
   followsCasterRule,
@@ -42,7 +43,7 @@ import {
   packMat4ListToFloat32,
   readDrawRangeFromGeom,
   resolveTopology,
-  sortDrawItems,
+  withGroupOrder,
 } from "./scene-collect.ts";
 import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
@@ -85,6 +86,7 @@ type VisitContext = Readonly<{
   frustum: ReturnType<typeof frustumFromProjection>;
   layersMask: number;
   casters: CasterRule;
+  groupOrder: number;
 }>;
 
 const isMeshNode = (node: SceneNode): node is MeshNode =>
@@ -251,11 +253,19 @@ const nodeOwnDraws = (node: SceneNode, ctx: VisitContext): readonly SceneDrawIte
   return [];
 };
 
-const visitSceneNode = (node: SceneNode, ctx: VisitContext): readonly SceneDrawItem[] => {
+const enterGroup = (node: SceneNode, ctx: VisitContext): VisitContext => {
+  if (node.kind !== "group" || !layerTest(node.layers, ctx.layersMask)) {
+    return ctx;
+  }
+  return { ...ctx, groupOrder: node.renderOrder };
+};
+
+const visitSceneNode = (node: SceneNode, parent: VisitContext): readonly SceneDrawItem[] => {
   if (!node.visible) {
     return [];
   }
-  const out: SceneDrawItem[] = [...nodeOwnDraws(node, ctx)];
+  const ctx = enterGroup(node, parent);
+  const out = EffArray.map(withGroupOrder(ctx.groupOrder))(nodeOwnDraws(node, ctx));
   for (const child of node.children) {
     out.push(...visitSceneNode(child, ctx));
   }
@@ -278,6 +288,7 @@ const collectUnsortedDraws = (
       layersMask: camInfo.layersMask,
       casters,
       sceneRoot: input.scene,
+      groupOrder: ZERO,
     });
   }
   const updated = updateWorldMatrices(input.scene);
@@ -288,6 +299,7 @@ const collectUnsortedDraws = (
     frustum,
     layersMask: camInfo.layersMask,
     casters,
+    groupOrder: ZERO,
   });
 };
 
@@ -300,7 +312,8 @@ export const collectSceneDrawItems = (
   input: SceneRenderInput,
   options: CollectDrawsOptions = {},
 ): readonly SceneDrawItem[] => {
-  const sorted = sortDrawItems(collectUnsortedDraws(input, options));
+  const { state } = normalizeCameraInput(input.camera);
+  const sorted = sortDrawItems(collectUnsortedDraws(input, options), state);
   if (options.linearOutput === true) {
     return EffArray.map(withLinearOutput)(sorted);
   }

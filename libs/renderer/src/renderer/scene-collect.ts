@@ -1,7 +1,7 @@
 import { ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
 import { layerTest } from "@effect-three/spatial/scene";
-import { Array as EffArray, Option, Order, Predicate, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import { isMutableCamera } from "#/camera/index.ts";
 import type {
@@ -340,20 +340,54 @@ const dispatchMutableMeshKind = (
   });
 };
 
+const clipToGroup = (
+  item: SceneDrawItem,
+  group: BufferGeometry["groups"][number],
+): SceneDrawItem => {
+  let end = group.start + group.count;
+  if (item.hasExplicitRange) {
+    end = Math.min(end, item.indexStart + item.indexCount);
+  }
+  const indexStart = Math.max(item.indexStart, group.start);
+  return {
+    ...item,
+    indexStart,
+    indexCount: Math.max(ZERO, end - indexStart),
+    hasExplicitRange: true,
+  };
+};
+
+const buildGroupedDraws = (
+  node: MutableNodeProbe,
+  spec: Readonly<{ geom: BufferGeometry; cacheKey: object; list: readonly unknown[] }>,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  const out: SceneDrawItem[] = [];
+  for (const group of spec.geom.groups) {
+    const material = resolveMutableMaterial(spec.list[group.materialIndex], ctx.materials);
+    if (Option.isSome(material)) {
+      const drawn = dispatchMutableMeshKind(node, { ...spec, material: material.value }, ctx);
+      out.push(...EffArray.map((item: SceneDrawItem) => clipToGroup(item, group))(drawn));
+    }
+  }
+  return out;
+};
+
 const buildMutableMeshDraw = (
   node: MutableNodeProbe,
   ctx: MutableVisitContext,
 ): readonly SceneDrawItem[] => {
-  const geomOpt = extractGeometryDescriptor(node.geometry);
-  const matOpt = resolveMutableMaterial(node.material, ctx.materials);
-  if (Option.isNone(geomOpt) || Option.isNone(matOpt)) {
+  const geometry = extractGeometryDescriptor(node.geometry);
+  if (Option.isNone(geometry)) {
     return [];
   }
-  return dispatchMutableMeshKind(
-    node,
-    { geom: geomOpt.value.geom, cacheKey: geomOpt.value.cacheKey, material: matOpt.value },
-    ctx,
-  );
+  if (EffArray.isArray(node.material)) {
+    return buildGroupedDraws(node, { ...geometry.value, list: node.material }, ctx);
+  }
+  return Option.match(resolveMutableMaterial(node.material, ctx.materials), {
+    onNone: () => [],
+    onSome: (material) => dispatchMutableMeshKind(node, { ...geometry.value, material }, ctx),
+  });
 };
 
 const isDrawableMutableNode = (node: MutableNodeProbe): boolean =>
@@ -367,15 +401,37 @@ const shouldEmitMutableNode = (node: MutableNodeProbe, ctx: MutableVisitContext)
   followsCasterRule(ctx.casters, node) &&
   isDrawableMutableNode(node);
 
-const visitMutableNode = (rawNode: unknown, ctx: MutableVisitContext): readonly SceneDrawItem[] => {
+const enterGroup = (node: MutableNodeProbe, ctx: MutableVisitContext): MutableVisitContext => {
+  if (node.isGroup !== true || !layerTest(readNodeLayerMask(node), ctx.layersMask)) {
+    return ctx;
+  }
+  return { ...ctx, groupOrder: asNumberOr(node.renderOrder, ZERO) };
+};
+
+export const withGroupOrder =
+  (groupOrder: number) =>
+  (item: SceneDrawItem): SceneDrawItem => ({ ...item, groupOrder });
+
+const ownMutableDraws = (
+  node: MutableNodeProbe,
+  ctx: MutableVisitContext,
+): readonly SceneDrawItem[] => {
+  if (!shouldEmitMutableNode(node, ctx)) {
+    return [];
+  }
+  return EffArray.map(withGroupOrder(ctx.groupOrder))(buildMutableMeshDraw(node, ctx));
+};
+
+const visitMutableNode = (
+  rawNode: unknown,
+  parent: MutableVisitContext,
+): readonly SceneDrawItem[] => {
   if (!isNodeProbe(rawNode) || rawNode.visible === false) {
     return [];
   }
+  const ctx = enterGroup(rawNode, parent);
   invokeNodeLifecycle(rawNode, ctx);
-  const out: SceneDrawItem[] = [];
-  if (shouldEmitMutableNode(rawNode, ctx)) {
-    out.push(...buildMutableMeshDraw(rawNode, ctx));
-  }
+  const out = [...ownMutableDraws(rawNode, ctx)];
   if (EffArray.isArray(rawNode.children)) {
     for (const child of rawNode.children) {
       out.push(...visitMutableNode(child, ctx));
@@ -391,22 +447,3 @@ export const collectMutableSceneDraws = (
   root.updateMatrixWorld(false);
   return visitMutableNode(root, ctx);
 };
-
-const transparencyOrder = (item: SceneDrawItem): number => {
-  if (item.material.transparent) {
-    return ONE;
-  }
-  return ZERO;
-};
-
-/** @hime5 effect-three.renderer.scene-collect.draw-order */
-const DRAW_ITEM_ORDER = Order.make<SceneDrawItem>((first, second) => {
-  const byRenderOrder = Order.Number(first.renderOrder, second.renderOrder);
-  if (byRenderOrder !== ZERO) {
-    return byRenderOrder;
-  }
-  return Order.Number(transparencyOrder(first), transparencyOrder(second));
-});
-
-export const sortDrawItems = (items: readonly SceneDrawItem[]): readonly SceneDrawItem[] =>
-  EffArray.sort(items, DRAW_ITEM_ORDER);
