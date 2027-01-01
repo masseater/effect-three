@@ -4,6 +4,7 @@ import { Array as EffArray, Option } from "effect";
 import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
 import { isOpaqueMaterial, isTransmissive } from "./material-blend.ts";
+import { environmentFeatures, isEnvironmentLit } from "./material-environment.ts";
 
 export { isOpaqueMaterial as isOpaqueSurface } from "./material-blend.ts";
 
@@ -33,6 +34,9 @@ export interface ShadingFeatures {
   readonly environment: boolean;
   readonly transmission: boolean;
   readonly dispersion: boolean;
+  readonly samplesEnvironment: boolean;
+  readonly reflects: boolean;
+  readonly refracts: boolean;
 }
 
 /** @hime5 effect-three.renderer.shading-features.models */
@@ -63,9 +67,6 @@ const shadingModelOf = (material: MaterialDescriptor): ShadingModel => {
   return MODEL_BY_KIND[material.kind];
 };
 
-export const usesEnvironment = (material: MaterialDescriptor): boolean =>
-  MODEL_BY_KIND[material.kind] === "physical";
-
 const uses = (amount: number, hook: MaterialDescriptor["hooks"]["sheenNode"]): boolean =>
   amount > ZERO || Option.isSome(hook);
 
@@ -81,7 +82,8 @@ export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFea
     anisotropy: layered && uses(material.anisotropy, hooks.anisotropyNode),
     retroreflection: layered && uses(material.retroreflectivity, hooks.retroreflectivityNode),
     diffuseRoughness: layered && uses(material.diffuseRoughness, hooks.diffuseRoughnessNode),
-    environment: usesEnvironment(material),
+    environment: isEnvironmentLit(material.kind),
+    ...environmentFeatures(material),
     transmission: isTransmissive(material),
     dispersion: uses(material.dispersion, hooks.dispersionNode),
   };
@@ -106,6 +108,10 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
       String(features.diffuseRoughness),
       String(features.transmission),
       String(features.dispersion),
+      String(features.samplesEnvironment),
+      String(features.reflects),
+      String(features.refracts),
+      material.combine,
     ],
     ",",
   );
@@ -119,7 +125,7 @@ export const wgslShadingBindingLines = (material: MaterialDescriptor): readonly 
       "@group(0) @binding(8) var uDfgLut_sampler: sampler;",
     );
   }
-  if (usesEnvironment(material)) {
+  if (environmentFeatures(material).samplesEnvironment) {
     lines.push(
       "@group(0) @binding(9) var uEnvMap: texture_cube<f32>;",
       "@group(0) @binding(10) var uEnvMap_sampler: sampler;",

@@ -91,6 +91,7 @@ const cameraAliases = (): AliasTable => ({
   tsl_cameraNear: () => surfaceInput("near"),
   tsl_cameraFar: () => surfaceInput("far"),
   tsl_toneMappingExposure: () => surfaceInput("exposure"),
+  tsl_materialRefractionRatio: () => surfaceInput("refractionRatio"),
   tsl_screenUV: screenUv,
   tsl_screen_coord: () => surfaceInput("fragCoord"),
   tsl_screenSize: () => surfaceInput("resolution"),

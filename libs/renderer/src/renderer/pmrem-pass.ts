@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, NEG_ONE, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createCubeRenderTarget, createCubeTextureHandle } from "@effect-three/shading/textures";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { Array as EffArray, Effect, Option, Predicate } from "effect";
@@ -16,10 +16,13 @@ import type {
   ViewportRect,
 } from "#/types.ts";
 
+import { markPrefiltered } from "./environment-store.ts";
+import { environmentTexture } from "./material-environment.ts";
+import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 import { createPmremFilters, CUBE_FACE_AXES, filterForLevel } from "./pmrem-filters.ts";
 import type { CubeFaceAxes, CubeFilter, PmremFilters } from "./pmrem-filters.ts";
 import type { PmremOptions, SceneRenderInput } from "./scene-types.ts";
-import { createRenderTarget } from "./targets.ts";
+import { createRenderTarget, normalizeTextureInput } from "./targets.ts";
 
 /** @hime5 effect-three.renderer.pmrem.capture */
 const CAPTURE = {
@@ -32,6 +35,9 @@ const CAPTURE = {
   halvesPerTexel: 4,
 } as const;
 
+/** @hime5 effect-three.renderer.pmrem.convert */
+const CONVERT = { smallest: 256, spread: 0.25 } as const;
+
 /** @hime5 effect-three.renderer.pmrem.host */
 export interface PmremRenderHost {
   readonly getBackendInfo: Effect.Effect<BackendInfo>;
@@ -39,7 +45,6 @@ export interface PmremRenderHost {
   readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
   readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;
   readonly getViewport: Effect.Effect<Option.Option<ViewportRect>>;
-  readonly renderScene: (input: SceneRenderInput) => Effect.Effect<unknown>;
   readonly renderFullscreenQuad: (
     target: RenderTargetHandle | null,
     material: MaterialInput,
@@ -53,7 +58,9 @@ export interface PmremRenderHost {
 }
 
 /** @hime5 effect-three.renderer.pmrem.face-pixels */
-type FacePixels = readonly Uint16Array[];
+type FacePixels = readonly (Uint16Array | Uint8Array)[];
+
+type FaceFormat = Extract<TextureInput["format"], "rgba16float" | "rgba8unorm">;
 
 /** @hime5 effect-three.renderer.pmrem.session */
 interface PmremSession {
@@ -91,16 +98,16 @@ const faceCamera = (
 
 const acquireFaceTarget = (
   size: number,
-  hasDepth: boolean,
+  spec: Readonly<{ hasDepth: boolean; format?: FaceFormat }>,
 ): Effect.Effect<RenderTargetHandle, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.sync(() =>
       createRenderTarget({
-        id: `pmrem-face-${String(size)}-${String(hasDepth)}`,
+        id: `pmrem-face-${String(size)}-${String(spec.hasDepth)}`,
         width: size,
         height: size,
         format: CAPTURE.format,
-        hasDepth,
+        ...spec,
       }),
     ),
     (target) =>
@@ -121,6 +128,16 @@ const readHalves = (
       ),
     );
 
+const readFace = (
+  host: PmremRenderHost,
+  target: RenderTargetHandle,
+): Effect.Effect<FacePixels[number]> => {
+  if (target.texture.format === CAPTURE.format) {
+    return readHalves(host, target);
+  }
+  return host.readRenderTargetPixels(target);
+};
+
 const flipRows = (pixels: Uint16Array, size: number): Uint16Array => {
   const stride = size * CAPTURE.halvesPerTexel;
   const flipped = new Uint16Array(pixels.length);
@@ -130,19 +147,25 @@ const flipRows = (pixels: Uint16Array, size: number): Uint16Array => {
   return flipped;
 };
 
+/** @hime5 effect-three.renderer.pmrem.capture-source */
+interface CaptureSource {
+  readonly input: SceneRenderInput;
+  readonly renderScene: (input: SceneRenderInput) => Effect.Effect<unknown>;
+}
+
 const captureFaces = (
   session: PmremSession,
-  input: SceneRenderInput,
+  { input, renderScene }: CaptureSource,
   options: PmremOptions,
 ): Effect.Effect<FacePixels> =>
   Effect.gen(function* capture() {
     const { host, size } = session;
-    const target = yield* acquireFaceTarget(size, true);
+    const target = yield* acquireFaceTarget(size, { hasDepth: true });
     yield* host.setRenderTarget(target);
     return yield* Effect.forEach(
       CUBE_FACE_AXES,
       (face) =>
-        host.renderScene({ ...input, camera: faceCamera(face, options) }).pipe(
+        renderScene({ ...input, camera: faceCamera(face, options) }).pipe(
           Effect.andThen(readHalves(host, target)),
           Effect.map((pixels) => {
             if (session.readsBottomUp) {
@@ -157,24 +180,23 @@ const captureFaces = (
 
 const filterFaces = (
   session: PmremSession,
-  filter: CubeFilter,
-  spec: Readonly<{ source: CubeTextureHandle; size: number }>,
+  filter: Pick<CubeFilter, "aim" | "material">,
+  { size, format = CAPTURE.format }: Readonly<{ size: number; format?: FaceFormat }>,
 ): Effect.Effect<FacePixels> =>
   Effect.gen(function* draw() {
     const { host, readsBottomUp } = session;
-    const target = yield* acquireFaceTarget(spec.size, false);
+    const target = yield* acquireFaceTarget(size, { hasDepth: false, format });
     let downSign = ONE;
     if (readsBottomUp) {
       downSign = NEG_ONE;
     }
-    filter.read(spec.source);
     return yield* Effect.forEach(
       CUBE_FACE_AXES,
       (face) => {
         filter.aim(face, downSign);
         return host
           .renderFullscreenQuad(target, filter.material)
-          .pipe(Effect.andThen(readHalves(host, target)));
+          .pipe(Effect.andThen(readFace(host, target)));
       },
       { concurrency: ONE },
     );
@@ -184,7 +206,13 @@ const acquireSourceCube = (
   spec: Readonly<{ id: string; faces: FacePixels; size: number; mipmaps: boolean }>,
 ): Effect.Effect<CubeTextureHandle, never, Scope.Scope> =>
   Effect.acquireRelease(
-    Effect.sync(() => createCubeTextureHandle({ ...spec, format: CAPTURE.format })),
+    Effect.sync(() =>
+      createCubeTextureHandle({
+        ...spec,
+        format: CAPTURE.format,
+        isRenderTargetTexture: true,
+      }),
+    ),
     (cube) =>
       Effect.sync(() => {
         cube.dispose();
@@ -203,7 +231,10 @@ const blurFaces = (
   const { size } = session;
   const blurOnce = (input: FacePixels, id: string): Effect.Effect<FacePixels> =>
     acquireSourceCube({ id, faces: input, size, mipmaps: false }).pipe(
-      Effect.flatMap((source) => filterFaces(session, blur, { source, size })),
+      Effect.flatMap((source) => {
+        blur.read(source);
+        return filterFaces(session, blur, { size });
+      }),
       Effect.scoped,
     );
   blur.setSigma(Math.min(sigma, Math.PI) / Math.SQRT2);
@@ -243,13 +274,15 @@ const prefilterLevels = (
     for (let lod = ZERO; lod <= maxLod; lod += ONE) {
       const levelSize = size / TWO ** lod;
       const filter = filterForLevel(filters, { lod, maxLod, size });
-      const filtered = yield* filterFaces(session, filter, { source, size: levelSize });
+      filter.read(source);
+      const filtered = yield* filterFaces(session, filter, { size: levelSize });
       yield* uploadLevel(host, target.texture, { lod, size: levelSize, faces: filtered });
     }
   }).pipe(Effect.scoped);
 
 const resolveCubeTarget = ({ target, size }: PmremOptions): CubeRenderTargetHandle => {
   if (Predicate.isNotUndefined(target)) {
+    markPrefiltered(target.texture);
     return target;
   }
   const exponent = Math.floor(Math.log2(Math.max(ONE, size ?? CAPTURE.size)));
@@ -261,6 +294,7 @@ const resolveCubeTarget = ({ target, size }: PmremOptions): CubeRenderTargetHand
     hasDepth: false,
   });
   made.texture.mipLevelCount = Math.max(ONE, exponent - THREE + ONE);
+  markPrefiltered(made.texture);
   return made;
 };
 
@@ -275,25 +309,118 @@ const keepTargets = <TVal>(host: PmremRenderHost, run: Effect.Effect<TVal>): Eff
     return yield* run.pipe(Effect.ensuring(restore));
   });
 
+const openSession = (host: PmremRenderHost, size: number): Effect.Effect<PmremSession> =>
+  host.getBackendInfo.pipe(
+    Effect.map(({ coordinateSystem }) => ({
+      host,
+      filters: FILTERS.getOrInsertComputed(host, createPmremFilters),
+      readsBottomUp: coordinateSystem === "webgl2",
+      size,
+    })),
+  );
+
 export const executePmremFromScene = (
   host: PmremRenderHost,
-  sceneInput: SceneRenderInput,
+  source: CaptureSource,
   options: PmremOptions = {},
 ): Effect.Effect<CubeRenderTargetHandle> =>
   keepTargets(
     host,
     Effect.gen(function* run() {
       const target = resolveCubeTarget(options);
-      const { coordinateSystem } = yield* host.getBackendInfo;
-      const session: PmremSession = {
-        host,
-        filters: FILTERS.getOrInsertComputed(host, createPmremFilters),
-        readsBottomUp: coordinateSystem === "webgl2",
-        size: target.size,
-      };
-      const captured = yield* captureFaces(session, sceneInput, options);
+      const session = yield* openSession(host, target.size);
+      const captured = yield* captureFaces(session, source, options);
       const faces = yield* blurFaces(session, captured, options.sigma ?? ZERO);
       yield* prefilterLevels(session, target, faces);
       return target;
+    }),
+  );
+
+const isSheet = (texture: EnvironmentTexture): texture is TextureInput => texture.kind !== "cube";
+
+const isCube = (texture: EnvironmentTexture): texture is CubeTextureHandle =>
+  texture.kind === "cube";
+
+const facesFromMap = (
+  session: PmremSession,
+  texture: EnvironmentTexture,
+  { spread, format }: Readonly<{ spread: number; format: FaceFormat }>,
+): Effect.Effect<FacePixels> => {
+  const { size, filters } = session;
+  const { copy, unroll } = filters;
+  if (isSheet(texture)) {
+    unroll.read(texture);
+    unroll.setSpread(spread);
+    return filterFaces(session, unroll, { size, format });
+  }
+  if (isCube(texture)) {
+    copy.read(texture);
+    copy.setMirror(!texture.isRenderTargetTexture);
+  }
+  return filterFaces(session, copy, { size, format });
+};
+
+const prefilteredSize = (texture: EnvironmentTexture): number => {
+  let extent = texture.width;
+  if (isSheet(texture)) {
+    extent = texture.width / FOUR;
+  }
+  return Math.max(CONVERT.smallest, TWO ** Math.floor(Math.log2(extent)));
+};
+
+export const executePmremFromMap = (
+  host: PmremRenderHost,
+  map: EnvironmentMap,
+  options: PmremOptions = {},
+): Effect.Effect<CubeRenderTargetHandle> =>
+  keepTargets(
+    host,
+    Effect.gen(function* run() {
+      const texture = environmentTexture(map);
+      const target = resolveCubeTarget({ size: prefilteredSize(texture), ...options });
+      const session = yield* openSession(host, target.size);
+      const faces = yield* facesFromMap(session, texture, {
+        spread: CONVERT.spread,
+        format: CAPTURE.format,
+      });
+      yield* prefilterLevels(session, target, faces);
+      return target;
+    }),
+  );
+
+const mirrorFormat = (texture: EnvironmentTexture): FaceFormat => {
+  if (!isSheet(texture)) {
+    return CAPTURE.format;
+  }
+  const { format, colorSpace } = normalizeTextureInput(texture);
+  if (format === "rgba8unorm" && colorSpace !== "srgb") {
+    return format;
+  }
+  return CAPTURE.format;
+};
+
+export const executeCubeFromMap = (
+  host: PmremRenderHost,
+  map: EnvironmentMap,
+): Effect.Effect<CubeTextureHandle> =>
+  keepTargets(
+    host,
+    Effect.gen(function* run() {
+      const texture = environmentTexture(map);
+      const { id, height, minFilter, magFilter, mapping } = texture;
+      const format = mirrorFormat(texture);
+      const session = yield* openSession(host, height);
+      const faces = yield* facesFromMap(session, texture, { spread: ZERO, format });
+      return createCubeTextureHandle({
+        id: `${id}-cube`,
+        size: height,
+        faces,
+        minFilter,
+        magFilter,
+        mapping,
+        format,
+        mipmaps: true,
+        isRenderTargetTexture: true,
+      });
     }),
   );

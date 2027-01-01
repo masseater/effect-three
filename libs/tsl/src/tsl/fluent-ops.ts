@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import { Predicate } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";
@@ -182,11 +182,20 @@ const textureUvOf = (ast: TslAst): TslAst => {
   return { op: "builtin", type: "vec2", name: "uv" };
 };
 
+export const cubeDirection = (dir: TslAst, isMirrored: boolean): TslAst => {
+  if (!isMirrored) {
+    return dir;
+  }
+  const flip: TslAst = { op: "literal", type: "vec3", values: [NEG_ONE, ONE, ONE] };
+  return { op: "binary", type: "vec3", kind: "mul", left: dir, right: flip };
+};
+
 export const buildSampleExpr = (receiver: Expr<TslTypeTag>, uv: TslInput): Expr<"vec4"> => {
   hoistExprDependencies(receiver);
   const { ast } = receiver;
   if (ast.op === "texture-cube") {
-    return attachExprDeps(exprOf("vec4", { ...ast, dir: coerceAst(uv, "vec3") }), [receiver, uv]);
+    const dir = cubeDirection(coerceAst(uv, "vec3"), ast.isMirrored === true);
+    return attachExprDeps(exprOf("vec4", { ...ast, dir }), [receiver, uv]);
   }
   return attachExprDeps(
     exprOf("vec4", { op: "texture", name: textureNameOf(ast), uv: coerceAst(uv, "vec2") }),

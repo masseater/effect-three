@@ -7,6 +7,13 @@ import { attributeNode, exprOf, uniformNode, varyingNode } from "./ast.ts";
 import type { Expr, TslAst, TslBinding, TslStatement } from "./ast.ts";
 import { coerceAst, isExprInput } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
+import {
+  cubeDirection,
+  defaultCubeDirection,
+  isMirroredCube,
+  isTslTexWrapper,
+  tslTextureUv,
+} from "./cube-direction.ts";
 import type {
   TslExpr,
   TslMrtHandle,
@@ -22,7 +29,6 @@ import { putNameResource, registerAstResource, resolveTextureName } from "./reso
 import type { TslTextureResourceKind } from "./resource-registry.ts";
 import { attachExprDeps, nextGlobalName, recordStatement } from "./scope-state.ts";
 import type { TslRenderGroup } from "./scope-state.ts";
-import { isTslTexWrapper, tslTextureUv } from "./texture-uv.ts";
 
 export { lookupTslResource, registerLightBuiltin, resolveLightKey } from "./resource-registry.ts";
 
@@ -261,19 +267,18 @@ export const tslTexture = (tex: unknown, uv?: TslInput, lod?: TslInput): TslText
 
 export const tslCubeTexture = (tex: unknown, dir?: TslInput, lod?: TslInput): TslTextureHandle => {
   const textureName = resolveTextureName(tex, "t_cube");
-  let dirAst: TslAst = { op: "builtin", type: "vec3", name: "normalWorld" };
-  if (Predicate.isNotUndefined(dir)) {
-    dirAst = coerceAst(dir, "vec3");
-  }
-  let ast: TslAst = { op: "texture-cube", name: textureName, dir: dirAst };
+  const isMirrored = isMirroredCube(tex);
+  const towards = dir ?? defaultCubeDirection(tex);
+  const dirAst = cubeDirection(coerceAst(towards, "vec3"), isMirrored);
+  let ast: TslAst = { op: "texture-cube", name: textureName, dir: dirAst, isMirrored };
   if (Predicate.isNotUndefined(lod)) {
-    ast = { op: "texture-cube", name: textureName, dir: dirAst, lod: coerceAst(lod, "float") };
+    ast = { ...ast, lod: coerceAst(lod, "float") };
   }
   return makeTextureHandle(tex, {
     textureName,
     ast,
     bindingKind: "texture-cube",
-    deps: [dir, lod],
+    deps: [towards, lod],
   });
 };
 

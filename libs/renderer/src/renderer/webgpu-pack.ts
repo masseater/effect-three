@@ -227,7 +227,7 @@ export const packMapUniforms = (material: MaterialDescriptor): Float32Array =>
     material.attenuationColor.red,
     material.attenuationColor.green,
     material.attenuationColor.blue,
-    ZERO,
+    material.refractionRatio,
   ]);
 
 const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {

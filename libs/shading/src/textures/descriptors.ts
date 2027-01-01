@@ -10,6 +10,7 @@ import type {
   TextureFilterMode,
   TextureFormat,
   TextureKind,
+  TextureMapping,
   TextureWrapMode,
 } from "#/types.ts";
 
@@ -24,6 +25,7 @@ export interface TextureOptions extends Partial<UvPlacement> {
   readonly depth?: number;
   readonly format?: TextureFormat;
   readonly colorSpace?: TextureColorSpace;
+  readonly mapping?: TextureMapping;
   readonly wrapS?: TextureWrapMode;
   readonly wrapT?: TextureWrapMode;
   readonly wrapR?: TextureWrapMode;
@@ -58,12 +60,19 @@ export const clampPositiveInt = (val: number): number => Math.max(ONE, Math.trun
 export const defaultFlipYForKind = (kind: TextureKind): boolean =>
   kind === "2d" || kind === "canvas" || kind === "video";
 
+export const defaultMappingForKind = (kind: TextureKind): TextureMapping => {
+  if (kind === "cube") {
+    return "cube-reflection";
+  }
+  return "uv";
+};
+
 const textureSizeAndFormat = (
   kind: TextureKind,
   options: TextureOptions,
 ): Pick<
   TextureDescriptor,
-  "id" | "kind" | "width" | "height" | "depth" | "format" | "colorSpace"
+  "id" | "kind" | "width" | "height" | "depth" | "format" | "colorSpace" | "mapping"
 > => ({
   id: options.id ?? `${kind}-texture`,
   kind,
@@ -72,6 +81,7 @@ const textureSizeAndFormat = (
   depth: clampPositiveInt(options.depth ?? ONE),
   format: options.format ?? "rgba8unorm",
   colorSpace: options.colorSpace ?? "no-color-space",
+  mapping: options.mapping ?? defaultMappingForKind(kind),
 });
 
 const textureWrapDefaults = (

@@ -13,11 +13,13 @@ export interface CubeTextureHandleOptions extends TextureHandleOptions {
   readonly size?: number;
   readonly faces?: readonly (TextureDataArray | undefined)[];
   readonly mipLevelCount?: number;
+  readonly isRenderTargetTexture?: boolean;
 }
 
 /** @hime5 effect-three.textures.cube-handles.texture-handle */
 export interface CubeTextureHandle extends MutableTextureHandle {
   readonly kind: "cube";
+  readonly isRenderTargetTexture: boolean;
   readonly faces: readonly (TextureDataArray | undefined)[];
   mipLevelCount: number;
   setFace: (faceIndex: number, data: TextureDataArray | undefined) => void;
@@ -38,6 +40,7 @@ const initCubeFaces = (
 };
 
 class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureHandle {
+  public readonly isRenderTargetTexture: boolean;
   readonly #faces: (TextureDataArray | undefined)[];
   #mipCountOverride: number | undefined;
 
@@ -49,6 +52,7 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
       height: clampPositiveInt(options.height ?? dim),
       depth: SIX,
     });
+    this.isRenderTargetTexture = options.isRenderTargetTexture ?? false;
     this.#faces = initCubeFaces(options.faces);
     this.#mipCountOverride = options.mipLevelCount;
   }

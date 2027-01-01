@@ -16,7 +16,6 @@ import {
   bytesPerPixelForFormat,
   isDepthTextureFormat,
   isFloatTextureFormat,
-  isSrgbTexture,
   resolveGpuTexelFormat,
   textureDataToRgbaBytes,
 } from "./texture-formats.ts";
@@ -281,7 +280,7 @@ const writeSliceMips = (
 ): void => {
   const { view, desc, width, height, mipLevelCount, layer } = spec;
   const isReadable = view instanceof Uint8Array || view instanceof Float32Array;
-  if (isReadable && !isSrgbTexture(desc)) {
+  if (isReadable && !canGpuBlitMipmaps(resolveGpuTexelFormat(desc))) {
     const { format } = desc;
     const source = { initial: view, width, height, format, mipLevelCount, layer };
     uploadCpuMipChainForLayer(device, tex, source);

@@ -10,15 +10,19 @@ import {
   ZERO,
 } from "@effect-three/core/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
-import { createCubeTextureHandle } from "@effect-three/shading/textures";
+import { createCubeTextureHandle, dataTexture } from "@effect-three/shading/textures";
 import {
   tslCubeTexture,
+  tslDFdx,
+  tslDFdy,
+  tslEquirectUV,
   tslFloat,
   tslFn,
   tslIf,
   tslLog,
   tslLoop,
   tslSelect,
+  tslTexture,
   tslUInt,
   tslUniform,
   tslUv,
@@ -27,7 +31,7 @@ import {
   tslVec4,
 } from "@effect-three/tsl/tsl";
 
-import type { CubeTextureHandle, NodeMaterialHandle } from "#/types.ts";
+import type { CubeTextureHandle, NodeMaterialHandle, TextureInput } from "#/types.ts";
 
 /** @hime5 effect-three.renderer.pmrem-filters.axis */
 type Axis = readonly [number, number, number];
@@ -75,15 +79,16 @@ type Direction = ReturnType<typeof tslVec3>;
 
 type Scalar = ReturnType<typeof tslFloat>;
 
-/** @hime5 effect-three.renderer.pmrem-filters.filter */
-export interface CubeFilter {
+export interface CubeFilter<TSource = CubeTextureHandle> {
   readonly material: NodeMaterialHandle;
   readonly aim: (face: CubeFaceAxes, downSign: number) => void;
-  readonly read: (source: CubeTextureHandle) => void;
+  readonly read: (source: TSource) => void;
 }
 
 /** @hime5 effect-three.renderer.pmrem-filters.filters */
 export interface PmremFilters {
+  readonly copy: CubeFilter & Readonly<{ setMirror: (isMirrored: boolean) => void }>;
+  readonly unroll: CubeFilter<TextureInput> & Readonly<{ setSpread: (spread: number) => void }>;
   readonly blur: CubeFilter & Readonly<{ setSigma: (sigma: number) => void }>;
   readonly convolve: CubeFilter &
     Readonly<{ setLobe: (roughness: number, lodBias: number) => void }>;
@@ -96,18 +101,17 @@ type EnvMap = ReturnType<typeof tslCubeTexture>;
 const axisUniform = (name: string): ReturnType<typeof tslUniform<Axis>> =>
   tslUniform<Axis>([ZERO, ZERO, ZERO], "vec3", name);
 
-const createCubeFilter = (
+const createFaceFilter = (
   id: string,
-  shade: (direction: Direction, envMap: EnvMap) => ReturnType<typeof tslVec4>,
-): CubeFilter => {
+  shade: (direction: Direction) => ReturnType<typeof tslVec4>,
+): Pick<CubeFilter, "material" | "aim"> => {
   const right = axisUniform("uCubeRight");
   const down = axisUniform("uCubeDown");
   const forward = axisUniform("uCubeForward");
-  const envMap = tslCubeTexture(createCubeTextureHandle({ id: `${id}-source` }));
   const outputNode = tslFn(() => {
     const corner = tslUv().mul(TWO).sub(ONE);
     const direction = forward.add(right.mul(corner.x)).add(down.mul(corner.y)).normalize();
-    return shade(tslVec3(direction), envMap);
+    return shade(tslVec3(direction));
   })();
   const material = createNodeMaterial({
     id,
@@ -127,8 +131,73 @@ const createCubeFilter = (
       ];
       forward.value = face.forward;
     },
+  };
+};
+
+const createCubeFilter = (
+  id: string,
+  shade: (direction: Direction, envMap: EnvMap) => ReturnType<typeof tslVec4>,
+): CubeFilter => {
+  const placeholder = createCubeTextureHandle({
+    id: `${id}-source`,
+    isRenderTargetTexture: true,
+  });
+  const envMap = tslCubeTexture(placeholder);
+  return {
+    ...createFaceFilter(id, (direction) => shade(direction, envMap)),
     read: (source): void => {
       envMap.value = source;
+    },
+  };
+};
+
+const createCopyFilter = (): PmremFilters["copy"] => {
+  const mirror = tslUniform<number>(ONE, "float", "uCubeMirror");
+  const filter = createCubeFilter("pmrem-copy", (direction, envMap) => {
+    const towards = direction.mul(tslVec3(mirror, ONE, ONE));
+    return tslVec4(envMap.sample(towards).level(ZERO).rgb, ONE);
+  });
+  return {
+    ...filter,
+    setMirror: (isMirrored): void => {
+      mirror.value = ONE;
+      if (isMirrored) {
+        mirror.value = NEG_ONE;
+      }
+    },
+  };
+};
+
+/** @hime5 effect-three.renderer.pmrem-filters.unroll-corners */
+const UNROLL_CORNERS = [
+  { across: -1, down: -1 },
+  { across: 1, down: -1 },
+  { across: -1, down: 1 },
+  { across: 1, down: 1 },
+] as const;
+
+const createUnrollFilter = (): PmremFilters["unroll"] => {
+  const spread = tslUniform<number>(ZERO, "float", "uUnrollSpread");
+  const sheet = tslTexture(dataTexture({ id: "pmrem-unroll-source" }), tslVec2(ZERO));
+  const filter = createFaceFilter("pmrem-unroll", (towards) => {
+    const direction = towards.toVar();
+    const across = tslVec3(tslDFdx(direction).mul(spread)).toVar();
+    const down = tslVec3(tslDFdy(direction).mul(spread)).toVar();
+    const color = tslVec3(ZERO).toVar();
+    for (const corner of UNROLL_CORNERS) {
+      const nudged = direction.add(across.mul(corner.across)).add(down.mul(corner.down));
+      const place = tslEquirectUV(nudged.normalize());
+      color.addAssign(sheet.sample(place).level(ZERO).rgb);
+    }
+    return tslVec4(color.div(UNROLL_CORNERS.length), ONE);
+  });
+  return {
+    ...filter,
+    read: (source): void => {
+      sheet.value = source;
+    },
+    setSpread: (value): void => {
+      spread.value = value;
     },
   };
 };
@@ -310,6 +379,8 @@ const createIntegrateFilter = (): PmremFilters["integrate"] => {
 };
 
 export const createPmremFilters = (): PmremFilters => ({
+  copy: createCopyFilter(),
+  unroll: createUnrollFilter(),
   blur: createBlurFilter(),
   convolve: createConvolveFilter(),
   integrate: createIntegrateFilter(),

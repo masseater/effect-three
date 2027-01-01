@@ -89,6 +89,14 @@ export type TextureFilterMode =
   | "linear-mipmap-linear"
   | "linear-mipmap-nearest";
 
+/** @hime5 effect-three.types.texture-mapping */
+export type TextureMapping =
+  | "uv"
+  | "cube-reflection"
+  | "cube-refraction"
+  | "equirectangular-reflection"
+  | "equirectangular-refraction";
+
 /** @hime5 effect-three.types.texture-format */
 export type TextureFormat =
   | "rgba8unorm"
@@ -138,6 +146,7 @@ export interface TextureDescriptor {
   readonly depth: number;
   readonly format: TextureFormat;
   readonly colorSpace: TextureColorSpace;
+  readonly mapping: TextureMapping;
   readonly wrapS: TextureWrapMode;
   readonly wrapT: TextureWrapMode;
   readonly wrapR: TextureWrapMode;

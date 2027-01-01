@@ -25,6 +25,7 @@ export interface LayerNodeHooks {
   readonly attenuationDistanceNode: Option.Option<TslHookInput>;
   readonly attenuationColorNode: Option.Option<TslHookInput>;
   readonly dispersionNode: Option.Option<TslHookInput>;
+  readonly envNode: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.materials.layer-hooks.slots */
@@ -73,6 +74,7 @@ export const pickLayerSlots = (
   attenuationDistanceNode: pickSlot(options.attenuationDistanceNode, hooks.attenuationDistanceNode),
   attenuationColorNode: pickSlot(options.attenuationColorNode, hooks.attenuationColorNode),
   dispersionNode: pickSlot(options.dispersionNode, hooks.dispersionNode),
+  envNode: pickSlot(options.envNode, hooks.envNode),
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
@@ -97,4 +99,5 @@ export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): Lay
   attenuationDistanceNode: Option.fromUndefinedOr(slots.attenuationDistanceNode),
   attenuationColorNode: Option.fromUndefinedOr(slots.attenuationColorNode),
   dispersionNode: Option.fromUndefinedOr(slots.dispersionNode),
+  envNode: Option.fromUndefinedOr(slots.envNode),
 });

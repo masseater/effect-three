@@ -46,6 +46,7 @@ export type TslBuiltinName =
   | "viewportDepthTexture"
   | "viewportLinearDepth"
   | "toneMappingExposure"
+  | "materialRefractionRatio"
   | "diffuseColor"
   | "ambientOcclusion"
   | "irradiance"
@@ -211,6 +212,7 @@ export type TslAst =
       readonly name: string;
       readonly dir: TslAst;
       readonly lod?: TslAst;
+      readonly isMirrored?: boolean;
     }
   | {
       readonly op: "binary";

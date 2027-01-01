@@ -196,11 +196,11 @@ const encodeAllGpuDraws = (
   }>,
 ): number => {
   const viewProj = computeGpuViewProj(spec.camera);
-  const lightBuf = ctx.tracker.writeUniform("light", packLightUniforms(spec.lights));
   const shared = {
     size: currentGpuSize(ctx),
-    environment: resolveEnvironment(spec.input),
+    lightBuf: ctx.tracker.writeUniform("light", packLightUniforms(spec.lights)),
   };
+  const around = { input: spec.input, store: ctx.state.environments };
   const customLightNodes = collectCustomLightNodes(spec.input.lights);
   let triangles = ZERO;
   for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
@@ -216,8 +216,8 @@ const encodeAllGpuDraws = (
           camera: spec.camera,
           viewProj,
           lights: spec.lights,
-          lightBuf,
           ...shared,
+          environment: resolveEnvironment(item.material, around),
         },
       });
     }

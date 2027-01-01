@@ -27,6 +27,7 @@ import type {
   CanvasTargetHandle,
   PixelReadRegion,
   PmremOptions,
+  SceneEnvironment,
   SceneRenderInput,
   WebGpuBufferDescriptor,
   WebGpuColorTargetState,
@@ -400,6 +401,14 @@ export interface GpuRendererService {
   ) => Effect.Effect<void>;
   readonly pmremFromScene: (
     sceneInput: SceneRenderInput,
+    options?: PmremOptions,
+  ) => Effect.Effect<CubeRenderTargetHandle>;
+  readonly pmremFromCubemap: (
+    cubemap: SceneEnvironment["map"],
+    options?: PmremOptions,
+  ) => Effect.Effect<CubeRenderTargetHandle>;
+  readonly pmremFromEquirectangular: (
+    texture: TextureInput,
     options?: PmremOptions,
   ) => Effect.Effect<CubeRenderTargetHandle>;
   readonly createCanvasTarget: (
