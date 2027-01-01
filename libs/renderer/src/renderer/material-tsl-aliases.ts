@@ -1,4 +1,4 @@
-import { emitGlslExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
+import { emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import type {
@@ -376,7 +376,7 @@ export const resolveExplicitVaryingSpec = (
   let glslSrc = `${glslType}(0)`;
   if (Option.isSome(info.source)) {
     wgslSrc = emitWgslExpr(info.source.value);
-    glslSrc = emitGlslExpr(info.source.value);
+    glslSrc = emitGlslMaterialExpr(info.source.value);
   }
   return {
     name,

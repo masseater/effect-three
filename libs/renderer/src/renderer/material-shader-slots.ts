@@ -24,7 +24,7 @@ import type {
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 import { shadingEmitter } from "./shading-dialect.ts";
 
-export { rewriteWgslDepthSamples } from "./material-tsl-stmts.ts";
+export { declareLocalsOnce, finishWgslBody } from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-slots.vert-ctx */
 export interface VertCompileContext {
@@ -444,6 +444,18 @@ const glslUniformDeclLines = (uniforms: readonly UserUniformBinding[]): readonly
   return out;
 };
 
+const glslTopDownHelpers = (tex: UserTextureBinding): readonly string[] => {
+  if (tex.kind === "cube" || tex.kind === "storage") {
+    return [];
+  }
+  const flag = `uTopDown_${tex.name}`;
+  return [
+    `uniform float ${flag};`,
+    `vec2 tslTopDownUv_${tex.name}(vec2 uv) { return vec2(uv.x, ${flag} > 0.5 ? 1.0 - uv.y : uv.y); }`,
+    `ivec2 tslTopDownTexel_${tex.name}(ivec2 texel) { return ivec2(texel.x, ${flag} > 0.5 ? textureSize(${tex.name}, 0).y - 1 - texel.y : texel.y); }`,
+  ];
+};
+
 export const glslUserBindingHeader = (
   res: MaterialTslResources,
   stage: HookStage,
@@ -456,7 +468,7 @@ export const glslUserBindingHeader = (
   for (const tex of res.userTextures) {
     const glslType = GLSL_TEX_TYPE_MAP[tex.kind];
     if (activeNames.has(tex.name) && Predicate.isNotUndefined(glslType)) {
-      out.push(`uniform ${glslType} ${tex.name};`);
+      out.push(`uniform ${glslType} ${tex.name};`, ...glslTopDownHelpers(tex));
     }
   }
   return out;

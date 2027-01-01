@@ -188,8 +188,14 @@ const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ["tsl_cameraWorldMatrix", "  mat4 tsl_cameraWorldMatrix = uCameraWorldMatrix;"],
   ["tsl_cameraNear", "  float tsl_cameraNear = uNearPlane;"],
   ["tsl_cameraFar", "  float tsl_cameraFar = uFarPlane;"],
-  ["tsl_screenUV", "  vec2 tsl_screenUV = gl_FragCoord.xy / max(uResolution, vec2(1.0, 1.0));"],
-  ["tsl_screen_coord", "  vec4 tsl_screen_coord = gl_FragCoord;"],
+  [
+    "tsl_screenUV",
+    "  vec2 tsl_screenUV = vec2(gl_FragCoord.x, uResolution.y - gl_FragCoord.y) / max(uResolution, vec2(1.0, 1.0));",
+  ],
+  [
+    "tsl_screen_coord",
+    "  vec4 tsl_screen_coord = vec4(gl_FragCoord.x, uResolution.y - gl_FragCoord.y, gl_FragCoord.zw);",
+  ],
   ["tsl_screenSize", "  vec2 tsl_screenSize = uResolution;"],
   ["tsl_lightPosition", "  vec3 tsl_lightPosition = uLightPosType[0].xyz;"],
   ["tsl_lightShadowMatrix", "  mat4 tsl_lightShadowMatrix = uLightShadowMatrix;"],

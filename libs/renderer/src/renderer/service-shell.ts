@@ -2,6 +2,7 @@ import { ONE, ZERO } from "@effect-three/core/numbers";
 import { Effect, Option, Predicate, Ref } from "effect";
 import type { Fiber } from "effect";
 
+import { applyToneMapping } from "#/output-color/index.ts";
 import type {
   BackendInfo,
   BackendKind,
@@ -40,7 +41,6 @@ import type {
   SceneRenderInput,
 } from "./scene-types.ts";
 import { countBundleInstances } from "./scene-utils.ts";
-import { applyToneMapping } from "./tone-mapping.ts";
 
 /** @hime5 effect-three.renderer.service-shell.frame-counts */
 export interface FrameDrawCounts {
@@ -316,6 +316,7 @@ const buildTargetControls = (
   const base = buildBaseTargetControls(ops);
   const host = {
     ...base,
+    getBackendInfo: buildBackendQueries(ops).getBackendInfo,
     getViewport: Effect.sync(() => ops.state.getActiveViewport()),
     renderScene: renderSceneFn,
     readRenderTargetPixels: (rt: RenderTargetHandle): Effect.Effect<Uint8Array> =>

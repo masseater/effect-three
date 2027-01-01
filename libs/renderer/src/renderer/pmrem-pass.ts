@@ -18,8 +18,10 @@ import {
   tslVec4,
 } from "@effect-three/tsl/tsl";
 import { Boolean as EffBoolean, Effect, Number as EffNumber, Option, Predicate } from "effect";
+import type { Scope } from "effect";
 
 import type {
+  BackendInfo,
   CubeRenderTargetHandle,
   CubeTextureHandle,
   MaterialInput,
@@ -121,6 +123,7 @@ const CUBE_FACE_SPECS: readonly CubeFaceSpec[] = [
 
 /** @hime5 effect-three.renderer.pmrem.host */
 export interface PmremRenderHost {
+  readonly getBackendInfo: Effect.Effect<BackendInfo>;
   readonly setRenderTarget: (target: RenderTargetHandle | null) => Effect.Effect<void>;
   readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
   readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;
@@ -247,7 +250,14 @@ const buildGgxPrefilterNode = (
     return tslVec4(acc.div(weightSum.max(MIN_WEIGHT_EPS)), ONE);
   });
 
-const createGgxPrefilterRig = (sourceCube: CubeTextureHandle): GgxPrefilterRig => {
+const createGgxPrefilterRig = (
+  sourceCube: CubeTextureHandle,
+  coordinateSystem: BackendInfo["coordinateSystem"],
+): GgxPrefilterRig => {
+  let rowSign = ONE;
+  if (coordinateSystem === "webgl2") {
+    rowSign = NEG_ONE;
+  }
   const axisX = tslUniform<readonly [number, number, number]>(
     [ONE, ZERO, ZERO],
     "vec3",
@@ -276,7 +286,11 @@ const createGgxPrefilterRig = (sourceCube: CubeTextureHandle): GgxPrefilterRig =
     material,
     setFaceAndRoughness: (face: CubeFaceSpec, roughVal: number): void => {
       axisX.value = face.axisX;
-      axisY.value = face.axisY;
+      axisY.value = [
+        face.axisY[ZERO] * rowSign,
+        face.axisY[ONE] * rowSign,
+        face.axisY[TWO] * rowSign,
+      ];
       axisZ.value = face.axisZ;
       roughness.value = roughVal;
     },
@@ -383,15 +397,29 @@ const copyRawMipZero = (
   });
 };
 
+const acquirePrefilterRig = (
+  host: PmremRenderHost,
+  sourceCube: CubeTextureHandle,
+): Effect.Effect<ReturnType<typeof createGgxPrefilterRig>, never, Scope.Scope> =>
+  Effect.acquireRelease(
+    host.getBackendInfo.pipe(
+      Effect.map(({ coordinateSystem }) => createGgxPrefilterRig(sourceCube, coordinateSystem)),
+    ),
+    (rig) =>
+      Effect.sync(() => {
+        rig.material.dispose();
+      }),
+  );
+
 const prefilterCubeMipChain = (
   host: PmremRenderHost,
   cubeTarget: CubeRenderTargetHandle,
   spec: Readonly<{ sourceCube: CubeTextureHandle; sigma: number }>,
 ): Effect.Effect<void> => {
-  const rig = createGgxPrefilterRig(spec.sourceCube);
   const mipCount = mipLevelCount(cubeTarget.size, cubeTarget.size);
   const maxMip = Math.max(ONE, mipCount - ONE);
   return Effect.gen(function* runMips() {
+    const rig = yield* acquirePrefilterRig(host, spec.sourceCube);
     cubeTarget.texture.mipmaps = true;
     cubeTarget.texture.mipLevelCount = mipCount;
     yield* host.initTexture(cubeTarget.texture);
@@ -407,13 +435,7 @@ const prefilterCubeMipChain = (
         onFalse: () => renderSingleMipLevel(host, cubeTarget, { mip, mipSize, roughness, rig }),
       });
     }
-  }).pipe(
-    Effect.ensuring(
-      Effect.sync(() => {
-        rig.material.dispose();
-      }),
-    ),
-  );
+  }).pipe(Effect.scoped);
 };
 
 export const executePmremFromScene = (

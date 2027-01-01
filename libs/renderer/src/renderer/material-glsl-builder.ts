@@ -1,9 +1,9 @@
 import { Array as EffArray, Option } from "effect";
 
+import { emitGlslToneAndSrgbChunk } from "#/output-color/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
 import { emitMaterialLitLines, emitMaterialShadingFunctions } from "./material-lit-lines.ts";
-import { emitGlslToneAndSrgbChunk } from "./material-shader-chunks.ts";
 import {
   emitBaseAndMaskOverrides,
   emitPostLightHookLines,
@@ -18,6 +18,7 @@ import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./mate
 import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
   assembleFragCorpus,
+  declareLocalsOnce,
   glslExtraVertInputs,
   glslFragAttrVaryingLocals,
   glslModelMatLines,
@@ -65,7 +66,7 @@ const buildGlslFullscreenVertex = (ctx: VertCompileContext): string =>
       "  gl_Position = vec4(pos, 0.0, 1.0);",
       "  vWorldPos = vec3(pos, 0.0);",
       "  vNormal = vec3(0.0, 0.0, 1.0);",
-      "  vUv = pos * 0.5 + vec2(0.5);",
+      "  vUv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5);",
       "  vLocalPos = vec3(pos, 0.0);",
       "}",
     ],
@@ -118,7 +119,7 @@ const buildGlslStandardVertexBody = (
     ],
     "\n",
   );
-  return [
+  return declareLocalsOnce([
     "void main() {",
     ...glslModelMatLines(ctx.hasInstanceMatrix),
     ...emitReferencedAliases(corpus, "glsl", "vertex"),
@@ -139,7 +140,7 @@ const buildGlslStandardVertexBody = (
     ...viewLines,
     ...clipOverride,
     "}",
-  ];
+  ]);
 };
 
 export const buildMaterialVertexGlsl = (ctx: VertCompileContext): string => {
@@ -190,6 +191,7 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform float uAlphaTest;",
   "uniform float uHasAlbedoMap;",
   "uniform sampler2D uAlbedoMap;",
+  "uniform float uTopDown_uAlbedoMap;",
   "uniform vec3 uCameraPos;",
   "uniform float uNearPlane;",
   "uniform float uFarPlane;",
@@ -302,9 +304,10 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
     hookLines: hook.inlineLines,
     makeShadowLines: (base) => glslShadowAliasLines(ctx, base),
   });
+  const needsLightMatrix = hasShaderIdent(corpus, "tsl_lightShadowMatrix");
   return EffArray.join(
-    [
-      ...glslFragmentHeader(ctx, hasShaderIdent(corpus, "tsl_lightShadowMatrix")),
+    declareLocalsOnce([
+      ...glslFragmentHeader(ctx, needsLightMatrix),
       ...emitMaterialShadingFunctions(ctx.material, "glsl"),
       emitGlslToneAndSrgbChunk(ctx.toneMapping),
       "void main() {",
@@ -312,7 +315,7 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       ...surfaceNormalLines(ctx.material, "glsl"),
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
       ...shadowLines,
-      "  vec4 texSample = texture(uAlbedoMap, vUv);",
+      "  vec4 texSample = texture(uAlbedoMap, vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTopDown_uAlbedoMap)));",
       "  vec3 texRgb = mix(vec3(1.0), texSample.rgb, uHasAlbedoMap);",
       "  float texAlpha = mix(1.0, texSample.a, uHasAlbedoMap);",
       "  float outAlpha = uOpacity * texAlpha;",
@@ -326,7 +329,7 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       glslToneFinalLine(ctx.material),
       ...retLines,
       "}",
-    ],
+    ]),
     "\n",
   );
 };

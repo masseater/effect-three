@@ -6,8 +6,8 @@ import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { Array as EffArray, Effect, ManagedRuntime, Option } from "effect";
-import type { Scope } from "effect";
+import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
+import type { Context, Scope } from "effect";
 import {
   FloatType,
   LinearSRGBColorSpace,
@@ -40,6 +40,10 @@ export interface SurfaceCase {
   readonly upstream: () => Material;
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
+  readonly before?: Readonly<{
+    upstream: (renderer: WebGPURenderer) => void;
+    port: Effect.Effect<void, never, GpuRenderer>;
+  }>;
 }
 
 /** @hime5 effect-three.pixel-match.view */
@@ -178,11 +182,44 @@ const renderPort = (
     });
   }).pipe(Effect.orDie);
 
+const runBefore = (
+  renderer: WebGPURenderer,
+  surface: SurfaceCase,
+): Effect.Effect<void, never, GpuRenderer> => {
+  const { before } = surface;
+  if (Predicate.isUndefined(before)) {
+    return Effect.void;
+  }
+  return Effect.andThen(
+    Effect.sync(() => {
+      before.upstream(renderer);
+    }),
+    before.port,
+  );
+};
+
 /** @hime5 effect-three.pixel-match.frames */
 export interface FramePair {
   readonly upstream: ArrayLike<number>;
   readonly port: ArrayLike<number>;
 }
+
+const acquirePort = (
+  backend: PixelBackend,
+): Effect.Effect<
+  Readonly<{ canvas: HTMLCanvasElement; context: Context.Context<GpuRenderer> }>,
+  never,
+  Scope.Scope
+> =>
+  Effect.gen(function* acquire() {
+    const { canvas, layer } = makePort(backend);
+    const runtime = yield* Effect.acquireRelease(
+      Effect.sync(() => ManagedRuntime.make(layer)),
+      (made) => made.disposeEffect,
+    );
+    const context = yield* Effect.orDie(runtime.contextEffect);
+    return { canvas, context };
+  });
 
 export const renderAll = (
   backend: PixelBackend,
@@ -191,14 +228,10 @@ export const renderAll = (
   Effect.scoped(
     Effect.gen(function* run() {
       const renderer = yield* makeUpstream(backend);
-      const { canvas, layer } = makePort(backend);
-      const runtime = yield* Effect.acquireRelease(
-        Effect.sync(() => ManagedRuntime.make(layer)),
-        (made) => made.disposeEffect,
-      );
-      const context = yield* Effect.orDie(runtime.contextEffect);
+      const { canvas, context } = yield* acquirePort(backend);
       const frames = new Map<string, FramePair>();
       for (const surface of surfaces) {
+        yield* runBefore(renderer, surface).pipe(Effect.provide(context));
         const upstream = yield* renderUpstream(renderer, backend, surface);
         const port = yield* renderPort(canvas, backend, surface).pipe(Effect.provide(context));
         frames.set(surface.name, { upstream, port });

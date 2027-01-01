@@ -12,10 +12,12 @@ import type {
 } from "./ast.ts";
 import {
   GLSL_ES300_DIALECT,
+  GLSL_MATERIAL_DIALECT,
   GLSL_VULKAN_DIALECT,
   emitGlslBinding,
   glslType,
 } from "./glsl-dialect.ts";
+import { shareProgramExprs } from "./share.ts";
 import { emitShaderBlockLines, emitShaderIfLines, resolveLoopBounds } from "./shared-texture.ts";
 import { astTypeOf, emitShaderExpr } from "./shared.ts";
 import type { ShaderExprDialect } from "./shared.ts";
@@ -28,6 +30,9 @@ interface GlslStmtContext {
 }
 
 export const emitGlslExpr = (ast: TslAst): string => emitShaderExpr(ast, GLSL_ES300_DIALECT);
+
+export const emitGlslMaterialExpr = (ast: TslAst): string =>
+  emitShaderExpr(ast, GLSL_MATERIAL_DIALECT);
 
 const dialectFor = (isVulkan: boolean): ShaderExprDialect => {
   if (isVulkan) {
@@ -290,7 +295,7 @@ const emitGlslBody = (program: TslProgram, header: string, isVulkan: boolean): s
 };
 
 export const compileGlsl300 = (program: TslProgram): string =>
-  emitGlslBody(program, "#version 300 es\nprecision highp float;", false);
+  emitGlslBody(shareProgramExprs(program), "#version 300 es\nprecision highp float;", false);
 
 export const compileGlslVulkan = (program: TslProgram): string =>
-  emitGlslBody(program, "#version 450", true);
+  emitGlslBody(shareProgramExprs(program), "#version 450", true);

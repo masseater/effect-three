@@ -190,3 +190,9 @@ export interface TslIfHandle {
   readonly Else: (elseBody: () => void) => TslIfHandle;
   readonly ElseIf: (cond: TslInput, thenBody: () => void) => TslIfHandle;
 }
+
+/** @hime5 effect-three.tsl.fluent-types.vec3-expr */
+export type Vec3Expr = TslExpr<"vec3">;
+
+/** @hime5 effect-three.tsl.fluent-types.vec4-expr */
+export type Vec4Expr = TslExpr<"vec4">;

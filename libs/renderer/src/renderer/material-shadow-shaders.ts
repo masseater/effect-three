@@ -12,7 +12,8 @@ import {
 import {
   emitVertexSlotLines,
   glslUserBindingHeader,
-  rewriteWgslDepthSamples,
+  declareLocalsOnce,
+  finishWgslBody,
   syncMutatedVertLocals,
   wgslUserBindingHeader,
   wgslUserUniformLocals,
@@ -262,7 +263,7 @@ const buildShadowVertexWgsl = (plan: ShadowShaderCompilePlan): string => {
   const varyAssign = wgslVaryingAssignLines(plan.resources.varyings);
   const corpus = EffArray.join([...bodyLines, ...varyAssign], "\n");
   const scopedRes = filterStageResources(plan.resources, corpus);
-  const body = rewriteWgslDepthSamples(
+  const body = finishWgslBody(
     [
       "@vertex fn main(inVert: VertexInput) -> VertexOutput {",
       ...wgslModelMatLines(plan.hasInstanceMatrix),
@@ -313,7 +314,7 @@ const buildShadowVertexGlsl = (plan: ShadowShaderCompilePlan): string => {
   const corpus = EffArray.join([...bodyLines, ...varyAssign], "\n");
   const scopedRes = filterStageResources(plan.resources, corpus);
   return EffArray.join(
-    [
+    declareLocalsOnce([
       "#version 300 es",
       "precision highp float;",
       "layout(location = 0) in vec3 aPosition;",
@@ -345,7 +346,7 @@ const buildShadowVertexGlsl = (plan: ShadowShaderCompilePlan): string => {
       ...varyAssign,
       "  gl_Position = uViewProjMatrix * worldPos;",
       "}",
-    ],
+    ]),
     "\n",
   );
 };
@@ -354,7 +355,7 @@ const buildShadowFragmentWgsl = (plan: ShadowShaderCompilePlan): string => {
   const lines = emitShadowFragLines(plan.material, "wgsl");
   const corpus = EffArray.join(lines, "\n");
   const scopedRes = filterStageResources(plan.resources, corpus);
-  const body = rewriteWgslDepthSamples(
+  const body = finishWgslBody(
     [
       "@fragment fn main(inFrag: FragmentInput) {",
       "  _ = uMaterial.uRenderParams;",
@@ -386,7 +387,7 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
   const corpus = EffArray.join(lines, "\n");
   const scopedRes = filterStageResources(plan.resources, corpus);
   return EffArray.join(
-    [
+    declareLocalsOnce([
       "#version 300 es",
       "precision highp float;",
       "precision highp sampler2DArray;",
@@ -405,7 +406,7 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
       ...lines,
       "}",
-    ],
+    ]),
     "\n",
   );
 };

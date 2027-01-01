@@ -1,4 +1,4 @@
-import { emitGlslExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
+import { emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import { Predicate } from "effect";
 
 import type { TslAstRef, TslHookInput } from "#/types.ts";
@@ -29,6 +29,6 @@ export const normalizeTslHook = (hook: TslHookInput): NormalizedTslHook => {
     kind: "ast",
     ast,
     wgsl: emitWgslExpr(ast),
-    glsl: emitGlslExpr(ast),
+    glsl: emitGlslMaterialExpr(ast),
   };
 };

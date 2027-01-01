@@ -309,6 +309,21 @@ const targetForUserTexKind = (
   return gl.TEXTURE_2D;
 };
 
+const setUserTexUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  spec: Readonly<{ name: string; unit: number; topDown: boolean }>,
+): void => {
+  const loc = gl.getUniformLocation(program, spec.name);
+  if (Predicate.isNotNull(loc)) {
+    gl.uniform1i(loc, spec.unit);
+  }
+  const topDownLoc = gl.getUniformLocation(program, `uTopDown_${spec.name}`);
+  if (Predicate.isNotNull(topDownLoc)) {
+    gl.uniform1f(topDownLoc, Number(spec.topDown));
+  }
+};
+
 const bindSingleUserTex = (
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
@@ -317,6 +332,7 @@ const bindSingleUserTex = (
     unit: number;
     texOpt: Option.Option<WebGLTexture>;
     whiteTexture: Option.Option<WebGLTexture>;
+    isTargetTexture: (texture: WebGLTexture) => boolean;
   }>,
 ): void => {
   const glTarget = targetForUserTexKind(gl, spec.entry.kind);
@@ -329,10 +345,11 @@ const bindSingleUserTex = (
   } else if (glTarget === gl.TEXTURE_2D && Option.isSome(spec.whiteTexture)) {
     gl.bindTexture(gl.TEXTURE_2D, spec.whiteTexture.value);
   }
-  const loc = gl.getUniformLocation(program, spec.entry.name);
-  if (Predicate.isNotNull(loc)) {
-    gl.uniform1i(loc, spec.unit);
-  }
+  setUserTexUniforms(gl, program, {
+    name: spec.entry.name,
+    unit: spec.unit,
+    topDown: Option.exists(spec.texOpt, spec.isTargetTexture),
+  });
 };
 
 export const bindGlUserTextures = (
@@ -342,6 +359,7 @@ export const bindGlUserTextures = (
     textures: readonly GlUserTextureEntry[];
     resolveTexture: (raw: unknown) => Option.Option<WebGLTexture>;
     whiteTexture: Option.Option<WebGLTexture>;
+    isTargetTexture: (texture: WebGLTexture) => boolean;
   }>,
 ): void => {
   for (let idx = ZERO; idx < spec.textures.length; idx += ONE) {
@@ -352,6 +370,7 @@ export const bindGlUserTextures = (
         unit: TWO + idx,
         texOpt: spec.resolveTexture(entry.getTexture()),
         whiteTexture: spec.whiteTexture,
+        isTargetTexture: spec.isTargetTexture,
       });
     }
   }

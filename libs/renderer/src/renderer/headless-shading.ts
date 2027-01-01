@@ -22,6 +22,7 @@ import { evaluateLightContribution } from "@effect-three/shading/lights";
 import { sampleTexture2D } from "@effect-three/shading/textures";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
+import { applyToneMapping } from "#/output-color/index.ts";
 import type {
   LightDescriptor,
   Mat4,
@@ -36,7 +37,6 @@ import type {
 import { addRgb, shadeDirect, shadeIndirect } from "./headless-brdf.ts";
 import type { HeadlessSurface } from "./headless-brdf.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
-import { applyToneMapping } from "./tone-mapping.ts";
 
 /** @hime5 effect-three.renderer.headless-shading.min-w */
 const MIN_EPS = 1e-5;

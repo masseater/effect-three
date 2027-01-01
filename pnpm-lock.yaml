@@ -484,6 +484,9 @@ importers:
       '@effect-three/spatial':
         specifier: workspace:*
         version: link:../spatial
+      '@effect-three/tsl':
+        specifier: workspace:*
+        version: link:../tsl
       '@r_masseater/msch':
         specifier: 'catalog:'
         version: 0.218.0(8c40c10ae123531f72cbdda9ea43df09)

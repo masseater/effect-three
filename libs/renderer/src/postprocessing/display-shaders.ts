@@ -4,8 +4,15 @@ import {
   compileGlsl300,
   compileWgsl,
   shaderProgram,
+  tslAcesFilmicToneMapping,
+  tslAgxToneMapping,
+  tslCineonToneMapping,
   tslDot,
   tslFloat,
+  tslLinearToneMapping,
+  tslNeutralToneMapping,
+  tslReinhardToneMapping,
+  tslSrgbTransferOetf,
   tslUniform,
   tslUv,
   tslVec2,
@@ -24,6 +31,7 @@ import {
   Record as EffRecord,
 } from "effect";
 
+import { emitGlslToneAndSrgbChunk, emitWgslToneAndSrgbChunk } from "#/output-color/index.ts";
 import type {
   MaterialInput,
   NodeMaterialHandle,
@@ -51,26 +59,10 @@ const SHADER_NUM = {
   lumaG: 0.7152,
   lumaB: 0.0722,
   minDenom: 0.0001,
-  minSrgb: 0.000001,
-  invGamma: 0.45454545454545453,
   minRadius: 0.05,
   spreadScale: 0.004,
   centerWeight: 0.28,
   tapWeight: 0.18,
-  cineonBias: 0.004,
-  cineonA: 6.2,
-  cineonB: 0.5,
-  cineonC: 1.7,
-  cineonD: 0.06,
-  cineonPow: 2.2,
-  acesA: 2.51,
-  acesB: 0.03,
-  acesC: 2.43,
-  acesD: 0.59,
-  acesE: 0.14,
-  neutralStart: 0.76,
-  neutralDelta: 0.24,
-  neutralDesat: 0.15,
 } as const;
 
 /** @hime5 effect-three.post.display-shaders.bloom-offsets */
@@ -105,45 +97,15 @@ const fmtFloat = (val: number): string => {
   return String(val);
 };
 
-/** @hime5 effect-three.post.display-shaders.wgsl-tone-table */
-const WGSL_TONE_BODIES: Readonly<Record<ToneMappingKind, string>> = {
-  none: "  return clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));",
-  linear: "  return clamp(rgb * exposure, vec3<f32>(0.0), vec3<f32>(1.0));",
-  reinhard:
-    "  let s = rgb * exposure; return clamp(s / (vec3<f32>(1.0) + s), vec3<f32>(0.0), vec3<f32>(1.0));",
-  cineon:
-    "  let x = max(vec3<f32>(0.0), rgb * exposure - vec3<f32>(0.004)); return pow((x * (6.2 * x + vec3<f32>(0.5))) / (x * (6.2 * x + vec3<f32>(1.7)) + vec3<f32>(0.06)), vec3<f32>(2.2));",
-  "aces-filmic":
-    "  let s = rgb * exposure; return clamp((s * (2.51 * s + vec3<f32>(0.03))) / (s * (2.43 * s + vec3<f32>(0.59)) + vec3<f32>(0.14)), vec3<f32>(0.0), vec3<f32>(1.0));",
-  agx: "  let s = rgb * exposure; return clamp((s * (2.51 * s + vec3<f32>(0.03))) / (s * (2.43 * s + vec3<f32>(0.59)) + vec3<f32>(0.14)), vec3<f32>(0.0), vec3<f32>(1.0));",
-  neutral:
-    "  let s = rgb * exposure; let peak = max(s.x, max(s.y, s.z)); if (peak < 0.76) { return clamp(s, vec3<f32>(0.0), vec3<f32>(1.0)); } let d = 1.0 - 0.76; let np = 1.0 - (d * d) / (peak + d - 0.76); return clamp(mix(s * (np / peak), vec3<f32>(np), 1.0 - 1.0 / (0.15 * (peak - np) + 1.0)), vec3<f32>(0.0), vec3<f32>(1.0));",
-};
-
-/** @hime5 effect-three.post.display-shaders.glsl-tone-table */
-const GLSL_TONE_BODIES: Readonly<Record<ToneMappingKind, string>> = {
-  none: "  return clamp(rgb, 0.0, 1.0);",
-  linear: "  return clamp(rgb * exposure, 0.0, 1.0);",
-  reinhard: "  vec3 s = rgb * exposure; return clamp(s / (vec3(1.0) + s), 0.0, 1.0);",
-  cineon:
-    "  vec3 x = max(vec3(0.0), rgb * exposure - vec3(0.004)); return pow((x * (6.2 * x + vec3(0.5))) / (x * (6.2 * x + vec3(1.7)) + vec3(0.06)), vec3(2.2));",
-  "aces-filmic":
-    "  vec3 s = rgb * exposure; return clamp((s * (2.51 * s + vec3(0.03))) / (s * (2.43 * s + vec3(0.59)) + vec3(0.14)), 0.0, 1.0);",
-  agx: "  vec3 s = rgb * exposure; return clamp((s * (2.51 * s + vec3(0.03))) / (s * (2.43 * s + vec3(0.59)) + vec3(0.14)), 0.0, 1.0);",
-  neutral:
-    "  vec3 s = rgb * exposure; float peak = max(s.r, max(s.g, s.b)); if (peak < 0.76) { return clamp(s, 0.0, 1.0); } float d = 1.0 - 0.76; float np = 1.0 - (d * d) / (peak + d - 0.76); return clamp(mix(s * (np / peak), vec3(np), 1.0 - 1.0 / (0.15 * (peak - np) + 1.0)), 0.0, 1.0);",
-};
-
 export const compileRenderOutputWgsl = (
   toneMapping: ToneMappingKind,
   colorSpace: TextureColorSpace,
 ): string => {
   let encodeLine = "  let outRgb = mapped;";
   if (colorSpace === "srgb") {
-    encodeLine =
-      "  let outRgb = pow(clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));";
+    encodeLine = "  let outRgb = linearToSrgbVec(mapped);";
   }
-  return `@group(0) @binding(0) var uColorTex: texture_2d<f32>;\n@group(0) @binding(1) var uColorSampler: sampler;\n@group(0) @binding(2) var<uniform> uExposure: f32;\nfn toneMapOut(rgb: vec3<f32>, exposure: f32) -> vec3<f32> {\n${WGSL_TONE_BODIES[toneMapping]}\n}\n@fragment fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {\n  let src = textureSample(uColorTex, uColorSampler, vUv);\n  let mapped = toneMapOut(src.xyz, uExposure);\n${encodeLine}\n  let luma = dot(outRgb, vec3<f32>(0.2126, 0.7152, 0.0722));\n  return vec4<f32>(outRgb, luma);\n}`;
+  return `@group(0) @binding(0) var uColorTex: texture_2d<f32>;\n@group(0) @binding(1) var uColorSampler: sampler;\n@group(0) @binding(2) var<uniform> uExposure: f32;\n${emitWgslToneAndSrgbChunk(toneMapping)}\n@fragment fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {\n  let src = textureSample(uColorTex, uColorSampler, vUv);\n  let mapped = applyToneMap(src.xyz, uExposure);\n${encodeLine}\n  let luma = dot(outRgb, vec3<f32>(0.2126, 0.7152, 0.0722));\n  return vec4<f32>(outRgb, luma);\n}`;
 };
 
 export const compileRenderOutputGlsl = (
@@ -152,9 +114,9 @@ export const compileRenderOutputGlsl = (
 ): string => {
   let encodeLine = "  vec3 outRgb = mapped;";
   if (colorSpace === "srgb") {
-    encodeLine = "  vec3 outRgb = pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2));";
+    encodeLine = "  vec3 outRgb = linearToSrgbVec(mapped);";
   }
-  return `#version 300 es\nprecision highp float;\nin vec2 vUv;\nuniform sampler2D uColorTex;\nuniform float uExposure;\nlayout(location = 0) out vec4 fragColor;\nvec3 toneMapOut(vec3 rgb, float exposure) {\n${GLSL_TONE_BODIES[toneMapping]}\n}\nvoid main() {\n  vec4 src = texture(uColorTex, vUv);\n  vec3 mapped = toneMapOut(src.rgb, uExposure);\n${encodeLine}\n  float luma = dot(outRgb, vec3(0.2126, 0.7152, 0.0722));\n  fragColor = vec4(outRgb, luma);\n}`;
+  return `#version 300 es\nprecision highp float;\nin vec2 vUv;\nuniform sampler2D uColorTex;\nuniform float uExposure;\nlayout(location = 0) out vec4 fragColor;\n${emitGlslToneAndSrgbChunk(toneMapping)}\nvoid main() {\n  vec4 src = texture(uColorTex, vUv);\n  vec3 mapped = applyToneMap(src.rgb, uExposure);\n${encodeLine}\n  float luma = dot(outRgb, vec3(0.2126, 0.7152, 0.0722));\n  fragColor = vec4(outRgb, luma);\n}`;
 };
 
 const clampGtaoSamples = (samples: number): number =>
@@ -235,51 +197,15 @@ export const buildBloomTslExpr = (
   return tslVec4(glow.mul(uniforms.uStrength), center.ww);
 };
 
-const applyNeutralToneTsl: ToneTslFn = (rgb, uExposure) => {
-  const scaled = tslVec3(rgb.mul(uExposure));
-  const peak = scaled.x.max(scaled.y.max(scaled.zz));
-  const deltaSq = SHADER_NUM.neutralDelta * SHADER_NUM.neutralDelta;
-  const denom = peak
-    .add(SHADER_NUM.neutralDelta - SHADER_NUM.neutralStart)
-    .max(SHADER_NUM.minDenom);
-  const newPeak = tslFloat(ONE).sub(tslFloat(deltaSq).div(denom));
-  const desat = tslFloat(ONE).sub(
-    tslFloat(ONE).div(peak.sub(newPeak).mul(SHADER_NUM.neutralDesat).add(ONE)),
-  );
-  const comp = scaled
-    .mul(newPeak.div(peak.max(SHADER_NUM.minDenom)))
-    .mix(tslVec3(newPeak, newPeak, newPeak), desat);
-  return tslVec3(peak.lessThan(SHADER_NUM.neutralStart).select(scaled, comp)).clamp(ZERO, ONE);
-};
-
-const applyAcesToneTsl: ToneTslFn = (rgb, uExposure) => {
-  const scaled = tslVec3(rgb.mul(uExposure));
-  const num = scaled.mul(scaled.mul(SHADER_NUM.acesA).add(SHADER_NUM.acesB));
-  const den = scaled.mul(scaled.mul(SHADER_NUM.acesC).add(SHADER_NUM.acesD)).add(SHADER_NUM.acesE);
-  return tslVec3(num.div(den)).clamp(ZERO, ONE);
-};
-
-const applyCineonToneTsl: ToneTslFn = (rgb, uExposure) => {
-  const shifted = tslVec3(rgb.mul(uExposure).sub(SHADER_NUM.cineonBias).max(ZERO));
-  const num = shifted.mul(shifted.mul(SHADER_NUM.cineonA).add(SHADER_NUM.cineonB));
-  const den = shifted
-    .mul(shifted.mul(SHADER_NUM.cineonA).add(SHADER_NUM.cineonC))
-    .add(SHADER_NUM.cineonD);
-  return tslVec3(num.div(den).max(SHADER_NUM.minSrgb).pow(SHADER_NUM.cineonPow));
-};
-
 /** @hime5 effect-three.post.display-shaders.tone-tsl-map */
 const TONE_TSL_DISPATCH: Readonly<Record<ToneMappingKind, ToneTslFn>> = {
-  none: (rgb) => rgb.clamp(ZERO, ONE),
-  linear: (rgb, uExposure) => tslVec3(rgb.mul(uExposure)).clamp(ZERO, ONE),
-  reinhard: (rgb, uExposure) => {
-    const scaled = tslVec3(rgb.mul(uExposure));
-    return tslVec3(scaled.div(scaled.add(ONE))).clamp(ZERO, ONE);
-  },
-  cineon: applyCineonToneTsl,
-  "aces-filmic": applyAcesToneTsl,
-  agx: applyAcesToneTsl,
-  neutral: applyNeutralToneTsl,
+  none: (rgb) => rgb,
+  linear: tslLinearToneMapping,
+  reinhard: tslReinhardToneMapping,
+  cineon: tslCineonToneMapping,
+  "aces-filmic": tslAcesFilmicToneMapping,
+  agx: tslAgxToneMapping,
+  neutral: tslNeutralToneMapping,
 };
 
 const buildRenderOutputTslExpr = (
@@ -293,10 +219,9 @@ const buildRenderOutputTslExpr = (
   const src = resolveVec4TslExpr(input);
   const mapped = TONE_TSL_DISPATCH[spec.toneMapping](tslVec3(src.xyz), spec.uExposure);
   if (spec.colorSpace === "srgb") {
-    const encoded = tslVec3(mapped.max(SHADER_NUM.minSrgb).pow(SHADER_NUM.invGamma));
-    return tslVec4(encoded, ONE);
+    return tslVec4(tslSrgbTransferOetf(mapped.max(ZERO)), src.ww);
   }
-  return tslVec4(mapped, ONE);
+  return tslVec4(mapped, src.ww);
 };
 
 export const createRenderOutputMatCache = (

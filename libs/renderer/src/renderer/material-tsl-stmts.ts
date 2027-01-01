@@ -1,6 +1,12 @@
 import { ZERO } from "@effect-three/core/numbers";
-import { emitGlslExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Predicate, String as EffString } from "effect";
+import { astTypeOf, emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
+import {
+  Array as EffArray,
+  Option,
+  Predicate,
+  Record as EffRecord,
+  String as EffString,
+} from "effect";
 
 export type TslAstParam = Parameters<typeof emitWgslExpr>[0];
 
@@ -50,18 +56,16 @@ const GLSL_TYPE_MAP: Readonly<Record<string, string>> = {
 export const isAstNode = (val: unknown): val is TslAstParam =>
   Predicate.isObject(val) && Predicate.isString(val["op"]);
 
-const emitExprForDialect = (ast: TslAstParam, dialect: ShaderDialect): string => {
+export const emitExprForDialect = (ast: TslAstParam, dialect: ShaderDialect): string => {
   if (dialect === "wgsl") {
     return emitWgslExpr(ast);
   }
-  return emitGlslExpr(ast);
+  return emitGlslMaterialExpr(ast);
 };
 
 const glslTypeForAst = (ast: TslAstParam): string => {
-  if ("type" in ast && Predicate.isString(ast.type)) {
-    return GLSL_TYPE_MAP[ast.type] ?? "float";
-  }
-  return "vec4";
+  const tag = astTypeOf(ast);
+  return GLSL_TYPE_MAP[tag] ?? "float";
 };
 
 const emitLetLine = (
@@ -206,6 +210,43 @@ export const emitTslStatements = (
   return out;
 };
 
+/** @hime5 effect-three.renderer.material-stmts.local-keywords */
+const LOCAL_KEYWORDS: ReadonlySet<string> = new Set(["var", ...EffRecord.values(GLSL_TYPE_MAP)]);
+
+/** @hime5 effect-three.renderer.material-stmts.local-decl */
+interface LocalDeclaration {
+  readonly name: string;
+  readonly assignment: string;
+}
+
+const readLocalDeclaration = (line: string): Option.Option<LocalDeclaration> => {
+  const [head, ...value] = EffString.split(" = ")(line);
+  const [first, second, keyword = "", name = "", ...rest] = EffString.split(" ")(head);
+  if (first !== "" || second !== "" || rest.length > ZERO || !LOCAL_KEYWORDS.has(keyword)) {
+    return Option.none();
+  }
+  return Option.some({ name, assignment: EffArray.join([`  ${name}`, ...value], " = ") });
+};
+
+const assignIfDeclared = (line: string, declared: ReadonlySet<string>): string =>
+  readLocalDeclaration(line).pipe(
+    Option.filter(({ name }) => declared.has(name)),
+    Option.match({ onNone: () => line, onSome: ({ assignment }) => assignment }),
+  );
+
+export const declareLocalsOnce = (lines: readonly string[]): readonly string[] => {
+  const declared = new Set<string>();
+  const out: string[] = [];
+  for (const line of lines) {
+    if (!EffString.startsWith(" ")(line)) {
+      declared.clear();
+    }
+    out.push(assignIfDeclared(line, declared));
+    Option.map(readLocalDeclaration(line), ({ name }) => declared.add(name));
+  }
+  return out;
+};
+
 /** @hime5 effect-three.renderer.material-stmts.depth-tex-ref */
 interface DepthSampledTexRef {
   readonly name: string;
@@ -252,10 +293,11 @@ const collectDepthAndViewportRefs = (
   return { depthTexs, hasViewportColor };
 };
 
-export const rewriteWgslDepthSamples = (
-  lines: readonly string[],
+export const finishWgslBody = (
+  source: readonly string[],
   textures: readonly DepthSampledTexRef[],
 ): readonly string[] => {
+  const lines = declareLocalsOnce(source);
   const { depthTexs, hasViewportColor } = collectDepthAndViewportRefs(textures);
   if (depthTexs.length === ZERO && !hasViewportColor) {
     return lines;

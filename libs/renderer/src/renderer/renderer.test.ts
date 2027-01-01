@@ -271,7 +271,7 @@ const checkBoolObs = (observations: readonly Observation[], expected: boolean): 
 
 oracleProperty({
   id: "effect-three.renderer.tone-mappings-match-three",
-  owns: ["src/renderer/tone-mapping.ts#applyToneMapping"],
+  owns: ["src/output-color/tone-mapping.ts#applyToneMapping"],
   law: {
     statement:
       "All 7 tone mappings match three@0.188.0 shader math and clock/command/bundle helpers satisfy invariants.",
