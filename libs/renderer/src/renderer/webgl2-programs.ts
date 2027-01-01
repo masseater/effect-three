@@ -13,6 +13,7 @@ import type { CompiledMaterialShaders, compileMaterialShaders } from "./material
 import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
+  serializeLightLayout,
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -60,6 +61,7 @@ export interface GlMaterialProgramReq {
   readonly sceneFogNode?: TslHookInput;
   readonly hasInstanceMatrix?: boolean;
   readonly fullscreenQuad?: boolean;
+  readonly lightLayout?: Parameters<typeof compileMaterialShaders>[0]["lightLayout"];
   readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
 }
@@ -272,6 +274,9 @@ export const buildGlMatShaderSpec = (
   if (Predicate.isNotUndefined(req.sceneFogNode)) {
     base = { ...base, sceneFogNode: req.sceneFogNode };
   }
+  if (Predicate.isNotUndefined(req.lightLayout)) {
+    base = { ...base, lightLayout: req.lightLayout };
+  }
   if (Predicate.isNotUndefined(req.lightShadowNodes)) {
     base = { ...base, lightShadowNodes: req.lightShadowNodes };
   }
@@ -282,7 +287,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
+  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeLightLayout(req.lightLayout)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

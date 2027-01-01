@@ -1,5 +1,5 @@
 import type { color, mat3Identity, vec2, vec3 } from "@effect-three/math/math";
-import type { emitWgslExpr } from "@effect-three/tsl/tsl";
+import type { emitWgslExpr, tslVec3 } from "@effect-three/tsl/tsl";
 import type { Option } from "effect";
 
 export type Vec2 = ReturnType<typeof vec2>;
@@ -269,6 +269,13 @@ export type LightKind =
   | "rect-area"
   | "probe";
 
+/** @hime5 effect-three.types.spot-projection */
+export interface SpotProjection {
+  readonly shape: "cone" | "profile" | "frame";
+  readonly profile: Option.Option<object>;
+  readonly tint: Option.Option<(coord: ReturnType<typeof tslVec3>) => ReturnType<typeof tslVec3>>;
+}
+
 /** @hime5 effect-three.types.light-descriptor */
 export interface LightDescriptor {
   readonly id: string;
@@ -284,6 +291,9 @@ export interface LightDescriptor {
   readonly penumbra: number;
   readonly width: number;
   readonly height: number;
+  readonly up: Vec3;
+  readonly projection: Option.Option<SpotProjection>;
+  readonly areaTable: Option.Option<() => TextureDescriptor>;
   readonly shCoefficients: readonly number[];
   readonly shadow: ShadowConfig;
 }

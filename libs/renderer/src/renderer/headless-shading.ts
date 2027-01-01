@@ -25,8 +25,8 @@ import type {
   Vec3,
 } from "#/types.ts";
 
-import { addRgb, shadeDirect, shadeIndirect } from "./headless-brdf.ts";
-import type { HeadlessSurface } from "./headless-brdf.ts";
+import { addRgb, shadeArea, shadeDirect, shadeIndirect } from "./headless-area.ts";
+import type { HeadlessSurface } from "./headless-area.ts";
 import { isDirectLightKind } from "./scene-lights.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
 
@@ -127,6 +127,9 @@ const lightContrib = (
       lightDir,
     );
     return { red: lit.red * vis, green: lit.green * vis, blue: lit.blue * vis };
+  }
+  if (light.kind === "rect-area") {
+    return shadeArea(light, frag.worldPos, ctx.surface);
   }
   const irradiance = evaluateLightContribution(light, frag.worldPos, ctx.surface.normal);
   return shadeIndirect(light, irradiance, ctx.surface);

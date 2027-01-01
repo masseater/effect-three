@@ -15,7 +15,7 @@ import type {
 import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 import { normalizeCameraInput } from "./scene-collect.ts";
 import type { CasterRule, SceneRenderInput } from "./scene-collect.ts";
-import { isDirectLightKind, MAX_SCENE_LIGHTS, shouldRunShadowPass } from "./scene-lights.ts";
+import { isDirectLightKind, shouldRunShadowPass } from "./scene-lights.ts";
 import { shadowBlurPasses } from "./shadow-blur.ts";
 import type { ShadowBlurPass } from "./shadow-blur.ts";
 import {
@@ -205,7 +205,7 @@ const planLights = (
   const entries: ShadowPassEntry[] = [];
   const lightNodes: CustomLightNodeEntry[] = [];
   const direct = EffArray.filter<LightInput>((light) => isDirectLightKind(light.kind))(lights);
-  for (const [slot, light] of EffArray.take(direct, MAX_SCENE_LIGHTS).entries()) {
+  for (const [slot, light] of direct.entries()) {
     const planned = planLight(planner, light, slot);
     if (Option.isSome(planned)) {
       lightNodes.push({ slot, node: planned.value.node });

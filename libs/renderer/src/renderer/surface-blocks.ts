@@ -26,7 +26,7 @@ const shadeLines = (
   const spec = {
     material,
     features: resolveShadingFeatures(material),
-    maxLights: ctx.maxLights,
+    hasAreaLights: ctx.lightLayout.hasArea,
     customLights: ctx.customLightNodes ?? [],
     lightShadows: ctx.lightShadowNodes ?? [],
   };

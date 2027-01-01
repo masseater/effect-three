@@ -33,6 +33,7 @@ import type {
 import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
+  serializeLightLayout,
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -55,6 +56,7 @@ export interface GpuPipelineRequest {
   readonly topology: DrawPrimitiveTopology;
   readonly attachments?: readonly MrtAttachmentSpec[];
   readonly sceneFogNode?: TslHookInput;
+  readonly lightLayout?: MaterialShaderSpec["lightLayout"];
   readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
   readonly prewarm?: PrewarmController;
@@ -82,6 +84,7 @@ export interface CachedGpuPipeline {
   readonly hasDrawBinding: boolean;
   readonly hasDfgBinding: boolean;
   readonly hasEnvironmentBinding: boolean;
+  readonly hasAreaBinding: boolean;
   readonly hasGroup0: boolean;
   readonly hasGroup1: boolean;
 }
@@ -257,6 +260,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       req.layout.key,
       serializeMrt(req.attachments),
       computeMaterialHooksKey(material, req.sceneFogNode),
+      serializeLightLayout(req.lightLayout),
       serializeCustomLightNodesKey(req.lightShadowNodes),
       serializeCustomLightNodesKey(req.customLightNodes),
       String(req.hasInstanceMatrix === true),
@@ -278,6 +282,9 @@ const attachOptionalShaderHooks = (
   let out = initial;
   if (Predicate.isNotUndefined(req.sceneFogNode)) {
     out = { ...out, sceneFogNode: req.sceneFogNode };
+  }
+  if (Predicate.isNotUndefined(req.lightLayout)) {
+    out = { ...out, lightLayout: req.lightLayout };
   }
   if (Predicate.isNotUndefined(req.lightShadowNodes)) {
     out = { ...out, lightShadowNodes: req.lightShadowNodes };
@@ -346,6 +353,7 @@ const makeCachedPipeEntry = (
     hasDrawBinding: EffString.includes("@group(0) @binding(0)")(wgsl),
     hasDfgBinding: EffString.includes("@group(0) @binding(7)")(wgsl),
     hasEnvironmentBinding: EffString.includes("@group(0) @binding(9)")(wgsl),
+    hasAreaBinding: EffString.includes("@group(0) @binding(11)")(wgsl),
     hasGroup0: EffString.includes("@group(0)")(wgsl),
     hasGroup1: hasUser && EffString.includes("@group(1)")(wgsl),
   };

@@ -1,5 +1,6 @@
 export {
   ambientLight,
+  areaLightTable,
   computeCsmSplits,
   createCustomPointLight,
   createDirectionalShadowCaster,
@@ -12,9 +13,11 @@ export {
   fog,
   fogExp2,
   hemisphereLight,
+  iesSpotLight,
   lightProbe,
   pmremConfig,
   pointLight,
+  projectorLight,
   rectAreaLight,
   shadowConfig,
   spotAttenuation,

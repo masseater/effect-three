@@ -9,7 +9,7 @@ import type {
 } from "#/types.ts";
 
 import { NO_ENVIRONMENT, currentTimestampMs, quadMaterialFor } from "./backend-shared.ts";
-import type { EnvironmentUniforms, RendererRuntimeState } from "./backend-shared.ts";
+import type { EnvironmentUniforms, PackedLights, RendererRuntimeState } from "./backend-shared.ts";
 import type { PixelReadRegion } from "./scene-types.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
 import type { GlExtensions, GlTimerQueryExt } from "./webgl2-acquire.ts";
@@ -27,7 +27,7 @@ import {
   bindGlUserTextures,
   bindGlUserUniforms,
   resolveGlRtReadFormat,
-  bindGlDfgLut,
+  bindGlTables,
   bindGlEnvironment,
 } from "./webgl2-state.ts";
 
@@ -152,16 +152,31 @@ export const invokeGlMaterialHooks = (
   }
 };
 
+/** @hime5 effect-three.renderer.webgl2-quad.surroundings */
+interface GlSurroundings {
+  readonly environment: EnvironmentUniforms;
+  readonly areaTable: PackedLights["areaTable"];
+}
+
+/** @hime5 effect-three.renderer.webgl2-quad.no-surroundings */
+export const NO_SURROUNDINGS: GlSurroundings = {
+  environment: NO_ENVIRONMENT,
+  areaTable: Option.none(),
+};
+
 export const bindGlProgramUserResources = (
   ctx: GlPassHelperContext,
   entry: GlMaterialProgramEntry,
-  environment: EnvironmentUniforms,
+  { environment, areaTable }: GlSurroundings,
 ): void => {
   bindGlEnvironment(ctx.gl, entry.program, {
     environment,
     resolveTexture: (raw) => ctx.tracker.resolveAnyTexture(raw),
   });
-  bindGlDfgLut(ctx.gl, entry.program, (texture) => ctx.tracker.getTexture(texture));
+  bindGlTables(ctx.gl, entry.program, {
+    areaTable,
+    resolveTexture: (texture) => ctx.tracker.getTexture(texture),
+  });
   bindGlUserUniforms(ctx.gl, entry.program, entry.userUniforms);
   bindGlUserTextures(ctx.gl, entry.program, {
     textures: entry.userTextures,
@@ -281,7 +296,7 @@ const drawFsQuadPass = (
     material: spec.material,
     dims: spec.dest.dims,
   });
-  bindGlProgramUserResources(ctx, spec.progEntry, NO_ENVIRONMENT);
+  bindGlProgramUserResources(ctx, spec.progEntry, NO_SURROUNDINGS);
   ctx.gl.bindVertexArray(spec.fsVao);
   ctx.gl.drawArrays(ctx.gl.TRIANGLES, ZERO, THREE);
   ctx.gl.bindVertexArray(GL_NULL);

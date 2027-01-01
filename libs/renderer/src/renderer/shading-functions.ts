@@ -224,16 +224,19 @@ const bentLookup = (lookup: RadianceLookup, alpha: SurfaceNode): SurfaceNode =>
 const hypotenuse = (side: SurfaceNode, width2: SurfaceNode): SurfaceNode =>
   side.mul(side).add(width2).sqrt();
 
-export const hemiRadiance = (lookup: RadianceLookup): SurfaceNode => {
+export const hemiRadiance = (
+  lookup: RadianceLookup,
+  { up, sky, ground }: Readonly<Record<"up" | "sky" | "ground", SurfaceNode>>,
+): SurfaceNode => {
   const alpha = local(lookup.rough.mul(lookup.rough));
   const lobe = local(alpha.mul(TWO).div(alpha.add(ONE)));
-  const dotRl = local(bentLookup(lookup, alpha).dot(surfaceInput("hemiDir")));
+  const dotRl = local(bentLookup(lookup, alpha).dot(up));
   const halfWidth = local(tslVec2(tslDFdx(dotRl), tslDFdy(dotRl)).length().mul(HALF));
   const width2 = local(lobe.mul(lobe).mul(dotRl.mul(dotRl).oneMinus()));
   const upper = hypotenuse(local(dotRl.add(halfWidth)), width2);
   const lower = hypotenuse(local(dotRl.sub(halfWidth)), width2);
   const weight = tslSaturate(dotRl.div(upper.add(lower).max(TINY.edge)).add(HALF));
-  const blended = tslMix(surfaceInput("hemiGround"), surfaceInput("hemiSky"), weight);
+  const blended = tslMix(ground, sky, weight);
   return local(blended.mul(INV_PI));
 };
 

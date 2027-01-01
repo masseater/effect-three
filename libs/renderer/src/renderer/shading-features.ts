@@ -119,13 +119,22 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
   );
 };
 
-export const wgslShadingBindingLines = (material: MaterialDescriptor): readonly string[] => {
+export const wgslShadingBindingLines = (
+  material: MaterialDescriptor,
+  hasAreaLights: boolean,
+): readonly string[] => {
   const lines: string[] = [];
   if (usesDfgLut(material)) {
     lines.push(
       "@group(0) @binding(7) var uDfgLut: texture_2d<f32>;",
       "@group(0) @binding(8) var uDfgLut_sampler: sampler;",
     );
+    if (hasAreaLights) {
+      lines.push(
+        "@group(0) @binding(11) var uAreaTable: texture_2d<f32>;",
+        "@group(0) @binding(12) var uAreaTable_sampler: sampler;",
+      );
+    }
   }
   if (environmentFeatures(material).samplesEnvironment) {
     lines.push(

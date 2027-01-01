@@ -1,4 +1,5 @@
 import { BYTE_MAX, FOUR, ONE, QUARTER, SIX, TWO, ZERO } from "@effect-three/core/numbers";
+import { toHalfFloat } from "@effect-three/shading/textures";
 import { Array as EffArray, Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
@@ -146,13 +147,23 @@ const formatChannels = (format: TextureFormat): number => {
   return FOUR;
 };
 
+const packHalfTexels = (raw: TextureDataArray, format: TextureFormat): TextureDataArray => {
+  if (raw instanceof Float32Array && (format === "rgba16float" || format === "rg16float")) {
+    return Uint16Array.from(raw, toHalfFloat);
+  }
+  return raw;
+};
+
 const resolveRawPayload = (
   raw: TextureDataArray,
   format: TextureFormat,
   width: number,
 ): Readonly<{ view: Uint8Array | Float32Array | Uint16Array; bytesPerRow: number }> => {
   if (isFloatTextureFormat(format) || format === "rg8unorm" || format === "r8unorm") {
-    return { view: raw, bytesPerRow: width * bytesPerPixelForFormat(format) };
+    return {
+      view: packHalfTexels(raw, format),
+      bytesPerRow: width * bytesPerPixelForFormat(format),
+    };
   }
   const bytes = textureDataToRgbaBytes(raw);
   return { view: bytes, bytesPerRow: width * FOUR };

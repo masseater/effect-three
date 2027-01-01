@@ -1,19 +1,24 @@
+export { areaLightTable } from "./area-table.ts";
 export {
   ambientLight,
   directionalLight,
   fog,
   fogExp2,
   hemisphereLight,
+  iesSpotLight,
   lightProbe,
   pmremConfig,
   pointLight,
+  projectorLight,
   rectAreaLight,
   shadowConfig,
   spotLight,
 } from "./descriptors.ts";
 export {
+  areaLightSides,
   computeCsmSplits,
   distanceAttenuation,
+  evaluateAreaLobe,
   evaluateFogFactor,
   evaluateLightContribution,
   evaluateLightProbeSh3,

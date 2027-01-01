@@ -18,6 +18,7 @@ export {
   dataArrayTexture,
   dataTexture,
   depthTexture,
+  fromHalfFloat,
   mipLevelCount,
   mrtRenderTarget,
   msaaRenderTarget,
@@ -26,6 +27,7 @@ export {
   storageTexture,
   texelFetch,
   texture2D,
+  toHalfFloat,
   videoTexture,
   withSamplerOptions,
 } from "@effect-three/shading/textures";

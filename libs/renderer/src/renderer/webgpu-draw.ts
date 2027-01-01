@@ -30,6 +30,7 @@ import type {
 } from "./scene-types.ts";
 import { isDepthTextureFormat } from "./texture-formats.ts";
 import {
+  areaTableEntries,
   dfgLutEntries,
   environmentEntries,
   measureScreen,
@@ -277,6 +278,27 @@ export const invokeDrawHooks = (
   }
 };
 
+const lookupEntries = (
+  { tracker }: GpuPassHelperHost,
+  spec: Readonly<{
+    pipe: CachedGpuPipeline;
+    environment: EnvironmentUniforms;
+    lights: PackedLights;
+  }>,
+): readonly WebGpuBindEntry[] => {
+  const entries: WebGpuBindEntry[] = [];
+  if (spec.pipe.hasDfgBinding) {
+    entries.push(...dfgLutEntries(tracker));
+  }
+  if (spec.pipe.hasEnvironmentBinding) {
+    entries.push(...environmentEntries(tracker, spec.environment));
+  }
+  if (spec.pipe.hasAreaBinding) {
+    entries.push(...areaTableEntries(tracker, spec.lights));
+  }
+  return entries;
+};
+
 export const buildGroup0Entries = (
   host: GpuPassHelperHost,
   spec: Readonly<{
@@ -287,6 +309,7 @@ export const buildGroup0Entries = (
     albedoTex: WebGpuTextureLike;
     albedoSampler: object;
     environment: EnvironmentUniforms;
+    lights: PackedLights;
   }>,
 ): readonly WebGpuBindEntry[] => {
   const entries: WebGpuBindEntry[] = [];
@@ -301,13 +324,8 @@ export const buildGroup0Entries = (
       resource: { kind: "texture-view", view: spec.albedoTex.createView({ dimension: "2d" }) },
     },
     { binding: FOUR, resource: { kind: "sampler", sampler: spec.albedoSampler } },
+    ...lookupEntries(host, spec),
   );
-  if (spec.pipe.hasDfgBinding) {
-    entries.push(...dfgLutEntries(host.tracker));
-  }
-  if (spec.pipe.hasEnvironmentBinding) {
-    entries.push(...environmentEntries(host.tracker, spec.environment));
-  }
   return entries;
 };
 
@@ -371,6 +389,7 @@ export const bindMainDrawGroups = (
       albedoTex: albedo.texture,
       albedoSampler: albedo.sampler,
       environment: spec.draw.environment,
+      lights: spec.draw.lights,
     });
     const bg0 = host.device.createBindGroup({
       layout: spec.pipe.pipeline.getBindGroupLayout(ZERO),

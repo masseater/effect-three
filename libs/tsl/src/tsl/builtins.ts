@@ -199,6 +199,13 @@ export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> => {
   return expr;
 };
 
+export const tslLightTargetPosition = (light: unknown): TslExpr<"vec3"> => {
+  const key = resolveLightKey(light);
+  const expr = stageBuiltin("vec3", "lightTargetPosition", key);
+  registerLightBuiltin(expr.ast, "lightTargetPosition", { key, light });
+  return expr;
+};
+
 export const tslLightShadowMatrix = (light: unknown): TslExpr<"mat4"> => {
   const key = resolveLightKey(light);
   const expr = stageBuiltin("mat4", "lightShadowMatrix", key);

@@ -1,5 +1,5 @@
 import { ONE } from "@effect-three/core/numbers";
-import { Number as EffNumber, Option, Predicate } from "effect";
+import { Option, Predicate } from "effect";
 
 import type {
   CoordinateSystemKind,
@@ -16,16 +16,14 @@ import { analyzeMaterialTsl } from "./material-tsl-analyzer.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-analyzer.ts";
 import type { UserTextureBinding, UserUniformBinding } from "./material-tsl-hooks.ts";
 import { buildMaterialFragmentWgsl, buildMaterialVertexWgsl } from "./material-wgsl-builder.ts";
-import { MAX_SCENE_LIGHTS } from "./scene-utils.ts";
-
-/** @hime5 effect-three.renderer.material-shaders.max-lights */
-export const MAX_MATERIAL_LIGHTS = MAX_SCENE_LIGHTS;
+import { lightLayoutFor } from "./scene-utils.ts";
+import type { LightLayout } from "./scene-utils.ts";
 
 /** @hime5 effect-three.renderer.material-shaders.spec */
 export interface MaterialShaderSpec {
   readonly material: MaterialInput;
   readonly toneMapping?: ToneMappingKind;
-  readonly maxLights?: number;
+  readonly lightLayout?: LightLayout;
   readonly vertexLayout?: VertexLayoutSchema;
   readonly mrtAttachmentCount?: number;
   readonly sceneFogNode?: TslHookInput;
@@ -79,10 +77,6 @@ const buildFragContext = (
 export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMaterialShaders => {
   const material = normalizeMaterialInput(spec.material);
   const toneMapping = spec.toneMapping ?? "none";
-  const maxLights = EffNumber.clamp(Math.trunc(spec.maxLights ?? MAX_MATERIAL_LIGHTS), {
-    minimum: ONE,
-    maximum: MAX_MATERIAL_LIGHTS,
-  });
   const coord = spec.coordinateSystem ?? "webgpu";
   const resources = analyzeMaterialTsl(material, spec, resolveExtraAttrs(spec.vertexLayout));
   const hasMrtNormal =
@@ -98,7 +92,7 @@ export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMateri
   const fragCtx = buildFragContext(spec, {
     material,
     toneMapping,
-    maxLights,
+    lightLayout: spec.lightLayout ?? lightLayoutFor(),
     hasMrtNormal,
     coord,
     resources,

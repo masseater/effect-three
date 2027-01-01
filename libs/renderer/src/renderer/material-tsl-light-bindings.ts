@@ -12,6 +12,7 @@ import { computeLightShadowMatrix } from "./shadow-camera.ts";
 export interface CustomLightNodeSpec {
   readonly slot: number;
   readonly node: TslHookInput;
+  readonly isTint?: boolean;
 }
 
 /** @hime5 effect-three.renderer.material-light-bindings.ident-char-re */
@@ -43,11 +44,17 @@ const readNumProp = (obj: Readonly<Record<string, unknown>>, key: string): numbe
   return ZERO;
 };
 
-const readLightPositionVec = (light: unknown): readonly [number, number, number] => {
-  if (!Predicate.isObject(light) || !Predicate.isObject(light["position"])) {
+/** @hime5 effect-three.renderer.material-light-bindings.places */
+const LIGHT_PLACES = { lightPosition: "position", lightTargetPosition: "target" } as const;
+
+const readLightPlace = (
+  light: unknown,
+  name: (typeof LIGHT_PLACES)[keyof typeof LIGHT_PLACES],
+): readonly [number, number, number] => {
+  if (!Predicate.isObject(light) || !Predicate.isObject(light[name])) {
     return [ZERO, ZERO, ZERO];
   }
-  const pos = light["position"];
+  const pos = light[name];
   const xVal = readNumProp(pos, "x");
   const yVal = readNumProp(pos, "y");
   if (Predicate.isNumber(pos["zz"])) {
@@ -68,7 +75,7 @@ const readLightShadowMat = (light: unknown): readonly number[] => {
 
 export const resolveKeyedLightUniform = (
   spec: Readonly<{
-    builtinName: "lightPosition" | "lightShadowMatrix";
+    builtinName: "lightPosition" | "lightTargetPosition" | "lightShadowMatrix";
     targetName: string;
     ast: object;
   }>,
@@ -83,16 +90,17 @@ export const resolveKeyedLightUniform = (
       return Option.getOrUndefined(Option.none());
     },
   });
-  if (spec.builtinName === "lightPosition") {
+  if (spec.builtinName === "lightShadowMatrix") {
     return {
       name: spec.targetName,
-      type: "vec3",
-      readValue: (): unknown => readLightPositionVec(lightObj),
+      type: "mat4",
+      readValue: (): unknown => readLightShadowMat(lightObj),
     };
   }
+  const place = LIGHT_PLACES[spec.builtinName];
   return {
     name: spec.targetName,
-    type: "mat4",
-    readValue: (): unknown => readLightShadowMat(lightObj),
+    type: "vec3",
+    readValue: (): unknown => readLightPlace(lightObj, place),
   };
 };

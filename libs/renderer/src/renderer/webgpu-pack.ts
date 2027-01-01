@@ -57,6 +57,7 @@ export {
   generateGpuBlitMipmaps,
   resolveUserTextureTarget,
 } from "./webgpu-mip-blit.ts";
+export { packSceneLights } from "./scene-lights.ts";
 
 /** @hime5 effect-three.renderer.webgpu-pack.map-mode-read */
 export const GPU_MAP_MODE_READ = 1;
@@ -85,8 +86,7 @@ export const GPU_VERTEX_STRIDE_BYTES = 32;
 const PACK = {
   rowAlign: 256,
   drawFloats: 108,
-  matFloats: 144,
-  lightFloats: 128,
+  matFloats: 136,
   off20: 20,
   off24: 24,
   off28: 28,
@@ -95,16 +95,12 @@ const PACK = {
   off40: 40,
   off44: 44,
   off48: 48,
-  off56: 56,
   off64: 64,
-  off72: 72,
   off80: 80,
-  off88: 88,
   off96: 96,
   off100: 100,
   off104: 104,
-  off108: 108,
-  off124: 124,
+  off116: 116,
 } as const;
 
 /** @hime5 effect-three.renderer.webgpu-pack.mat-uniform-spec */
@@ -275,38 +271,27 @@ export const packMapUniforms = (material: MaterialDescriptor): Float32Array =>
   ]);
 
 const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {
-  out.set(
-    [lights.ambient[ZERO], lights.ambient[ONE], lights.ambient[TWO], lights.lightCount],
-    PACK.off20,
-  );
-  out.set(
-    [lights.hemiSky[ZERO], lights.hemiSky[ONE], lights.hemiSky[TWO], lights.hasHemi],
-    PACK.off24,
-  );
-  out.set(
-    [lights.hemiGround[ZERO], lights.hemiGround[ONE], lights.hemiGround[TWO], ZERO],
-    PACK.off28,
-  );
-  out.set([lights.hemiDir[ZERO], lights.hemiDir[ONE], lights.hemiDir[TWO], ZERO], PACK.off32);
+  out.set(lights.ambient, PACK.off20);
+  out.set(lights.counts, PACK.off24);
 };
 
 const packSurfaceExtras = (
   out: Float32Array,
   { material, environment = NO_ENVIRONMENT }: MaterialUniformPackSpec,
 ): void => {
-  out.set(packLayerUniforms(material), PACK.off88);
-  out.set(environment.params, PACK.off104);
-  out.set(environment.rotation, PACK.off108);
-  out.set(packMapUniforms(material), PACK.off124);
+  out.set(packLayerUniforms(material), PACK.off80);
+  out.set(environment.params, PACK.off96);
+  out.set(environment.rotation, PACK.off100);
+  out.set(packMapUniforms(material), PACK.off116);
 };
 
 const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): void => {
   const safeW = Math.max(ONE, spec.width ?? ONE);
   const safeH = Math.max(ONE, spec.height ?? ONE);
-  out.set([safeW, safeH, ONE / safeW, ONE / safeH], PACK.off36);
-  out.set(spec.camera.viewMatrix, PACK.off40);
-  out.set(computeGpuProj(spec.camera), PACK.off56);
-  out.set(spec.camera.worldMatrix, PACK.off72);
+  out.set([safeW, safeH, ONE / safeW, ONE / safeH], PACK.off28);
+  out.set(spec.camera.viewMatrix, PACK.off32);
+  out.set(computeGpuProj(spec.camera), PACK.off48);
+  out.set(spec.camera.worldMatrix, PACK.off64);
   packSurfaceExtras(out, spec);
 };
 
@@ -335,11 +320,11 @@ export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Arra
 };
 
 export const packLightUniforms = (lights: PackedLights): Float32Array => {
-  const out = new Float32Array(PACK.lightFloats);
-  out.set(lights.posType, ZERO);
-  out.set(lights.colorInt, PACK.off32);
-  out.set(lights.dirDecay, PACK.off64);
-  out.set(lights.spotParams, PACK.off96);
+  const fields = [lights.posType, lights.colorInt, lights.dirDecay, lights.spotParams];
+  const out = new Float32Array(fields.length * lights.posType.length);
+  for (const [index, field] of fields.entries()) {
+    out.set(field, index * lights.posType.length);
+  }
   return out;
 };
 
@@ -417,21 +402,38 @@ export const environmentEntries = (
   ];
 };
 
-export const dfgLutEntries = (
-  tracker: Readonly<{
-    getTexture: (texture: ReturnType<typeof dfgLutTexture>) => WebGpuTextureLike;
-    getSampler: (texture: ReturnType<typeof dfgLutTexture>) => object;
-  }>,
+/** @hime5 effect-three.renderer.webgpu-pack.table-tracker */
+interface TableTracker {
+  readonly getTexture: (texture: TextureDescriptor) => WebGpuTextureLike;
+  readonly getSampler: (texture: TextureDescriptor) => object;
+}
+
+const tableEntries = (
+  tracker: TableTracker,
+  table: TextureDescriptor,
+  binding: number,
 ): readonly WebGpuBindEntry[] => [
   {
-    binding: SEVEN,
+    binding,
     resource: {
       kind: "texture-view",
-      view: tracker.getTexture(dfgLutTexture()).createView({ dimension: "2d" }),
+      view: tracker.getTexture(table).createView({ dimension: "2d" }),
     },
   },
   {
-    binding: EIGHT,
-    resource: { kind: "sampler", sampler: tracker.getSampler(dfgLutTexture()) },
+    binding: binding + ONE,
+    resource: { kind: "sampler", sampler: tracker.getSampler(table) },
   },
 ];
+
+export const dfgLutEntries = (tracker: TableTracker): readonly WebGpuBindEntry[] =>
+  tableEntries(tracker, dfgLutTexture(), SEVEN);
+
+export const areaTableEntries = (
+  tracker: TableTracker,
+  { areaTable }: PackedLights,
+): readonly WebGpuBindEntry[] =>
+  Option.match(areaTable, {
+    onNone: () => [],
+    onSome: (table) => tableEntries(tracker, table, TEN + ONE),
+  });

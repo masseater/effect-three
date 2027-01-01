@@ -213,7 +213,9 @@ class TslMaterialAnalyzer {
       return;
     }
     if (
-      (ast.name === "lightPosition" || ast.name === "lightShadowMatrix") &&
+      (ast.name === "lightPosition" ||
+        ast.name === "lightTargetPosition" ||
+        ast.name === "lightShadowMatrix") &&
       Predicate.isNotUndefined(ast.key) &&
       ast.key !== ""
     ) {

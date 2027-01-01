@@ -18,7 +18,7 @@ import {
   tslVec4,
   varRefNode,
 } from "@effect-three/tsl/tsl";
-import { Option } from "effect";
+import { Array as EffArray, Option, pipe } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";
 
@@ -38,7 +38,7 @@ export { blendSurroundings } from "./shading-environment.ts";
 export interface ShadingBodySpec {
   readonly material: MaterialDescriptor;
   readonly features: ShadingFeatures;
-  readonly maxLights: number;
+  readonly hasAreaLights: boolean;
   readonly customLights: readonly CustomLightNodeSpec[];
   readonly lightShadows: readonly CustomLightNodeSpec[];
 }
@@ -87,12 +87,70 @@ const surfaceValues = (material: MaterialDescriptor): SurfaceValues => ({
   emissive: surfaceValue(material, "emissive").toVar("emissiveCol"),
 });
 
+const lightField = (field: string, name: string, index: SurfaceNode): SurfaceNode =>
+  tslExpr(
+    indexNode("vec4", varRefNode("vec4", `uLights.${field}`), {
+      type: "int",
+      ast: index.ast,
+    }),
+  ).toVar(name);
+
+/** @hime5 effect-three.renderer.shading-surface.sky */
+interface SkyLight {
+  readonly up: SurfaceNode;
+  readonly sky: SurfaceNode;
+  readonly ground: SurfaceNode;
+}
+
+/** @hime5 effect-three.renderer.shading-surface.area */
+export interface AreaLight {
+  readonly color: SurfaceNode;
+  readonly corners: readonly [SurfaceNode, SurfaceNode, SurfaceNode, SurfaceNode];
+}
+
+const eachInGroup = (
+  start: SurfaceNode,
+  count: SurfaceNode,
+  visit: (index: SurfaceNode) => void,
+): void => {
+  tslLoop({ start, end: tslInt(start.add(count)), name: "idx" }, ({ index }) => {
+    visit(index);
+  });
+};
+
+export const eachSky = (visit: (light: SkyLight) => void): void => {
+  const start = tslInt(surfaceInput("directCount").add(surfaceInput("areaCount")));
+  eachInGroup(start, surfaceInput("skyCount"), (index) => {
+    visit({
+      up: lightField("lightPosType", "skyUp", index).xyz,
+      sky: lightField("lightColorInt", "skyColor", index).xyz,
+      ground: lightField("lightDirDecay", "groundColor", index).xyz,
+    });
+  });
+};
+
+export const eachArea = (visit: (light: AreaLight) => void): void => {
+  eachInGroup(surfaceInput("directCount"), surfaceInput("areaCount"), (index) => {
+    const center = lightField("lightPosType", "areaCenter", index).xyz;
+    const across = lightField("lightDirDecay", "areaAcross", index).xyz;
+    const along = lightField("lightSpotParams", "areaAlong", index).xyz;
+    visit({
+      color: lightField("lightColorInt", "areaColor", index).xyz,
+      corners: [
+        center.add(across).sub(along),
+        center.sub(across).sub(along),
+        center.sub(across).add(along),
+        center.add(across).add(along),
+      ],
+    });
+  });
+};
+
 const gatherIrradiance = ({ features, material }: ShadingBodySpec): SurfaceNode => {
   const norm = shadedNormal();
   const irradiance = surfaceInput("ambient").toVar("irradiance");
-  tslIf(surfaceInput("hasHemi").greaterThan(HALF), () => {
-    const weight = norm.dot(surfaceInput("hemiDir")).mul(HALF).add(HALF);
-    irradiance.addAssign(tslMix(surfaceInput("hemiGround"), surfaceInput("hemiSky"), weight));
+  eachSky(({ up, ground, sky }) => {
+    irradiance.addAssign(tslMix(ground, sky, norm.dot(up).mul(HALF).add(HALF)));
   });
   const baked = lightMapValue(material);
   if (Option.isSome(baked)) {
@@ -124,14 +182,6 @@ export interface ShadedLight {
   readonly color: SurfaceNode;
 }
 
-const lightField = (field: string, name: string, index: SurfaceNode): SurfaceNode =>
-  tslExpr(
-    indexNode("vec4", varRefNode("vec4", `uLights.${field}`), {
-      type: "int",
-      ast: index.ast,
-    }),
-  ).toVar(name);
-
 const readLight = (index: SurfaceNode): LightRecord => ({
   posType: lightField("lightPosType", "posType", index),
   colorInt: lightField("lightColorInt", "colorInt", index),
@@ -144,28 +194,52 @@ const scaleBySlot = (
   index: SurfaceNode,
   nodes: Readonly<{
     entries: readonly CustomLightNodeSpec[];
-    bound: (value: SurfaceNode) => SurfaceNode;
+    read: (hook: CustomLightNodeSpec["node"]) => SurfaceNode;
   }>,
 ): void => {
   for (const entry of nodes.entries) {
     const slot = tslExpr(intNode(entry.slot));
     tslIf(index.equal(slot), () => {
-      target.mulAssign(nodes.bound(inlineHook(entry.node, "float")));
+      target.mulAssign(nodes.read(entry.node));
     });
   }
+};
+
+const lightStrength = (
+  { customLights }: ShadingBodySpec,
+  record: ReturnType<typeof readLight>,
+  { index, path }: Readonly<{ index: SurfaceNode; path: ReturnType<typeof lightPath> }>,
+): ReturnType<typeof lightAttenuation> => {
+  const atten = lightAttenuation(record, path);
+  const tints = pipe(
+    customLights,
+    EffArray.filter(({ isTint }) => isTint === true),
+  );
+  const strengths = pipe(
+    customLights,
+    EffArray.filter(({ isTint }) => isTint !== true),
+  );
+  scaleBySlot(atten, index, {
+    entries: strengths,
+    read: (hook) => tslMax(ZERO, inlineHook(hook, "float")),
+  });
+  scaleBySlot(record.colorInt, index, {
+    entries: tints,
+    read: (hook) => tslVec4(inlineHook(hook, "vec3"), ONE),
+  });
+  return atten;
 };
 
 const shadeLight = (spec: ShadingBodySpec, index: SurfaceNode): ShadedLight => {
   const record = readLight(index);
   const path = lightPath(record.posType);
   const dotNl = saturatedDot(shadedNormal(), path.direction).toVar("nDotL");
-  const atten = lightAttenuation(record, path);
-  scaleBySlot(atten, index, {
-    entries: spec.customLights,
-    bound: (value) => tslMax(ZERO, value),
-  });
+  const atten = lightStrength(spec, record, { index, path });
   const shadow = tslFloat(ONE).toVar("lightShadow");
-  scaleBySlot(shadow, index, { entries: spec.lightShadows, bound: (value) => value });
+  scaleBySlot(shadow, index, {
+    entries: spec.lightShadows,
+    read: (hook) => inlineHook(hook, "float"),
+  });
   const color = record.colorInt.xyz.mul(atten.mul(shadow)).toVar("lightColor");
   return { record, direction: path.direction, dotNl, atten, shadow, color };
 };
@@ -174,8 +248,7 @@ export const eachLight = (
   spec: ShadingBodySpec,
   contribute: (light: ShadedLight) => void,
 ): void => {
-  const count = tslInt(surfaceInput("lightCount").min(tslInt(spec.maxLights)));
-  tslLoop({ end: count, name: "idx" }, ({ index }) => {
+  tslLoop({ end: surfaceInput("directCount"), name: "idx" }, ({ index }) => {
     contribute(shadeLight(spec, index));
   });
 };

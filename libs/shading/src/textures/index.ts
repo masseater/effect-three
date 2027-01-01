@@ -26,6 +26,7 @@ export {
   createDepthTexture,
   createStorageTexture,
 } from "./handle-base.ts";
+export { decodeHalfWords, fromHalfFloat, toHalfFloat } from "./half-float.ts";
 export {
   createCheckerTexture,
   cubeFaceIndex,

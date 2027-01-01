@@ -35,6 +35,7 @@ export {
   tslLightPosition,
   tslLightShadow,
   tslLightShadowMatrix,
+  tslLightTargetPosition,
   tslLuminance,
   tslModelViewProjection,
   tslNormalGeometry,
@@ -353,6 +354,12 @@ export {
   tslFog,
   tslRangeFogFactor,
 } from "./fog.ts";
+export {
+  tslLightProjectionUv,
+  tslLightTargetDirection,
+  tslLightViewPosition,
+} from "./light-places.ts";
+export { tslLtcEvaluate, tslLtcEvaluateVolume, tslLtcUv } from "./ltc.ts";
 export {
   tslAcesFilmicToneMapping,
   tslAgxToneMapping,
