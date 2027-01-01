@@ -5,6 +5,7 @@ import {
   FIVE,
   FOUR,
   FOURTEEN,
+  HALF,
   NINE,
   ONE,
   SEVEN,
@@ -241,6 +242,9 @@ export interface DrawRangeSlice {
   readonly instanceCount: number;
 }
 
+/** @hime5 effect-three.renderer.scene-collect.sprite-center */
+export const SPRITE_CENTER = { x: HALF, y: HALF } as const;
+
 /** @hime5 effect-three.renderer.scene-collect.draw-item */
 export interface SceneDrawItem {
   readonly geometry: BufferGeometry;
@@ -254,6 +258,8 @@ export interface SceneDrawItem {
   readonly instanceMatrices?: Float32Array;
   readonly multiRanges?: readonly DrawRangeSlice[];
   readonly topology: DrawPrimitiveTopology;
+  readonly objectKind: string;
+  readonly center?: Readonly<{ x: number; y: number }>;
   readonly renderOrder: number;
   readonly groupOrder?: number;
   readonly castShadow: boolean;
@@ -295,6 +301,7 @@ export interface MutableNodeProbe {
   readonly material?: unknown;
   readonly children?: unknown;
   readonly count?: unknown;
+  readonly center?: unknown;
   readonly instanceMatrix?: unknown;
   readonly ranges?: unknown;
   readonly isGroup?: unknown;
@@ -373,20 +380,6 @@ export const packMat4ListToFloat32 = (mats: readonly Mat4[]): Float32Array => {
     }
   }
   return out;
-};
-
-export const resolveTopology = (
-  kind: string,
-  material: MaterialDescriptor,
-): DrawPrimitiveTopology => {
-  if (
-    kind === "line-segments" ||
-    material.kind === "line-basic" ||
-    material.kind === "line-dashed"
-  ) {
-    return "line-list";
-  }
-  return "triangle-list";
 };
 
 export const multiplyInstanceMatrix = (world: Mat4, instSlice: Float32Array, idx: number): Mat4 =>

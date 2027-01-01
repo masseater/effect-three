@@ -1,7 +1,14 @@
 export { createInstancedMeshHandle } from "./mutable-instanced-mesh.ts";
 export { createLayers } from "./mutable-layers.ts";
 export { createLod } from "./mutable-lod.ts";
-export { createLineSegments, createMesh } from "./mutable-mesh.ts";
+export {
+  createLine,
+  createLineLoop,
+  createLineSegments,
+  createPoints,
+  createSprite,
+} from "./mutable-drawables.ts";
+export { createMesh } from "./mutable-mesh.ts";
 export { createMultiDrawMesh } from "./mutable-multi-draw.ts";
 export {
   createBone,
@@ -25,11 +32,16 @@ export {
   instancedMeshNode,
   layerMaskOf,
   layerTest,
+  lineLoopNode,
+  lineNode,
+  lineSegmentsNode,
   meshNode,
   object3D,
+  pointsNode,
   sceneNode,
   skeletonFromBones,
   skinnedMeshNode,
+  spriteNode,
   traverseScene,
   updateWorldMatrices,
 } from "./nodes.ts";

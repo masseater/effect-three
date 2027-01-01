@@ -69,6 +69,7 @@ export interface GpuShadowPipelineRequest {
   readonly material: MaterialDescriptor;
   readonly layout: VertexLayoutSchema;
   readonly depthFormat: WebGpuTextureFormat;
+  readonly topology: DrawPrimitiveTopology;
   readonly hasInstanceMatrix?: boolean;
 }
 
@@ -113,7 +114,7 @@ const gpuCullMode = (
   side: MaterialDescriptor["side"],
   topology: DrawPrimitiveTopology,
 ): WebGpuCullMode => {
-  if (topology === "line-list" || side === "double") {
+  if (topology !== "triangle-list" || side === "double") {
     return "none";
   }
   if (side === "back") {
@@ -183,6 +184,9 @@ const resolvePipelineGeomState = (
   };
 };
 
+const isFilled = ({ fullscreenQuad, topology }: GpuPipelineDescInput): boolean =>
+  fullscreenQuad !== true && topology === "triangle-list";
+
 const attachOptionalDepthFields = (
   base: WebGpuRenderPipelineSpec,
   spec: GpuPipelineDescInput,
@@ -191,7 +195,7 @@ const attachOptionalDepthFields = (
   if (Predicate.isNotUndefined(spec.depthFormat)) {
     out = { ...out, depthFormat: spec.depthFormat };
   }
-  if (spec.fullscreenQuad !== true && spec.material.polygonOffset) {
+  if (isFilled(spec) && spec.material.polygonOffset) {
     return {
       ...out,
       depthBias: Math.trunc(spec.material.polygonOffsetUnits),
@@ -265,7 +269,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
 };
 
 export const shadowPipelineCacheKey = (req: GpuShadowPipelineRequest): string =>
-  `shadow:${req.depthFormat}:${req.material.side}:${req.layout.key}:${String(req.hasInstanceMatrix === true)}:${computeMaterialHooksKey(req.material)}`;
+  `shadow:${req.topology}:${req.depthFormat}:${req.material.side}:${req.layout.key}:${String(req.hasInstanceMatrix === true)}:${computeMaterialHooksKey(req.material)}`;
 
 const attachOptionalShaderHooks = (
   initial: MaterialShaderSpec,
@@ -426,7 +430,8 @@ export const compileShadowGpuPipeline = (
     fragModule: device.createShaderModule({ code: compiled.shadowFragmentWgsl }),
     vertexBuffers: buildMeshVertexBuffers(req.layout, hasInst),
     targets: [],
-    cullMode: gpuCullMode(req.material.side, "triangle-list"),
+    topology: req.topology,
+    cullMode: gpuCullMode(req.material.side, req.topology),
     depthWriteEnabled: true,
     depthCompare: "less-equal",
     depthFormat: req.depthFormat,

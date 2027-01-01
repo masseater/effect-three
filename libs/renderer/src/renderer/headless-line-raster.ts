@@ -114,18 +114,26 @@ export const writeShadedFragment = (
   }
 };
 
+/** @hime5 effect-three.renderer.headless-line.walks */
+const LINE_WALKS = {
+  "line-list": { step: TWO, reach: ONE },
+  "line-strip": { step: ONE, reach: ONE },
+  "point-list": { step: ONE, reach: ZERO },
+} as const;
+
 export const rasterizeLineRange = (
-  range: Readonly<{ start: number; end: number }>,
+  range: Readonly<{ start: number; end: number; topology: keyof typeof LINE_WALKS }>,
   spec: Readonly<{
     projectAt: (indexPos: number) => Option.Option<HeadlessLinePoint>;
     material: MaterialDescriptor;
     target: HeadlessLineTarget;
   }>,
 ): number => {
+  const { step, reach } = LINE_WALKS[range.topology];
   let lines = ZERO;
-  for (let idx = range.start; idx + ONE < range.end; idx += TWO) {
+  for (let idx = range.start; idx + reach < range.end; idx += step) {
     const p0 = spec.projectAt(idx);
-    const p1 = spec.projectAt(idx + ONE);
+    const p1 = spec.projectAt(idx + reach);
     if (Option.isSome(p0) && Option.isSome(p1)) {
       rasterizeLineSegment([p0.value, p1.value], spec.material, spec.target);
       lines += ONE;

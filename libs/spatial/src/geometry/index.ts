@@ -17,6 +17,7 @@ export {
   translateGeometry,
 } from "./attributes.ts";
 export { dodecahedronGeometry } from "./dodecahedron.ts";
+export { computeLineDistances } from "./line-distances.ts";
 export {
   bufferAttribute,
   bufferGeometry,
@@ -38,6 +39,7 @@ export {
   planeGeometry,
   ringGeometry,
   sphereGeometry,
+  spriteGeometry,
 } from "./primitives.ts";
 export { capsuleGeometry, coneGeometry, cylinderGeometry, torusGeometry } from "./solids.ts";
 export {

@@ -1,4 +1,4 @@
-import { ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
 import { layerTest } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
@@ -13,12 +13,8 @@ import type {
   MutableObject3D,
 } from "#/types.ts";
 
-import {
-  float32ToMat4,
-  followsCasterRule,
-  isNodeProbe,
-  resolveTopology,
-} from "./scene-collect-helpers.ts";
+import { isMarkKind, resolveTopology } from "./draw-shapes.ts";
+import { float32ToMat4, followsCasterRule, isNodeProbe } from "./scene-collect-helpers.ts";
 import type {
   DrawRangeSlice,
   MutableNodeProbe,
@@ -27,6 +23,7 @@ import type {
 } from "./scene-collect-helpers.ts";
 import { normalizeMaterialInput } from "./targets.ts";
 
+export { resolveTopology, shapeDraw } from "./draw-shapes.ts";
 export {
   followsCasterRule,
   isMutableSceneGraph,
@@ -34,7 +31,6 @@ export {
   normalizeCameraInput,
   packMat4ListToFloat32,
   readSceneFogNode,
-  resolveTopology,
 } from "./scene-collect-helpers.ts";
 export type {
   CasterRule,
@@ -184,11 +180,11 @@ export const readDrawRangeFromGeom = (
   return { start: ZERO, count: ZERO, hasRange: false };
 };
 
-const readInstanceCountFromGeom = (geometry: BufferGeometry): number => {
+const readInstanceCount = (geometry: BufferGeometry, { count }: MutableNodeProbe): number => {
   if (Predicate.isNotUndefined(geometry.instanceCount) && Number.isFinite(geometry.instanceCount)) {
     return Math.max(ZERO, Math.trunc(geometry.instanceCount));
   }
-  return ONE;
+  return Math.max(ZERO, Math.trunc(asNumberOr(count, ONE)));
 };
 
 const isBeforeRenderFn = (
@@ -264,6 +260,7 @@ const buildMultiDrawItem = (
       instanceCount: ONE,
       multiRanges: slices,
       topology: resolveTopology("batched-mesh", spec.material),
+      objectKind: "batched-mesh",
       renderOrder: asNumberOr(node.renderOrder, ZERO),
       castShadow: node.castShadow === true,
       receiveShadow: node.receiveShadow === true,
@@ -278,6 +275,13 @@ const readInstanceMatrixSlice = (node: MutableNodeProbe, count: number): Float32
     return instanceMatrix["array"].subarray(ZERO, count * SIXTEEN);
   }
   return new Float32Array(count * SIXTEEN);
+};
+
+const readCenter = ({ center }: MutableNodeProbe): Pick<SceneDrawItem, "center"> => {
+  if (!Predicate.isObject(center)) {
+    return {};
+  }
+  return { center: { x: asNumberOr(center["x"], HALF), y: asNumberOr(center["y"], HALF) } };
 };
 
 const buildSingleMutableDraw = (
@@ -295,7 +299,9 @@ const buildSingleMutableDraw = (
     return [];
   }
   const range = readDrawRangeFromGeom(spec.geom);
+  const objectKind = asStringOr(node.kind, spec.defaultKind);
   const base: SceneDrawItem = {
+    ...readCenter(node),
     geometry: spec.geom,
     geometryKey: spec.cacheKey,
     material: spec.material,
@@ -304,7 +310,8 @@ const buildSingleMutableDraw = (
     indexCount: range.count,
     hasExplicitRange: range.hasRange,
     instanceCount: spec.instanceCount,
-    topology: resolveTopology(asStringOr(node.kind, spec.defaultKind), spec.material),
+    topology: resolveTopology(objectKind, spec.material),
+    objectKind,
     renderOrder: asNumberOr(node.renderOrder, ZERO),
     castShadow: node.castShadow === true,
     receiveShadow: node.receiveShadow === true,
@@ -335,7 +342,7 @@ const dispatchMutableMeshKind = (
   }
   return buildSingleMutableDraw(node, {
     ...spec,
-    instanceCount: readInstanceCountFromGeom(spec.geom),
+    instanceCount: readInstanceCount(spec.geom, node),
     defaultKind: "mesh",
   });
 };
@@ -392,7 +399,7 @@ const buildMutableMeshDraw = (
 
 const isDrawableMutableNode = (node: MutableNodeProbe): boolean =>
   node.isMesh === true ||
-  node.isLineSegments === true ||
+  isMarkKind(node.kind) ||
   node.isInstancedMesh === true ||
   node.isMultiDrawMesh === true;
 

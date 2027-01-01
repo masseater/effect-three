@@ -8,16 +8,23 @@ import { renderAll } from "./scenes.ts";
 import type { FramePair, PixelBackend } from "./scenes.ts";
 
 /** @hime5 effect-three.test.pixel-match.limits */
-const LIMITS = { largest: 1, litPixels: 2000, timeoutMs: 60_000, batchSize: 40 } as const;
+const LIMITS = { largest: 1, leastLit: 2000, timeoutMs: 60_000, batchSize: 40 } as const;
 
 /** @hime5 effect-three.test.pixel-match.backends */
 const BACKENDS: readonly PixelBackend[] = ["webgl2", "webgpu"];
 
-const findMismatches = (frames: ReadonlyMap<string, FramePair>): readonly string[] => {
+/** @hime5 effect-three.test.pixel-match.blank */
+const BLANK: FramePair = { upstream: [], port: [] };
+
+const findMismatches = (
+  frames: ReadonlyMap<string, FramePair>,
+  surfaces: typeof ALL_CASES,
+): readonly string[] => {
   const mismatches: string[] = [];
-  for (const [name, pair] of frames) {
+  for (const { name, leastLit = LIMITS.leastLit } of surfaces) {
+    const pair = frames.get(name) ?? BLANK;
     const { largest, litPixels } = comparePixels(pair.upstream, pair.port);
-    if (largest > LIMITS.largest || litPixels < LIMITS.litPixels) {
+    if (largest > LIMITS.largest || litPixels < leastLit) {
       mismatches.push(`${name}: largest ${String(largest)}, lit ${String(litPixels)}`);
     }
   }
@@ -49,7 +56,7 @@ describe("materials and lights draw the pixels that three draws", () => {
           Effect.tap((frames) =>
             Effect.sync(() => {
               expect(frames.size).toBe(surfaces.length);
-              expect(findMismatches(frames)).toStrictEqual([]);
+              expect(findMismatches(frames, surfaces)).toStrictEqual([]);
             }),
           ),
           Effect.asVoid,

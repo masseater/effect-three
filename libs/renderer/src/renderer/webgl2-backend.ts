@@ -71,6 +71,7 @@ import {
   applyMrtAttachmentBlendModes,
   bindGlLightUniforms,
   bindGlMaterialUniforms,
+  measureScreen,
   computeGlViewProj,
 } from "./webgl2-state.ts";
 
@@ -196,7 +197,8 @@ const bindAndIssueGlItem = (
       input: spec.frame.input,
       materialId: item.material.id,
     }),
-    resolution: [spec.frame.size.width, spec.frame.size.height],
+    screen: measureScreen(ctx.state, spec.frame.size),
+    center: item.center,
   });
   bindGlLightUniforms(ctx.gl, spec.progEntry.program, spec.frame.lights);
   const environment = resolveEnvironment(item.material, {

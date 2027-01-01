@@ -40,6 +40,8 @@ import type { ShadingEnv } from "./headless-shading.ts";
 import { multiplyInstanceMatrix } from "./scene-collect.ts";
 import type { ExtractedGeometry, SceneDrawItem } from "./scene-utils.ts";
 
+export { faceCamera } from "./headless-sprite.ts";
+
 /** @hime5 effect-three.renderer.headless-raster.min-w */
 const MIN_CLIP_W = 1e-5;
 
@@ -333,9 +335,9 @@ const rasterizeSingleRange = (
   spec: Readonly<{ xform: ProjectTransform; draw: TriangleDrawMeta; target: RasterTarget }>,
 ): number => {
   const end = range.start + range.count;
-  if (range.topology === "line-list") {
+  if (range.topology !== "triangle-list") {
     return rasterizeLineRange(
-      { start: range.start, end },
+      { start: range.start, end, topology: range.topology },
       {
         projectAt: (indexPos) => projectVertAt(geom, indexPos, spec.xform),
         material: spec.draw.material,

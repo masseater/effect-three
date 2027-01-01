@@ -311,6 +311,16 @@ export const toNativeExtent3D = (
   };
 };
 
+const primitiveOf = ({
+  topology = "triangle-list",
+  cullMode,
+}: WebGpuRenderPipelineSpec): GPUPrimitiveState => {
+  if (topology === "line-strip") {
+    return { topology, cullMode, stripIndexFormat: "uint32" };
+  }
+  return { topology, cullMode };
+};
+
 export const buildNativeRenderPipelineDesc = (
   spec: WebGpuRenderPipelineSpec,
   vertMod: GPUShaderModule,
@@ -324,7 +334,7 @@ export const buildNativeRenderPipelineDesc = (
       buffers: toNativeVertexBuffers(spec.vertexBuffers),
     },
     fragment: { module: fragMod, entryPoint: "main", targets: [...spec.targets] },
-    primitive: { topology: spec.topology ?? "triangle-list", cullMode: spec.cullMode },
+    primitive: primitiveOf(spec),
   };
   if (spec.hasDepth === false) {
     return base;

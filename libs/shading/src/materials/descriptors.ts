@@ -21,6 +21,8 @@ import type { LayerNodeHooks } from "./layer-hooks.ts";
 import type { LightingModel } from "./lighting-model.ts";
 import { mapDefaults, mapLevelDefaults } from "./maps.ts";
 import type { MaterialMapLevels, MaterialMaps } from "./maps.ts";
+import { markDefaults } from "./marks.ts";
+import type { MaterialMarks } from "./marks.ts";
 import { reflectionDefaults } from "./reflection.ts";
 import type { MaterialReflection } from "./reflection.ts";
 
@@ -54,7 +56,8 @@ export interface NodeMaterialHooks extends LayerNodeHooks {
 }
 
 /** @hime5 effect-three.materials.descriptors.material */
-export interface MaterialDescriptor extends MaterialMaps, MaterialMapLevels, MaterialReflection {
+export interface MaterialDescriptor
+  extends MaterialMaps, MaterialMapLevels, MaterialReflection, MaterialMarks {
   readonly id: string;
   readonly kind: MaterialKind;
   readonly color: RgbColor;
@@ -352,6 +355,7 @@ export const makeMaterial = (
   ...mapDefaults(options),
   ...mapLevelDefaults(options),
   ...reflectionDefaults(options),
+  ...markDefaults(options),
 });
 
 export const basicMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
@@ -379,7 +383,7 @@ export const shadowMaterial = (options: Partial<MaterialDescriptor> = {}): Mater
   makeMaterial("shadow", { transparent: true, color: BLACK, ...options });
 
 export const spriteMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
-  makeMaterial("sprite", options);
+  makeMaterial("sprite", { transparent: true, ...options });
 
 export const pointsMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
   makeMaterial("points", options);

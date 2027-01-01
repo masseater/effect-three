@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   frustumIntersectsSphere,
   mat4Compose,
@@ -10,6 +10,7 @@ import {
 } from "@effect-three/math/math";
 import type { Option } from "effect";
 
+import { spriteGeometry } from "#/geometry/index.ts";
 import type {
   Box3,
   BufferGeometry,
@@ -87,11 +88,15 @@ export interface Skeleton {
 
 /** @hime5 effect-three.scene.nodes.mesh-node */
 export interface MeshNode extends SceneNode {
-  readonly kind: "mesh" | "instanced-mesh" | "skinned-mesh";
+  readonly kind: Exclude<
+    SceneNodeKind,
+    "object" | "scene" | "group" | "batched-mesh" | "bone" | "lod" | "light" | "line2"
+  >;
   readonly geometry: BufferGeometry;
   readonly materialId: string;
   readonly instanceMatrices?: readonly Mat4[];
   readonly skeleton?: Skeleton;
+  readonly center?: Readonly<{ x: number; y: number }>;
 }
 
 /** @hime5 effect-three.scene.nodes.scene-options */
@@ -162,6 +167,38 @@ export const meshNode = (
   geometry: options.geometry,
   materialId: options.materialId,
 });
+
+/** @hime5 effect-three.scene.nodes.drawn-options */
+interface DrawnNodeOptions extends SceneNodeOptions {
+  readonly geometry: BufferGeometry;
+  readonly materialId: string;
+}
+
+const drawnNode = (kind: MeshNode["kind"], options: DrawnNodeOptions): MeshNode => ({
+  ...makeBase(kind, options),
+  kind,
+  geometry: options.geometry,
+  materialId: options.materialId,
+});
+
+export const lineNode = (options: DrawnNodeOptions): MeshNode => drawnNode("line", options);
+
+export const lineSegmentsNode = (options: DrawnNodeOptions): MeshNode =>
+  drawnNode("line-segments", options);
+
+export const lineLoopNode = (options: DrawnNodeOptions): MeshNode =>
+  drawnNode("line-loop", options);
+
+export const pointsNode = (options: DrawnNodeOptions): MeshNode => drawnNode("points", options);
+
+export const spriteNode = (
+  options: Omit<DrawnNodeOptions, "geometry"> &
+    Readonly<{ center?: MeshNode["center"]; count?: number }>,
+): MeshNode => {
+  const geometry = { ...spriteGeometry(), instanceCount: options.count ?? ONE };
+  const node = drawnNode("sprite", { ...options, geometry });
+  return { ...node, center: options.center ?? { x: HALF, y: HALF } };
+};
 
 export const instancedMeshNode = (
   options: SceneNodeOptions &

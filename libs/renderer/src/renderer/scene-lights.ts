@@ -147,12 +147,16 @@ export const resolveDrawIndexRangeCount = (item: SceneDrawItem, totalIndices: nu
   return totalIndices;
 };
 
-export const resolvePrimitiveDivisor = (topology: SceneDrawItem["topology"]): number => {
-  if (topology === "line-list") {
-    return TWO;
-  }
-  return THREE;
-};
+/** @hime5 effect-three.renderer.scene-lights.primitive-counts */
+const PRIMITIVE_COUNTS = {
+  "triangle-list": (count) => Math.floor(count / THREE),
+  "line-list": (count) => Math.floor(count / TWO),
+  "line-strip": (count) => Math.max(ZERO, count - ONE),
+  "point-list": (count) => count,
+} as const satisfies Record<SceneDrawItem["topology"], (count: number) => number>;
+
+export const countPrimitives = (topology: SceneDrawItem["topology"], count: number): number =>
+  PRIMITIVE_COUNTS[topology](count);
 
 export const resolveTextureLabel = (texture: TextureInput): string =>
   normalizeTextureInput(texture).id;

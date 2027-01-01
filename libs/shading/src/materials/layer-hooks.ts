@@ -26,6 +26,13 @@ export interface LayerNodeHooks {
   readonly attenuationColorNode: Option.Option<TslHookInput>;
   readonly dispersionNode: Option.Option<TslHookInput>;
   readonly envNode: Option.Option<TslHookInput>;
+  readonly rotationNode: Option.Option<TslHookInput>;
+  readonly scaleNode: Option.Option<TslHookInput>;
+  readonly sizeNode: Option.Option<TslHookInput>;
+  readonly offsetNode: Option.Option<TslHookInput>;
+  readonly dashScaleNode: Option.Option<TslHookInput>;
+  readonly dashSizeNode: Option.Option<TslHookInput>;
+  readonly gapSizeNode: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.materials.layer-hooks.slots */
@@ -75,6 +82,13 @@ export const pickLayerSlots = (
   attenuationColorNode: pickSlot(options.attenuationColorNode, hooks.attenuationColorNode),
   dispersionNode: pickSlot(options.dispersionNode, hooks.dispersionNode),
   envNode: pickSlot(options.envNode, hooks.envNode),
+  rotationNode: pickSlot(options.rotationNode, hooks.rotationNode),
+  scaleNode: pickSlot(options.scaleNode, hooks.scaleNode),
+  sizeNode: pickSlot(options.sizeNode, hooks.sizeNode),
+  offsetNode: pickSlot(options.offsetNode, hooks.offsetNode),
+  dashScaleNode: pickSlot(options.dashScaleNode, hooks.dashScaleNode),
+  dashSizeNode: pickSlot(options.dashSizeNode, hooks.dashSizeNode),
+  gapSizeNode: pickSlot(options.gapSizeNode, hooks.gapSizeNode),
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
@@ -100,4 +114,11 @@ export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): Lay
   attenuationColorNode: Option.fromUndefinedOr(slots.attenuationColorNode),
   dispersionNode: Option.fromUndefinedOr(slots.dispersionNode),
   envNode: Option.fromUndefinedOr(slots.envNode),
+  rotationNode: Option.fromUndefinedOr(slots.rotationNode),
+  scaleNode: Option.fromUndefinedOr(slots.scaleNode),
+  sizeNode: Option.fromUndefinedOr(slots.sizeNode),
+  offsetNode: Option.fromUndefinedOr(slots.offsetNode),
+  dashScaleNode: Option.fromUndefinedOr(slots.dashScaleNode),
+  dashSizeNode: Option.fromUndefinedOr(slots.dashSizeNode),
+  gapSizeNode: Option.fromUndefinedOr(slots.gapSizeNode),
 });

@@ -6,6 +6,7 @@ import type { Fiber } from "effect";
 import { countEnabledPasses } from "#/postprocessing/index.ts";
 import type {
   BackendKind,
+  CameraState,
   LightDescriptor,
   LightInput,
   MaterialInput,
@@ -43,7 +44,7 @@ import type {
   RendererRuntimeState,
   ShadowPassEntry,
 } from "./backend-shared.ts";
-import { rasterizeDrawItem } from "./headless-raster.ts";
+import { faceCamera, rasterizeDrawItem } from "./headless-raster.ts";
 import type { HeadlessShadowMap, ShadingEnv } from "./headless-shading.ts";
 import {
   HeadlessSurfacePool,
@@ -263,6 +264,15 @@ const rasterizeOneHeadlessDraw = (
   return tris;
 };
 
+const collectFacingDraws = (
+  state: RendererRuntimeState,
+  input: SceneRenderInput,
+  camera: CameraState,
+): ReturnType<typeof collectSceneDrawItems> => {
+  const linearOutput = Option.isSome(state.getActiveRenderTarget());
+  return EffArray.map(faceCamera(camera))(collectSceneDrawItems(input, { linearOutput }));
+};
+
 const rasterizeHeadlessDraws = (
   buffers: HeadlessBuffers,
   spec: Readonly<{
@@ -274,9 +284,7 @@ const rasterizeHeadlessDraws = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const camera = normalizeCameraInput(spec.input.camera, spec.input.cameraLayers).state;
   const viewProj = mat4Multiply(camera.projectionMatrix, camera.viewMatrix);
-  const draws = collectSceneDrawItems(spec.input, {
-    linearOutput: Option.isSome(spec.state.getActiveRenderTarget()),
-  });
+  const draws = collectFacingDraws(spec.state, spec.input, camera);
   const target = {
     width: buffers.width,
     height: buffers.height,

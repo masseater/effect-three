@@ -3,7 +3,12 @@ import { vec3, vec3Normalize } from "@effect-three/math/math";
 
 import type { AxisKey, BufferGeometry, GeometryGroup } from "#/types.ts";
 
-import { buildIndexed, collectAttrStrips, emitGridTriangles } from "./mesh-helpers.ts";
+import {
+  buildIndexed,
+  buildIndexedGeometry,
+  collectAttrStrips,
+  emitGridTriangles,
+} from "./mesh-helpers.ts";
 import type { MeshBuffers, VertexStrip } from "./mesh-helpers.ts";
 
 /** @hime5 effect-three.geometry.primitives.default-circle-segments */
@@ -364,3 +369,10 @@ export const ringGeometry = (
     indices: emitGridTriangles(TWO, segT),
   });
 };
+
+export const spriteGeometry = (): BufferGeometry =>
+  buildIndexedGeometry({
+    positions: [-HALF, -HALF, ZERO, HALF, -HALF, ZERO, HALF, HALF, ZERO, -HALF, HALF, ZERO],
+    uvs: [ZERO, ZERO, ONE, ZERO, ONE, ONE, ZERO, ONE],
+    indices: [ZERO, ONE, TWO, ZERO, TWO, THREE],
+  });

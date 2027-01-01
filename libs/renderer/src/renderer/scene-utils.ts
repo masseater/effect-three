@@ -2,6 +2,7 @@ import {
   EIGHT,
   FIVE,
   FOUR,
+  HALF,
   NINE,
   ONE,
   SIX,
@@ -43,6 +44,7 @@ import {
   packMat4ListToFloat32,
   readDrawRangeFromGeom,
   resolveTopology,
+  shapeDraw,
   withGroupOrder,
 } from "./scene-collect.ts";
 import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
@@ -52,6 +54,7 @@ import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 export { NO_ENVIRONMENT, resolveEnvironment } from "./environment.ts";
 export type { EnvironmentUniforms } from "./environment.ts";
 export type { SceneDrawItem } from "./scene-collect.ts";
+export { SPRITE_CENTER } from "./scene-collect-helpers.ts";
 export { MAX_SCENE_LIGHTS } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
 
@@ -89,13 +92,10 @@ type VisitContext = Readonly<{
   groupOrder: number;
 }>;
 
-const isMeshNode = (node: SceneNode): node is MeshNode =>
-  node.kind === "mesh" ||
-  node.kind === "instanced-mesh" ||
-  node.kind === "skinned-mesh" ||
-  node.kind === "line-segments";
-
 const isBatchedNode = (node: SceneNode): node is BatchedMeshNode => node.kind === "batched-mesh";
+
+const isMeshNode = (node: SceneNode): node is MeshNode =>
+  "geometry" in node && !isBatchedNode(node);
 
 const buildInstancedNodeItem = (
   node: MeshNode,
@@ -117,6 +117,7 @@ const buildInstancedNodeItem = (
       instanceCount: mats.length,
       instanceMatrices: packMat4ListToFloat32(mats),
       topology: resolveTopology(node.kind, material),
+      objectKind: node.kind,
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
       receiveShadow: node.receiveShadow,
@@ -143,7 +144,9 @@ const meshDrawItems = (node: MeshNode, material: MaterialDescriptor): readonly S
       indexCount: range.count,
       hasExplicitRange: range.hasRange,
       instanceCount: instCount,
+      center: node.center ?? { x: HALF, y: HALF },
       topology: resolveTopology(node.kind, material),
+      objectKind: node.kind,
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
       receiveShadow: node.receiveShadow,
@@ -221,6 +224,7 @@ const batchedDrawItems = (
       instanceCount: ONE,
       multiRanges: slices,
       topology: resolveTopology(node.kind, material),
+      objectKind: node.kind,
       renderOrder: node.renderOrder,
       castShadow: node.castShadow,
       receiveShadow: node.receiveShadow,
@@ -313,7 +317,10 @@ export const collectSceneDrawItems = (
   options: CollectDrawsOptions = {},
 ): readonly SceneDrawItem[] => {
   const { state } = normalizeCameraInput(input.camera);
-  const ordered = sortDrawItems(collectUnsortedDraws(input, options), state);
+  const ordered = sortDrawItems(
+    EffArray.map(shapeDraw)(collectUnsortedDraws(input, options)),
+    state,
+  );
   if (Predicate.isNotUndefined(options.casters)) {
     return ordered;
   }

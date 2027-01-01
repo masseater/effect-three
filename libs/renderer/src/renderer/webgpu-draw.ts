@@ -12,7 +12,7 @@ import type {
 import {
   resolveAlbedoTexture,
   resolveDrawIndexRangeCount,
-  resolvePrimitiveDivisor,
+  countPrimitives,
 } from "./backend-shared.ts";
 import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
 import type { EnvironmentUniforms } from "./environment.ts";
@@ -32,6 +32,7 @@ import { isDepthTextureFormat } from "./texture-formats.ts";
 import {
   dfgLutEntries,
   environmentEntries,
+  measureScreen,
   packSurfaceDraw,
   packMaterialUniforms,
   resolveUserTextureTarget,
@@ -80,16 +81,16 @@ type GeomBuffersRef = ReturnType<WebGpuResourceTracker["getGeometryBuffers"]>;
 const emitMultiGpuSlices = (
   pass: WebGpuRenderPassLike,
   item: SceneDrawItem,
-  spec: Readonly<{ div: number; totalIndices: number }>,
+  totalIndices: number,
 ): number => {
   let prims = ZERO;
   for (const slice of item.multiRanges ?? []) {
-    const cnt = EffNumber.clamp(spec.totalIndices - slice.start, {
+    const cnt = EffNumber.clamp(totalIndices - slice.start, {
       minimum: ZERO,
       maximum: slice.count,
     });
     pass.drawIndexed(cnt, slice.instanceCount, slice.start, ZERO, ZERO);
-    prims += Math.floor(cnt / spec.div) * slice.instanceCount;
+    prims += countPrimitives(item.topology, cnt) * slice.instanceCount;
   }
   return prims;
 };
@@ -99,13 +100,12 @@ export const emitGpuIndexedOrMultiDraw = (
   item: SceneDrawItem,
   totalIndices: number,
 ): number => {
-  const div = resolvePrimitiveDivisor(item.topology);
   if (Predicate.isNotUndefined(item.multiRanges) && item.multiRanges.length > ZERO) {
-    return emitMultiGpuSlices(pass, item, { div, totalIndices });
+    return emitMultiGpuSlices(pass, item, totalIndices);
   }
   const count = resolveDrawIndexRangeCount(item, totalIndices);
   pass.drawIndexed(count, item.instanceCount, item.indexStart, ZERO, ZERO);
-  return Math.floor(count / div) * item.instanceCount;
+  return countPrimitives(item.topology, count) * item.instanceCount;
 };
 
 export const applyGpuViewportIfSet = (
@@ -358,7 +358,7 @@ export const bindMainDrawGroups = (
   const albedo = resolveAlbedoTex(host, spec.draw.input, spec.draw.item.material.id);
   const drawBuf = host.tracker.writeUniform(
     `draw:${String(spec.draw.slot)}`,
-    packSurfaceDraw(spec.draw),
+    packSurfaceDraw({ ...spec.draw, screen: measureScreen(host.state, spec.draw.size) }),
   );
   const matBuf = packMainMatBuf(host, spec.draw, albedo.hasAlbedoMap);
   pass.setPipeline(spec.pipe.pipeline);

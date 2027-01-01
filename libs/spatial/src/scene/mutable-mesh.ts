@@ -1,3 +1,4 @@
+import { ONE } from "@effect-three/core/numbers";
 import { Predicate } from "effect";
 
 import { createBufferGeometryHandle } from "#/geometry/index.ts";
@@ -6,6 +7,7 @@ import type {
   MutableBufferGeometry,
   MutableObject3D,
   SceneNodeBaseOptions,
+  SceneNodeKind,
 } from "#/types.ts";
 
 import { MutableObject3DBase } from "./mutable-object.ts";
@@ -14,6 +16,7 @@ import { MutableObject3DBase } from "./mutable-object.ts";
 export interface MutableMesh extends MutableObject3D {
   geometry: MutableBufferGeometry;
   material: unknown;
+  count: number;
 }
 
 export const resolveSceneGeometry = (input?: BufferGeometryInput): MutableBufferGeometry => {
@@ -26,13 +29,14 @@ export const resolveSceneGeometry = (input?: BufferGeometryInput): MutableBuffer
   return createBufferGeometryHandle(input);
 };
 
-class MutableMeshImpl extends MutableObject3DBase implements MutableMesh {
+export class MutableMeshImpl extends MutableObject3DBase implements MutableMesh {
   public geometry: MutableBufferGeometry;
   public material: unknown;
+  public count = ONE;
 
   public constructor(
     spec: Readonly<{
-      kind: "mesh" | "line-segments";
+      kind: SceneNodeKind;
       geometry?: BufferGeometryInput;
       material: unknown;
       options: SceneNodeBaseOptions;
@@ -49,9 +53,3 @@ export const createMesh = (
   material: unknown = "",
   options: SceneNodeBaseOptions = {},
 ): MutableMesh => new MutableMeshImpl({ kind: "mesh", geometry, material, options });
-
-export const createLineSegments = (
-  geometry: BufferGeometryInput = {},
-  material: unknown = "",
-  options: SceneNodeBaseOptions = {},
-): MutableMesh => new MutableMeshImpl({ kind: "line-segments", geometry, material, options });
