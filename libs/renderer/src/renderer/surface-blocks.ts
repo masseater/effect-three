@@ -76,7 +76,7 @@ export const surfaceFragment = (
     corpus,
     lines: withStageInputs("fragment", dialect, [
       ...geometry,
-      ...declareAliases("fragment", dialect, corpus),
+      ...declareAliases({ stage: "fragment", material: ctx.material }, dialect, corpus),
       ...normal,
       ...synced,
       ...shade,

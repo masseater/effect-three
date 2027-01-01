@@ -26,7 +26,7 @@ import type {
   UserUniformBinding,
   VaryingSourceKind,
 } from "./material-tsl-hooks.ts";
-import { hashSetupFogHook, hasShaderIdent } from "./material-tsl-light-bindings.ts";
+import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 import { displacementNode, layerHookSlots, surfaceMapNodes } from "./surface-maps.ts";
 import { normalizeMaterialInput } from "./targets.ts";
@@ -73,6 +73,12 @@ const hashSetupClosure = (
   return `${gpuOut}~${glOut}`;
 };
 
+const hashFog = (material: MaterialDescriptor, sceneFogNode?: TslHookInput): string => {
+  const gpuOut = hookKeyFragment(resolveFogHookOption(material, sceneFogNode, "webgpu"));
+  const glOut = hookKeyFragment(resolveFogHookOption(material, sceneFogNode, "webgl2"));
+  return `${gpuOut}~${glOut}`;
+};
+
 const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => [
   material.hooks.positionNode,
   material.hooks.vertexNode,
@@ -112,7 +118,7 @@ export const computeMaterialHooksKey = (
   parts.push(
     hashSetupClosure(mat.hooks.setupPosition, "vertex"),
     hashSetupClosure(mat.hooks.setupPositionView, "vertex"),
-    hashSetupFogHook(mat.hooks.setupFog, hookKeyFragment, sceneFogNode),
+    hashFog(mat, sceneFogNode),
   );
   return EffArray.join(parts, "|");
 };

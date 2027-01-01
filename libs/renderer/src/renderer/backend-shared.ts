@@ -26,6 +26,7 @@ export type { HeadlessCpuBuffers } from "./canvas-targets.ts";
 export { createRendererRuntimeState, currentTimestampMs } from "./renderer-runtime-state.ts";
 export type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 export { normalizeCameraInput } from "./scene-collect.ts";
+export { readSceneFog } from "./scene-fog.ts";
 export {
   packSceneLights,
   resolveClearRgbaTuple,

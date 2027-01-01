@@ -282,7 +282,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
+  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

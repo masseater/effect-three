@@ -12,7 +12,7 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { lineDistance, placedView, placesOwnView } from "./billboard.ts";
+import { lineDistance, ownViewVaryings } from "./billboard.ts";
 import { isTransmissive } from "./material-blend.ts";
 import { environmentSource } from "./material-environment.ts";
 import { isTslHookValue } from "./material-tsl-hooks.ts";
@@ -91,9 +91,7 @@ const placementNodes = (material: MaterialDescriptor): readonly Option.Option<Ts
     const turned = rotateByModel(tslVec3(ONE));
     nodes.push(Option.some(turned));
   }
-  if (placesOwnView(material)) {
-    nodes.push(Option.some(placedView()));
-  }
+  nodes.push(...EffArray.map(Option.some<SurfaceNode>)(ownViewVaryings(material)));
   if (material.kind === "line-dashed") {
     nodes.push(Option.some(lineDistance(material)));
   }

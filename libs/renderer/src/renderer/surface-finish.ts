@@ -1,4 +1,4 @@
-import { HALF, ONE } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { tslVec4 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
@@ -32,22 +32,40 @@ const replaceOutput = (value: SurfaceNode, name: string): void => {
   outAlpha().assign(whole.ww);
 };
 
+const publishOutput = (): void => {
+  namedNode("vec4", "tsl_output").assign(tslVec4(litColor(), outAlpha()));
+};
+
 const applyFog = (ctx: FragCompileContext): void => {
   const fog = resolveFogHookOption(ctx.material, ctx.sceneFogNode, ctx.coord);
   if (Option.isSome(fog)) {
-    tslVec4(litColor(), outAlpha()).toVar("tsl_output");
-    litColor().assign(inlineHook(fog.value, "vec3"));
+    publishOutput();
+    replaceOutput(shapeNode(inlineColorHook(fog.value), "vec4"), "fogged");
   }
 };
 
-export const overrideBlock = (ctx: FragCompileContext): void => {
-  const { hooks } = ctx.material;
-  if (Option.isSome(hooks.outputNode)) {
-    replaceOutput(inlineColorHook(hooks.outputNode.value), "outOverride");
+const multiplyByAlpha = (ctx: FragCompileContext): void => {
+  if (ctx.material.premultipliedAlpha) {
+    litColor().mulAssign(outAlpha());
   }
+};
+
+const isReplaced = ({ material }: FragCompileContext): boolean =>
+  Option.exists(material.hooks.fragmentNode, (hook) => !isRawHook(hook));
+
+export const overrideBlock = (ctx: FragCompileContext): void => {
+  const { fragmentNode, outputNode } = ctx.material.hooks;
+  if (Option.isSome(fragmentNode) && isReplaced(ctx)) {
+    replaceOutput(inlineColorHook(fragmentNode.value), "tsl_frag_hook");
+  } else {
+    litColor().assign(litColor().max(ZERO));
+  }
+  tslVec4(litColor(), outAlpha()).toVar("tsl_output");
   applyFog(ctx);
-  if (Option.isSome(hooks.fragmentNode) && !isRawHook(hooks.fragmentNode.value)) {
-    replaceOutput(inlineColorHook(hooks.fragmentNode.value), "tsl_frag_hook");
+  multiplyByAlpha(ctx);
+  if (Option.isSome(outputNode) && !isReplaced(ctx)) {
+    publishOutput();
+    replaceOutput(inlineColorHook(outputNode.value), "outOverride");
   }
 };
 
@@ -66,9 +84,6 @@ export const finishBlock = (ctx: FragCompileContext): void => {
   let color = litColor();
   if (material.toneMapped) {
     color = toneMappedNode(ctx.toneMapping, color, surfaceInput("exposure"));
-  }
-  if (material.premultipliedAlpha) {
-    color = color.mul(outAlpha());
   }
   tslVec4(color, outAlpha()).toVar("outColor");
   if (ctx.hasMrtNormal) {

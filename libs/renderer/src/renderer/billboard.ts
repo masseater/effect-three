@@ -17,6 +17,7 @@ import { Option } from "effect";
 
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
+import { isRawHook } from "./material-tsl-hooks.ts";
 import {
   inlineColorHook,
   inlineHook,
@@ -35,9 +36,52 @@ export const isBillboard = ({ kind }: MaterialDescriptor): boolean =>
 export const placesOwnView = (material: MaterialDescriptor): boolean =>
   isBillboard(material) || Option.isSome(material.hooks.setupPositionView);
 
-export const placedView = (): SurfaceNode => {
+const placedView = (): SurfaceNode => {
   const placed = tslVec3(namedNode("vec3", "viewPos"));
   return tslExpr(tslVarying(placed, "v_positionView"));
+};
+
+export const isClipNode = ({ hooks }: MaterialDescriptor): boolean =>
+  hooks.vertexNode.pipe(
+    Option.filter((hook) => !isRawHook(hook)),
+    Option.exists((hook) => inlineColorHook(hook).type === "vec4"),
+  );
+
+const clipSpace = (): SurfaceNode => {
+  const clip = tslVec4(namedNode("vec4", "clipPos"));
+  return tslExpr(tslVarying(clip, "v_clipSpace"));
+};
+
+const unprojected = (clip: SurfaceNode): SurfaceNode => {
+  const projection = surfaceInput("projection");
+  const near = projection.element(TWO);
+  const far = projection.element(THREE);
+  const scale = near.zz.mul(far.ww).sub(far.zz.mul(near.ww));
+  const depth = far.ww.mul(clip.zz).sub(far.zz.mul(clip.ww)).div(scale);
+  const weight = near.zz.mul(clip.ww).sub(near.ww.mul(clip.zz)).div(scale);
+  const shifted = clip.xy.sub(near.xy.mul(depth)).sub(far.xy.mul(weight));
+  const focal = tslVec2(projection.element(ZERO).x, projection.element(ONE).y);
+  return tslVec3(shifted.div(focal), depth).div(weight);
+};
+
+export const ownViewPosition = (material: MaterialDescriptor): Option.Option<SurfaceNode> => {
+  if (isClipNode(material)) {
+    return Option.some(unprojected(clipSpace()));
+  }
+  if (placesOwnView(material)) {
+    return Option.some(placedView());
+  }
+  return Option.none();
+};
+
+export const ownViewVaryings = (material: MaterialDescriptor): readonly SurfaceNode[] => {
+  if (isClipNode(material)) {
+    return [clipSpace()];
+  }
+  if (placesOwnView(material)) {
+    return [placedView()];
+  }
+  return [];
 };
 
 const isPerspective = (): SurfaceNode => vertexInput("projection").element(THREE).ww.equal(ZERO);

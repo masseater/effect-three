@@ -33,6 +33,8 @@ type PortEnvironment = NonNullable<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["environment"]
 >;
 
+type PortFog = NonNullable<Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["fog"]>;
+
 type PortScene = Pick<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
   "scene" | "materials"
@@ -59,6 +61,7 @@ export interface SurfaceCase {
     upstream: (material: Material) => readonly Object3D[];
     port: (material: PortMaterial) => PortScene;
   }>;
+  readonly fog?: Readonly<{ upstream: NonNullable<Scene["fog"]>; port: PortFog }>;
   readonly environment?: Readonly<{
     upstream: (renderer: WebGPURenderer, scene: Scene) => void;
     port: Effect.Effect<PortEnvironment, never, GpuRenderer>;
@@ -119,6 +122,9 @@ const upstreamMeshes = (surface: SurfaceCase): readonly Object3D[] => {
 const upstreamScene = (surface: SurfaceCase): Scene => {
   const scene = new Scene();
   scene.add(...upstreamMeshes(surface));
+  if (Predicate.isNotUndefined(surface.fog)) {
+    scene.fog = surface.fog.upstream;
+  }
   for (const light of surface.lights) {
     scene.add(light.upstream());
   }
@@ -227,6 +233,13 @@ const portScene = (surface: SurfaceCase): PortScene => {
   return { scene: portMeshes(surface), materials: { [surface.name]: material } };
 };
 
+const portFog = ({ fog }: SurfaceCase): Readonly<{ fog?: PortFog }> => {
+  if (Predicate.isUndefined(fog)) {
+    return {};
+  }
+  return { fog: fog.port };
+};
+
 const portSurroundings = ({
   environment,
 }: SurfaceCase): Effect.Effect<Readonly<{ environment?: PortEnvironment }>, never, GpuRenderer> => {
@@ -246,6 +259,7 @@ const renderPort = (
     const surroundings = yield* portSurroundings(surface);
     yield* renderer.renderScene({
       ...surroundings,
+      ...portFog(surface),
       ...portScene(surface),
       camera: portCamera(),
       lights: EffArray.map((light: LightPair) => light.port())(surface.lights),

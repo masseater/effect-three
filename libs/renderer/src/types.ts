@@ -3,6 +3,7 @@ import type {
   createCustomPointLight,
   createDirectionalShadowCaster,
   directionalLight,
+  fog,
 } from "@effect-three/shading/lights";
 import type {
   createLightingModel,
@@ -61,6 +62,7 @@ export type TslHookInput = Parameters<typeof normalizeTslHook>[0];
 export type LightingModel = ReturnType<typeof createLightingModel>;
 export type NodeMaterialHandle = ReturnType<typeof createNodeMaterial>;
 export type LightDescriptor = ReturnType<typeof directionalLight>;
+export type FogDescriptor = ReturnType<typeof fog>;
 export type DirectionalShadowCasterHandle = ReturnType<typeof createDirectionalShadowCaster>;
 export type CustomPointLightHandle = ReturnType<typeof createCustomPointLight>;
 export type BufferGeometry = ReturnType<typeof boxGeometry>;

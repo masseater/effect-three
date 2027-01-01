@@ -13,7 +13,7 @@ import { Array as EffArray, Option, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { billboardView, isBillboard, placesOwnView, spreadPoint } from "./billboard.ts";
+import { billboardView, isBillboard, isClipNode, placesOwnView, spreadPoint } from "./billboard.ts";
 import { isRawHook, resolveSetupHookOption } from "./material-tsl-hooks.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
 import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
@@ -116,12 +116,6 @@ const syncLocals = (written: string): void => {
 
 const nodeClip = (): SurfaceNode => namedNode("vec4", "nodeClip");
 
-const isClipNode = ({ hooks }: MaterialDescriptor): boolean =>
-  hooks.vertexNode.pipe(
-    Option.filter((hook) => !isRawHook(hook)),
-    Option.exists((hook) => inlineColorHook(hook).type === "vec4"),
-  );
-
 const nodeBlock = ({ hooks }: MaterialDescriptor): void => {
   if (Option.isNone(hooks.vertexNode) || isRawHook(hooks.vertexNode.value)) {
     return;
@@ -197,7 +191,7 @@ const openLines = (
   ...emitNodeBlock(dialect, "model", () => {
     modelBlock(source.hasInstanceMatrix);
   }),
-  ...declareAliases("vertex", dialect, corpus),
+  ...declareAliases({ stage: "vertex" }, dialect, corpus),
   ...emitNodeBlock(dialect, "open", () => {
     vertexInput("position").toVar("localPos");
     vertexInput("normal").toVar("localNorm");
