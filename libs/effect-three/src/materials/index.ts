@@ -3,6 +3,7 @@ export {
   basicMaterial,
   clearcoatLobe,
   cloneMaterial,
+  createLightingModel,
   createLineBasicNodeMaterial,
   createMeshBasicNodeMaterial,
   createMeshPhysicalNodeMaterial,

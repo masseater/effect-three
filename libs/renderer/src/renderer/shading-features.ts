@@ -13,7 +13,8 @@ export type ShadingModel =
   | "lambert"
   | "phong"
   | "toon"
-  | "physical";
+  | "physical"
+  | "custom";
 
 /** @hime5 effect-three.renderer.shading-features.features */
 export interface ShadingFeatures {
@@ -48,10 +49,17 @@ const MODEL_BY_KIND: Readonly<Record<MaterialKind, ShadingModel>> = {
   physical: "physical",
 };
 
+const shadingModelOf = (material: MaterialDescriptor): ShadingModel => {
+  if (Option.isSome(material.hooks.lightingModel)) {
+    return "custom";
+  }
+  return MODEL_BY_KIND[material.kind];
+};
+
 export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFeatures => {
   const layered = material.kind === "physical";
   return {
-    model: MODEL_BY_KIND[material.kind],
+    model: shadingModelOf(material),
     layered,
     clearcoat:
       layered && (material.clearcoat > ZERO || Option.isSome(material.hooks.clearcoatNode)),
@@ -64,7 +72,7 @@ export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFea
 };
 
 export const usesDfgLut = (material: MaterialDescriptor): boolean =>
-  MODEL_BY_KIND[material.kind] === "physical";
+  shadingModelOf(material) === "physical";
 
 export const shadingVariantKey = (material: MaterialDescriptor): string => {
   const features = resolveShadingFeatures(material);

@@ -1,3 +1,4 @@
+import type { CustomLightingLines } from "./custom-lighting.ts";
 import type { ShadingEmitter } from "./shading-dialect.ts";
 import type { ShadingFeatures, ShadingModel } from "./shading-features.ts";
 
@@ -5,7 +6,7 @@ import type { ShadingFeatures, ShadingModel } from "./shading-features.ts";
 export interface ShadingBodySpec {
   readonly features: ShadingFeatures;
   readonly maxLights: number;
-  readonly normalOverride: readonly string[];
+  readonly custom: CustomLightingLines;
   readonly overrides: readonly string[];
   readonly customLights: readonly string[];
 }
@@ -34,7 +35,6 @@ const when = (enabled: boolean, lines: readonly string[]): readonly string[] => 
 };
 
 const surfaceStateLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] => [
-  emit.mutable("vec3", "norm", "faceNormal"),
   viewDirLine(emit),
   emit.mutable("float", "rough", emit.inputs.roughness),
   emit.mutable("float", "metal", emit.inputs.metalness),
@@ -42,7 +42,6 @@ const surfaceStateLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonl
   emit.mutable("float", "coatRough", emit.inputs.clearcoatRoughness),
   emit.mutable("float", "aoFactor", "1.0"),
   emit.mutable("vec3", "emissiveCol", emit.inputs.emissive),
-  ...spec.normalOverride,
   ...spec.overrides,
   emit.mutable("vec3", "directDiffuse", `${emit.vec3}(0.0)`),
   emit.mutable("vec3", "directSpecular", `${emit.vec3}(0.0)`),
@@ -107,8 +106,13 @@ const simpleLitLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly s
   ),
 ];
 
+const customLitLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] => [
+  ...surfaceStateLines(emit, spec),
+  ...lightLoopLines(emit, spec, spec.custom.direct),
+  ...spec.custom.settle,
+];
+
 const shadowMaskLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] => [
-  emit.constant("vec3", "norm", "faceNormal"),
   emit.mutable("float", "shadowMask", "1.0"),
   ...lightLoopLines(emit, spec, ["    shadowMask = shadowMask * lightShadow;"]),
   "  outAlpha = outAlpha * (1.0 - shadowMask);",
@@ -404,9 +408,7 @@ const physicalLitLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly
   ];
 };
 
-const matcapLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] => [
-  emit.mutable("vec3", "norm", "faceNormal"),
-  ...spec.normalOverride,
+const matcapLines = (emit: ShadingEmitter): readonly string[] => [
   viewDirLine(emit),
   emit.constant("vec3", "viewDirView", rotateToView(emit, "viewDir")),
   emit.constant("vec3", "matcapX", `normalize(${emit.vec3}(viewDirView.z, 0.0, -viewDirView.x))`),
@@ -433,9 +435,7 @@ const depthLines = (emit: ShadingEmitter): readonly string[] => [
   emit.mutable("vec3", "litColor", `${emit.vec3}(depthNorm)`),
 ];
 
-const normalLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] => [
-  emit.mutable("vec3", "norm", "faceNormal"),
-  ...spec.normalOverride,
+const normalLines = (emit: ShadingEmitter): readonly string[] => [
   emit.mutable("vec3", "litColor", `${rotateToView(emit, "norm")} * 0.5 + ${emit.vec3}(0.5)`),
 ];
 
@@ -452,6 +452,7 @@ const LINES_BY_MODEL: Readonly<
   lambert: simpleLitLines,
   phong: simpleLitLines,
   toon: simpleLitLines,
+  custom: customLitLines,
 };
 
 export const emitLitBody = (emit: ShadingEmitter, spec: ShadingBodySpec): readonly string[] =>

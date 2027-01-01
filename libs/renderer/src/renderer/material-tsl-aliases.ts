@@ -8,6 +8,7 @@ import type {
   TslHookInput,
 } from "#/types.ts";
 
+import { lightingModelNodes } from "./custom-lighting.ts";
 import {
   compileHookInput,
   extractAttachedUpdates,
@@ -112,6 +113,7 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.castShadowNode,
   material.hooks.backdropNode,
   material.hooks.backdropAlphaNode,
+  ...lightingModelNodes(material),
 ];
 
 export const computeMaterialHooksKey = (

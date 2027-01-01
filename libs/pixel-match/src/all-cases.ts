@@ -1,6 +1,7 @@
 import { Array as EffArray } from "effect";
 
 import { COLOR_CASES } from "./color-cases.ts";
+import { LIGHTING_CASES } from "./lighting-cases.ts";
 import { MATH_CASES } from "./math-cases.ts";
 import { nodeSurface } from "./node-case.ts";
 import { POST_CASES } from "./post-cases.ts";
@@ -16,5 +17,6 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...EffArray.map(nodeSurface)(COLOR_CASES),
   ...SLOT_CASES,
   ...TARGET_CASES,
+  ...LIGHTING_CASES,
   ...POST_CASES,
 ];

@@ -4,6 +4,7 @@ import { Option, Predicate } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
+import { lightingModelNodes } from "./custom-lighting.ts";
 import {
   checkTextureValueIsDepth,
   childAstNodes,
@@ -414,6 +415,7 @@ const collectFragHookSlots = (
   material.hooks.maskShadowNode,
   material.hooks.castShadowNode,
   Option.fromUndefinedOr(spec.customShadowNode),
+  ...lightingModelNodes(material),
   ...collectCustomLightSlots(spec.customLightNodes),
 ];
 

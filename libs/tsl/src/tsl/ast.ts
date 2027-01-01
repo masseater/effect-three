@@ -45,6 +45,14 @@ export type TslBuiltinName =
   | "viewportLinearDepth"
   | "toneMappingExposure"
   | "shadowFactor"
+  | "diffuseColor"
+  | "ambientOcclusion"
+  | "irradiance"
+  | "lightDirection"
+  | "lightColor"
+  | "unshadowedLightColor"
+  | "lightShadow"
+  | "outgoingLight"
   | "lightPosition"
   | "lightShadowMatrix";
 

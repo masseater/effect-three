@@ -1,9 +1,17 @@
+import { Option } from "effect";
+
 import type { MaterialDescriptor } from "#/types.ts";
 
-import { emitNormalOverride, emitSurfaceOverrides } from "./material-shader-slots.ts";
+import { customLightingLines } from "./custom-lighting.ts";
+import {
+  emitBaseAndMaskOverrides,
+  emitNormalOverride,
+  emitPostLightHookLines,
+  emitSurfaceOverrides,
+} from "./material-shader-slots.ts";
 import type { FragCompileContext } from "./material-shader-slots.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
-import { emitCustomLightNodeLines } from "./material-tsl-light-bindings.ts";
+import { emitCustomLightNodeLines, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { emitLitBody } from "./shading-body.ts";
 import { shadingEmitter } from "./shading-dialect.ts";
 import { resolveShadingFeatures, usesDfgLut } from "./shading-features.ts";
@@ -11,17 +19,69 @@ import { emitShadingFunctions } from "./shading-functions.ts";
 
 export { surfaceNormalLines } from "./shading-dialect.ts";
 
-export const emitMaterialLitLines = (
-  ctx: FragCompileContext,
-  dialect: ShaderDialect,
-): readonly string[] =>
+const emitMaterialLitLines = (ctx: FragCompileContext, dialect: ShaderDialect): readonly string[] =>
   emitLitBody(shadingEmitter(dialect), {
     features: resolveShadingFeatures(ctx.material),
     maxLights: ctx.maxLights,
-    normalOverride: emitNormalOverride(ctx.material, dialect),
     overrides: emitSurfaceOverrides(ctx.material, dialect),
+    custom: customLightingLines(shadingEmitter(dialect), ctx.material),
     customLights: emitCustomLightNodeLines(ctx.customLightNodes, dialect),
   });
+
+const shadedNormalLines = (
+  material: MaterialDescriptor,
+  dialect: ShaderDialect,
+): readonly string[] => {
+  const emit = shadingEmitter(dialect);
+  return [emit.mutable("vec3", "norm", "faceNormal"), ...emitNormalOverride(material, dialect)];
+};
+
+export const boundNormalLines = (
+  material: MaterialDescriptor,
+  dialect: ShaderDialect,
+  corpus: string,
+): readonly string[] => {
+  const lines = [...shadedNormalLines(material, dialect)];
+  const emit = shadingEmitter(dialect);
+  if (Option.isNone(material.hooks.normalNode)) {
+    return lines;
+  }
+  if (hasShaderIdent(corpus, "tsl_normalWorld")) {
+    lines.push("  tsl_normalWorld = norm;");
+  }
+  if (hasShaderIdent(corpus, "tsl_normalView")) {
+    lines.push(
+      `  tsl_normalView = normalize((${emit.inputs.viewMatrix} * ${emit.vec4}(norm, 0.0)).xyz);`,
+    );
+  }
+  return lines;
+};
+
+/** @hime5 effect-three.renderer.material-lit-lines.surface */
+export interface SurfaceLines {
+  readonly normal: readonly string[];
+  readonly base: readonly string[];
+  readonly lit: readonly string[];
+  readonly post: readonly string[];
+}
+
+export const emitSurfaceLines = (
+  ctx: FragCompileContext,
+  dialect: ShaderDialect,
+): SurfaceLines => ({
+  normal: shadedNormalLines(ctx.material, dialect),
+  base: emitBaseAndMaskOverrides(ctx.material, dialect),
+  lit: emitMaterialLitLines(ctx, dialect),
+  post: emitPostLightHookLines(ctx, dialect),
+});
+
+export const diffuseColorAlias = (dialect: ShaderDialect, corpus: string): readonly string[] => {
+  const emit = shadingEmitter(dialect);
+  if (hasShaderIdent(corpus, "tsl_diffuseColor")) {
+    return [emit.constant("vec4", "tsl_diffuseColor", `${emit.vec4}(baseColor, outAlpha)`)];
+  }
+  return [];
+};
 
 export const emitMaterialShadingFunctions = (
   material: MaterialDescriptor,

@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/core/numbers";
 import { astTypeOf, emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import {
   Array as EffArray,
@@ -234,15 +234,43 @@ const assignIfDeclared = (line: string, declared: ReadonlySet<string>): string =
     Option.match({ onNone: () => line, onSome: ({ assignment }) => assignment }),
   );
 
+class LocalScopes {
+  #scopes: readonly ReadonlySet<string>[] = [new Set()];
+
+  public visible(): ReadonlySet<string> {
+    return this.#scopes[this.#scopes.length - ONE] ?? new Set();
+  }
+
+  public declare(name: string): void {
+    this.#scopes = [...EffArray.dropRight(this.#scopes, ONE), new Set([...this.visible(), name])];
+  }
+
+  public leave(line: string): void {
+    if (!EffString.startsWith(" ")(line)) {
+      this.#scopes = [new Set()];
+    } else if (EffString.startsWith("}")(EffString.trimStart(line))) {
+      this.#scopes = EffArray.dropRight(this.#scopes, ONE);
+    }
+  }
+
+  public enter(line: string): void {
+    if (EffString.endsWith("{")(line)) {
+      this.#scopes = [...this.#scopes, this.visible()];
+    }
+  }
+}
+
 export const declareLocalsOnce = (lines: readonly string[]): readonly string[] => {
-  const declared = new Set<string>();
+  const scopes = new LocalScopes();
   const out: string[] = [];
   for (const line of lines) {
-    if (!EffString.startsWith(" ")(line)) {
-      declared.clear();
+    scopes.leave(line);
+    out.push(assignIfDeclared(line, scopes.visible()));
+    const declaration = readLocalDeclaration(line);
+    if (Option.isSome(declaration)) {
+      scopes.declare(declaration.value.name);
     }
-    out.push(assignIfDeclared(line, declared));
-    Option.map(readLocalDeclaration(line), ({ name }) => declared.add(name));
+    scopes.enter(line);
   }
   return out;
 };
@@ -470,28 +498,10 @@ export const WGSL_SHADOW_HELPER: readonly string[] = [
 ];
 
 export const assembleFragCorpus = (
-  parts: Readonly<{
-    preLines: readonly string[];
-    litLines: readonly string[];
-    postLines: readonly string[];
-    retLines: readonly string[];
-    hookStmts: readonly string[];
-    hookLines: readonly string[];
-    makeShadowLines: (baseCorpus: string) => readonly string[];
-  }>,
+  blocks: readonly (readonly string[])[],
+  makeShadowLines: (baseCorpus: string) => readonly string[],
 ): Readonly<{ shadowLines: readonly string[]; corpus: string }> => {
-  const baseCorpus = EffArray.join(
-    [
-      ...parts.preLines,
-      ...parts.litLines,
-      ...parts.postLines,
-      ...parts.hookStmts,
-      ...parts.hookLines,
-      ...parts.retLines,
-    ],
-    "\n",
-  );
-  const shadowLines = parts.makeShadowLines(baseCorpus);
-  const corpus = `${baseCorpus}\n${EffArray.join(shadowLines, "\n")}`;
-  return { shadowLines, corpus };
+  const baseCorpus = EffArray.join(EffArray.flatten(blocks), "\n");
+  const shadowLines = makeShadowLines(baseCorpus);
+  return { shadowLines, corpus: `${baseCorpus}\n${EffArray.join(shadowLines, "\n")}` };
 };

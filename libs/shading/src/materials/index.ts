@@ -27,6 +27,7 @@ export {
   createMeshStandardNodeMaterial,
   createNodeMaterial,
 } from "./handles.ts";
+export { createLightingModel } from "./lighting-model.ts";
 export {
   anisotropicGgxD,
   clearcoatLobe,
