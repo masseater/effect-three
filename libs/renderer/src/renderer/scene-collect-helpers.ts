@@ -25,6 +25,7 @@ import { Number as EffNumber, Option, Predicate } from "effect";
 import { isMutableCamera, readCameraState } from "#/camera/index.ts";
 import type { createPipeline } from "#/postprocessing/index.ts";
 import type {
+  FogDescriptor,
   BlendEquationMode,
   BufferGeometry,
   CameraInput,
@@ -47,6 +48,7 @@ import type {
 } from "#/types.ts";
 
 import { isTslHookValue } from "./material-tsl-hooks.ts";
+import { fogNodeOf, readSceneFog } from "./scene-fog.ts";
 import { FIRST_EXTRA_ATTR_LOCATION } from "./vertex-layout.ts";
 import type { ExtraVertexAttribute, VertexAttributeFormat } from "./vertex-layout.ts";
 
@@ -213,6 +215,7 @@ export interface SceneRenderInput {
   readonly clearAlpha?: number;
   readonly postPipeline?: ReturnType<typeof createPipeline>;
   readonly cameraLayers?: number;
+  readonly fog?: FogDescriptor;
   readonly sceneFogNode?: TslHookInput;
   readonly shadowCasters?: readonly DirectionalShadowCasterHandle[];
 }
@@ -330,12 +333,13 @@ export const normalizeCameraInput = (
 export const isMutableSceneGraph = (scene: SceneGraphInput): scene is MutableObject3D =>
   "isObject3D" in scene && scene.isObject3D;
 
-export const readSceneFogNode = (
-  scene: SceneGraphInput,
-  explicit?: TslHookInput,
-): TslHookInput | undefined => {
-  if (Predicate.isNotUndefined(explicit)) {
-    return explicit;
+export const readSceneFogNode = ({
+  scene,
+  sceneFogNode,
+  fog,
+}: Pick<SceneRenderInput, "scene" | "sceneFogNode" | "fog">): TslHookInput | undefined => {
+  if (Predicate.isNotUndefined(sceneFogNode)) {
+    return sceneFogNode;
   }
   if ("fogNode" in scene && Option.isOption(scene.fogNode) && Option.isSome(scene.fogNode)) {
     const val: unknown = scene.fogNode.value;
@@ -343,7 +347,7 @@ export const readSceneFogNode = (
       return val;
     }
   }
-  return Option.getOrUndefined(Option.none());
+  return readSceneFog(scene, fog).pipe(Option.map(fogNodeOf), Option.getOrUndefined);
 };
 
 const readMatEntry = (el: Float32Array, fallback: Mat4, idx: number): number =>

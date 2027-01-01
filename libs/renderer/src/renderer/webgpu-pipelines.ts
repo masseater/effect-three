@@ -256,7 +256,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       req.topology,
       req.layout.key,
       serializeMrt(req.attachments),
-      computeMaterialHooksKey(material),
+      computeMaterialHooksKey(material, req.sceneFogNode),
       serializeCustomLightNodesKey(req.lightShadowNodes),
       serializeCustomLightNodesKey(req.customLightNodes),
       String(req.hasInstanceMatrix === true),

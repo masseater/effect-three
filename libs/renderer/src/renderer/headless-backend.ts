@@ -1,5 +1,5 @@
 import { FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
-import { mat4Multiply } from "@effect-three/math/math";
+import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import { Array as EffArray, Effect, Number as EffNumber, Option, Predicate } from "effect";
 import type { Fiber } from "effect";
 
@@ -17,6 +17,7 @@ import type {
 
 import {
   quadMaterialFor,
+  readSceneFog,
   clampPixelRegion,
   clearCpuBuffers,
   collectSceneDrawItems,
@@ -121,6 +122,8 @@ const EMPTY_SHADOW_ENV: ShadingEnv = {
   cameraPos: { x: ZERO, y: ZERO, zz: ZERO },
   cameraNear: ONE,
   cameraFar: ONE,
+  viewMatrix: mat4Identity(),
+  fog: Option.none(),
   lights: [],
 };
 
@@ -297,6 +300,8 @@ const rasterizeHeadlessDraws = (
       cameraPos: camera.position,
       cameraNear: camera.near,
       cameraFar: camera.far,
+      viewMatrix: camera.viewMatrix,
+      fog: readSceneFog(spec.input.scene, spec.input.fog),
       lights: normalizeLightsList(spec.input.lights),
       shadowMaps: spec.shadowMaps,
     },

@@ -7,14 +7,16 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
-import { evaluateLightContribution } from "@effect-three/shading/lights";
+import { evaluateFogFactor, evaluateLightContribution } from "@effect-three/shading/lights";
 import { sampleTexture2D } from "@effect-three/shading/textures";
 import { Array as EffArray, Number as EffNumber, Option } from "effect";
 
 import { applyToneMapping } from "#/output-color/index.ts";
 import type {
   DirectionalShadowCasterHandle,
+  FogDescriptor,
   LightDescriptor,
+  Mat4,
   MaterialDescriptor,
   RgbColor,
   TextureDescriptor,
@@ -54,6 +56,8 @@ export interface ShadingEnv {
   readonly cameraPos: Vec3;
   readonly cameraNear: number;
   readonly cameraFar: number;
+  readonly viewMatrix: Mat4;
+  readonly fog: Option.Option<FogDescriptor>;
   readonly lights: readonly LightDescriptor[];
   readonly shadowMaps?: readonly HeadlessShadowMap[];
 }
@@ -213,6 +217,19 @@ export const finalizeHeadlessRgba = (
   ];
 };
 
+const fogColor = (frag: FragmentInput, color: RgbColor, env: ShadingEnv): RgbColor => {
+  if (Option.isNone(env.fog) || !frag.material.fog) {
+    return color;
+  }
+  const { value } = env.fog;
+  const amount = evaluateFogFactor(value, -vec3ApplyMat4(frag.worldPos, env.viewMatrix).zz);
+  return {
+    red: color.red + (value.color.red - color.red) * amount,
+    green: color.green + (value.color.green - color.green) * amount,
+    blue: color.blue + (value.color.blue - color.blue) * amount,
+  };
+};
+
 export const shadeFragment = (
   frag: FragmentInput,
   env: ShadingEnv,
@@ -225,8 +242,9 @@ export const shadeFragment = (
   if (Option.isSome(util)) {
     return util;
   }
+  const fogged = fogColor(frag, resolveLinearRgb(frag, baseColor, env), env);
   return Option.some(
-    finalizeHeadlessRgba(resolveLinearRgb(frag, baseColor, env), alpha, {
+    finalizeHeadlessRgba(fogged, alpha, {
       toneMapped: frag.material.toneMapped,
       toneMapping: env.toneMapping,
       exposure: env.exposure,

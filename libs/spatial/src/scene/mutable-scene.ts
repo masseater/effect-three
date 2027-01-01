@@ -17,6 +17,7 @@ export interface SceneHandleOptions extends SceneNodeBaseOptions {
   readonly environment?: unknown;
   readonly environmentIntensity?: number;
   readonly environmentRotation?: EnvironmentRotation;
+  readonly fog?: unknown;
   readonly fogNode?: unknown;
 }
 
@@ -26,6 +27,7 @@ export interface MutableScene extends MutableObject3D {
   environment: Option.Option<unknown>;
   environmentIntensity: number;
   environmentRotation: EnvironmentRotation;
+  fog: Option.Option<unknown>;
   fogNode: Option.Option<unknown>;
 }
 
@@ -34,6 +36,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
   public environment: Option.Option<unknown>;
   public environmentIntensity: number;
   public environmentRotation: EnvironmentRotation;
+  public fog: Option.Option<unknown>;
   public fogNode: Option.Option<unknown>;
 
   public constructor(options: SceneHandleOptions = {}) {
@@ -42,6 +45,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
     this.environment = Option.fromUndefinedOr(options.environment);
     this.environmentIntensity = options.environmentIntensity ?? ONE;
     this.environmentRotation = options.environmentRotation ?? NO_TURN;
+    this.fog = Option.fromUndefinedOr(options.fog);
     this.fogNode = Option.fromUndefinedOr(options.fogNode);
   }
 }

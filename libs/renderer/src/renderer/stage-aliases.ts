@@ -7,8 +7,11 @@ import {
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
+import type { MaterialDescriptor } from "#/types.ts";
+
+import { ownViewPosition } from "./billboard.ts";
 import type { HookStage, ShaderDialect } from "./material-tsl-hooks.ts";
 import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { stageInputLines } from "./stage-inputs.ts";
@@ -61,11 +64,12 @@ const vertexAliases = (): AliasTable => {
   };
 };
 
+const isOrthographic = (): SurfaceNode => surfaceInput("projection").element(THREE).ww.equal(ONE);
+
 const viewDirection = (): SurfaceNode => {
   const offset = surfaceInput("cameraPosition").sub(surfaceInput("worldPosition"));
-  const isOrthographic = surfaceInput("projection").element(THREE).ww.equal(ONE);
   return tslSelect(
-    isOrthographic,
+    isOrthographic(),
     tslVec3(ZERO, ZERO, ONE),
     rotateBy(surfaceInput("view"), offset),
   );
@@ -97,6 +101,12 @@ const cameraAliases = (): AliasTable => ({
   tsl_screenSize: () => surfaceInput("resolution"),
   tsl_lightPosition: () => surfaceInput("firstLight"),
   tsl_viewportLinearDepth: viewportLinearDepth,
+});
+
+const ownViewAliases = (view: SurfaceNode): AliasTable => ({
+  tsl_positionView: () => view,
+  tsl_positionViewDirection: () =>
+    tslSelect(isOrthographic(), tslVec3(ZERO, ZERO, ONE), view.negate().normalize()),
 });
 
 const surfaceAliases = (): AliasTable => {
@@ -138,13 +148,27 @@ const writeAliases = (
 /** @hime5 effect-three.renderer.stage-aliases.by-stage */
 const STAGE_ALIASES = { vertex: vertexAliases, fragment: surfaceAliases };
 
+/** @hime5 effect-three.renderer.stage-aliases.scope */
+interface AliasScope {
+  readonly stage: HookStage;
+  readonly material?: MaterialDescriptor;
+}
+
+const aliasTable = ({ stage, material }: AliasScope): AliasTable => {
+  const ownView = Option.fromUndefinedOr(material).pipe(Option.flatMap(ownViewPosition));
+  return {
+    ...STAGE_ALIASES[stage](),
+    ...Option.match(ownView, { onNone: () => ({}), onSome: ownViewAliases }),
+  };
+};
+
 export const declareAliases = (
-  stage: HookStage,
+  scope: AliasScope,
   dialect: ShaderDialect,
   corpus: string,
 ): readonly string[] =>
   emitNodeBlock(dialect, "alias", () => {
-    writeAliases(STAGE_ALIASES[stage](), corpus, (name, value) => {
+    writeAliases(aliasTable(scope), corpus, (name, value) => {
       value.toVar(name);
     });
   });

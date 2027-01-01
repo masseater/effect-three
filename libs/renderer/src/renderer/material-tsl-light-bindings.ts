@@ -1,9 +1,9 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
-import { lookupTslResource, tslOutput, tslVec4 } from "@effect-three/tsl/tsl";
+import { lookupTslResource } from "@effect-three/tsl/tsl";
 import { Option, Predicate, String as EffString } from "effect";
 
-import type { LightInput, MaterialDescriptor, TslHookInput } from "#/types.ts";
+import type { LightInput, TslHookInput } from "#/types.ts";
 
 import type { UserUniformBinding } from "./material-tsl-hooks.ts";
 import { computeLightShadowMatrix } from "./shadow-camera.ts";
@@ -95,33 +95,4 @@ export const resolveKeyedLightUniform = (
     type: "mat4",
     readValue: (): unknown => readLightShadowMat(lightObj),
   };
-};
-
-export const hashSetupFogHook = (
-  setupFogOpt: MaterialDescriptor["hooks"]["setupFog"],
-  hashFn: (hookOpt: Option.Option<TslHookInput>) => string,
-  sceneFogNode?: TslHookInput,
-): string => {
-  if (Option.isNone(setupFogOpt)) {
-    return "";
-  }
-  const sentinel = tslOutput();
-  const fogArg: unknown = sceneFogNode ?? tslVec4(ZERO, ZERO, ZERO, ONE);
-  const gpuFog = hashFn(
-    Option.some(
-      setupFogOpt.value(
-        { coordinateSystem: "webgpu", stage: "fragment", sceneFogNode: fogArg },
-        sentinel,
-      ),
-    ),
-  );
-  const glFog = hashFn(
-    Option.some(
-      setupFogOpt.value(
-        { coordinateSystem: "webgl2", stage: "fragment", sceneFogNode: fogArg },
-        sentinel,
-      ),
-    ),
-  );
-  return `${gpuFog}~${glFog}`;
 };

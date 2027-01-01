@@ -348,6 +348,12 @@ export {
   tslTwoPi,
 } from "./math-functions.ts";
 export {
+  tslDensityFogFactor,
+  tslExponentialHeightFogFactor,
+  tslFog,
+  tslRangeFogFactor,
+} from "./fog.ts";
+export {
   tslAcesFilmicToneMapping,
   tslAgxToneMapping,
   tslCineonToneMapping,

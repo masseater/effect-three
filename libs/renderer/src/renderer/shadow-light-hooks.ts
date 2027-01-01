@@ -217,7 +217,7 @@ interface SceneNodesSpec {
 
 export const sceneNodesFor = (spec: SceneNodesSpec): SceneNodes => {
   let nodes: SceneNodes = {};
-  const sceneFogNode = readSceneFogNode(spec.input.scene, spec.input.sceneFogNode);
+  const sceneFogNode = readSceneFogNode(spec.input);
   if (Predicate.isNotUndefined(sceneFogNode)) {
     nodes = { ...nodes, sceneFogNode };
   }
