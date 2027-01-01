@@ -1,5 +1,5 @@
 import { HALF, ONE } from "@effect-three/core/numbers";
-import { tslFloat, tslMix, tslVec4 } from "@effect-three/tsl/tsl";
+import { tslVec4 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
 import { toneMappedNode } from "#/output-color/index.ts";
@@ -32,18 +32,6 @@ const replaceOutput = (value: SurfaceNode, name: string): void => {
   outAlpha().assign(whole.ww);
 };
 
-const mixBackdrop = ({ hooks }: FragCompileContext["material"]): void => {
-  if (Option.isNone(hooks.backdropNode)) {
-    return;
-  }
-  const alpha = Option.match(hooks.backdropAlphaNode, {
-    onNone: () => tslFloat(ONE),
-    onSome: (hook) => tslFloat(inlineHook(hook, "float")),
-  });
-  const backdrop = inlineHook(hooks.backdropNode.value, "vec3");
-  litColor().assign(tslMix(litColor(), backdrop, alpha));
-};
-
 const applyFog = (ctx: FragCompileContext): void => {
   const fog = resolveFogHookOption(ctx.material, ctx.sceneFogNode, ctx.coord);
   if (Option.isSome(fog)) {
@@ -54,7 +42,6 @@ const applyFog = (ctx: FragCompileContext): void => {
 
 export const overrideBlock = (ctx: FragCompileContext): void => {
   const { hooks } = ctx.material;
-  mixBackdrop(ctx.material);
   if (Option.isSome(hooks.outputNode)) {
     replaceOutput(inlineColorHook(hooks.outputNode.value), "outOverride");
   }

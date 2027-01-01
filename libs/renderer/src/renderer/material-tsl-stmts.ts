@@ -471,5 +471,7 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uEnvRotation: mat4x4<f32>,",
   "  uMapScales: vec4<f32>,",
   "  uMapLevels: vec4<f32>,",
+  "  uVolume: vec4<f32>,",
+  "  uAttenuation: vec4<f32>,",
   "}",
 ];

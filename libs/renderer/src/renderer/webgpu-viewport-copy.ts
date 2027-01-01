@@ -3,7 +3,6 @@ import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle } from "#/types.ts";
 
-import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 import type {
   ViewportTextureKind,
   WebGpuCommandEncoderLike,
@@ -12,8 +11,11 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
+import { ViewportSnapshots } from "./viewport-textures.ts";
 import { applyGpuViewportIfSet, buildColorAttachmentViews } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
+import { encodeGpuMipChain } from "./webgpu-mip-blit.ts";
+import { viewportMipCount } from "./webgpu-rt-store.ts";
 
 export type { WebGpuRenderPassLike } from "./scene-types.ts";
 
@@ -146,37 +148,47 @@ const resolveGpuViewportCopySource = (
   };
 };
 
-const copySingleViewportSurface = (
+const copiedSurface = (
+  kind: ViewportTextureKind,
+  src: GpuViewportCopySource,
+): Readonly<{ texture: Option.Option<WebGpuTextureLike>; format: WebGpuTextureFormat }> => {
+  if (kind === "depth") {
+    return { texture: src.depthTex, format: src.depthFormat };
+  }
+  return { texture: src.colorTex, format: src.colorFormat };
+};
+
+const fillScreenCopy = (
   encoder: WebGpuCommandEncoderLike,
   host: GpuPassHelperHost,
   spec: Readonly<{
     kind: ViewportTextureKind;
-    shouldCopy: boolean;
-    sourceTex: Option.Option<WebGpuTextureLike>;
-    width: number;
-    height: number;
-    format: WebGpuTextureFormat;
+    from: WebGpuTextureLike;
+    size: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>;
   }>,
-): Option.Option<WebGpuTextureLike> => {
-  if (Option.isNone(spec.sourceTex)) {
-    return Option.none();
-  }
-  if (!spec.shouldCopy) {
-    return host.tracker.getViewportTexture(spec.kind);
-  }
-  const dstTex = host.tracker.ensureViewportCopyTexture(spec.kind, {
-    width: spec.width,
-    height: spec.height,
-    format: spec.format,
-  });
+): WebGpuTextureLike => {
+  const { width, height, format } = spec.size;
+  const tex = host.tracker.ensureViewportCopyTexture(spec.kind, spec.size);
+  const extent = { width, height, depthOrArrayLayers: ONE };
   if (Predicate.isNotUndefined(encoder.copyTextureToTexture)) {
-    encoder.copyTextureToTexture(
-      { texture: spec.sourceTex.value },
-      { texture: dstTex },
-      { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
-    );
+    encoder.copyTextureToTexture({ texture: spec.from }, { texture: tex }, extent);
   }
-  return Option.some(dstTex);
+  const mipLevelCount = viewportMipCount(spec.kind, spec.size);
+  if (mipLevelCount > ONE) {
+    encodeGpuMipChain(host.device, encoder, { tex, format, mipLevelCount, layer: ZERO });
+  }
+  return tex;
+};
+
+const copySingleViewportSurface = (
+  encoder: WebGpuCommandEncoderLike,
+  host: GpuPassHelperHost,
+  spec: Readonly<{ kind: ViewportTextureKind; src: GpuViewportCopySource }>,
+): Option.Option<WebGpuTextureLike> => {
+  const { kind, src } = spec;
+  const { texture, format } = copiedSurface(kind, src);
+  const size = { width: src.width, height: src.height, format };
+  return texture.pipe(Option.map((from) => fillScreenCopy(encoder, host, { kind, from, size })));
 };
 
 const copyGpuViewportTextures = (
@@ -184,29 +196,15 @@ const copyGpuViewportTextures = (
   host: GpuPassHelperHost,
   spec: Readonly<{
     target: Option.Option<RenderTargetHandle>;
-    copyColor: boolean;
-    copyDepth: boolean;
+    kinds: readonly ViewportTextureKind[];
     swapColorTex: Option.Option<WebGpuTextureLike>;
   }>,
 ): void => {
   const src = resolveGpuViewportCopySource(host, spec.target, spec.swapColorTex);
-  const nextColor = copySingleViewportSurface(encoder, host, {
-    kind: "color",
-    shouldCopy: spec.copyColor,
-    sourceTex: src.colorTex,
-    width: src.width,
-    height: src.height,
-    format: src.colorFormat,
-  });
-  const nextDepth = copySingleViewportSurface(encoder, host, {
-    kind: "depth",
-    shouldCopy: spec.copyDepth,
-    sourceTex: src.depthTex,
-    width: src.width,
-    height: src.height,
-    format: src.depthFormat,
-  });
-  host.tracker.setViewportTextures(nextColor, nextDepth);
+  for (const kind of spec.kinds) {
+    const copied = copySingleViewportSurface(encoder, host, { kind, src });
+    host.tracker.setViewportTexture(kind, copied);
+  }
 };
 
 /** @hime5 effect-three.renderer.webgpu-quad.pass-session */
@@ -225,8 +223,7 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
   readonly #clearColor: readonly [number, number, number, number];
   readonly #swapColorTex: Option.Option<WebGpuTextureLike>;
   #pass: WebGpuRenderPassLike;
-  #colorSnapValid = false;
-  #depthSnapValid = false;
+  readonly #snapshots = new ViewportSnapshots();
 
   public constructor(
     encoder: WebGpuCommandEncoderLike,
@@ -252,46 +249,39 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
 
   public getPass = (): WebGpuRenderPassLike => this.#pass;
 
+  #copy(kinds: readonly ViewportTextureKind[]): void {
+    copyGpuViewportTextures(this.#encoder, this.host, {
+      target: this.#target,
+      kinds,
+      swapColorTex: this.#swapColorTex,
+    });
+    this.#snapshots.take(kinds);
+  }
+
   public ensureSnapshotFor(userTextures: readonly Readonly<{ name: string }>[]): void {
-    const needs = inspectViewportTexNeeds(userTextures);
-    if ((needs.color && !this.#colorSnapValid) || (needs.depth && !this.#depthSnapValid)) {
-      this.#pass.end();
-      copyGpuViewportTextures(this.#encoder, this.host, {
-        target: this.#target,
-        copyColor: !this.#colorSnapValid,
-        copyDepth: !this.#depthSnapValid,
-        swapColorTex: this.#swapColorTex,
-      });
-      this.#colorSnapValid = true;
-      this.#depthSnapValid = true;
-      this.#pass = beginTargetRenderPass(this.#encoder, this.host, {
-        target: this.#target,
-        clearColor: this.#clearColor,
-        attachDefaultDepth: true,
-        loadOp: "load",
-        depthLoadOp: "load",
-        swapColorTex: this.#swapColorTex,
-      });
+    const kinds = this.#snapshots.missing(userTextures);
+    if (kinds.length === ZERO) {
+      return;
     }
+    this.#pass.end();
+    this.#copy(kinds);
+    this.#pass = beginTargetRenderPass(this.#encoder, this.host, {
+      target: this.#target,
+      clearColor: this.#clearColor,
+      attachDefaultDepth: true,
+      loadOp: "load",
+      depthLoadOp: "load",
+      swapColorTex: this.#swapColorTex,
+    });
   }
 
   public markDrawn(depthWrite: boolean): void {
-    this.#colorSnapValid = false;
-    if (depthWrite) {
-      this.#depthSnapValid = false;
-    }
+    this.#snapshots.markDrawn(depthWrite);
   }
 
   public finish(): void {
     this.#pass.end();
-    if (!this.#colorSnapValid || !this.#depthSnapValid) {
-      copyGpuViewportTextures(this.#encoder, this.host, {
-        target: this.#target,
-        copyColor: !this.#colorSnapValid,
-        copyDepth: !this.#depthSnapValid,
-        swapColorTex: this.#swapColorTex,
-      });
-    }
+    this.#copy(this.#snapshots.stale());
   }
 }
 

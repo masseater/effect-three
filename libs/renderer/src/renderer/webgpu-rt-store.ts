@@ -11,13 +11,15 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
+import { isMippedKind } from "./viewport-textures.ts";
 import {
   buildCustomGpuRt,
   createColorAndDepthTextures,
   makeDisposedRtStub,
 } from "./webgpu-acquire.ts";
 import type { GpuCustomRenderTarget, GpuRenderTargets } from "./webgpu-acquire.ts";
-import { GPU_TEX_BINDING, GPU_TEX_COPY_DST } from "./webgpu-pack.ts";
+import { canGpuBlitMipmaps } from "./webgpu-mip-blit.ts";
+import { GPU_TEX_BINDING, GPU_TEX_COPY_DST, GPU_TEX_RENDER_ATTACHMENT } from "./webgpu-pack.ts";
 
 export { createFallbackTextureByKind, createGpuSamplerForDescriptor } from "./webgpu-acquire.ts";
 export type {
@@ -117,12 +119,33 @@ export interface WebGpuRtStore {
   ) => WebGpuTextureLike;
   readonly getRtTextureById: (id: string) => WebGpuTextureLike | undefined;
   readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
-  readonly setViewportTextures: (
-    color: Option.Option<WebGpuTextureLike>,
-    depth: Option.Option<WebGpuTextureLike>,
+  readonly setViewportTexture: (
+    kind: ViewportTextureKind,
+    texture: Option.Option<WebGpuTextureLike>,
   ) => void;
   readonly dispose: () => void;
 }
+
+const viewportUsage = (kind: ViewportTextureKind): number => {
+  if (isMippedKind(kind)) {
+    return combineFlags([GPU_TEX_COPY_DST, GPU_TEX_BINDING, GPU_TEX_RENDER_ATTACHMENT]);
+  }
+  return combineFlags([GPU_TEX_COPY_DST, GPU_TEX_BINDING]);
+};
+
+export const viewportMipCount = (
+  kind: ViewportTextureKind,
+  {
+    width,
+    height,
+    format,
+  }: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+): number => {
+  if (!isMippedKind(kind) || !canGpuBlitMipmaps(format)) {
+    return ONE;
+  }
+  return Math.floor(Math.log2(Math.max(width, height))) + ONE;
+};
 
 class GpuRtStoreImpl implements WebGpuRtStore {
   readonly #device: WebGpuDeviceLike;
@@ -131,8 +154,7 @@ class GpuRtStoreImpl implements WebGpuRtStore {
   readonly #rtTexById = new Map<string, WebGpuTextureLike>();
   #targets: Option.Option<GpuRenderTargets> = Option.none();
   readonly #viewportCopies = new Map<string, CachedViewportGpuTex>();
-  #viewportColor: Option.Option<WebGpuTextureLike> = Option.none();
-  #viewportDepth: Option.Option<WebGpuTextureLike> = Option.none();
+  readonly #viewportTextures = new Map<ViewportTextureKind, WebGpuTextureLike>();
 
   public constructor(device: WebGpuDeviceLike, hooks: WebGpuRtStoreHooks) {
     this.#device = device;
@@ -260,7 +282,8 @@ class GpuRtStoreImpl implements WebGpuRtStore {
     const texture = this.#device.createTexture({
       size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
       format: spec.format,
-      usage: combineFlags([GPU_TEX_COPY_DST, GPU_TEX_BINDING]),
+      mipLevelCount: viewportMipCount(kind, spec),
+      usage: viewportUsage(kind),
     });
     this.#viewportCopies.set(key, { ...spec, texture });
     return texture;
@@ -271,18 +294,18 @@ class GpuRtStoreImpl implements WebGpuRtStore {
   }
 
   public getViewportTexture(kind: ViewportTextureKind): Option.Option<WebGpuTextureLike> {
-    if (kind === "depth") {
-      return this.#viewportDepth;
-    }
-    return this.#viewportColor;
+    return Option.fromUndefinedOr(this.#viewportTextures.get(kind));
   }
 
-  public setViewportTextures(
-    color: Option.Option<WebGpuTextureLike>,
-    depth: Option.Option<WebGpuTextureLike>,
+  public setViewportTexture(
+    kind: ViewportTextureKind,
+    texture: Option.Option<WebGpuTextureLike>,
   ): void {
-    this.#viewportColor = color;
-    this.#viewportDepth = depth;
+    if (Option.isNone(texture)) {
+      this.#viewportTextures.delete(kind);
+      return;
+    }
+    this.#viewportTextures.set(kind, texture.value);
   }
 
   #disposeViewportCopies(): void {
@@ -290,8 +313,7 @@ class GpuRtStoreImpl implements WebGpuRtStore {
       copy.texture.destroy();
     }
     this.#viewportCopies.clear();
-    this.#viewportColor = Option.none();
-    this.#viewportDepth = Option.none();
+    this.#viewportTextures.clear();
   }
 
   public dispose(): void {

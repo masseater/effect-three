@@ -102,7 +102,7 @@ const SPANS = [
 ] as const;
 
 /** @hime5 effect-three.pixel-match.behind-wall */
-const BEFORE_WALL: SceneSource = {
+export const BEFORE_WALL: SceneSource = {
   upstream: (material) => {
     const back = new MeshBasicNodeMaterial();
     back.color.setRGB(WALL.red, WALL.green, WALL.blue);

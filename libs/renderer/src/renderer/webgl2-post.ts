@@ -9,10 +9,10 @@ import {
   NO_ENVIRONMENT,
 } from "./backend-shared.ts";
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
-import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 import { sceneNodesFor, shadowCasterMaterial } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
+import { readsViewport } from "./viewport-textures.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-alloc.ts";
 import {
   bindGlProgramUserResources,
@@ -342,8 +342,8 @@ const drawsNeedDefaultViewportTarget = (
         layout: vao.value.schema,
       });
       if (Option.isSome(prog)) {
-        const needs = inspectViewportTexNeeds(prog.value.userTextures);
-        if (needs.color || needs.depth) {
+        const isReading = readsViewport(prog.value.userTextures);
+        if (isReading) {
           return true;
         }
       }

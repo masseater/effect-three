@@ -12,9 +12,11 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
+import { isTransmissive } from "./material-blend.ts";
 import { isTslHookValue } from "./material-tsl-hooks.ts";
 import { inlineColorHook, inlineHook, local, surfaceInput, vertexInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
+import { modelScale, sampleBehind } from "./transmission-source.ts";
 
 type MaterialHooks = MaterialDescriptor["hooks"];
 
@@ -41,6 +43,8 @@ const FRAGMENT_MAPS = [
   "specularColorMap",
   "anisotropyMap",
   "diffuseRoughnessMap",
+  "transmissionMap",
+  "thicknessMap",
   "gradientMap",
   "matcap",
 ] as const satisfies readonly (keyof MaterialDescriptor)[];
@@ -89,6 +93,10 @@ export const surfaceMapNodes = (
     const turned = rotateByModel(tslVec3(ONE));
     nodes.push(Option.some(turned));
   }
+  if (isTransmissive(material)) {
+    const behind = sampleBehind(material, tslVec2(ONE), ONE);
+    nodes.push(Option.some(modelScale()), Option.some(behind));
+  }
   return nodes;
 };
 
@@ -121,6 +129,11 @@ export const layerHookSlots = ({
   hooks.specularColorNode,
   hooks.iorNode,
   hooks.anisotropyNode,
+  hooks.transmissionNode,
+  hooks.thicknessNode,
+  hooks.attenuationDistanceNode,
+  hooks.attenuationColorNode,
+  hooks.dispersionNode,
 ];
 
 /** @hime5 effect-three.renderer.surface-maps.source */
@@ -166,6 +179,11 @@ const SOURCES = {
   },
   specularColor: { hook: "specularColorNode", map: "specularColorMap", read: readColor },
   ior: { hook: "iorNode" },
+  transmission: { hook: "transmissionNode", map: "transmissionMap", read: readRed },
+  thickness: { hook: "thicknessNode", map: "thicknessMap", read: readGreen },
+  attenuationDistance: { hook: "attenuationDistanceNode" },
+  attenuationColor: { hook: "attenuationColorNode" },
+  dispersion: { hook: "dispersionNode" },
   specular: { hook: "specularNode" },
   shininess: { hook: "shininessNode" },
 } as const satisfies Readonly<Record<string, ValueSource>>;

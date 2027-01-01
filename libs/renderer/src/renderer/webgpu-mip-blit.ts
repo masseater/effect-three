@@ -1,4 +1,5 @@
 import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { dataTexture } from "@effect-three/shading/textures";
 import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle, TextureDescriptor, TextureInput } from "#/types.ts";
@@ -13,6 +14,7 @@ import type {
   WebGpuTextureLike,
 } from "./scene-types.ts";
 import { wgslCopyShaders } from "./screen-copy-shaders.ts";
+import { viewportKindOf } from "./viewport-textures.ts";
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.tex-lookup-host */
 interface UserTexLookupHost {
@@ -33,6 +35,7 @@ const MIP_BLIT_SAMPLERS = new WeakMap<WebGpuDeviceLike, object>();
 export const canGpuBlitMipmaps = (format: WebGpuTextureFormat): boolean =>
   format === "rgba8unorm" ||
   format === "rgba8unorm-srgb" ||
+  format === "bgra8unorm" ||
   format === "rg8unorm" ||
   format === "r8unorm" ||
   format === "rgba16float" ||
@@ -114,6 +117,23 @@ const encodeBlitMipLevel = (
   pass.end();
 };
 
+export const encodeGpuMipChain = (
+  device: WebGpuDeviceLike,
+  enc: ReturnType<WebGpuDeviceLike["createCommandEncoder"]>,
+  spec: Readonly<{
+    tex: WebGpuTextureLike;
+    format: WebGpuTextureFormat;
+    mipLevelCount: number;
+    layer: number;
+  }>,
+): void => {
+  const pipe = getMipBlitPipeline(device, spec.format);
+  const sampler = getMipBlitSampler(device);
+  for (let mip = ONE; mip < spec.mipLevelCount; mip += ONE) {
+    encodeBlitMipLevel(device, enc, { tex: spec.tex, pipe, sampler, mip, layer: spec.layer });
+  }
+};
+
 export const generateGpuBlitMipmaps = (
   device: WebGpuDeviceLike,
   tex: WebGpuTextureLike,
@@ -122,12 +142,8 @@ export const generateGpuBlitMipmaps = (
   if (spec.mipLevelCount <= ONE || !canGpuBlitMipmaps(spec.format)) {
     return;
   }
-  const pipe = getMipBlitPipeline(device, spec.format);
-  const sampler = getMipBlitSampler(device);
   const enc = device.createCommandEncoder();
-  for (let mip = ONE; mip < spec.mipLevelCount; mip += ONE) {
-    encodeBlitMipLevel(device, enc, { tex, pipe, sampler, mip, layer: spec.layer });
-  }
+  encodeGpuMipChain(device, enc, { ...spec, tex });
   device.queue.submit([enc.finish()]);
 };
 
@@ -150,24 +166,33 @@ const unwrapCubeRt = (val: unknown): unknown => {
   return val;
 };
 
+/** @hime5 effect-three.renderer.webgpu-mip-blit.screen-copy */
+const SCREEN_COPY = dataTexture({
+  id: "viewport-copy",
+  magFilter: "nearest",
+  minFilter: "linear-mipmap-linear",
+});
+
+/** @hime5 effect-three.renderer.webgpu-mip-blit.resolved-texture */
+interface ResolvedTexture {
+  readonly texture: WebGpuTextureLike;
+  readonly descOpt: Option.Option<TextureDescriptor>;
+}
+
 const resolveViewportTexTarget = (
   tracker: UserTexLookupHost,
   raw: unknown,
-): Option.Option<WebGpuTextureLike> => {
-  if (raw === "tsl_viewport_depth_texture") {
-    return tracker.getViewportTexture("depth");
-  }
-  if (raw === "tsl_viewport_texture") {
-    return tracker.getViewportTexture("color");
-  }
-  return Option.none();
-};
+): Option.Option<ResolvedTexture> =>
+  viewportKindOf(raw).pipe(
+    Option.flatMap((kind) => tracker.getViewportTexture(kind)),
+    Option.map((texture) => ({ texture, descOpt: Option.some(SCREEN_COPY) })),
+  );
 
 const resolveUnwrappedTexture = (
   tracker: UserTexLookupHost,
   unwrapped: unknown,
   kind: UserTextureKind,
-): Readonly<{ texture: WebGpuTextureLike; descOpt: Option.Option<TextureDescriptor> }> => {
+): ResolvedTexture => {
   if (isRenderTargetHandleLike(unwrapped)) {
     const first = tracker.ensureRenderTarget(unwrapped).colorTextures[ZERO];
     if (Predicate.isNotUndefined(first)) {
@@ -187,10 +212,7 @@ export const resolveUserTextureTarget = (
   tracker: UserTexLookupHost,
   raw: unknown,
   kind: UserTextureKind,
-): Readonly<{ texture: WebGpuTextureLike; descOpt: Option.Option<TextureDescriptor> }> => {
-  const vpOpt = resolveViewportTexTarget(tracker, raw);
-  if (Option.isSome(vpOpt)) {
-    return { texture: vpOpt.value, descOpt: Option.none() };
-  }
-  return resolveUnwrappedTexture(tracker, unwrapCubeRt(raw), kind);
-};
+): ResolvedTexture =>
+  resolveViewportTexTarget(tracker, raw).pipe(
+    Option.getOrElse(() => resolveUnwrappedTexture(tracker, unwrapCubeRt(raw), kind)),
+  );

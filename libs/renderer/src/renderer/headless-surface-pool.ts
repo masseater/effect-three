@@ -30,7 +30,7 @@ import { collectQuadUniformsAndTex } from "./headless-tsl-cache.ts";
 import { evalHookAtPixel, extractSampleableFromRaw, pickQuadHook } from "./headless-tsl-eval.ts";
 import type { HeadlessSampleableTex, QuadHookSpec } from "./headless-tsl-eval.ts";
 import { compileMaterialShaders } from "./material-shaders.ts";
-import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
+import { ViewportSnapshots } from "./viewport-textures.ts";
 
 export { renderHeadlessFullscreenQuad } from "./headless-tsl-eval.ts";
 
@@ -289,14 +289,12 @@ export const createHeadlessDrawTslSession = (
     camera: CameraState;
   }>,
 ): HeadlessDrawTslSession => {
-  let colorSnapValid = false;
-  let depthSnapValid = false;
+  const snapshots = new ViewportSnapshots();
   const ensureSnapshot = (userTextures: readonly Readonly<{ name: string }>[]): void => {
-    const needs = inspectViewportTexNeeds(userTextures);
-    if ((needs.color && !colorSnapValid) || (needs.depth && !depthSnapValid)) {
+    const kinds = snapshots.missing(userTextures);
+    if (kinds.length > ZERO) {
       spec.pool.recordViewportSnapshot(spec.buffers);
-      colorSnapValid = true;
-      depthSnapValid = true;
+      snapshots.take(kinds);
     }
   };
   return {
@@ -321,10 +319,7 @@ export const createHeadlessDrawTslSession = (
       );
     },
     markDrawn: (depthWrite): void => {
-      colorSnapValid = false;
-      if (depthWrite) {
-        depthSnapValid = false;
-      }
+      snapshots.markDrawn(depthWrite);
     },
   };
 };

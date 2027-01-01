@@ -46,6 +46,7 @@ import {
   syncGlBaseBuffers,
   syncGlExtraRanges,
   uploadVaoBuffers,
+  viewportKindOf,
 } from "./webgl2-rt-store.ts";
 import type {
   GlCustomRenderTarget,
@@ -363,19 +364,17 @@ class GlResourcePool implements WebGl2ResourceTracker {
   public getViewportTexture = (kind: ViewportTextureKind): Option.Option<WebGLTexture> =>
     this.#rtStore.getViewportTexture(kind);
 
-  public setViewportTextures = (
-    color: Option.Option<WebGLTexture>,
-    depth: Option.Option<WebGLTexture>,
+  public setViewportTexture = (
+    kind: ViewportTextureKind,
+    texture: Option.Option<WebGLTexture>,
   ): void => {
-    this.#rtStore.setViewportTextures(color, depth);
+    this.#rtStore.setViewportTexture(kind, texture);
   };
 
   public resolveAnyTexture(raw: unknown): Option.Option<WebGLTexture> {
-    if (raw === "tsl_viewport_depth_texture") {
-      return this.#rtStore.getViewportTexture("depth");
-    }
-    if (raw === "tsl_viewport_texture") {
-      return this.#rtStore.getViewportTexture("color");
+    const kind = viewportKindOf(raw);
+    if (Option.isSome(kind)) {
+      return this.#rtStore.getViewportTexture(kind.value);
     }
     return resolveGlRawTexture(raw, {
       byId: (id) => Option.fromUndefinedOr(this.#texById.get(id)),

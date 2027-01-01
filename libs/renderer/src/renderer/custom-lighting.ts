@@ -16,7 +16,13 @@ import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effec
 import type { LightingModel, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
 import { isLocalLight, isSpotLight } from "./shading-functions.ts";
-import { eachLight, finishSurface, openSurface, rotateToView } from "./shading-surface.ts";
+import {
+  eachLight,
+  finishSurface,
+  openSurface,
+  overBackdrop,
+  rotateToView,
+} from "./shading-surface.ts";
 import type { ShadedLight, ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
 import { inlineHook } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
@@ -148,7 +154,7 @@ const addDirect = (
     });
 };
 
-const settle = (plan: LightingPlan, state: SurfaceState): void => {
+const settle = (spec: ShadingBodySpec, plan: LightingPlan, state: SurfaceState): void => {
   state.irradiance.toVar("tsl_irradiance");
   state.aoFactor.toVar("tsl_ambientOcclusion");
   const indirect = {
@@ -156,7 +162,7 @@ const settle = (plan: LightingPlan, state: SurfaceState): void => {
     specular: tslVec3(ZERO).toVar("indirectSpecular"),
   };
   accumulate(plan.indirect, indirect);
-  const diffuse = state.directDiffuse.add(indirect.diffuse);
+  const diffuse = overBackdrop(spec, state.directDiffuse.add(indirect.diffuse));
   const specular = state.directSpecular.add(indirect.specular);
   diffuse.add(specular).toVar("tsl_outgoingLight");
   finishSurface(inlineHook(plan.finish, "vec3").add(state.emissive));
@@ -169,6 +175,6 @@ export const shadeCustom = (spec: ShadingBodySpec): void => {
     eachLight(spec, (light) => {
       addDirect(spec, { plan: plan.value, state }, light);
     });
-    settle(plan.value, state);
+    settle(spec, plan.value, state);
   }
 };

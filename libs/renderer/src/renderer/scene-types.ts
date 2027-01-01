@@ -438,5 +438,4 @@ export interface GpuRendererService {
 
 export { combineFlags } from "./flag-bits.ts";
 
-/** @hime5 effect-three.renderer.scene-types.viewport-tex-kind */
-export type ViewportTextureKind = "color" | "depth";
+export type { ViewportTextureKind } from "./viewport-textures.ts";

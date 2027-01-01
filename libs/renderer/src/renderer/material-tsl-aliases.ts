@@ -34,29 +34,9 @@ import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
 export { normalizeMaterialInput } from "./targets.ts";
 export { buildMergedExtraAttrs } from "./scene-collect-helpers.ts";
+export { viewportKindOf } from "./viewport-textures.ts";
 export { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 export type { ExtraVertexAttribute, VertexLayoutSchema } from "./vertex-layout.ts";
-
-/** @hime5 effect-three.renderer.material-aliases.viewport-needs */
-export interface ViewportTextureNeeds {
-  readonly color: boolean;
-  readonly depth: boolean;
-}
-
-export const inspectViewportTexNeeds = (
-  userTextures: readonly Readonly<{ name: string }>[],
-): ViewportTextureNeeds => {
-  let color = false;
-  let depth = false;
-  for (const tex of userTextures) {
-    if (tex.name === "tsl_viewport_texture") {
-      color = true;
-    } else if (tex.name === "tsl_viewport_depth_texture") {
-      depth = true;
-    }
-  }
-  return { color, depth };
-};
 
 const hashMrtHook = (hookOpt: Option.Option<TslHookInput>): string => {
   const mrtNorm = extractMrtNormalHook(hookOpt, "wgsl");

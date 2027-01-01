@@ -28,6 +28,8 @@ export interface MaterialMaps {
   readonly specularColorMap: MaterialTexture | undefined;
   readonly anisotropyMap: MaterialTexture | undefined;
   readonly diffuseRoughnessMap: MaterialTexture | undefined;
+  readonly transmissionMap: MaterialTexture | undefined;
+  readonly thicknessMap: MaterialTexture | undefined;
   readonly gradientMap: MaterialTexture | undefined;
   readonly matcap: MaterialTexture | undefined;
 }
@@ -74,6 +76,8 @@ export const mapDefaults = (options: Partial<MaterialMaps>): MaterialMaps => ({
   specularColorMap: options.specularColorMap,
   anisotropyMap: options.anisotropyMap,
   diffuseRoughnessMap: options.diffuseRoughnessMap,
+  transmissionMap: options.transmissionMap,
+  thicknessMap: options.thicknessMap,
   gradientMap: options.gradientMap,
   matcap: options.matcap,
 });

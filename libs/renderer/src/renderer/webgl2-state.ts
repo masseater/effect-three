@@ -279,7 +279,7 @@ const bindLayerUniforms = (
 ): void => {
   const packed = packLayerUniforms(material);
   const mapped = packMapUniforms(material);
-  for (const [slot, name] of ["uMapScales", "uMapLevels"].entries()) {
+  for (const [slot, name] of ["uMapScales", "uMapLevels", "uVolume", "uAttenuation"].entries()) {
     withUniformLoc(gl, { program, name }, (loc) => {
       gl.uniform4fv(loc, mapped, slot * FOUR, FOUR);
     });
