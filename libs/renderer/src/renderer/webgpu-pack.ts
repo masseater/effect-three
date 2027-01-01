@@ -2,10 +2,12 @@ import {
   EIGHT,
   FIVE,
   FOUR,
+  NINE,
   ONE,
   SEVEN,
   SIX,
   SIXTEEN,
+  TEN,
   THREE,
   TWELVE,
   TWO,
@@ -16,7 +18,13 @@ import { dfgLutTexture } from "@effect-three/shading/materials";
 import { Option, Predicate } from "effect";
 
 import { computeGpuProj } from "#/camera/index.ts";
-import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
+import type {
+  CameraState,
+  Mat4,
+  MaterialDescriptor,
+  MrtAttachmentSpec,
+  TextureDescriptor,
+} from "#/types.ts";
 
 import type {
   WebGpuBindEntry,
@@ -26,12 +34,14 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import type { ExtractedGeometry, PackedLights } from "./scene-utils.ts";
+import { NO_ENVIRONMENT } from "./scene-utils.ts";
+import type { EnvironmentUniforms, ExtractedGeometry, PackedLights } from "./scene-utils.ts";
 import {
   resolveGpuBlendFactor,
   resolveGpuBlendOperation,
   resolveGpuTextureFormat,
 } from "./texture-formats.ts";
+import { resolveUserTextureTarget } from "./webgpu-mip-blit.ts";
 
 export { dfgLutTexture } from "@effect-three/shading/materials";
 export {
@@ -67,7 +77,7 @@ export const GPU_VERTEX_STRIDE_BYTES = 32;
 const PACK = {
   rowAlign: 256,
   drawFloats: 96,
-  matFloats: 104,
+  matFloats: 124,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -83,6 +93,8 @@ const PACK = {
   off80: 80,
   off88: 88,
   off96: 96,
+  off104: 104,
+  off108: 108,
 } as const;
 
 /** @hime5 effect-three.renderer.webgpu-pack.mat-uniform-spec */
@@ -94,6 +106,7 @@ export interface MaterialUniformPackSpec {
   readonly hasAlbedoMap: number;
   readonly width?: number;
   readonly height?: number;
+  readonly environment?: EnvironmentUniforms;
 }
 
 /** @hime5 effect-three.renderer.webgpu-pack.blend-presets */
@@ -220,6 +233,9 @@ const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): voi
   out.set(computeGpuProj(spec.camera), PACK.off56);
   out.set(spec.camera.worldMatrix, PACK.off72);
   out.set(packLayerUniforms(spec.material), PACK.off88);
+  const { params, rotation } = spec.environment ?? NO_ENVIRONMENT;
+  out.set(params, PACK.off104);
+  out.set(rotation, PACK.off108);
 };
 
 export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Array => {
@@ -341,6 +357,34 @@ export const buildGpuColorTargets = (
     out.push(colorTargetForAttachment(att, matBlend));
   }
   return out;
+};
+
+export const environmentEntries = (
+  tracker: Parameters<typeof resolveUserTextureTarget>[0] &
+    Readonly<{ getSampler: (desc?: TextureDescriptor) => object }>,
+  environment: EnvironmentUniforms,
+): readonly WebGpuBindEntry[] => {
+  const resolved = resolveUserTextureTarget(
+    tracker,
+    Option.getOrUndefined(environment.texture),
+    "cube",
+  );
+  return [
+    {
+      binding: NINE,
+      resource: {
+        kind: "texture-view",
+        view: resolved.texture.createView({ dimension: "cube" }),
+      },
+    },
+    {
+      binding: TEN,
+      resource: {
+        kind: "sampler",
+        sampler: tracker.getSampler(Option.getOrUndefined(resolved.descOpt)),
+      },
+    },
+  ];
 };
 
 export const dfgLutEntries = (

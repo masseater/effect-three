@@ -46,6 +46,7 @@ export type {
   CanvasTargetHandle,
   PixelReadRegion,
   PmremOptions,
+  SceneEnvironment,
   SceneRenderInput,
   WebGpuAddressMode,
   WebGpuBlendFactor,

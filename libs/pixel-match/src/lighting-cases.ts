@@ -32,6 +32,7 @@ import { nodeSurface, PORT, UPSTREAM } from "./node-case.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { ambient, LAMP, SUN } from "./surface-cases.ts";
 
+export { ENVIRONMENT_CASES } from "./environment-cases.ts";
 export { SHADOW_CASES } from "./shadow-cases.ts";
 
 /** @hime5 effect-three.pixel-match.cel-values */

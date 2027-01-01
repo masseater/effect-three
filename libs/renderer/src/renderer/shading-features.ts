@@ -26,6 +26,7 @@ export interface ShadingFeatures {
   readonly anisotropy: boolean;
   readonly retroreflection: boolean;
   readonly diffuseRoughness: boolean;
+  readonly environment: boolean;
 }
 
 /** @hime5 effect-three.renderer.shading-features.models */
@@ -56,6 +57,9 @@ const shadingModelOf = (material: MaterialDescriptor): ShadingModel => {
   return MODEL_BY_KIND[material.kind];
 };
 
+export const usesEnvironment = (material: MaterialDescriptor): boolean =>
+  MODEL_BY_KIND[material.kind] === "physical";
+
 export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFeatures => {
   const layered = material.kind === "physical";
   return {
@@ -68,6 +72,7 @@ export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFea
     anisotropy: layered && material.anisotropy > ZERO,
     retroreflection: layered && material.retroreflectivity > ZERO,
     diffuseRoughness: layered && material.diffuseRoughness > ZERO,
+    environment: usesEnvironment(material),
   };
 };
 

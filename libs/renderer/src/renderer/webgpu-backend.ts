@@ -13,6 +13,7 @@ import {
   resolveClearRgbaTuple,
 } from "./backend-shared.ts";
 import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
+import { resolveEnvironment } from "./environment.ts";
 import { createHeadlessRendererService } from "./headless-backend.ts";
 import type {
   CanvasSurface,
@@ -196,7 +197,10 @@ const encodeAllGpuDraws = (
 ): number => {
   const viewProj = computeGpuViewProj(spec.camera);
   const lightBuf = ctx.tracker.writeUniform("light", packLightUniforms(spec.lights));
-  const size = currentGpuSize(ctx);
+  const shared = {
+    size: currentGpuSize(ctx),
+    environment: resolveEnvironment(spec.input),
+  };
   const customLightNodes = collectCustomLightNodes(spec.input.lights);
   let triangles = ZERO;
   for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
@@ -213,7 +217,7 @@ const encodeAllGpuDraws = (
           viewProj,
           lights: spec.lights,
           lightBuf,
-          size,
+          ...shared,
         },
       });
     }
@@ -259,7 +263,9 @@ const executeGpuFrame = (
   ctx: GpuRenderContext,
   input: SceneRenderInput,
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
-  const draws = collectSceneDrawItems(input);
+  const draws = collectSceneDrawItems(input, {
+    linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+  });
   const lights = packSceneLights(input.lights);
   const camera = normalizeCameraInput(input.camera, input.cameraLayers).state;
   const triangles = encodeAndSubmitScene(ctx, { draws, input, camera, lights });

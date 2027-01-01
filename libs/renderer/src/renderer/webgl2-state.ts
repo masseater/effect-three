@@ -1,9 +1,10 @@
-import { FIFTEEN, FOUR, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIFTEEN, FOURTEEN, FOUR, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
 import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
+import type { EnvironmentUniforms } from "./environment.ts";
 import type { PackedLights } from "./scene-utils.ts";
 import {
   resolveGlBlendEquation,
@@ -23,6 +24,9 @@ export { GL_NULL } from "./webgl2-textures.ts";
 
 /** @hime5 effect-three.renderer.webgl2-state.dfg-unit */
 const DFG_TEXTURE_UNIT = FIFTEEN;
+
+/** @hime5 effect-three.renderer.webgl2-state.environment-unit */
+const ENVIRONMENT_TEXTURE_UNIT = FOURTEEN;
 
 /** @hime5 effect-three.renderer.webgl2-state.clip-gpu-to-gl */
 const CLIP_GPU_TO_GL: Mat4 = [
@@ -316,6 +320,27 @@ export const bindGlDfgLut = (
       gl.uniform1i(loc, DFG_TEXTURE_UNIT);
     }
   });
+};
+
+export const bindGlEnvironment = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  spec: Readonly<{
+    environment: EnvironmentUniforms;
+    resolveTexture: (raw: unknown) => Option.Option<WebGLTexture>;
+  }>,
+): void => {
+  const { texture, params, rotation } = spec.environment;
+  withUniformLoc(gl, { program, name: "uEnvMap" }, (loc) => {
+    gl.activeTexture(gl.TEXTURE0 + ENVIRONMENT_TEXTURE_UNIT);
+    const resolved = texture.pipe(Option.flatMap(spec.resolveTexture));
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, Option.getOrNull(resolved));
+    gl.uniform1i(loc, ENVIRONMENT_TEXTURE_UNIT);
+  });
+  withUniformLoc(gl, { program, name: "uEnvironment" }, (loc) => {
+    gl.uniform4fv(loc, params);
+  });
+  setUniformMat4(gl, program, { name: "uEnvRotation", matrix: rotation });
 };
 
 const bindCameraAndColorUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformInput): void => {

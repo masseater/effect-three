@@ -193,6 +193,34 @@ const hemiRadianceFunction = (emit: ShadingEmitter): ShadingFunctionSpec => ({
   ],
 });
 
+const environmentFunctions = (
+  emit: ShadingEmitter,
+  features: ShadingFeatures,
+): readonly ShadingFunctionSpec[] => {
+  if (!features.environment) {
+    return [];
+  }
+  const { environment, envRotation } = emit.inputs;
+  return [
+    {
+      name: "envRadiance",
+      returns: "vec3",
+      params: [
+        ["lookup", "vec3"],
+        ["lookupNormal", "vec3"],
+        ["rough", "float"],
+      ],
+      body: [
+        emit.constant("float", "alpha", "rough * rough"),
+        emit.constant("vec3", "dir", "normalize(mix(lookup, lookupNormal, alpha * alpha))"),
+        emit.constant("vec3", "turned", `(${envRotation} * ${emit.vec4}(dir, 0.0)).xyz`),
+        emit.constant("float", "lod", `${environment}.y * rough * (2.0 - rough)`),
+        `  return ${emit.envSample("turned", "lod")} * ${environment}.x;`,
+      ],
+    },
+  ];
+};
+
 const shadingConstants = (emit: ShadingEmitter): readonly string[] => {
   const entries = [
     ["PI_VAL", "3.141592653589793"],
@@ -237,5 +265,8 @@ export const emitShadingFunctions = (
   features: ShadingFeatures,
 ): readonly string[] => [
   ...shadingConstants(emit),
-  ...EffArray.flatMap(modelFunctions(emit, features), (spec) => emit.define(spec)),
+  ...EffArray.flatMap(
+    [...modelFunctions(emit, features), ...environmentFunctions(emit, features)],
+    (spec) => emit.define(spec),
+  ),
 ];

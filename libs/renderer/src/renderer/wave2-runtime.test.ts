@@ -263,7 +263,7 @@ const verifyPmremAndReset = (
   Effect.gen(function* checkPmrem() {
     const rtPixels = yield* ren.readRenderTargetPixels(rt);
     yield* ren.renderFullscreenQuad(rt, standardMaterial({ id: "quad-mat" }));
-    const pmrem = yield* ren.pmremFromScene(input, { size: NUM.eight, sigma: NUM.dt });
+    const pmrem = yield* ren.pmremFromScene(input, { size: NUM.size, sigma: NUM.dt });
     yield* ren.setViewport(Option.getOrNull(Option.none()));
     yield* ren.setRenderTarget(Option.getOrNull(Option.none()));
     const clearedRt = yield* ren.getRenderTarget;
@@ -379,7 +379,8 @@ const verifyHeadlessQuadAndPmrem = (
     hdrRt.dispose();
     quadMat.dispose();
     return (
-      f16Bytes.length === NUM.eight * NUM.eight * NUM.eight && pmrem.texture.mipLevelCount > NUM.one
+      f16Bytes.length === NUM.eight * NUM.eight * NUM.eight &&
+      pmrem.texture.mipLevelCount === NUM.one
     );
   });
 

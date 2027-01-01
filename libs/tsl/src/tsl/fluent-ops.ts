@@ -184,12 +184,12 @@ const textureUvOf = (ast: TslAst): TslAst => {
 
 export const buildSampleExpr = (receiver: Expr<TslTypeTag>, uv: TslInput): Expr<"vec4"> => {
   hoistExprDependencies(receiver);
+  const { ast } = receiver;
+  if (ast.op === "texture-cube") {
+    return attachExprDeps(exprOf("vec4", { ...ast, dir: coerceAst(uv, "vec3") }), [receiver, uv]);
+  }
   return attachExprDeps(
-    exprOf("vec4", {
-      op: "texture",
-      name: textureNameOf(receiver.ast),
-      uv: coerceAst(uv, "vec2"),
-    }),
+    exprOf("vec4", { op: "texture", name: textureNameOf(ast), uv: coerceAst(uv, "vec2") }),
     [receiver, uv],
   );
 };

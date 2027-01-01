@@ -6,6 +6,7 @@ import {
   planShadows,
   resolveDrawIndexRangeCount,
   resolvePrimitiveDivisor,
+  NO_ENVIRONMENT,
 } from "./backend-shared.ts";
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
@@ -176,7 +177,7 @@ const bindAndDrawShadow = (
     width: spec.width,
     height: spec.height,
   });
-  bindGlProgramUserResources(ctx, spec.progEntry);
+  bindGlProgramUserResources(ctx, spec.progEntry, NO_ENVIRONMENT);
   issueGlDraw(ctx.gl, spec.vao, {
     item: spec.item,
     totalIndices: spec.totalIndices,

@@ -81,6 +81,7 @@ export interface CachedGpuPipeline {
   readonly userTextures: CompiledMaterialShaders["userTextures"];
   readonly hasDrawBinding: boolean;
   readonly hasDfgBinding: boolean;
+  readonly hasEnvironmentBinding: boolean;
   readonly hasGroup0: boolean;
   readonly hasGroup1: boolean;
 }
@@ -338,6 +339,7 @@ const makeCachedPipeEntry = (
     userTextures: compiled.userTextures,
     hasDrawBinding: EffString.includes("@group(0) @binding(0)")(wgsl),
     hasDfgBinding: EffString.includes("@group(0) @binding(7)")(wgsl),
+    hasEnvironmentBinding: EffString.includes("@group(0) @binding(9)")(wgsl),
     hasGroup0: EffString.includes("@group(0)")(wgsl),
     hasGroup1: hasUser && EffString.includes("@group(1)")(wgsl),
   };

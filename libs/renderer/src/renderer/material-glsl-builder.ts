@@ -174,6 +174,9 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec4 uFilm;",
   "uniform vec4 uLobes;",
   "uniform sampler2D uDfgLut;",
+  "uniform samplerCube uEnvMap;",
+  "uniform vec4 uEnvironment;",
+  "uniform mat4 uEnvRotation;",
 ];
 
 const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {

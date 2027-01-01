@@ -30,9 +30,9 @@ import type { Observation, Verdict } from "@tanstack/oracles";
 import { Option, String as EffString } from "effect";
 import { parseWgsl, validate } from "naga-wasm";
 
-import { normalizeMaterialInput } from "./backend-shared.ts";
 import { compileMaterialShaders } from "./material-shaders.ts";
 import { collectMaterialObjectUpdates } from "./material-tsl-aliases.ts";
+import { normalizeMaterialInput } from "./targets.ts";
 
 /** @hime5 effect-three.test.dawn-uniformity.authority */
 const AUTHORITY =

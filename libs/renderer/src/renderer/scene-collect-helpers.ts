@@ -18,6 +18,7 @@ import {
   ZERO,
 } from "@effect-three/core/numbers";
 import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
+import type { quatFromEuler } from "@effect-three/math/math";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import { isMutableCamera, readCameraState } from "#/camera/index.ts";
@@ -41,6 +42,7 @@ import type {
   TextureFormat,
   TextureInput,
   TslHookInput,
+  Vec3,
 } from "#/types.ts";
 
 import { isTslHookValue } from "./material-tsl-hooks.ts";
@@ -191,6 +193,13 @@ export interface CanvasTargetHandle {
   readonly dispose: () => void;
 }
 
+/** @hime5 effect-three.renderer.scene-types.scene-environment */
+export interface SceneEnvironment {
+  readonly map: CubeRenderTargetHandle;
+  readonly intensity?: number;
+  readonly rotation?: Parameters<typeof quatFromEuler>[0];
+}
+
 /** @hime5 effect-three.renderer.scene-types.scene-render-input */
 export interface SceneRenderInput {
   readonly scene: SceneGraphInput;
@@ -198,6 +207,7 @@ export interface SceneRenderInput {
   readonly materials: Readonly<Record<string, MaterialInput>>;
   readonly lights?: readonly LightInput[];
   readonly textures?: Readonly<Record<string, TextureInput>>;
+  readonly environment?: SceneEnvironment;
   readonly clearColor?: RgbColor;
   readonly clearAlpha?: number;
   readonly postPipeline?: ReturnType<typeof createPipeline>;
@@ -220,6 +230,7 @@ export interface PmremOptions {
   readonly near?: number;
   readonly far?: number;
   readonly size?: number;
+  readonly position?: Vec3;
   readonly target?: CubeRenderTargetHandle;
 }
 

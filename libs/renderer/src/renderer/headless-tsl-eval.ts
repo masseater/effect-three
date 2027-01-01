@@ -6,7 +6,6 @@ import type { MaterialDescriptor, MaterialInput, ToneMappingKind, ViewportRect }
 
 import {
   compareSampledDepth,
-  normalizeMaterialInput,
   resolveHeadlessQuadBounds,
   sampleHeadless2D,
   sampleHeadlessCube,
@@ -23,6 +22,7 @@ import {
 import type { HeadlessFragBuiltinOverrides, QuadEvalResources } from "./headless-tsl-cache.ts";
 import { extractAttachedStatements, extractHookAstNode, isAstNode } from "./material-tsl-hooks.ts";
 import type { TslAstParam, TslStatementLike } from "./material-tsl-hooks.ts";
+import { normalizeMaterialInput } from "./targets.ts";
 
 export { extractSampleableFromRawTex as extractSampleableFromRaw } from "./backend-shared.ts";
 export type { HeadlessSampleableTex } from "./backend-shared.ts";

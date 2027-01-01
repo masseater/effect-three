@@ -477,5 +477,7 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uSheen: vec4<f32>,",
   "  uFilm: vec4<f32>,",
   "  uLobes: vec4<f32>,",
+  "  uEnvironment: vec4<f32>,",
+  "  uEnvRotation: mat4x4<f32>,",
   "}",
 ];

@@ -9,7 +9,7 @@ import {
   emitMaterialShadingFunctions,
   emitSurfaceLines,
   surfaceNormalLines,
-  wgslDfgBindingLines,
+  wgslShadingBindingLines,
 } from "./material-lit-lines.ts";
 import {
   emitSetupPosViewLines,
@@ -178,7 +178,7 @@ const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     "@group(0) @binding(2) var<uniform> uLights: LightUniforms;",
     "@group(0) @binding(3) var uAlbedoMap: texture_2d<f32>;",
     "@group(0) @binding(4) var uAlbedoSampler: sampler;",
-    ...wgslDfgBindingLines(ctx.material),
+    ...wgslShadingBindingLines(ctx.material),
     ...wgslUserBindingHeader(ctx.resources, "fragment"),
     "struct FragmentInput {",
     "  @builtin(position) fragCoord: vec4<f32>,",

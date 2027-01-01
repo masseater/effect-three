@@ -27,6 +27,10 @@ type PortLight = ReturnType<typeof directionalLight>;
 
 type PortMaterial = ReturnType<typeof standardMaterial>;
 
+type PortEnvironment = NonNullable<
+  Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["environment"]
+>;
+
 export type PixelBackend = Exclude<ReturnType<typeof detectGpuBackend>, "headless">;
 
 /** @hime5 effect-three.pixel-match.light-pair */
@@ -42,6 +46,10 @@ export interface SurfaceCase {
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
   readonly hasFloor?: boolean;
+  readonly environment?: Readonly<{
+    upstream: (renderer: WebGPURenderer, scene: Scene) => void;
+    port: Effect.Effect<PortEnvironment, never, GpuRenderer>;
+  }>;
   readonly before?: Readonly<{
     upstream?: (renderer: WebGPURenderer) => void;
     port: Effect.Effect<void, never, GpuRenderer>;
@@ -133,6 +141,9 @@ const renderUpstream = (
   surface: SurfaceCase,
 ): Effect.Effect<ArrayLike<number>> => {
   const scene = upstreamScene(surface);
+  if (Predicate.isNotUndefined(surface.environment)) {
+    surface.environment.upstream(renderer, scene);
+  }
   const camera = upstreamCamera();
   if (backend === "webgl2") {
     renderer.render(scene, camera);
@@ -189,6 +200,15 @@ const portScene = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof s
   return sceneNode({ id: "root", children: [sphere, floor] });
 };
 
+const portSurroundings = ({
+  environment,
+}: SurfaceCase): Effect.Effect<Readonly<{ environment?: PortEnvironment }>, never, GpuRenderer> => {
+  if (Predicate.isUndefined(environment)) {
+    return Effect.succeed({});
+  }
+  return environment.port.pipe(Effect.map((made) => ({ environment: made })));
+};
+
 const renderPort = (
   canvas: HTMLCanvasElement,
   backend: PixelBackend,
@@ -196,7 +216,9 @@ const renderPort = (
 ): Effect.Effect<ArrayLike<number>, never, GpuRenderer> =>
   Effect.gen(function* render() {
     const renderer = yield* GpuRenderer;
+    const surroundings = yield* portSurroundings(surface);
     yield* renderer.renderScene({
+      ...surroundings,
       scene: portScene(surface),
       camera: portCamera(),
       materials: { [surface.name]: surface.port(surface.name) },
