@@ -5,6 +5,7 @@ import type { TextureFormat } from "#/types.ts";
 
 import { inspectViewportTexNeeds } from "./material-tsl-aliases.ts";
 import type { ViewportTextureKind } from "./scene-types.ts";
+import { COPY_SOURCE, glslCopyShaders } from "./screen-copy-shaders.ts";
 import { resolveGlTextureFormat } from "./texture-formats.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
 import { linkGlProgram } from "./webgl2-programs.ts";
@@ -338,16 +339,12 @@ export const createGlViewportSnapSession = (
   target: GlViewportBlitTarget,
 ): GlViewportSnapSession => new GlViewportSnapSessionImpl(gl, host, target);
 
-/** @hime5 effect-three.renderer.webgl2-viewport-copy.copy-vs */
-const COPY_QUAD_VS =
-  "#version 300 es\nprecision highp float;\nout vec2 vUv;\nvoid main() {\n  vec2 pos = vec2(-1.0, -1.0);\n  if (gl_VertexID == 1) { pos = vec2(3.0, -1.0); }\n  if (gl_VertexID == 2) { pos = vec2(-1.0, 3.0); }\n  vUv = pos * 0.5 + 0.5;\n  gl_Position = vec4(pos, 0.0, 1.0);\n}";
-
-/** @hime5 effect-three.renderer.webgl2-viewport-copy.copy-fs */
-const COPY_QUAD_FS =
-  "#version 300 es\nprecision highp float;\nin vec2 vUv;\nuniform sampler2D uCopyTex;\nout vec4 outColor;\nvoid main() {\n  outColor = texture(uCopyTex, vUv);\n}";
-
-export const createGlCopyQuadProgram = (gl: WebGL2RenderingContext): Option.Option<WebGLProgram> =>
-  linkGlProgram(gl, COPY_QUAD_VS, COPY_QUAD_FS);
+export const createGlCopyQuadProgram = (
+  gl: WebGL2RenderingContext,
+): Option.Option<WebGLProgram> => {
+  const { vertex, fragment } = glslCopyShaders();
+  return linkGlProgram(gl, vertex, fragment);
+};
 
 const prepareGlCopyCanvasState = (
   gl: WebGL2RenderingContext,
@@ -375,7 +372,7 @@ export const presentGlTexToDefaultCanvas = (
     gl.useProgram(spec.program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, spec.colorTexture);
-    const loc = gl.getUniformLocation(spec.program, "uCopyTex");
+    const loc = gl.getUniformLocation(spec.program, COPY_SOURCE);
     if (Predicate.isNotNull(loc)) {
       gl.uniform1i(loc, ZERO);
     }

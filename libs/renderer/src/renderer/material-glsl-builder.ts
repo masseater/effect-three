@@ -1,33 +1,55 @@
 import { Array as EffArray, Option } from "effect";
 
-import {
-  emitSetupPosViewLines,
-  emitVertexSlotLines,
-  glslTopDownHelpers,
-  glslUserBindingHeader,
-  syncMutatedVertLocals,
+import { glslTopDownHelpers, glslUserBindingHeader } from "./material-shader-slots.ts";
+import type {
+  FragCompileContext,
+  PlacedVertexPlan,
+  VertCompileContext,
 } from "./material-shader-slots.ts";
-import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
-import { emitReferencedAliases } from "./material-tsl-aliases.ts";
 import { resolveStageHook } from "./material-tsl-hooks.ts";
-import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
   declareLocalsOnce,
   glslExtraVertInputs,
   glslFragAttrVaryingLocals,
-  glslModelMatLines,
   glslVaryingDecls,
   glslVertVaryingAssignLines,
 } from "./material-tsl-stmts.ts";
 import { surfaceFragment } from "./surface-blocks.ts";
+import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
 
-export {
-  glslExtraVertInputs,
-  glslFragAttrVaryingLocals,
-  glslModelMatLines,
-  glslVaryingDecls,
-  glslVertVaryingAssignLines,
-} from "./material-tsl-stmts.ts";
+export { glslFragAttrVaryingLocals, glslVaryingDecls } from "./material-tsl-stmts.ts";
+
+const glslVertexHeader = (
+  resources: VertCompileContext["resources"],
+  hasInstanceMatrix: boolean,
+): readonly string[] => [
+  "#version 300 es",
+  "precision highp float;",
+  "precision highp sampler2DArray;",
+  "precision highp sampler2DShadow;",
+  "layout(location = 0) in vec3 aPosition;",
+  "layout(location = 1) in vec3 aNormal;",
+  "layout(location = 2) in vec2 aUv;",
+  ...glslExtraVertInputs(resources.extraVertAttrs, hasInstanceMatrix),
+  "uniform mat4 uModelMatrix;",
+  "uniform mat4 uViewProjMatrix;",
+  "uniform mat3 uNormalMatrix;",
+  "uniform mat4 uViewMatrix;",
+  "uniform mat4 uProjMatrix;",
+  "uniform mat4 uCameraWorldMatrix;",
+  "uniform vec3 uCameraPos;",
+  ...glslUserBindingHeader(resources, "vertex"),
+  ...glslVaryingDecls(resources.varyings, true),
+];
+
+/** @hime5 effect-three.renderer.material-glsl.vertex-outputs */
+const GLSL_VERTEX_OUTPUTS: readonly string[] = [
+  "  gl_Position = clipPos;",
+  "  vWorldPos = worldPos.xyz;",
+  "  vNormal = worldNormal;",
+  "  vUv = mapUv;",
+  "  vLocalPos = localPos;",
+];
 
 const buildGlslFullscreenVertex = (ctx: VertCompileContext): string =>
   EffArray.join(
@@ -36,101 +58,49 @@ const buildGlslFullscreenVertex = (ctx: VertCompileContext): string =>
       "precision highp float;",
       ...glslVaryingDecls(ctx.resources.varyings, true),
       "void main() {",
-      "  vec2 pos = vec2(-1.0, 3.0);",
-      "  if (gl_VertexID == 1) { pos = vec2(-1.0, -1.0); }",
-      "  if (gl_VertexID == 2) { pos = vec2(3.0, -1.0); }",
-      "  gl_Position = vec4(pos, 0.0, 1.0);",
-      "  vWorldPos = vec3(pos, 0.0);",
-      "  vNormal = vec3(0.0, 0.0, 1.0);",
-      "  vUv = vec2(pos.x * 0.5 + 0.5, 0.5 - pos.y * 0.5);",
-      "  vLocalPos = vec3(pos, 0.0);",
+      ...fullscreenLines("glsl"),
+      ...GLSL_VERTEX_OUTPUTS,
       "}",
     ],
     "\n",
   );
 
-const glslVertexHeader = (ctx: VertCompileContext): readonly string[] => [
-  "#version 300 es",
-  "precision highp float;",
-  "precision highp sampler2DArray;",
-  "precision highp sampler2DShadow;",
-  "layout(location = 0) in vec3 aPosition;",
-  "layout(location = 1) in vec3 aNormal;",
-  "layout(location = 2) in vec2 aUv;",
-  ...glslExtraVertInputs(ctx.resources.extraVertAttrs, ctx.hasInstanceMatrix),
-  "uniform mat4 uModelMatrix;",
-  "uniform mat4 uViewProjMatrix;",
-  "uniform mat3 uNormalMatrix;",
-  "uniform mat4 uViewMatrix;",
-  "uniform mat4 uProjMatrix;",
-  "uniform mat4 uCameraWorldMatrix;",
-  "uniform vec3 uCameraPos;",
-  ...glslUserBindingHeader(ctx.resources, "vertex"),
-  ...glslVaryingDecls(ctx.resources.varyings, true),
-];
-
-const glslClipOverrideLine = (resolved: ReturnType<typeof resolveStageHook>): readonly string[] => {
-  if (resolved.isClipOverride && Option.isSome(resolved.clipExpr)) {
-    return [`  gl_Position = ${resolved.clipExpr.value};`];
-  }
-  return [];
-};
-
-const buildGlslStandardVertexBody = (
-  ctx: VertCompileContext,
-  resolved: ReturnType<typeof resolveStageHook>,
-): readonly string[] => {
-  const slotLines = emitVertexSlotLines(ctx.material, "glsl", ctx.coord);
-  const viewLines = emitSetupPosViewLines(ctx.material, "glsl", ctx.coord);
-  const varyAssign = glslVertVaryingAssignLines(ctx.resources.varyings);
-  const clipOverride = glslClipOverrideLine(resolved);
-  const corpus = EffArray.join(
+export const buildPlacedVertexGlsl = (plan: PlacedVertexPlan): string => {
+  const varyingLines = glslVertVaryingAssignLines(plan.ctx.resources.varyings);
+  const { corpus, lines } = vertexFragment(plan.ctx, "glsl", {
+    rawLines: plan.rawLines,
+    varyingLines,
+    isShadow: plan.isShadow,
+  });
+  return EffArray.join(
     [
-      ...slotLines,
-      ...viewLines,
-      ...resolved.statements,
-      ...resolved.inlineLines,
-      ...clipOverride,
-      ...varyAssign,
+      ...glslVertexHeader(plan.scope(corpus), plan.ctx.hasInstanceMatrix),
+      ...declareLocalsOnce([
+        "void main() {",
+        ...lines,
+        ...GLSL_VERTEX_OUTPUTS,
+        ...varyingLines,
+        "}",
+      ]),
     ],
     "\n",
   );
-  return declareLocalsOnce([
-    "void main() {",
-    ...glslModelMatLines(ctx.hasInstanceMatrix),
-    ...emitReferencedAliases(corpus, "glsl", "vertex"),
-    "  vec3 localPos = aPosition;",
-    "  vec3 localNorm = aNormal;",
-    ...slotLines,
-    ...syncMutatedVertLocals(slotLines),
-    "  vec4 worldPos = modelMat * vec4(localPos, 1.0);",
-    ...emitVertPostPositionUpdates(corpus, "glsl"),
-    ...resolved.statements,
-    ...resolved.inlineLines,
-    "  vWorldPos = worldPos.xyz;",
-    "  vNormal = normalize(vertNormMat * localNorm);",
-    "  vUv = aUv;",
-    "  vLocalPos = localPos;",
-    ...varyAssign,
-    "  gl_Position = uViewProjMatrix * worldPos;",
-    ...viewLines,
-    ...clipOverride,
-    "}",
-  ]);
 };
 
 export const buildMaterialVertexGlsl = (ctx: VertCompileContext): string => {
-  const resolved = resolveStageHook(ctx.material.hooks.vertexNode, "glsl", "vertex");
-  if (Option.isSome(resolved.fullOverride)) {
-    return resolved.fullOverride.value;
+  const hook = resolveStageHook(ctx.material.hooks.vertexNode, "glsl", "vertex");
+  if (Option.isSome(hook.fullOverride)) {
+    return hook.fullOverride.value;
   }
   if (ctx.fullscreenQuad) {
     return buildGlslFullscreenVertex(ctx);
   }
-  return EffArray.join(
-    [...glslVertexHeader(ctx), ...buildGlslStandardVertexBody(ctx, resolved)],
-    "\n",
-  );
+  return buildPlacedVertexGlsl({
+    ctx,
+    rawLines: hook.inlineLines,
+    isShadow: false,
+    scope: () => ctx.resources,
+  });
 };
 
 /** @hime5 effect-three.renderer.material-glsl.frag-base-uniforms */

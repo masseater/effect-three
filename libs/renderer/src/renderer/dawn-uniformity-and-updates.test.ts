@@ -145,19 +145,19 @@ const verifyShadowShaderLocalSyncAndUniforms = (): boolean => {
   const wgVert = compiled.shadowVertexWgsl;
   const glslOk =
     EffString.includes("uniform mat4 uCameraWorldMatrix;")(glVert) &&
-    EffString.includes("vec3 localNorm = aNormal;")(glVert) &&
+    EffString.includes("vec3 localNorm = in_normal;")(glVert) &&
     EffString.includes("localPos = tsl_positionLocal;")(glVert) &&
     EffString.includes("localNorm = tsl_normalLocal;")(glVert) &&
     EffString.includes("tsl_positionWorld = worldPos.xyz;")(glVert) &&
-    EffString.includes("tsl_normalWorld = normalize(vertNormMat * localNorm);")(glVert) &&
+    EffString.includes("tsl_normalWorld = normalize((vertNormMat * localNorm));")(glVert) &&
     EffString.includes("uniform mat4 uProjMatrix;")(compiled.shadowFragmentGlsl) &&
     EffString.includes("uniform mat4 uCameraWorldMatrix;")(compiled.shadowFragmentGlsl);
   const wgslOk =
-    EffString.includes("var localNorm = inVert.aNormal;")(wgVert) &&
+    EffString.includes("var localNorm = in_normal;")(wgVert) &&
     EffString.includes("localPos = tsl_positionLocal;")(wgVert) &&
     EffString.includes("localNorm = tsl_normalLocal;")(wgVert) &&
     EffString.includes("tsl_positionWorld = worldPos.xyz;")(wgVert) &&
-    EffString.includes("tsl_normalWorld = normalize(vertNormMat * localNorm);")(wgVert) &&
+    EffString.includes("tsl_normalWorld = normalize((vertNormMat * localNorm));")(wgVert) &&
     validateWgsl(wgVert) &&
     validateWgsl(compiled.shadowFragmentWgsl);
   return glslOk && wgslOk;

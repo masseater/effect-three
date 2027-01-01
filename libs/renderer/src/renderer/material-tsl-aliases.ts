@@ -33,7 +33,7 @@ import type { ExtraVertexAttribute } from "./vertex-layout.ts";
 
 export { normalizeMaterialInput } from "./targets.ts";
 export { buildMergedExtraAttrs } from "./scene-collect-helpers.ts";
-export { emitReferencedAliases, hasShaderIdent } from "./material-tsl-light-bindings.ts";
+export { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 export type { ExtraVertexAttribute, VertexLayoutSchema } from "./vertex-layout.ts";
 
 /** @hime5 effect-three.renderer.material-aliases.viewport-needs */

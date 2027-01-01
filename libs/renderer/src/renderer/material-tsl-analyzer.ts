@@ -6,11 +6,6 @@ import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/t
 
 import { lightingModelNodes } from "./custom-lighting.ts";
 import {
-  checkTextureValueIsDepth,
-  childAstNodes,
-  resolveTexOpKind,
-} from "./material-shadow-shaders.ts";
-import {
   buildMergedExtraAttrs,
   resolveAttrVaryingSpec,
   resolveExplicitVaryingSpec,
@@ -20,6 +15,7 @@ import type {
   ExtraVertexAttribute,
   MaterialTslResources,
 } from "./material-tsl-aliases.ts";
+import { checkTextureValueIsDepth, childAstNodes, resolveTexOpKind } from "./material-tsl-ast.ts";
 import {
   extractAttachedStatements,
   extractHookAstNode,

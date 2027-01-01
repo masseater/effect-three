@@ -2,12 +2,12 @@ import { Array as EffArray } from "effect";
 
 import type { FragCompileContext } from "./material-shader-slots.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
-import { emitReferencedAliases } from "./material-tsl-light-bindings.ts";
 import { shadeSurface } from "./shading-body.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
+import { declareAliases, withStageInputs } from "./stage-aliases.ts";
 import { baseBlock, geometryBlock, normalBlock, syncNormalBlock } from "./surface-base.ts";
 import { finishBlock, overrideBlock } from "./surface-finish.ts";
-import { emitNodeBlock, surfaceInputLines } from "./surface-nodes.ts";
+import { emitNodeBlock } from "./surface-nodes.ts";
 
 /** @hime5 effect-three.renderer.surface-blocks.lines */
 interface SurfaceLines {
@@ -73,13 +73,12 @@ export const surfaceFragment = (
   const corpus = EffArray.join([written, ...synced], "\n");
   return {
     corpus,
-    lines: [
-      ...surfaceInputLines(dialect, corpus),
+    lines: withStageInputs("fragment", dialect, [
       ...geometry,
-      ...emitReferencedAliases(corpus, dialect, "fragment"),
+      ...declareAliases("fragment", dialect, corpus),
       ...normal,
       ...synced,
       ...shade,
-    ],
+    ]),
   };
 };

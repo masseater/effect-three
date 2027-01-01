@@ -120,6 +120,10 @@ export const tslNormalView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normal
 export const tslNormalViewGeometry = (): TslExpr<"vec3"> =>
   stageBuiltin("vec3", "normalViewGeometry");
 
+export const tslVertexIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "vertexIndex");
+
+export const tslInstanceIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "instanceIndex");
+
 export const tslUv = (): TslExpr<"vec2"> => stageBuiltin("vec2", "uv");
 
 export const tslScreenUV = (): TslExpr<"vec2"> => stageBuiltin("vec2", "screenUV");

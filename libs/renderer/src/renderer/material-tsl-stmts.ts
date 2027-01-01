@@ -432,17 +432,6 @@ export const glslFragAttrVaryingLocals = (
   return out;
 };
 
-export const glslModelMatLines = (hasInstanceMatrix: boolean): readonly string[] => {
-  if (hasInstanceMatrix) {
-    return [
-      "  mat4 instMat = mat4(aInstMat0, aInstMat1, aInstMat2, aInstMat3);",
-      "  mat4 modelMat = uModelMatrix * instMat;",
-      "  mat3 vertNormMat = mat3(modelMat);",
-    ];
-  }
-  return ["  mat4 modelMat = uModelMatrix;", "  mat3 vertNormMat = uNormalMatrix;"];
-};
-
 /** @hime5 effect-three.renderer.material-wgsl.draw-struct */
 export const WGSL_DRAW_UNIFORM_HEADER: readonly string[] = [
   "struct DrawUniforms {",

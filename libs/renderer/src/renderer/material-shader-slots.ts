@@ -1,5 +1,5 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
-import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
+import { Predicate } from "effect";
 
 import type {
   CoordinateSystemKind,
@@ -10,13 +10,7 @@ import type {
 
 import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE, hasShaderIdent } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
-import { compileHookInput, resolveSetupHookOption } from "./material-tsl-hooks.ts";
-import type {
-  HookStage,
-  ShaderDialect,
-  UserTextureBinding,
-  UserUniformBinding,
-} from "./material-tsl-hooks.ts";
+import type { HookStage, UserTextureBinding, UserUniformBinding } from "./material-tsl-hooks.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 
 export { declareLocalsOnce, finishWgslBody } from "./material-tsl-stmts.ts";
@@ -43,66 +37,13 @@ export interface FragCompileContext {
   readonly resources: MaterialTslResources;
 }
 
-export const emitVertexSlotLines = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-  coord: CoordinateSystemKind,
-): readonly string[] => {
-  const lines: string[] = [];
-  const setupPos = compileHookInput(
-    resolveSetupHookOption(material.hooks.setupPosition, coord, "vertex"),
-    dialect,
-  );
-  if (Option.isSome(setupPos)) {
-    lines.push(...setupPos.value.statements);
-    if (setupPos.value.code !== "" && setupPos.value.code !== "0.0") {
-      lines.push(`  localPos = ${setupPos.value.code};`);
-    }
-  }
-  const posNode = compileHookInput(material.hooks.positionNode, dialect);
-  if (Option.isSome(posNode)) {
-    lines.push(...posNode.value.statements, `  localPos = ${posNode.value.code};`);
-  }
-  return lines;
-};
-
-export const emitSetupPosViewLines = (
-  material: MaterialDescriptor,
-  dialect: ShaderDialect,
-  coord: CoordinateSystemKind,
-): readonly string[] => {
-  const setupView = compileHookInput(
-    resolveSetupHookOption(material.hooks.setupPositionView, coord, "vertex"),
-    dialect,
-  );
-  if (Option.isNone(setupView)) {
-    return [];
-  }
-  if (dialect === "wgsl") {
-    return [
-      ...setupView.value.statements,
-      `  let _viewPos = ${setupView.value.code};`,
-      "  outVert.position = uDraw.uProjMatrix * vec4<f32>(_viewPos, 1.0);",
-    ];
-  }
-  return [
-    ...setupView.value.statements,
-    `  vec3 _viewPos = ${setupView.value.code};`,
-    "  gl_Position = uProjMatrix * vec4(_viewPos, 1.0);",
-  ];
-};
-
-export const syncMutatedVertLocals = (lines: readonly string[]): readonly string[] => {
-  const joined = EffArray.join(lines, "\n");
-  const out: string[] = [];
-  if (EffString.includes("tsl_positionLocal =")(joined)) {
-    out.push("  localPos = tsl_positionLocal;");
-  }
-  if (EffString.includes("tsl_normalLocal =")(joined)) {
-    out.push("  localNorm = tsl_normalLocal;");
-  }
-  return out;
-};
+/** @hime5 effect-three.renderer.material-slots.placed-vertex */
+export interface PlacedVertexPlan {
+  readonly ctx: Omit<VertCompileContext, "fullscreenQuad">;
+  readonly rawLines: readonly string[];
+  readonly isShadow: boolean;
+  readonly scope: (corpus: string) => MaterialTslResources;
+}
 
 /** @hime5 effect-three.renderer.material-slots.slot-type-map */
 const WGSL_SLOT_TYPE_MAP: Readonly<Record<string, string>> = {
