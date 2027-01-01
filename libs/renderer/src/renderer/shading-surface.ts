@@ -23,12 +23,15 @@ import { Option } from "effect";
 import type { MaterialDescriptor } from "#/types.ts";
 
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+import { environmentReader } from "./shading-environment.ts";
 import type { ShadingFeatures } from "./shading-features.ts";
-import { envRadiance, lightAttenuation, lightPath, saturatedDot } from "./shading-functions.ts";
+import { lightAttenuation, lightPath, saturatedDot } from "./shading-functions.ts";
 import type { LightRecord } from "./shading-functions.ts";
 import { lightMapValue, occlusionValue, surfaceValue } from "./surface-maps.ts";
 import { inlineHook, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
+
+export { blendSurroundings } from "./shading-environment.ts";
 
 /** @hime5 effect-three.renderer.shading-surface.spec */
 export interface ShadingBodySpec {
@@ -97,7 +100,7 @@ const gatherIrradiance = ({ features, material }: ShadingBodySpec): SurfaceNode 
   if (features.environment) {
     tslIf(surfaceInput("environment").x.greaterThan(ZERO), () => {
       const lookup = { direction: norm, normal: norm, rough: tslFloat(ONE) };
-      irradiance.addAssign(envRadiance(lookup).mul(Math.PI));
+      irradiance.addAssign(environmentReader(material)(lookup).mul(Math.PI));
     });
   }
   return irradiance;

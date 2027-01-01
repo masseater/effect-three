@@ -263,10 +263,10 @@ export const resolveGpuFilterParts = (
   if (mode === "nearest") {
     return { filter: "nearest", mipmap: "nearest" };
   }
-  if (mode === "linear-mipmap-nearest") {
-    return { filter: "linear", mipmap: "nearest" };
+  if (mode === "linear-mipmap-linear") {
+    return { filter: "linear", mipmap: "linear" };
   }
-  return { filter: "linear", mipmap: "linear" };
+  return { filter: "linear", mipmap: "nearest" };
 };
 
 export const resolveGlDepthFunc = (gl: WebGL2RenderingContext, mode: DepthFuncMode): number => {

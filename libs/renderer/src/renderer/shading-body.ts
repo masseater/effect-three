@@ -23,6 +23,7 @@ import type { ShadingModel } from "./shading-features.ts";
 import { INV_PI, blinnPhong } from "./shading-functions.ts";
 import { shadePhysical } from "./shading-physical.ts";
 import {
+  blendSurroundings,
   eachLight,
   finishSurface,
   openSurface,
@@ -119,6 +120,19 @@ const addDiffuseLight = (
   state.directDiffuse.addAssign(incoming.mul(surfaceColor()).mul(INV_PI));
 };
 
+const withSurroundings = (
+  { material, features }: ShadingBodySpec,
+  color: SurfaceNode,
+  viewDir: () => SurfaceNode,
+): SurfaceNode => {
+  const { reflects, refracts } = features;
+  if (!reflects) {
+    return color;
+  }
+  const incoming = local(viewDir().negate());
+  return blendSurroundings(material, color, { incoming, normal: shadedNormal(), refracts });
+};
+
 const shadeSimple = (spec: ShadingBodySpec): void => {
   const state = openSurface(spec);
   const gloss = phongGloss(spec.material);
@@ -133,7 +147,8 @@ const shadeSimple = (spec: ShadingBodySpec): void => {
   });
   const indirect = state.irradiance.mul(surfaceColor()).mul(state.aoFactor.mul(INV_PI));
   const diffuse = overBackdrop(spec, state.directDiffuse.add(indirect));
-  finishSurface(diffuse.add(state.directSpecular).add(state.emissive));
+  const lit = withSurroundings(spec, diffuse.add(state.directSpecular), () => state.viewDir);
+  finishSurface(lit.add(state.emissive));
 };
 
 const finishPlain = (spec: ShadingBodySpec, color: SurfaceNode): void => {
@@ -176,15 +191,19 @@ const shadeNormal = (spec: ShadingBodySpec): void => {
   finishPlain(spec, tslSrgbTransferEotf(local(packed)));
 };
 
+const finishMirrored = (spec: ShadingBodySpec, color: SurfaceNode): void => {
+  finishSurface(withSurroundings(spec, overBackdrop(spec, color), viewDirection));
+};
+
 const shadeUnlit = (spec: ShadingBodySpec): void => {
   const { material } = spec;
   const occluded = surfaceColor().mul(occlusionValue(material));
   const baked = lightMapValue(material);
   if (Option.isSome(baked)) {
-    finishPlain(spec, occluded.mul(baked.value.mul(INV_PI)));
+    finishMirrored(spec, occluded.mul(baked.value.mul(INV_PI)));
     return;
   }
-  finishPlain(spec, occluded);
+  finishMirrored(spec, occluded);
 };
 
 /** @hime5 effect-three.renderer.shading-body.by-model */

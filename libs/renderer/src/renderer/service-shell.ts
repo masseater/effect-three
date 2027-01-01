@@ -23,7 +23,12 @@ import type {
 
 import { computePassToDispatch, createCanvasTargetHandle } from "./canvas-targets.ts";
 import { countBundleInstances, countBundleTriangles } from "./commands.ts";
-import { executePmremFromScene } from "./pmrem-pass.ts";
+import {
+  executePmremFromMap,
+  executePmremFromScene,
+  makeEnvironmentPreparer,
+} from "./environment-pass.ts";
+import type { PmremRenderHost } from "./environment-pass.ts";
 import {
   currentTimestampMs,
   defaultBackendInfoForKind,
@@ -309,27 +314,36 @@ const buildBaseTargetControls = (ops: BackendOps): BaseTargetSlice => ({
   renderFullscreenQuad: makeFullscreenQuadRunner(ops),
 });
 
-const buildTargetControls = (
+const makePmremHost = (
   ops: BackendOps,
-  renderSceneFn: (input: SceneRenderInput) => Effect.Effect<RenderStats>,
   streaming: Pick<GpuRendererService, "initTexture" | "uploadTextureRegion">,
-): BaseTargetSlice & Pick<GpuRendererService, "pmremFromScene"> => {
+): PmremRenderHost => {
   const base = buildBaseTargetControls(ops);
-  const host = {
+  return {
     ...base,
     getBackendInfo: buildBackendQueries(ops).getBackendInfo,
     getViewport: Effect.sync(() => ops.state.getActiveViewport()),
-    renderScene: renderSceneFn,
-    readRenderTargetPixels: (rt: RenderTargetHandle): Effect.Effect<Uint8Array> =>
-      base.readRenderTargetPixels(rt),
+    readRenderTargetPixels: (rt) => base.readRenderTargetPixels(rt),
     ...streaming,
   };
+};
+
+const buildTargetControls = (
+  ops: BackendOps,
+  host: PmremRenderHost,
+  renderScene: GpuRendererService["renderScene"],
+): BaseTargetSlice &
+  Pick<GpuRendererService, "pmremFromScene" | "pmremFromCubemap" | "pmremFromEquirectangular"> => {
+  const base = buildBaseTargetControls(ops);
   return {
     ...base,
+    pmremFromCubemap: (cubemap, options) => executePmremFromMap(host, cubemap, options),
+    pmremFromEquirectangular: (texture, options) => executePmremFromMap(host, texture, options),
     pmremFromScene: (
       sceneInput: SceneRenderInput,
       options?: PmremOptions,
-    ): Effect.Effect<CubeRenderTargetHandle> => executePmremFromScene(host, sceneInput, options),
+    ): Effect.Effect<CubeRenderTargetHandle> =>
+      executePmremFromScene(host, { input: sceneInput, renderScene }, options),
   };
 };
 
@@ -406,9 +420,13 @@ const makeRenderSceneRunner =
     );
 
 const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRendererService => {
-  const renderSceneFn = makeRenderSceneRunner(ops, statsRef);
   const telemetry = buildTelemetryControls(ops, statsRef);
   const streaming = buildStreamingControls(ops);
+  const host = makePmremHost(ops, streaming);
+  const prepare = makeEnvironmentPreparer(ops, host);
+  const draw = makeRenderSceneRunner(ops, statsRef);
+  const renderSceneFn: GpuRendererService["renderScene"] = (input) =>
+    prepare(input).pipe(Effect.andThen(draw(input)));
   const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(ZERO);
   return {
     backend: ops.backend,
@@ -433,11 +451,11 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
       return [mapped.red, mapped.green, mapped.blue];
     },
     getStats: Ref.get(statsRef),
-    ...buildTargetControls(ops, renderSceneFn, streaming),
+    ...buildTargetControls(ops, host, renderSceneFn),
     ...streaming,
     ...telemetry,
-    sketchPipelines: (draw) => ops.state.prewarm.sketchPipelines(draw, advanceFrame),
-    drawAhead: (draw, sweep) => ops.state.prewarm.drawAhead(draw, sweep),
+    sketchPipelines: (sketch) => ops.state.prewarm.sketchPipelines(sketch, advanceFrame),
+    drawAhead: (ahead, sweep) => ops.state.prewarm.drawAhead(ahead, sweep),
     finishDraws: ops.state.prewarm.finishDraws(advanceFrame),
   };
 };

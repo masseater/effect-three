@@ -195,7 +195,7 @@ export interface CanvasTargetHandle {
 
 /** @hime5 effect-three.renderer.scene-types.scene-environment */
 export interface SceneEnvironment {
-  readonly map: CubeRenderTargetHandle;
+  readonly map: NonNullable<MaterialDescriptor["envMap"]>;
   readonly intensity?: number;
   readonly rotation?: Parameters<typeof quatFromEuler>[0];
 }

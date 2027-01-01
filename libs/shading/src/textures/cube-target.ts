@@ -66,6 +66,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
       size: this.#size,
       format: opts.format ?? "rgba8unorm",
       mipmaps: opts.mipmaps ?? true,
+      isRenderTargetTexture: true,
     });
   }
 

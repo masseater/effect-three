@@ -13,6 +13,7 @@ import { Array as EffArray, Option, Predicate } from "effect";
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
 import { isTransmissive } from "./material-blend.ts";
+import { environmentSource } from "./material-environment.ts";
 import { isTslHookValue } from "./material-tsl-hooks.ts";
 import { inlineColorHook, inlineHook, local, surfaceInput, vertexInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
@@ -110,31 +111,35 @@ export const displacementNode = ({
     }),
   );
 
-export const layerHookSlots = ({
-  hooks,
-}: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => [
-  hooks.specularNode,
-  hooks.shininessNode,
-  hooks.alphaTestNode,
-  hooks.lightMapNode,
-  hooks.diffuseRoughnessNode,
-  hooks.retroreflectivityNode,
-  hooks.clearcoatNormalNode,
-  hooks.sheenNode,
-  hooks.sheenRoughnessNode,
-  hooks.iridescenceNode,
-  hooks.iridescenceIorNode,
-  hooks.iridescenceThicknessNode,
-  hooks.specularIntensityNode,
-  hooks.specularColorNode,
-  hooks.iorNode,
-  hooks.anisotropyNode,
-  hooks.transmissionNode,
-  hooks.thicknessNode,
-  hooks.attenuationDistanceNode,
-  hooks.attenuationColorNode,
-  hooks.dispersionNode,
-];
+export const layerHookSlots = (
+  material: MaterialDescriptor,
+): readonly Option.Option<TslHookInput>[] => {
+  const { hooks } = material;
+  return [
+    hooks.specularNode,
+    hooks.shininessNode,
+    hooks.alphaTestNode,
+    hooks.lightMapNode,
+    hooks.diffuseRoughnessNode,
+    hooks.retroreflectivityNode,
+    hooks.clearcoatNormalNode,
+    hooks.sheenNode,
+    hooks.sheenRoughnessNode,
+    hooks.iridescenceNode,
+    hooks.iridescenceIorNode,
+    hooks.iridescenceThicknessNode,
+    hooks.specularIntensityNode,
+    hooks.specularColorNode,
+    hooks.iorNode,
+    hooks.anisotropyNode,
+    hooks.transmissionNode,
+    hooks.thicknessNode,
+    hooks.attenuationDistanceNode,
+    hooks.attenuationColorNode,
+    hooks.dispersionNode,
+    environmentSource(material).node,
+  ];
+};
 
 /** @hime5 effect-three.renderer.surface-maps.source */
 interface ValueSource {

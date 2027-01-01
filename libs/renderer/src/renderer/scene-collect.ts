@@ -57,7 +57,7 @@ const isMaterialDescriptorObj = (val: unknown): val is MaterialDescriptor =>
 const isBufferGeometryObj = (val: unknown): val is BufferGeometry =>
   Predicate.isObject(val) && "attributes" in val && "index" in val && "groups" in val;
 
-const resolveMutableMaterial = (
+export const resolveMutableMaterial = (
   rawMat: unknown,
   materials: Readonly<Record<string, MaterialInput>>,
 ): Option.Option<MaterialDescriptor> => {

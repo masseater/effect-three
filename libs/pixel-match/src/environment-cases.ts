@@ -16,6 +16,7 @@ import {
   Scene,
 } from "three/webgpu";
 
+import { REFLECTION_CASES } from "./reflection-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";
 
 /** @hime5 effect-three.pixel-match.environment-blocks */
@@ -145,4 +146,7 @@ const RECIPES: readonly EnvironmentRecipe[] = [
 ];
 
 /** @hime5 effect-three.pixel-match.environment-cases */
-export const ENVIRONMENT_CASES: readonly SurfaceCase[] = EffArray.map(environmentCase)(RECIPES);
+export const ENVIRONMENT_CASES: readonly SurfaceCase[] = [
+  ...EffArray.map(environmentCase)(RECIPES),
+  ...REFLECTION_CASES,
+];

@@ -12,10 +12,11 @@ import type {
   TextureFilterMode,
   TextureFormat,
   TextureKind,
+  TextureMapping,
   TextureWrapMode,
 } from "#/types.ts";
 
-import { clampPositiveInt, defaultFlipYForKind } from "./descriptors.ts";
+import { clampPositiveInt, defaultFlipYForKind, defaultMappingForKind } from "./descriptors.ts";
 import type { TextureOptions } from "./descriptors.ts";
 import { uvMatrixOf } from "./uv-matrix.ts";
 
@@ -37,6 +38,7 @@ export interface MutableTextureHandle {
   depth: number;
   format: TextureFormat;
   colorSpace: TextureColorSpace;
+  mapping: TextureMapping;
   wrapS: TextureWrapMode;
   wrapT: TextureWrapMode;
   wrapR: TextureWrapMode;
@@ -93,6 +95,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public readonly kind: TKind;
   public format: TextureFormat = "rgba8unorm";
   public colorSpace: TextureColorSpace = "no-color-space";
+  public mapping: TextureMapping = "uv";
   public wrapS: TextureWrapMode = "clamp-to-edge";
   public wrapT: TextureWrapMode = "clamp-to-edge";
   public wrapR: TextureWrapMode = "clamp-to-edge";
@@ -145,6 +148,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   #applyFormat(kind: TextureKind, options: TextureHandleOptions): void {
     this.format = options.format ?? "rgba8unorm";
     this.colorSpace = options.colorSpace ?? "no-color-space";
+    this.mapping = options.mapping ?? defaultMappingForKind(kind);
     this.flipY = options.flipY ?? defaultFlipYForKind(kind);
     this.premultiplyAlpha = options.premultiplyAlpha ?? false;
     this.anisotropy = Math.max(ONE, options.anisotropy ?? ONE);
@@ -250,6 +254,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
       depth: this.#depth,
       format: this.format,
       colorSpace: this.colorSpace,
+      mapping: this.mapping,
       wrapS: this.wrapS,
       wrapT: this.wrapT,
       wrapR: this.wrapR,

@@ -3,10 +3,10 @@ import { tslIf, tslMix, tslReflect, tslVec3 } from "@effect-three/tsl/tsl";
 
 import { DIELECTRIC_F0, openPhysical } from "./physical-surface.ts";
 import type { PhysicalSurface } from "./physical-surface.ts";
+import { environmentReader } from "./shading-environment.ts";
 import {
   INV_PI,
   dfgLookup,
-  envRadiance,
   ggxLobe,
   hemiRadiance,
   multiBounceOcclusion,
@@ -178,14 +178,14 @@ const addRadiance = (
   }
 };
 
-const gatherRadiance = (surface: PhysicalSurface): PhysicalRadiance => {
+const gatherRadiance = (surface: PhysicalSurface, spec: ShadingBodySpec): PhysicalRadiance => {
   const ambient = surfaceInput("ambient").mul(INV_PI);
   const radiance = { base: local(ambient), coat: local(ambient) };
   tslIf(surfaceInput("hasHemi").greaterThan(HALF), () => {
     addRadiance(surface, radiance, hemiRadiance);
   });
   tslIf(surfaceInput("environment").x.greaterThan(ZERO), () => {
-    addRadiance(surface, radiance, envRadiance);
+    addRadiance(surface, radiance, environmentReader(spec.material));
   });
   return radiance;
 };
@@ -225,8 +225,8 @@ const occludedSpecular = ({ state, base }: PhysicalSurface): SurfaceNode => {
   return multiBounceOcclusion(occlusion, base.specBlend);
 };
 
-const indirectLight = (surface: PhysicalSurface): IndirectLight => {
-  const radiance = gatherRadiance(surface);
+const indirectLight = (surface: PhysicalSurface, spec: ShadingBodySpec): IndirectLight => {
+  const radiance = gatherRadiance(surface, spec);
   const diffuse = indirectDiffuse(surface);
   const reflected = tslMix(surface.scatter.dielectric, surface.scatter.metal, surface.state.metal);
   const specular = radiance.base.mul(reflected).toVar("indirectSpecular");
@@ -283,7 +283,7 @@ export const shadePhysical = (spec: ShadingBodySpec): void => {
       addDirectLight(surface, light);
     });
   });
-  const indirect = indirectLight(surface);
+  const indirect = indirectLight(surface, spec);
   const diffuse = settle(state.directDiffuse.add(indirect.diffuse));
   const color = finishSurface(diffuse.add(state.directSpecular).add(indirect.specular));
   layerOver(surface, color, indirect.coat);

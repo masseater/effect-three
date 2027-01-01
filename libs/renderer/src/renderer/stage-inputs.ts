@@ -64,6 +64,7 @@ export const SURFACE_INPUTS = {
   attenuationDistance: { type: "float", wgsl: "uMaterial.uVolume.z", glsl: "uVolume.z" },
   dispersion: { type: "float", wgsl: "uMaterial.uVolume.w", glsl: "uVolume.w" },
   attenuationColor: { type: "vec3", wgsl: "uMaterial.uAttenuation.xyz", glsl: "uAttenuation.xyz" },
+  refractionRatio: { type: "float", wgsl: "uMaterial.uAttenuation.w", glsl: "uAttenuation.w" },
   environment: { type: "vec4", wgsl: "uMaterial.uEnvironment", glsl: "uEnvironment" },
   envRotation: { type: "mat4", wgsl: "uMaterial.uEnvRotation", glsl: "uEnvRotation" },
   frontFacing: { type: "bool", wgsl: "inFrag.isFront", glsl: "gl_FrontFacing" },

@@ -14,6 +14,8 @@ import type {
 } from "#/types.ts";
 
 import { createCanvasTargetHandle } from "./canvas-targets.ts";
+import { createEnvironmentStore } from "./environment-store.ts";
+import type { EnvironmentStore } from "./environment-store.ts";
 import { createPrewarmController } from "./prewarm.ts";
 import type { PrewarmController } from "./prewarm.ts";
 import type { CanvasSurface, CanvasTargetHandle } from "./scene-types.ts";
@@ -36,6 +38,7 @@ export interface RendererRuntimeState {
   readonly backend: BackendKind;
   readonly prewarm: PrewarmController;
   readonly shadowTargets: ShadowTargetStore;
+  readonly environments: EnvironmentStore;
   readonly getWidth: () => number;
   readonly getHeight: () => number;
   readonly getPixelRatio: () => number;
@@ -84,6 +87,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly backend: BackendKind;
   public readonly prewarm: PrewarmController = createPrewarmController();
   public readonly shadowTargets: ShadowTargetStore = createShadowTargetStore();
+  public readonly environments: EnvironmentStore = createEnvironmentStore();
   readonly #resourceLog: ResourceLogEntry[] = [];
   readonly #passTimings: PassTimingEntry[] = [];
   readonly #homeCanvasTarget: Option.Option<CanvasTargetHandle>;

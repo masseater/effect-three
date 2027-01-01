@@ -284,6 +284,13 @@ export {
   tslUnpackOctahedralToNormal,
 } from "./coordinates.ts";
 export {
+  tslMaterialRefractionRatio,
+  tslReflectVector,
+  tslReflectView,
+  tslRefractVector,
+  tslRefractView,
+} from "./cube-direction.ts";
+export {
   tslChecker,
   tslGain,
   tslOrthonormalBasis,
