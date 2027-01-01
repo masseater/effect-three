@@ -5,6 +5,7 @@ import type {
   directionalLight,
 } from "@effect-three/shading/lights";
 import type {
+  createLightingModel,
   createNodeMaterial,
   normalizeTslHook,
   standardMaterial,
@@ -57,6 +58,7 @@ export type BlendEquationMode = MaterialDescriptor["blendEquation"];
 export type BlendFactorMode = MaterialDescriptor["blendSrc"];
 export type DepthFuncMode = MaterialDescriptor["depthFunc"];
 export type TslHookInput = Parameters<typeof normalizeTslHook>[0];
+export type LightingModel = ReturnType<typeof createLightingModel>;
 export type NodeMaterialHandle = ReturnType<typeof createNodeMaterial>;
 export type LightDescriptor = ReturnType<typeof directionalLight>;
 export type ShadowFilterKind = LightDescriptor["shadow"]["filter"];

@@ -1,4 +1,6 @@
 export {
+  tslAmbientOcclusion,
+  tslDiffuseColor,
   absNode,
   acosNode,
   addNode,

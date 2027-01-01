@@ -88,7 +88,7 @@ export const SUN: LightPair = {
   port: () => directionalLight(SUN_VALUES),
 };
 
-const ambient = (intensity: number): LightPair => ({
+export const ambient = (intensity: number): LightPair => ({
   upstream: () => new AmbientLight(upstreamColor(WHITE), intensity),
   port: () => ambientLight({ intensity }),
 });
@@ -99,7 +99,7 @@ const hemisphere = (intensity: number): LightPair => ({
 });
 
 /** @hime5 effect-three.pixel-match.lamp */
-const LAMP: LightPair = {
+export const LAMP: LightPair = {
   upstream: () => {
     const light = new PointLight(
       upstreamColor(WHITE),
@@ -115,7 +115,7 @@ const LAMP: LightPair = {
 };
 
 /** @hime5 effect-three.pixel-match.all-lights */
-const ALL_LIGHTS: readonly LightPair[] = [SUN, hemisphere(LEVELS.full), ambient(LEVELS.low)];
+export const ALL_LIGHTS: readonly LightPair[] = [SUN, hemisphere(LEVELS.full), ambient(LEVELS.low)];
 
 type PhysicalValues = Readonly<
   Pick<

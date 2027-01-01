@@ -124,13 +124,13 @@ const WGSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ],
   [
     "tsl_positionViewDirection",
-    "  let tsl_positionViewDirection = normalize(uMaterial.uCameraAndDepth.xyz - vWorldPos);",
+    "  let tsl_positionViewDirection = select(normalize((uMaterial.uViewMatrix * vec4<f32>(uMaterial.uCameraAndDepth.xyz - vWorldPos, 0.0)).xyz), vec3<f32>(0.0, 0.0, 1.0), uMaterial.uProjMatrix[3][3] == 1.0);",
   ],
-  ["tsl_normalWorld", "  let tsl_normalWorld = faceNormal;"],
+  ["tsl_normalWorld", "  var tsl_normalWorld = faceNormal;"],
   ["tsl_normalWorldGeometry", "  let tsl_normalWorldGeometry = geomNormal;"],
   [
     "tsl_normalView",
-    "  let tsl_normalView = normalize((uMaterial.uViewMatrix * vec4<f32>(faceNormal, 0.0)).xyz);",
+    "  var tsl_normalView = normalize((uMaterial.uViewMatrix * vec4<f32>(faceNormal, 0.0)).xyz);",
   ],
   [
     "tsl_normalViewGeometry",
@@ -168,7 +168,7 @@ const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ["tsl_positionView", "  vec3 tsl_positionView = (uViewMatrix * vec4(vWorldPos, 1.0)).xyz;"],
   [
     "tsl_positionViewDirection",
-    "  vec3 tsl_positionViewDirection = normalize(uCameraPos - vWorldPos);",
+    "  vec3 tsl_positionViewDirection = (uProjMatrix[3][3] == 1.0) ? vec3(0.0, 0.0, 1.0) : normalize((uViewMatrix * vec4(uCameraPos - vWorldPos, 0.0)).xyz);",
   ],
   ["tsl_normalWorld", "  vec3 tsl_normalWorld = faceNormal;"],
   ["tsl_normalWorldGeometry", "  vec3 tsl_normalWorldGeometry = geomNormal;"],

@@ -1,12 +1,15 @@
-import { Array as EffArray, Option } from "effect";
+import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import { emitGlslToneAndSrgbChunk } from "#/output-color/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
-import { emitMaterialLitLines, emitMaterialShadingFunctions } from "./material-lit-lines.ts";
 import {
-  emitBaseAndMaskOverrides,
-  emitPostLightHookLines,
+  boundNormalLines,
+  diffuseColorAlias,
+  emitMaterialShadingFunctions,
+  emitSurfaceLines,
+} from "./material-lit-lines.ts";
+import {
   emitSetupPosViewLines,
   emitVertexSlotLines,
   glslUserBindingHeader,
@@ -286,24 +289,26 @@ const glslShadowAliasLines = (ctx: FragCompileContext, baseCorpus: string): read
   return lines;
 };
 
+/** @hime5 effect-three.renderer.material-glsl-builder.albedo-preamble */
+const GLSL_FRAG_ALBEDO_PREAMBLE: readonly string[] = [
+  "  vec4 texSample = texture(uAlbedoMap, vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTopDown_uAlbedoMap)));",
+  "  vec3 texRgb = mix(vec3(1.0), texSample.rgb, uHasAlbedoMap);",
+  "  float texAlpha = mix(1.0, texSample.a, uHasAlbedoMap);",
+  "  float outAlpha = uOpacity * texAlpha;",
+  "  vec3 baseColor = uBaseColor * texRgb;",
+];
+
 export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   const hook = resolveStageHook(ctx.material.hooks.fragmentNode, "glsl", "fragment");
   if (Option.isSome(hook.fullOverride)) {
     return hook.fullOverride.value;
   }
-  const preLines = emitBaseAndMaskOverrides(ctx.material, "glsl");
-  const litLines = emitMaterialLitLines(ctx, "glsl");
-  const postLines = emitPostLightHookLines(ctx, "glsl");
+  const surface = emitSurfaceLines(ctx, "glsl");
   const retLines = buildGlslReturnLines(ctx);
-  const { shadowLines, corpus } = assembleFragCorpus({
-    preLines,
-    litLines,
-    postLines,
-    retLines,
-    hookStmts: hook.statements,
-    hookLines: hook.inlineLines,
-    makeShadowLines: (base) => glslShadowAliasLines(ctx, base),
-  });
+  const { shadowLines, corpus } = assembleFragCorpus(
+    [...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines],
+    (base) => glslShadowAliasLines(ctx, base),
+  );
   const needsLightMatrix = hasShaderIdent(corpus, "tsl_lightShadowMatrix");
   return EffArray.join(
     declareLocalsOnce([
@@ -315,15 +320,13 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       ...surfaceNormalLines(ctx.material, "glsl"),
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
       ...shadowLines,
-      "  vec4 texSample = texture(uAlbedoMap, vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTopDown_uAlbedoMap)));",
-      "  vec3 texRgb = mix(vec3(1.0), texSample.rgb, uHasAlbedoMap);",
-      "  float texAlpha = mix(1.0, texSample.a, uHasAlbedoMap);",
-      "  float outAlpha = uOpacity * texAlpha;",
-      "  vec3 baseColor = uBaseColor * texRgb;",
-      ...preLines,
+      ...boundNormalLines(ctx.material, "glsl", corpus),
+      ...GLSL_FRAG_ALBEDO_PREAMBLE,
+      ...surface.base,
       "  if (uAlphaTest > 0.0 && outAlpha < uAlphaTest) { discard; }",
-      ...litLines,
-      ...postLines,
+      ...diffuseColorAlias("glsl", corpus),
+      ...surface.lit,
+      ...surface.post,
       ...hook.statements,
       ...hook.inlineLines,
       glslToneFinalLine(ctx.material),

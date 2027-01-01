@@ -1,17 +1,17 @@
-import { Array as EffArray, Option } from "effect";
+import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import { emitWgslToneAndSrgbChunk } from "#/output-color/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
 import {
-  emitMaterialLitLines,
+  boundNormalLines,
+  diffuseColorAlias,
   emitMaterialShadingFunctions,
+  emitSurfaceLines,
   surfaceNormalLines,
   wgslDfgBindingLines,
 } from "./material-lit-lines.ts";
 import {
-  emitBaseAndMaskOverrides,
-  emitPostLightHookLines,
   emitSetupPosViewLines,
   emitVertexSlotLines,
   finishWgslBody,
@@ -291,19 +291,12 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   if (Option.isSome(hook.fullOverride)) {
     return hook.fullOverride.value;
   }
-  const preLines = emitBaseAndMaskOverrides(ctx.material, "wgsl");
-  const litLines = emitMaterialLitLines(ctx, "wgsl");
-  const postLines = emitPostLightHookLines(ctx, "wgsl");
+  const surface = emitSurfaceLines(ctx, "wgsl");
   const retLines = buildWgslReturnLines(ctx);
-  const { shadowLines, corpus } = assembleFragCorpus({
-    preLines,
-    litLines,
-    postLines,
-    retLines,
-    hookStmts: hook.statements,
-    hookLines: hook.inlineLines,
-    makeShadowLines: (base) => wgslShadowAliasLines(ctx, base),
-  });
+  const { shadowLines, corpus } = assembleFragCorpus(
+    [...EffRecord.values(surface), hook.statements, hook.inlineLines, retLines],
+    (base) => wgslShadowAliasLines(ctx, base),
+  );
   const body = finishWgslBody(
     [
       `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
@@ -313,11 +306,13 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
       ...emitReferencedAliases(corpus, "wgsl", "fragment"),
       ...shadowLines,
+      ...boundNormalLines(ctx.material, "wgsl", corpus),
       ...WGSL_FRAG_ALBEDO_PREAMBLE,
-      ...preLines,
+      ...surface.base,
       "  if (uMaterial.uRenderParams.y > 0.0 && outAlpha < uMaterial.uRenderParams.y) { discard; }",
-      ...litLines,
-      ...postLines,
+      ...diffuseColorAlias("wgsl", corpus),
+      ...surface.lit,
+      ...surface.post,
       ...hook.statements,
       ...hook.inlineLines,
       wgslToneFinalLine(ctx.material),

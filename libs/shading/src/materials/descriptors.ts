@@ -16,6 +16,8 @@ import type {
   TslMrtHookInput,
 } from "#/types.ts";
 
+import type { LightingModel } from "./lighting-model.ts";
+
 /** @hime5 effect-three.materials.descriptors.node-hooks */
 export interface NodeMaterialHooks {
   readonly positionNode: Option.Option<TslHookInput>;
@@ -42,6 +44,7 @@ export interface NodeMaterialHooks {
   readonly setupPositionView: Option.Option<SetupPositionHook>;
   readonly setupFog: Option.Option<SetupFogHook>;
   readonly onBeforeDraw: Option.Option<BeforeDrawHook>;
+  readonly lightingModel: Option.Option<LightingModel>;
 }
 
 /** @hime5 effect-three.materials.descriptors.material */
@@ -154,6 +157,7 @@ const emptyNodeHooks = (): NodeMaterialHooks => ({
   setupPositionView: Option.none(),
   setupFog: Option.none(),
   onBeforeDraw: Option.none(),
+  lightingModel: Option.none(),
 });
 
 const surfaceDefaults = (

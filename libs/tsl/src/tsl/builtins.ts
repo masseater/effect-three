@@ -174,6 +174,24 @@ export const tslToneMappingExposure = (): TslExpr<"float"> =>
 
 export const tslShadowFactor = (): TslExpr<"float"> => stageBuiltin("float", "shadowFactor");
 
+export const tslDiffuseColor = (): TslExpr<"vec4"> => stageBuiltin("vec4", "diffuseColor");
+
+export const tslAmbientOcclusion = (): TslExpr<"float"> =>
+  stageBuiltin("float", "ambientOcclusion");
+
+export const tslIrradiance = (): TslExpr<"vec3"> => stageBuiltin("vec3", "irradiance");
+
+export const tslLightDirection = (): TslExpr<"vec3"> => stageBuiltin("vec3", "lightDirection");
+
+export const tslLightColor = (): TslExpr<"vec3"> => stageBuiltin("vec3", "lightColor");
+
+export const tslUnshadowedLightColor = (): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "unshadowedLightColor");
+
+export const tslLightShadow = (): TslExpr<"float"> => stageBuiltin("float", "lightShadow");
+
+export const tslOutgoingLight = (): TslExpr<"vec3"> => stageBuiltin("vec3", "outgoingLight");
+
 export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> => {
   const key = resolveLightKey(light);
   const expr = stageBuiltin("vec3", "lightPosition", key);

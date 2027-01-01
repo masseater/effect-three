@@ -13,6 +13,7 @@ import type {
 
 import { makeMaterial } from "./descriptors.ts";
 import type { MaterialDescriptor, NodeMaterialHooks } from "./descriptors.ts";
+import type { LightingModel } from "./lighting-model.ts";
 
 /** @hime5 effect-three.materials.handles.hook-slots */
 export interface MutableNodeHookSlots {
@@ -40,6 +41,7 @@ export interface MutableNodeHookSlots {
   setupPositionView: SetupPositionHook | undefined;
   setupFog: SetupFogHook | undefined;
   onBeforeDraw: BeforeDrawHook | undefined;
+  lightingModel: LightingModel | undefined;
 }
 
 export type ReadonlyNodeHookSlots = Readonly<MutableNodeHookSlots>;
@@ -154,7 +156,13 @@ const pickOutputSlots = (
   hooks: Readonly<Partial<NodeMaterialHooks>>,
 ): Pick<
   MutableNodeHookSlots,
-  "outputNode" | "mrtNode" | "maskNode" | "maskShadowNode" | "backdropNode" | "backdropAlphaNode"
+  | "outputNode"
+  | "mrtNode"
+  | "maskNode"
+  | "maskShadowNode"
+  | "backdropNode"
+  | "backdropAlphaNode"
+  | "lightingModel"
 > => ({
   outputNode: pickSlot(options.outputNode, hooks.outputNode),
   mrtNode: pickSlot(options.mrtNode, hooks.mrtNode),
@@ -162,6 +170,7 @@ const pickOutputSlots = (
   maskShadowNode: pickSlot(options.maskShadowNode, hooks.maskShadowNode),
   backdropNode: pickSlot(options.backdropNode, hooks.backdropNode),
   backdropAlphaNode: pickSlot(options.backdropAlphaNode, hooks.backdropAlphaNode),
+  lightingModel: pickSlot(options.lightingModel, hooks.lightingModel),
 });
 
 const packGeometryHooks = (
@@ -218,7 +227,13 @@ const packOutputHooks = (
   slots: ReadonlyNodeHookSlots,
 ): Pick<
   NodeMaterialHooks,
-  "outputNode" | "mrtNode" | "maskNode" | "maskShadowNode" | "backdropNode" | "backdropAlphaNode"
+  | "outputNode"
+  | "mrtNode"
+  | "maskNode"
+  | "maskShadowNode"
+  | "backdropNode"
+  | "backdropAlphaNode"
+  | "lightingModel"
 > => ({
   outputNode: Option.fromUndefinedOr(slots.outputNode),
   mrtNode: Option.fromUndefinedOr(slots.mrtNode),
@@ -226,6 +241,7 @@ const packOutputHooks = (
   maskShadowNode: Option.fromUndefinedOr(slots.maskShadowNode),
   backdropNode: Option.fromUndefinedOr(slots.backdropNode),
   backdropAlphaNode: Option.fromUndefinedOr(slots.backdropAlphaNode),
+  lightingModel: Option.fromUndefinedOr(slots.lightingModel),
 });
 
 const hooksFromSlots = (slots: ReadonlyNodeHookSlots): NodeMaterialHooks => ({
