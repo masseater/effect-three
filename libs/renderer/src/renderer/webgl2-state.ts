@@ -6,7 +6,7 @@ import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#
 
 import { resolveAttachmentBlend, resolveMaterialBlend } from "./material-blend.ts";
 import type { MaterialBlend } from "./material-blend.ts";
-import type { EnvironmentUniforms, PackedLights } from "./scene-utils.ts";
+import type { EnvironmentUniforms, PackedLights, SceneDrawItem } from "./scene-utils.ts";
 import {
   resolveGlBlendEquation,
   resolveGlBlendFactor,
@@ -14,7 +14,16 @@ import {
 } from "./texture-formats.ts";
 import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
 import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
-import { dfgLutTexture, packLayerUniforms, packMapUniforms } from "./webgpu-pack.ts";
+import {
+  dfgLutTexture,
+  packLayerUniforms,
+  packMapUniforms,
+  packPlacement,
+  packScreen,
+} from "./webgpu-pack.ts";
+import type { ScreenMeasure } from "./webgpu-pack.ts";
+
+export { measureScreen } from "./webgpu-pack.ts";
 
 export {
   bindGlUserTextures,
@@ -58,7 +67,8 @@ interface GlDrawUniformInput {
   readonly camera: CameraState;
   readonly exposure: number;
   readonly hasAlbedoMap: number;
-  readonly resolution?: readonly [number, number];
+  readonly screen: ScreenMeasure;
+  readonly center?: SceneDrawItem["center"];
 }
 
 const applySideState = (
@@ -66,7 +76,7 @@ const applySideState = (
   side: MaterialDescriptor["side"],
   topology: DrawPrimitiveTopology,
 ): void => {
-  if (topology === "line-list" || side === "double") {
+  if (topology !== "triangle-list" || side === "double") {
     gl.disable(gl.CULL_FACE);
     return;
   }
@@ -279,7 +289,13 @@ const bindLayerUniforms = (
 ): void => {
   const packed = packLayerUniforms(material);
   const mapped = packMapUniforms(material);
-  for (const [slot, name] of ["uMapScales", "uMapLevels", "uVolume", "uAttenuation"].entries()) {
+  for (const [slot, name] of [
+    "uMapScales",
+    "uMapLevels",
+    "uVolume",
+    "uAttenuation",
+    "uDash",
+  ].entries()) {
     withUniformLoc(gl, { program, name }, (loc) => {
       gl.uniform4fv(loc, mapped, slot * FOUR, FOUR);
     });
@@ -363,12 +379,13 @@ export const bindGlMaterialUniforms = (
   bindPbrScalarUniforms(gl, spec);
   bindLayerUniforms(gl, spec.program, spec.material);
   bindCameraAndColorUniforms(gl, spec);
-  if (Predicate.isNotUndefined(spec.resolution)) {
-    bindGlResolutionUniform(gl, spec.program, {
-      width: spec.resolution[ZERO],
-      height: spec.resolution[ONE],
-    });
-  }
+  bindGlResolutionUniform(gl, spec.program, spec.screen);
+  withUniformLoc(gl, { program: spec.program, name: "uPlacement" }, (loc) => {
+    gl.uniform4fv(loc, packPlacement(spec.material, spec.center));
+  });
+  withUniformLoc(gl, { program: spec.program, name: "uScreen" }, (loc) => {
+    gl.uniform4fv(loc, packScreen(spec.screen));
+  });
 };
 
 export const bindGlShadowCameraUniforms = (

@@ -112,7 +112,7 @@ export type BackendKind = "webgpu" | "webgl2" | "headless";
 export type CoordinateSystemKind = Exclude<BackendKind, "headless">;
 
 /** @hime5 effect-three.types.draw-primitive-topology */
-export type DrawPrimitiveTopology = "triangle-list" | "line-list";
+export type DrawPrimitiveTopology = "triangle-list" | "line-list" | "line-strip" | "point-list";
 
 /** @hime5 effect-three.types.tone-mapping-kind */
 export type ToneMappingKind =

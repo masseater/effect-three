@@ -328,6 +328,7 @@ const makeSceneDrawItem = (
   material: mat.toDescriptor(),
   modelMatrix: IDENT_MAT,
   topology: "triangle-list",
+  objectKind: "mesh",
   indexStart: NUM.zero,
   indexCount: NUM.three,
   hasExplicitRange: false,

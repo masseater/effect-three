@@ -14,6 +14,7 @@ import { Option } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";
 
+import { cutDashes } from "./billboard.ts";
 import { isOpaqueSurface } from "./shading-features.ts";
 import { sampleMap, surfaceValue } from "./surface-maps.ts";
 import {
@@ -76,6 +77,7 @@ export const baseBlock = (material: MaterialDescriptor): void => {
   if (Option.isSome(maskNode)) {
     tslIf(inlineHook(maskNode.value, "bool").not(), tslDiscard);
   }
+  cutDashes(material);
   paintSurface(material);
   outAlpha().mulAssign(surfaceValue(material, "opacity"));
   settleAlpha(material);

@@ -5,7 +5,7 @@ import {
   collectSceneDrawItems,
   planShadows,
   resolveDrawIndexRangeCount,
-  resolvePrimitiveDivisor,
+  countPrimitives,
   NO_ENVIRONMENT,
 } from "./backend-shared.ts";
 import type { SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
@@ -72,7 +72,7 @@ const drawElementsRange = (
 const drawMultiGlSlices = (
   gl: WebGL2RenderingContext,
   item: SceneDrawItem,
-  spec: Readonly<{ mode: number; div: number; totalIndices: number; instanced: boolean }>,
+  spec: Readonly<{ mode: number; totalIndices: number; instanced: boolean }>,
 ): number => {
   let prims = ZERO;
   for (const slice of item.multiRanges ?? []) {
@@ -87,24 +87,27 @@ const drawMultiGlSlices = (
       instanceCount: slice.instanceCount,
       instanced: spec.instanced,
     });
-    prims += Math.floor(count / spec.div) * slice.instanceCount;
+    prims += countPrimitives(item.topology, count) * slice.instanceCount;
   }
   return prims;
 };
+
+/** @hime5 effect-three.renderer.webgl2-post.modes */
+const GL_MODES = {
+  "triangle-list": "TRIANGLES",
+  "line-list": "LINES",
+  "line-strip": "LINE_STRIP",
+  "point-list": "POINTS",
+} as const;
 
 const executeBoundVaoDraw = (
   gl: WebGL2RenderingContext,
   spec: Readonly<{ item: SceneDrawItem; totalIndices: number; instanced: boolean }>,
 ): number => {
-  let mode: number = gl.TRIANGLES;
-  if (spec.item.topology === "line-list") {
-    mode = gl.LINES;
-  }
-  const div = resolvePrimitiveDivisor(spec.item.topology);
+  const mode = gl[GL_MODES[spec.item.topology]];
   if (Predicate.isNotUndefined(spec.item.multiRanges) && spec.item.multiRanges.length > ZERO) {
     return drawMultiGlSlices(gl, spec.item, {
       mode,
-      div,
       totalIndices: spec.totalIndices,
       instanced: spec.instanced,
     });
@@ -117,7 +120,7 @@ const executeBoundVaoDraw = (
     instanceCount: spec.item.instanceCount,
     instanced: spec.instanced,
   });
-  return Math.floor(count / div) * spec.item.instanceCount;
+  return countPrimitives(spec.item.topology, count) * spec.item.instanceCount;
 };
 
 export const issueGlDraw = (

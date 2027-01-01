@@ -39,12 +39,15 @@ const glslVertexHeader = (
   "uniform mat4 uCameraWorldMatrix;",
   "uniform vec3 uCameraPos;",
   "uniform vec2 uDisplacement;",
+  "uniform vec4 uPlacement;",
+  "uniform vec4 uScreen;",
   ...glslUserBindingHeader(resources, "vertex"),
   ...glslVaryingDecls(resources.varyings, true),
 ];
 
 /** @hime5 effect-three.renderer.material-glsl.vertex-outputs */
 const GLSL_VERTEX_OUTPUTS: readonly string[] = [
+  "  gl_PointSize = 1.0;",
   "  gl_Position = clipPos;",
   "  vWorldPos = worldPos.xyz;",
   "  vNormal = worldNormal;",
@@ -140,6 +143,7 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec4 uMapLevels;",
   "uniform vec4 uVolume;",
   "uniform vec4 uAttenuation;",
+  "uniform vec4 uDash;",
   "uniform sampler2D uDfgLut;",
   ...glslTopDownHelpers({ name: "uDfgLut", kind: "2d" }),
   "uniform samplerCube uEnvMap;",

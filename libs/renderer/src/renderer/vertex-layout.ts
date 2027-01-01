@@ -288,7 +288,7 @@ const isAttrUpdateRange = (item: unknown): item is AttrUpdateRange =>
   Predicate.isNumber(item["start"]) &&
   Predicate.isNumber(item["count"]);
 
-const readAttrVersion = (attr: BufferAttribute): number => {
+export const readAttrVersion = (attr: BufferAttribute): number => {
   if (hasAttrVersion(attr)) {
     return attr.version;
   }

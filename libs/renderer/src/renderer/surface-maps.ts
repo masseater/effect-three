@@ -12,6 +12,7 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
+import { lineDistance, placedView, placesOwnView } from "./billboard.ts";
 import { isTransmissive } from "./material-blend.ts";
 import { environmentSource } from "./material-environment.ts";
 import { isTslHookValue } from "./material-tsl-hooks.ts";
@@ -84,22 +85,36 @@ export const rotateByModel = (vec: SurfaceNode): SurfaceNode =>
 export const usesObjectNormal = (material: MaterialDescriptor): boolean =>
   Predicate.isNotUndefined(material.normalMap) && material.normalMapType === "object-space";
 
-export const surfaceMapNodes = (
-  material: MaterialDescriptor,
-): readonly Option.Option<TslHookInput>[] => {
-  const nodes: Option.Option<TslHookInput>[] = EffArray.map((name: SurfaceMapName) =>
-    sampleMap(material, name),
-  )(FRAGMENT_MAPS);
+const placementNodes = (material: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => {
+  const nodes: Option.Option<TslHookInput>[] = [];
   if (usesObjectNormal(material)) {
     const turned = rotateByModel(tslVec3(ONE));
     nodes.push(Option.some(turned));
   }
-  if (isTransmissive(material)) {
-    const behind = sampleBehind(material, tslVec2(ONE), ONE);
-    nodes.push(Option.some(modelScale()), Option.some(behind));
+  if (placesOwnView(material)) {
+    nodes.push(Option.some(placedView()));
+  }
+  if (material.kind === "line-dashed") {
+    nodes.push(Option.some(lineDistance(material)));
   }
   return nodes;
 };
+
+const behindNodes = (material: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => {
+  if (!isTransmissive(material)) {
+    return [];
+  }
+  const behind = sampleBehind(material, tslVec2(ONE), ONE);
+  return [Option.some(modelScale()), Option.some(behind)];
+};
+
+export const surfaceMapNodes = (
+  material: MaterialDescriptor,
+): readonly Option.Option<TslHookInput>[] => [
+  ...EffArray.map((name: SurfaceMapName) => sampleMap(material, name))(FRAGMENT_MAPS),
+  ...placementNodes(material),
+  ...behindNodes(material),
+];
 
 export const displacementNode = ({
   displacementMap,
@@ -138,6 +153,13 @@ export const layerHookSlots = (
     hooks.attenuationColorNode,
     hooks.dispersionNode,
     environmentSource(material).node,
+    hooks.rotationNode,
+    hooks.scaleNode,
+    hooks.sizeNode,
+    hooks.offsetNode,
+    hooks.dashScaleNode,
+    hooks.dashSizeNode,
+    hooks.gapSizeNode,
   ];
 };
 

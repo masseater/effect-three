@@ -54,6 +54,7 @@ export interface SurfaceCase {
   readonly lights: readonly LightPair[];
   readonly hasFloor?: boolean;
   readonly isClassic?: boolean;
+  readonly leastLit?: number;
   readonly scene?: Readonly<{
     upstream: (material: Material) => readonly Object3D[];
     port: (material: PortMaterial) => PortScene;

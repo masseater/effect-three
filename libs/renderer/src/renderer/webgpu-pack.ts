@@ -2,6 +2,7 @@ import {
   EIGHT,
   FIVE,
   FOUR,
+  HALF,
   NINE,
   ONE,
   SEVEN,
@@ -41,8 +42,13 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { NO_ENVIRONMENT } from "./scene-utils.ts";
-import type { EnvironmentUniforms, ExtractedGeometry, PackedLights } from "./scene-utils.ts";
+import { NO_ENVIRONMENT, SPRITE_CENTER } from "./scene-utils.ts";
+import type {
+  EnvironmentUniforms,
+  ExtractedGeometry,
+  PackedLights,
+  SceneDrawItem,
+} from "./scene-utils.ts";
 import { resolveUserTextureTarget } from "./webgpu-mip-blit.ts";
 
 export { dfgLutTexture } from "@effect-three/shading/materials";
@@ -78,8 +84,8 @@ export const GPU_VERTEX_STRIDE_BYTES = 32;
 /** @hime5 effect-three.renderer.webgpu-pack.layout-consts */
 const PACK = {
   rowAlign: 256,
-  drawFloats: 100,
-  matFloats: 140,
+  drawFloats: 108,
+  matFloats: 144,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -95,6 +101,7 @@ const PACK = {
   off80: 80,
   off88: 88,
   off96: 96,
+  off100: 100,
   off104: 104,
   off108: 108,
   off124: 124,
@@ -171,16 +178,49 @@ export const packDrawUniforms = (
   return out;
 };
 
-/** @hime5 effect-three.renderer.webgpu-pack.surface-draw */
-interface SurfaceDraw {
-  readonly item: Readonly<{ modelMatrix: Mat4; material: MaterialDescriptor }>;
-  readonly viewProj: Mat4;
-  readonly camera: CameraState;
+/** @hime5 effect-three.renderer.webgpu-pack.screen-measure */
+export interface ScreenMeasure {
+  readonly width: number;
+  readonly height: number;
+  readonly pixelRatio: number;
+  readonly logicalHeight: number;
 }
 
-export const packSurfaceDraw = ({ item, viewProj, camera }: SurfaceDraw): Float32Array => {
+export const measureScreen = (
+  state: Readonly<{ getPixelRatio: () => number; getHeight: () => number }>,
+  size: Readonly<{ width: number; height: number }>,
+): ScreenMeasure => ({
+  width: size.width,
+  height: size.height,
+  pixelRatio: state.getPixelRatio(),
+  logicalHeight: state.getHeight(),
+});
+
+export const packPlacement = (
+  { rotation, size }: MaterialDescriptor,
+  center: Readonly<{ x: number; y: number }> = SPRITE_CENTER,
+): readonly number[] => [rotation, size, center.x, center.y];
+
+export const packScreen = (screen: ScreenMeasure): readonly number[] => [
+  screen.width,
+  screen.height,
+  screen.pixelRatio,
+  screen.logicalHeight * HALF,
+];
+
+/** @hime5 effect-three.renderer.webgpu-pack.surface-draw */
+interface SurfaceDraw {
+  readonly item: Pick<SceneDrawItem, "modelMatrix" | "material" | "center">;
+  readonly viewProj: Mat4;
+  readonly camera: CameraState;
+  readonly screen: ScreenMeasure;
+}
+
+export const packSurfaceDraw = ({ item, viewProj, camera, screen }: SurfaceDraw): Float32Array => {
   const out = packDrawUniforms(item.modelMatrix, viewProj, camera);
   out.set([item.material.displacementScale, item.material.displacementBias], PACK.off96);
+  out.set(packPlacement(item.material, item.center), PACK.off100);
+  out.set(packScreen(screen), PACK.off104);
   return out;
 };
 
@@ -228,6 +268,10 @@ export const packMapUniforms = (material: MaterialDescriptor): Float32Array =>
     material.attenuationColor.green,
     material.attenuationColor.blue,
     material.refractionRatio,
+    material.dashSize,
+    material.gapSize,
+    material.dashOffset,
+    material.scale,
   ]);
 
 const packLightEnvUniforms = (out: Float32Array, lights: PackedLights): void => {

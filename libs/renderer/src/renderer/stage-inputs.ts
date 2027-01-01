@@ -65,6 +65,10 @@ export const SURFACE_INPUTS = {
   dispersion: { type: "float", wgsl: "uMaterial.uVolume.w", glsl: "uVolume.w" },
   attenuationColor: { type: "vec3", wgsl: "uMaterial.uAttenuation.xyz", glsl: "uAttenuation.xyz" },
   refractionRatio: { type: "float", wgsl: "uMaterial.uAttenuation.w", glsl: "uAttenuation.w" },
+  dashSize: { type: "float", wgsl: "uMaterial.uDash.x", glsl: "uDash.x" },
+  gapSize: { type: "float", wgsl: "uMaterial.uDash.y", glsl: "uDash.y" },
+  dashOffset: { type: "float", wgsl: "uMaterial.uDash.z", glsl: "uDash.z" },
+  dashScale: { type: "float", wgsl: "uMaterial.uDash.w", glsl: "uDash.w" },
   environment: { type: "vec4", wgsl: "uMaterial.uEnvironment", glsl: "uEnvironment" },
   envRotation: { type: "mat4", wgsl: "uMaterial.uEnvRotation", glsl: "uEnvRotation" },
   frontFacing: { type: "bool", wgsl: "inFrag.isFront", glsl: "gl_FrontFacing" },
@@ -115,6 +119,12 @@ export const VERTEX_INPUTS = {
   projection: { type: "mat4", wgsl: "uDraw.uProjMatrix", glsl: "uProjMatrix" },
   cameraWorld: { type: "mat4", wgsl: "uDraw.uCameraWorldMatrix", glsl: "uCameraWorldMatrix" },
   displacement: { type: "vec2", wgsl: "uDraw.uDisplacement.xy", glsl: "uDisplacement" },
+  rotation: { type: "float", wgsl: "uDraw.uPlacement.x", glsl: "uPlacement.x" },
+  pointSize: { type: "float", wgsl: "uDraw.uPlacement.y", glsl: "uPlacement.y" },
+  center: { type: "vec2", wgsl: "uDraw.uPlacement.zw", glsl: "uPlacement.zw" },
+  viewport: { type: "vec2", wgsl: "uDraw.uScreen.xy", glsl: "uScreen.xy" },
+  pixelRatio: { type: "float", wgsl: "uDraw.uScreen.z", glsl: "uScreen.z" },
+  pointReach: { type: "float", wgsl: "uDraw.uScreen.w", glsl: "uScreen.w" },
 } as const satisfies Readonly<Record<string, StageInputSpec>>;
 
 /** @hime5 effect-three.renderer.stage-inputs.by-stage */

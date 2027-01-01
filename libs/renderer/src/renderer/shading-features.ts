@@ -113,6 +113,7 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
       String(features.refracts),
       material.combine,
       material.depthPacking,
+      String(material.sizeAttenuation),
     ],
     ",",
   );

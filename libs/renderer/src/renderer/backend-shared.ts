@@ -30,7 +30,7 @@ export {
   packSceneLights,
   resolveClearRgbaTuple,
   resolveDrawIndexRangeCount,
-  resolvePrimitiveDivisor,
+  countPrimitives,
 } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
 export {

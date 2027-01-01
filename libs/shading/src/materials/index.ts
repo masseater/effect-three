@@ -22,6 +22,15 @@ export {
 } from "./descriptors.ts";
 export {
   createLineBasicNodeMaterial,
+  createLineDashedNodeMaterial,
+  createMeshLambertNodeMaterial,
+  createMeshMatcapNodeMaterial,
+  createMeshNormalNodeMaterial,
+  createMeshPhongNodeMaterial,
+  createMeshToonNodeMaterial,
+  createPointsNodeMaterial,
+  createShadowNodeMaterial,
+  createSpriteNodeMaterial,
   createMeshBasicNodeMaterial,
   createMeshPhysicalNodeMaterial,
   createMeshStandardNodeMaterial,

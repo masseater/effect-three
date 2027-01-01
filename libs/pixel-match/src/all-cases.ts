@@ -1,5 +1,6 @@
 import { ENVIRONMENT_CASES, LIGHTING_CASES, REACH_CASES, SHADOW_CASES } from "./lighting-cases.ts";
 import { MAP_CASES } from "./map-cases.ts";
+import { MARK_CASES } from "./mark-cases.ts";
 import { NODE_CASES } from "./node-cases.ts";
 import { POST_CASES } from "./post-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";
@@ -21,4 +22,5 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...DRAW_CASES,
   ...ORDER_CASES,
   ...POST_CASES,
+  ...MARK_CASES,
 ];

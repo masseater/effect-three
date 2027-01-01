@@ -13,6 +13,7 @@ import { Array as EffArray, Option, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
+import { billboardView, isBillboard, placesOwnView, spreadPoint } from "./billboard.ts";
 import { isRawHook, resolveSetupHookOption } from "./material-tsl-hooks.ts";
 import type { ShaderDialect } from "./material-tsl-hooks.ts";
 import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
@@ -133,16 +134,26 @@ const nodeBlock = ({ hooks }: MaterialDescriptor): void => {
   worldPos().assign(shapeNode(placed, "vec4"));
 };
 
+const clipThrough = (view: SurfaceNode): void => {
+  const viewPos = view.toVar("viewPos");
+  clipPos().assign(vertexInput("projection").mul(tslVec4(viewPos, ONE)));
+};
+
 const clipByView = ({ material, coord }: VertexSource): void => {
   const hook = resolveSetupHookOption(material.hooks.setupPositionView, coord, "vertex");
   if (Option.isSome(hook)) {
-    const viewPos = shapeNode(inlineColorHook(hook.value), "vec3").toVar("viewPos");
-    clipPos().assign(vertexInput("projection").mul(tslVec4(viewPos, ONE)));
+    clipThrough(shapeNode(inlineColorHook(hook.value), "vec3"));
+  } else if (isBillboard(material)) {
+    clipThrough(billboardView(material));
+    spreadPoint(material, clipPos());
   }
 };
 
 const clipBlock = (source: VertexSource, isShadow: boolean): void => {
   vertexInput("viewProjection").mul(worldPos()).toVar("clipPos");
+  if (isShadow && placesOwnView(source.material)) {
+    vertexInput("view").mul(worldPos()).xyz.toVar("viewPos");
+  }
   if (!isShadow) {
     clipByView(source);
     if (isClipNode(source.material)) {

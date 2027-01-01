@@ -1,3 +1,4 @@
+import { ZERO } from "@effect-three/core/numbers";
 import { Option } from "effect";
 
 import type {
@@ -315,3 +316,44 @@ export const createMeshPhysicalNodeMaterial = (
 export const createLineBasicNodeMaterial = (
   options: NodeMaterialHandleOptions = {},
 ): NodeMaterialHandle => createMaterialHandle("line-basic", options);
+
+export const createLineDashedNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("line-dashed", options);
+
+export const createSpriteNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("sprite", { transparent: true, ...options });
+
+export const createPointsNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("points", { transparent: true, ...options });
+
+export const createMeshLambertNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("lambert", options);
+
+export const createMeshPhongNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("phong", options);
+
+export const createMeshToonNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("toon", options);
+
+export const createMeshNormalNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("normal", options);
+
+export const createMeshMatcapNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle => createMaterialHandle("matcap", options);
+
+export const createShadowNodeMaterial = (
+  options: NodeMaterialHandleOptions = {},
+): NodeMaterialHandle =>
+  createMaterialHandle("shadow", {
+    transparent: true,
+    color: { red: ZERO, green: ZERO, blue: ZERO },
+    ...options,
+  });
