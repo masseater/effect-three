@@ -57,6 +57,9 @@ export {
   tslScreenSize,
   tslScreenUV,
   tslUnpackRGBToNormal,
+  tslFaceDirection,
+  tslFrontFacing,
+  tslNegateOnBackSide,
   tslVertexIndex,
   tslInstanceIndex,
   tslViewportDepthTexture,
@@ -199,6 +202,7 @@ export {
 export {
   lookupTslResource,
   tslAttribute,
+  tslVertexColor,
   tslCubeTexture,
   tslMrt,
   tslRenderGroup,
@@ -348,6 +352,7 @@ export {
   tslTrunc,
   tslTwoPi,
 } from "./math-functions.ts";
+export { tslAlphaHashThreshold } from "./alpha-hash.ts";
 export {
   tslDensityFogFactor,
   tslExponentialHeightFogFactor,

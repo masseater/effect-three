@@ -35,7 +35,7 @@ import type {
 } from "./material-tsl-hooks.ts";
 import { resolveKeyedLightUniform } from "./material-tsl-light-bindings.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
-import { displacementNode, layerHookSlots, surfaceMapNodes } from "./surface-maps.ts";
+import { displacementNode, layerHookSlots, rawGeometry, surfaceMapNodes } from "./surface-maps.ts";
 
 export type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 
@@ -51,6 +51,13 @@ const BUILTIN_ATTR_NAMES: ReadonlySet<string> = new Set([
   "aNormal",
   "aUv",
 ]);
+
+/** @hime5 effect-three.renderer.material-analyzer.raw-geometry */
+const RAW_GEOMETRY: Readonly<Record<string, Parameters<typeof rawGeometry>[0]>> = {
+  positionGeometry: "position",
+  normalGeometry: "normal",
+  normalLocal: "normal",
+};
 
 /** @hime5 effect-three.renderer.material-analyzer.tex-kind-rank */
 const TEX_KIND_RANK: Readonly<Record<UserTextureKind, number>> = {
@@ -75,6 +82,7 @@ interface TexAccumEntry {
 /** @hime5 effect-three.renderer.material-analyzer.hook-options */
 export interface MaterialAnalyzeSpec {
   readonly coordinateSystem?: CoordinateSystemKind;
+  readonly vertexLayout?: object;
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
@@ -198,6 +206,13 @@ class TslMaterialAnalyzer {
     this.#uniforms.getOrInsertComputed(ast.name, () => resolveUniformBinding(ast));
   }
 
+  #recordRawGeometry(name: string, stage: HookStage): void {
+    const raw = RAW_GEOMETRY[name];
+    if (stage === "fragment" && Predicate.isNotUndefined(raw)) {
+      this.walkHook(Option.some(rawGeometry(raw)), stage);
+    }
+  }
+
   #recordBuiltinLeaf(
     ast: Extract<TslAstParam, { readonly op: "builtin" }>,
     stage: HookStage,
@@ -258,6 +273,7 @@ class TslMaterialAnalyzer {
     if (ast.op === "uniform") {
       this.#recordUniform(ast, stage);
     } else if (ast.op === "builtin") {
+      this.#recordRawGeometry(ast.name, stage);
       this.#recordBuiltinLeaf(ast, stage);
     } else if (ast.op === "attribute") {
       this.#recordAttribute(ast.name, ast.type, stage);
@@ -347,9 +363,12 @@ class TslMaterialAnalyzer {
     return out;
   }
 
-  public finalize(extras: readonly ExtraVertexAttribute[]): MaterialTslResources {
+  public finalize(
+    extras: readonly ExtraVertexAttribute[],
+    isComplete: boolean,
+  ): MaterialTslResources {
     const userUniforms = [...this.#uniforms.values()];
-    const extraVertAttrs = buildMergedExtraAttrs(extras, this.#attrTypes);
+    const extraVertAttrs = buildMergedExtraAttrs(extras, this.#attrTypes, isComplete);
     return {
       userUniforms,
       userTextures: this.#finalizeTextures(userUniforms.length > ZERO),
@@ -428,5 +447,5 @@ export const analyzeMaterialTsl = (
   for (const slot of collectFragHookSlots(material, spec, coord)) {
     analyzer.walkHook(slot, "fragment");
   }
-  return analyzer.finalize(extras);
+  return analyzer.finalize(extras, Predicate.isNotUndefined(spec.vertexLayout));
 };

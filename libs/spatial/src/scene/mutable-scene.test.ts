@@ -12,9 +12,13 @@ import { Option, Predicate } from "effect";
 import { double, record } from "fast-check";
 import {
   Bone as ThreeBone,
+  Color as ThreeColor,
   Euler as ThreeEuler,
+  InstancedMesh as ThreeInstancedMesh,
   Layers as ThreeLayers,
+  MeshBasicMaterial as ThreeBasic,
   Quaternion as ThreeQuat,
+  SphereGeometry as ThreeSphere,
   Vector3 as ThreeVec3,
 } from "three";
 
@@ -284,6 +288,23 @@ const checkMultiDrawMesh = (): boolean => {
   );
 };
 
+const checkInstanceColors = (): boolean => {
+  const own = createInstancedMeshHandle(sphereGeometry(ONE), "shards", FOUR);
+  const upstream = new ThreeInstancedMesh(new ThreeSphere(ONE), new ThreeBasic(), FOUR);
+  const readBack = new ThreeColor();
+  own.setColorAt(TWO, { red: HALF, green: ONE, blue: ZERO });
+  upstream.setColorAt(TWO, new ThreeColor(HALF, ONE, ZERO));
+  upstream.getColorAt(TWO, readBack);
+  const { red, green, blue } = own.getColorAt(TWO);
+  const written = [...(upstream.instanceColor ?? { array: [] }).array];
+  const stored = [...(own.instanceColor ?? { array: [] }).array];
+  return (
+    maxGap([red, green, blue], readBack.toArray()) <= TOL &&
+    stored.length === written.length &&
+    maxGap(stored, written) <= TOL
+  );
+};
+
 const checkInstancedMesh = (): boolean => {
   const inst = createInstancedMeshHandle(
     boxGeometry({ width: ONE, height: ONE, depth: ONE }),
@@ -296,6 +317,7 @@ const checkInstancedMesh = (): boolean => {
   inst.getMatrixAt(TWO, readBack);
   inst.count = THREE;
   return (
+    checkInstanceColors() &&
     inst.instanceMatrix.stepMode === "instance" &&
     inst.count === THREE &&
     maxGap([...readBack.elements], [...written.elements]) <= TOL

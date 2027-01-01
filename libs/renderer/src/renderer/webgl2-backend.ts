@@ -67,7 +67,7 @@ import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-res
 import {
   GL_NULL,
   applyGlViewportRect,
-  applyMaterialGlState,
+  applyDrawGlState,
   applyMrtAttachmentBlendModes,
   bindGlLightUniforms,
   bindGlMaterialUniforms,
@@ -181,7 +181,7 @@ const bindAndIssueGlItem = (
   }>,
 ): number => {
   ctx.gl.useProgram(spec.progEntry.program);
-  applyMaterialGlState(ctx.gl, item.material, item.topology);
+  applyDrawGlState(ctx.gl, item);
   applyMrtAttachmentBlendModes(ctx.gl, ctx.extensions.drawBuffersIndexed, {
     material: item.material,
     attachments: spec.frame.attachments,

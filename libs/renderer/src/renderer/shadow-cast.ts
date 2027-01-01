@@ -66,5 +66,8 @@ export const shadowFragLines = (
     cutByAlpha(material);
   });
   const corpus = EffArray.join(written, "\n");
-  return [...declareAliases({ stage: "fragment", material }, dialect, corpus), ...written];
+  return [
+    ...declareAliases({ stage: "fragment", side: material.side, material }, dialect, corpus),
+    ...written,
+  ];
 };

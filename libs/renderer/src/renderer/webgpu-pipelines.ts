@@ -61,6 +61,7 @@ export interface GpuPipelineRequest {
   readonly customLightNodes?: readonly CustomLightNodeEntry[];
   readonly prewarm?: PrewarmController;
   readonly hasInstanceMatrix?: boolean;
+  readonly isMirrored?: boolean;
   readonly fullscreenQuad?: boolean;
   readonly hasDepth?: boolean;
   readonly depthFormat?: WebGpuTextureFormat;
@@ -73,6 +74,7 @@ export interface GpuShadowPipelineRequest {
   readonly depthFormat: WebGpuTextureFormat;
   readonly topology: DrawPrimitiveTopology;
   readonly hasInstanceMatrix?: boolean;
+  readonly isMirrored?: boolean;
 }
 
 /** @hime5 effect-three.renderer.webgpu-pipe.cached */
@@ -108,6 +110,7 @@ interface GpuPipelineDescInput {
   readonly topology: DrawPrimitiveTopology;
   readonly attachments?: readonly MrtAttachmentSpec[];
   readonly hasInstanceMatrix?: boolean;
+  readonly isMirrored?: boolean;
   readonly fullscreenQuad?: boolean;
   readonly hasDepth?: boolean;
   readonly depthFormat?: WebGpuTextureFormat;
@@ -216,6 +219,7 @@ const buildGpuPipelineDescriptor = (spec: GpuPipelineDescInput): WebGpuRenderPip
       ...resolvePipelineGeomState(spec),
       targets: buildGpuColorTargets(spec.material, spec.colorFormat, spec.attachments),
       topology: spec.topology,
+      isMirrored: spec.isMirrored === true,
       hasDepth: spec.hasDepth ?? true,
     },
     spec,
@@ -264,6 +268,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       serializeCustomLightNodesKey(req.lightShadowNodes),
       serializeCustomLightNodesKey(req.customLightNodes),
       String(req.hasInstanceMatrix === true),
+      String(req.isMirrored === true),
       String(req.fullscreenQuad === true),
       String(req.hasDepth !== false),
       req.depthFormat ?? "",
@@ -273,7 +278,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
 };
 
 export const shadowPipelineCacheKey = (req: GpuShadowPipelineRequest): string =>
-  `shadow:${req.topology}:${req.depthFormat}:${req.material.side}:${req.layout.key}:${String(req.hasInstanceMatrix === true)}:${computeMaterialHooksKey(req.material)}`;
+  `shadow:${req.topology}:${req.depthFormat}:${req.material.side}:${req.layout.key}:${String(req.hasInstanceMatrix === true)}:${String(req.isMirrored === true)}:${computeMaterialHooksKey(req.material)}`;
 
 const attachOptionalShaderHooks = (
   initial: MaterialShaderSpec,
@@ -327,6 +332,7 @@ const toPipelineDescInput = (
     layout: req.layout,
     topology: req.topology,
     hasInstanceMatrix: req.hasInstanceMatrix === true,
+    isMirrored: req.isMirrored === true,
     fullscreenQuad: req.fullscreenQuad === true,
     hasDepth: req.hasDepth !== false,
   };
@@ -440,6 +446,7 @@ export const compileShadowGpuPipeline = (
     targets: [],
     topology: req.topology,
     cullMode: gpuCullMode(req.material.side, req.topology),
+    isMirrored: req.isMirrored === true,
     depthWriteEnabled: true,
     depthCompare: "less-equal",
     depthFormat: req.depthFormat,

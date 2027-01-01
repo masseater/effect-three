@@ -177,11 +177,15 @@ const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
   return base;
 };
 
-const glslReturnLines = (hasMrtNormal: boolean): readonly string[] => {
-  if (hasMrtNormal) {
-    return ["  fragColor = outColor;", "  fragNormal = outNormal;"];
+const glslReturnLines = (ctx: FragCompileContext): readonly string[] => {
+  const lines = ["  fragColor = outColor;"];
+  if (ctx.hasMrtNormal) {
+    lines.push("  fragNormal = outNormal;");
   }
-  return ["  fragColor = outColor;"];
+  if (Option.isSome(ctx.material.hooks.depthNode)) {
+    lines.push("  gl_FragDepth = outDepth;");
+  }
+  return lines;
 };
 
 export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
@@ -195,7 +199,7 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       "void main() {",
       ...glslFragAttrVaryingLocals(ctx.resources.varyings),
       ...surfaceFragment(ctx, "glsl", hook.inlineLines).lines,
-      ...glslReturnLines(ctx.hasMrtNormal),
+      ...glslReturnLines(ctx),
       "}",
     ]),
     "\n",

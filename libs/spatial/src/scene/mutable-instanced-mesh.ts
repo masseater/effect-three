@@ -1,4 +1,4 @@
-import { ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
 
 import { createInstancedBufferAttribute } from "#/geometry/index.ts";
@@ -28,6 +28,13 @@ export interface Mat4ElementsTarget {
   readonly elements: Float32Array;
 }
 
+/** @hime5 effect-three.scene.mutable-instanced-mesh.tint */
+export interface InstanceTint {
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+}
+
 /** @hime5 effect-three.scene.mutable-instanced-mesh.handle */
 export interface MutableInstancedMesh extends MutableObject3D {
   geometry: MutableBufferGeometry;
@@ -35,8 +42,11 @@ export interface MutableInstancedMesh extends MutableObject3D {
   readonly maxCount: number;
   count: number;
   readonly instanceMatrix: MutableBufferAttribute;
+  instanceColor: MutableBufferAttribute | undefined;
   readonly setMatrixAt: (index: number, mat: Mat4Like) => MutableInstancedMesh;
   readonly getMatrixAt: (index: number, target: Mat4ElementsTarget) => MutableMat4 | Float32Array;
+  readonly setColorAt: (index: number, color: InstanceTint) => MutableInstancedMesh;
+  readonly getColorAt: (index: number) => InstanceTint;
 }
 
 const initIdentityMatrices = (maxCount: number): Float32Array => {
@@ -68,6 +78,7 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
   public readonly maxCount: number;
   public count: number;
   public readonly instanceMatrix: MutableBufferAttribute;
+  public instanceColor: MutableBufferAttribute | undefined;
 
   public constructor(
     geometry: BufferGeometryInput,
@@ -104,6 +115,29 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
       target.elements[slot] = this.instanceMatrix.array[offset + slot] ?? ZERO;
     }
     return target.elements;
+  }
+
+  public setColorAt(index: number, { red, green, blue }: InstanceTint): MutableInstancedMesh {
+    if (index < ZERO || index >= this.maxCount) {
+      return this;
+    }
+    this.instanceColor ??= createInstancedBufferAttribute(
+      new Float32Array(this.maxCount * THREE).fill(ONE),
+      THREE,
+      { usage: "dynamic-draw", dynamic: true },
+    );
+    this.instanceColor.array.set([red, green, blue], index * THREE);
+    return this;
+  }
+
+  public getColorAt(index: number): InstanceTint {
+    const offset = index * THREE;
+    const { array: colors = [] } = this.instanceColor ?? {};
+    return {
+      red: colors[offset] ?? ONE,
+      green: colors[offset + ONE] ?? ONE,
+      blue: colors[offset + TWO] ?? ONE,
+    };
   }
 
   public override dispose(): void {

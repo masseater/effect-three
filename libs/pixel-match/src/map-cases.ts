@@ -213,6 +213,8 @@ type SharedValues = Readonly<
     | "ior"
     | "opacity"
     | "forceSinglePass"
+    | "vertexColors"
+    | "alphaHash"
   >
 >;
 

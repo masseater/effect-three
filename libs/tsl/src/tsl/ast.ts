@@ -28,6 +28,8 @@ export type TslBuiltinName =
   | "normalView"
   | "normalViewGeometry"
   | "uv"
+  | "frontFacing"
+  | "sideDirection"
   | "screenUV"
   | "screenCoordinate"
   | "screenSize"

@@ -1,13 +1,13 @@
 import { AREA_CASES, FOG_CASES, SPOT_CASES } from "./area-cases.ts";
 import { ENVIRONMENT_CASES, LIGHTING_CASES, REACH_CASES, SHADOW_CASES } from "./lighting-cases.ts";
 import { MAP_CASES } from "./map-cases.ts";
-import { MARK_CASES } from "./mark-cases.ts";
 import { NODE_CASES } from "./node-cases.ts";
 import { POST_CASES } from "./post-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { SLOT_CASES } from "./slot-cases.ts";
 import { SURFACE_CASES } from "./surface-cases.ts";
 import { DRAW_CASES, ORDER_CASES, TARGET_CASES } from "./target-cases.ts";
+import { MARK_CASES, TRAIT_CASES } from "./trait-cases.ts";
 
 /** @hime5 effect-three.pixel-match.all-cases */
 export const ALL_CASES: readonly SurfaceCase[] = [
@@ -27,4 +27,5 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...FOG_CASES,
   ...AREA_CASES,
   ...SPOT_CASES,
+  ...TRAIT_CASES,
 ];

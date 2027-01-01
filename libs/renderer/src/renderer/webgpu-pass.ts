@@ -3,7 +3,7 @@ import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle } from "#/types.ts";
 
-import { collectSceneDrawItems, planShadows } from "./backend-shared.ts";
+import { collectSceneDrawItems, isMirrored, planShadows } from "./backend-shared.ts";
 import type { PackedLights, SceneDrawItem, ShadowPassEntry } from "./backend-shared.ts";
 import type {
   SceneRenderInput,
@@ -122,6 +122,7 @@ const encodeShadowDrawItem = (
     depthFormat: spec.depthFmt,
     topology: spec.item.topology,
     hasInstanceMatrix: Option.isSome(instBuf),
+    isMirrored: isMirrored(spec.item),
   });
   invokeDrawHooks(host, spec.item.material, {
     onObjectUpdates: shadowPipe.onObjectUpdates,
@@ -267,6 +268,7 @@ export const buildScenePipelineReq = (
     topology: spec.item.topology,
     prewarm: host.state.prewarm,
     hasInstanceMatrix: spec.hasInstanceMatrix,
+    isMirrored: isMirrored(spec.item),
     hasDepth: true,
     ...sceneNodesFor(spec),
   });

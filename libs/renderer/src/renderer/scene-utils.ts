@@ -43,7 +43,9 @@ import {
   normalizeCameraInput,
   packMat4ListToFloat32,
   readDrawRangeFromGeom,
+  readInstanceColor,
   resolveTopology,
+  dressDraw,
   shapeDraw,
   withGroupOrder,
 } from "./scene-collect.ts";
@@ -53,6 +55,7 @@ import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 
 export { NO_ENVIRONMENT, resolveEnvironment } from "./environment.ts";
 export type { EnvironmentUniforms } from "./environment.ts";
+export { isMirrored } from "./scene-collect.ts";
 export type { SceneDrawItem } from "./scene-collect.ts";
 export { SPRITE_CENTER } from "./scene-collect-helpers.ts";
 export { lightLayoutFor } from "./scene-lights.ts";
@@ -117,6 +120,7 @@ const buildInstancedNodeItem = (
       hasExplicitRange: range.hasRange,
       instanceCount: mats.length,
       instanceMatrices: packMat4ListToFloat32(mats),
+      ...readInstanceColor(node),
       topology: resolveTopology(node.kind, material),
       objectKind: node.kind,
       renderOrder: node.renderOrder,
@@ -308,6 +312,8 @@ const collectUnsortedDraws = (
   });
 };
 
+const readyDraw = (item: SceneDrawItem): SceneDrawItem => shapeDraw(dressDraw(item));
+
 const withLinearOutput = (item: SceneDrawItem): SceneDrawItem => ({
   ...item,
   material: { ...item.material, toneMapped: false },
@@ -319,7 +325,7 @@ export const collectSceneDrawItems = (
 ): readonly SceneDrawItem[] => {
   const { state } = normalizeCameraInput(input.camera);
   const ordered = sortDrawItems(
-    EffArray.map(shapeDraw)(collectUnsortedDraws(input, options)),
+    EffArray.map(readyDraw)(collectUnsortedDraws(input, options)),
     state,
   );
   if (Predicate.isNotUndefined(options.casters)) {

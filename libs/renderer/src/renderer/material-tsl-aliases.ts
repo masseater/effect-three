@@ -1,5 +1,5 @@
 import { emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Predicate } from "effect";
+import { Array as EffArray, Option, Predicate, pipe } from "effect";
 
 import type {
   CoordinateSystemKind,
@@ -252,12 +252,25 @@ const WGSL_INSTANCE_MATRIX_INPUTS: readonly string[] = [
   "  @location(15) aInstMat3: vec4<f32>,",
 ];
 
+const boundAttrs = (extras: readonly ExtraVertexAttribute[]): readonly ExtraVertexAttribute[] =>
+  pipe(
+    extras,
+    EffArray.filter(({ fallback }) => Predicate.isUndefined(fallback)),
+  );
+
+const attrSource = ({ name, wgslType, fallback }: ExtraVertexAttribute): string => {
+  if (Predicate.isUndefined(fallback)) {
+    return `inVert.${name}`;
+  }
+  return `${wgslType}(${String(fallback)})`;
+};
+
 export const wgslExtraVertInputs = (
   extras: readonly ExtraVertexAttribute[],
   hasInstanceMatrix: boolean,
 ): readonly string[] => {
   const out: string[] = [];
-  for (const attr of extras) {
+  for (const attr of boundAttrs(extras)) {
     out.push(`  @location(${String(attr.location)}) ${attr.name}: ${attr.wgslType},`);
   }
   if (hasInstanceMatrix) {
@@ -273,7 +286,7 @@ export const wgslVertexAttrLocals = (
   const out: string[] = [];
   for (const attr of extras) {
     if (hasShaderIdent(corpus, attr.name)) {
-      out.push(`  let ${attr.name} = inVert.${attr.name};`);
+      out.push(`  let ${attr.name} = ${attrSource(attr)};`);
     }
   }
   return out;
@@ -340,7 +353,7 @@ export const resolveAttrVaryingSpec = (
       glslType,
       isInteger,
       sourceKind: "attribute",
-      wgslSourceExpr: `inVert.${spec.name}`,
+      wgslSourceExpr: attrSource(matched),
       glslSourceExpr: spec.name,
     };
   }

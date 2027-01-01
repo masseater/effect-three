@@ -1,5 +1,6 @@
 import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
+  tslCross,
   tslMat3,
   tslMat4,
   tslPositionLocal,
@@ -22,6 +23,7 @@ import { displacementNode } from "./surface-maps.ts";
 import {
   emitNodeBlock,
   inlineColorHook,
+  local,
   namedNode,
   shapeNode,
   vertexInput,
@@ -50,6 +52,23 @@ const worldPos = (): SurfaceNode => namedNode("vec4", "worldPos");
 
 const clipPos = (): SurfaceNode => namedNode("vec4", "clipPos");
 
+const instanceMatrix = (): SurfaceNode =>
+  tslMat4(
+    vertexInput("instance0"),
+    vertexInput("instance1"),
+    vertexInput("instance2"),
+    vertexInput("instance3"),
+  );
+
+const turnedCofactors = (instance: SurfaceNode): SurfaceNode => {
+  const axis = (index: number): SurfaceNode => local(instance.element(index).xyz);
+  const [right, up, back] = [axis(ZERO), axis(ONE), axis(TWO)];
+  const first = local(tslCross(up, back));
+  const turn = local(right.dot(first).sign());
+  const second = tslCross(back, right).mul(turn);
+  return tslMat3(first.mul(turn), second, tslCross(right, up).mul(turn));
+};
+
 const modelBlock = (hasInstanceMatrix: boolean): void => {
   const model = vertexInput("model");
   if (!hasInstanceMatrix) {
@@ -57,15 +76,9 @@ const modelBlock = (hasInstanceMatrix: boolean): void => {
     vertexInput("normalMatrix").toVar("vertNormMat");
     return;
   }
-  const instance = tslMat4(
-    vertexInput("instance0"),
-    vertexInput("instance1"),
-    vertexInput("instance2"),
-    vertexInput("instance3"),
-  );
-  const placed = model.mul(instance).toVar("modelMat");
-  const axis = (index: number): SurfaceNode => placed.element(index).xyz;
-  tslMat3(axis(ZERO), axis(ONE), axis(TWO)).toVar("vertNormMat");
+  const instance = instanceMatrix().toVar("instanceMat");
+  model.mul(instance).toVar("modelMat");
+  vertexInput("normalMatrix").mul(turnedCofactors(instance)).toVar("vertNormMat");
 };
 
 const placeBy = (hook: Option.Option<TslHookInput>): void => {
@@ -143,7 +156,7 @@ const clipByView = ({ material, coord }: VertexSource): void => {
   }
 };
 
-const clipBlock = (source: VertexSource, isShadow: boolean): void => {
+const placeClip = (source: VertexSource, isShadow: boolean): void => {
   vertexInput("viewProjection").mul(worldPos()).toVar("clipPos");
   if (isShadow && placesOwnView(source.material)) {
     vertexInput("view").mul(worldPos()).xyz.toVar("viewPos");
@@ -154,8 +167,20 @@ const clipBlock = (source: VertexSource, isShadow: boolean): void => {
       clipPos().assign(nodeClip());
     }
   }
+};
+
+const placeInstance = ({ hasInstanceMatrix }: VertexSource): void => {
+  if (hasInstanceMatrix) {
+    const placed = namedNode("mat4", "instanceMat").mul(tslVec4(localPos(), ONE));
+    localPos().assign(placed.xyz);
+  }
+};
+
+const clipBlock = (source: VertexSource, isShadow: boolean): void => {
+  placeClip(source, isShadow);
   namedNode("mat3", "vertNormMat").mul(localNorm()).normalize().toVar("worldNormal");
   vertexInput("mapUv").toVar("mapUv");
+  placeInstance(source);
 };
 
 /** @hime5 effect-three.renderer.vertex-blocks.lines */
@@ -191,7 +216,7 @@ const openLines = (
   ...emitNodeBlock(dialect, "model", () => {
     modelBlock(source.hasInstanceMatrix);
   }),
-  ...declareAliases({ stage: "vertex" }, dialect, corpus),
+  ...declareAliases({ stage: "vertex", side: source.material.side }, dialect, corpus),
   ...emitNodeBlock(dialect, "open", () => {
     vertexInput("position").toVar("localPos");
     vertexInput("normal").toVar("localNorm");
@@ -209,17 +234,17 @@ export const vertexFragment = (
   dialect: ShaderDialect,
   { rawLines, varyingLines, isShadow }: VertexParts,
 ): VertexFragment => {
-  const { local, node, clip } = hookLines(source, dialect, isShadow);
-  const corpus = EffArray.join([...local, ...node, ...rawLines, ...clip, ...varyingLines], "\n");
+  const { local: placed, node, clip } = hookLines(source, dialect, isShadow);
+  const corpus = EffArray.join([...placed, ...node, ...rawLines, ...clip, ...varyingLines], "\n");
   const world = emitNodeBlock(dialect, "world", () => {
-    syncLocals(EffArray.join(local, "\n"));
+    syncLocals(EffArray.join(placed, "\n"));
     publishLocals(corpus);
     namedNode("mat4", "modelMat").mul(tslVec4(localPos(), ONE)).toVar("worldPos");
     syncPlacedAliases(corpus);
   });
   const lines = [
     ...openLines(source, dialect, corpus),
-    ...local,
+    ...placed,
     ...world,
     ...node,
     ...rawLines,
@@ -243,8 +268,8 @@ export const fullscreenLines = (dialect: ShaderDialect): readonly string[] =>
     dialect,
     emitNodeBlock(dialect, "screen", () => {
       const corner = fullscreenCorner(vertexInput("vertexIndex")).toVar("corner");
-      const local = tslVec3(corner, ZERO).toVar("localPos");
-      const world = tslVec4(local, ONE).toVar("worldPos");
+      const flat = tslVec3(corner, ZERO).toVar("localPos");
+      const world = tslVec4(flat, ONE).toVar("worldPos");
       world.toVar("clipPos");
       tslVec3(ZERO, ZERO, ONE).toVar("worldNormal");
       fullscreenUv(corner).toVar("mapUv");

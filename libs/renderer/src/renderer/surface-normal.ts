@@ -25,6 +25,9 @@ import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { rotateByModel, sampleMap } from "./surface-maps.ts";
 import { inlineHook, local, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
+import { attributeFrame } from "./tangent-frame.ts";
+
+export { attributeFrame } from "./tangent-frame.ts";
 
 /** @hime5 effect-three.renderer.surface-normal.min-determinant */
 const MIN_DETERMINANT = 1e-30;
@@ -104,7 +107,12 @@ export const tangentNormal = (
     strength = scale.mul(faceSign(material.side));
   }
   const bent = tslVec3(texel.xy.mul(strength), texel.zz);
-  return local(towardSurface(uvTangentFrame(facing), facing, local(bent)));
+  const axes = attributeFrame(material, namedNode("float", "faceSign"), Option.none());
+  const frame = Option.match(axes, {
+    onNone: () => uvTangentFrame(facing),
+    onSome: (found) => ({ ...found, scale: tslFloat(ONE) }),
+  });
+  return local(towardSurface(frame, facing, local(bent)));
 };
 
 export const unpackTexel = (texel: SurfaceNode): SurfaceNode => local(texel.xyz.mul(TWO).sub(ONE));
