@@ -15,6 +15,7 @@ import type {
 } from "#/types.ts";
 
 import {
+  quadMaterialFor,
   clampPixelRegion,
   clearCpuBuffers,
   collectSceneDrawItems,
@@ -265,7 +266,9 @@ const rasterizeHeadlessDraws = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const camera = normalizeCameraInput(spec.input.camera, spec.input.cameraLayers).state;
   const viewProj = mat4Multiply(camera.projectionMatrix, camera.viewMatrix);
-  const draws = collectSceneDrawItems(spec.input);
+  const draws = collectSceneDrawItems(spec.input, {
+    linearOutput: Option.isSome(spec.state.getActiveRenderTarget()),
+  });
   const target = {
     width: buffers.width,
     height: buffers.height,
@@ -326,7 +329,7 @@ const runHeadlessQuad = (
   if (Predicate.isNotNull(spec.target)) {
     surface = pool.getTarget(spec.target);
   }
-  renderHeadlessFullscreenQuad(surface, spec.material, {
+  renderHeadlessFullscreenQuad(surface, quadMaterialFor(spec.target, spec.material), {
     viewport: state.getActiveViewport(),
     toneMapping: state.getToneMapping(),
     exposure: state.getToneMappingExposure(),

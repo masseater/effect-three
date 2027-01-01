@@ -14,7 +14,7 @@ import type { ShaderDialect } from "./material-tsl-hooks.ts";
 import { emitLightNodeLines, hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { emitLitBody } from "./shading-body.ts";
 import { shadingEmitter } from "./shading-dialect.ts";
-import { resolveShadingFeatures, usesDfgLut } from "./shading-features.ts";
+import { resolveShadingFeatures, usesDfgLut, usesEnvironment } from "./shading-features.ts";
 import { emitShadingFunctions } from "./shading-functions.ts";
 
 export { surfaceNormalLines } from "./shading-dialect.ts";
@@ -94,12 +94,19 @@ export const emitMaterialShadingFunctions = (
 ): readonly string[] =>
   emitShadingFunctions(shadingEmitter(dialect), resolveShadingFeatures(material));
 
-export const wgslDfgBindingLines = (material: MaterialDescriptor): readonly string[] => {
+export const wgslShadingBindingLines = (material: MaterialDescriptor): readonly string[] => {
+  const lines: string[] = [];
   if (usesDfgLut(material)) {
-    return [
+    lines.push(
       "@group(0) @binding(7) var uDfgLut: texture_2d<f32>;",
       "@group(0) @binding(8) var uDfgSampler: sampler;",
-    ];
+    );
   }
-  return [];
+  if (usesEnvironment(material)) {
+    lines.push(
+      "@group(0) @binding(9) var uEnvMap: texture_cube<f32>;",
+      "@group(0) @binding(10) var uEnvSampler: sampler;",
+    );
+  }
+  return lines;
 };

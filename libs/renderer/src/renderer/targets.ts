@@ -76,6 +76,17 @@ export const normalizeMaterialInput = (input: MaterialInput): MaterialDescriptor
   return input;
 };
 
+export const quadMaterialFor = (
+  target: RenderTargetHandle | null,
+  input: MaterialInput,
+): MaterialDescriptor => {
+  const material = normalizeMaterialInput(input);
+  if (Predicate.isNull(target)) {
+    return material;
+  }
+  return { ...material, toneMapped: false };
+};
+
 export const normalizeLightInput = (input: LightInput): LightDescriptor => {
   if ("toDescriptor" in input) {
     return input.toDescriptor();

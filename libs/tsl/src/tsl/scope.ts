@@ -117,7 +117,7 @@ const buildStaticLoop = (
   body: (ctx: TslLoopContext) => void,
 ): Extract<TslStatement, { readonly kind: "loop" }> => {
   const indexName = nextLocalName("tsl_idx");
-  const idxExpr = tslExpr(varRefNode("uint", indexName));
+  const idxExpr = tslExpr(varRefNode("int", indexName));
   const captured = runCapturedBlock(() => {
     body({ index: idxExpr });
   });

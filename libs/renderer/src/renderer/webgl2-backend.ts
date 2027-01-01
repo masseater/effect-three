@@ -17,8 +17,14 @@ import {
   resolveAlbedoTexture,
   resolveClearRgbaTuple,
   syncCanvasPixelDimensions,
+  resolveEnvironment,
 } from "./backend-shared.ts";
-import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
+import type {
+  EnvironmentUniforms,
+  PackedLights,
+  RendererRuntimeState,
+  SceneDrawItem,
+} from "./backend-shared.ts";
 import { createHeadlessRendererService } from "./headless-backend.ts";
 import { combineFlags } from "./scene-types.ts";
 import type {
@@ -95,6 +101,7 @@ interface GlSceneFrame {
   readonly camera: ReturnType<typeof normalizeCameraInput>["state"];
   readonly viewProj: ReturnType<typeof computeGlViewProj>;
   readonly lights: PackedLights;
+  readonly environment: EnvironmentUniforms;
   readonly customLightNodes: readonly CustomLightNodeEntry[];
   readonly shadowNodes: readonly CustomLightNodeEntry[];
   readonly snapSession: GlViewportSnapSession;
@@ -198,7 +205,7 @@ const bindAndIssueGlItem = (
     resolution: [spec.frame.size.width, spec.frame.size.height],
   });
   bindGlLightUniforms(ctx.gl, spec.progEntry.program, spec.frame.lights);
-  bindGlProgramUserResources(spec.frame.helperCtx, spec.progEntry);
+  bindGlProgramUserResources(spec.frame.helperCtx, spec.progEntry, spec.frame.environment);
   return issueGlDraw(ctx.gl, spec.vao, {
     item,
     totalIndices: spec.indexCount,
@@ -305,6 +312,7 @@ const buildGlSceneFrame = (
     lights: packSceneLights(spec.input.lights),
     customLightNodes: spec.customLightNodes,
     shadowNodes: spec.shadowNodes,
+    environment: resolveEnvironment(spec.input),
     snapSession: createGlViewportSnapSession(helperCtx.gl, helperCtx.tracker, spec.bound),
     mrtCount: spec.bound.mrtCount,
     attachments: spec.bound.attachments,
@@ -326,7 +334,9 @@ const prepareGlFrameSetup = (
   const shadowNodes = runGlShadowPasses(helperCtx, input);
   const enabledPasses = collectEnabledPasses(input);
   const size = currentGlSize(ctx);
-  const draws = collectSceneDrawItems(input);
+  const draws = collectSceneDrawItems(input, {
+    linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+  });
   const customLightNodes = collectCustomLightNodes(input.lights);
   const bound = bindFrameSceneTarget(helperCtx, {
     size,

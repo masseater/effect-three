@@ -34,13 +34,15 @@ export {
 } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
 export {
+  NO_ENVIRONMENT,
   clampPixelRegion,
   collectSceneDrawItems,
   countDrawItemInstances,
   extractGeometryData,
   resolveAlbedoTexture,
+  resolveEnvironment,
 } from "./scene-utils.ts";
-export type { SceneDrawItem } from "./scene-utils.ts";
+export type { EnvironmentUniforms, SceneDrawItem } from "./scene-utils.ts";
 export { makeBackendService, noopDispatchCompute } from "./service-shell.ts";
 export { planShadows } from "./shadow-pass.ts";
 export type { ShadowPassEntry } from "./shadow-pass.ts";
@@ -50,7 +52,7 @@ export {
   extractSampleableFromRawTex,
   isTextureHandle,
   normalizeLightInput,
-  normalizeMaterialInput,
+  quadMaterialFor,
   normalizeTextureInput,
   registerRenderTargetDisposeListener,
   resolveHeadlessQuadBounds,

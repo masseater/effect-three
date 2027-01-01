@@ -30,6 +30,8 @@ export interface ShadingInputs {
   readonly film: string;
   readonly lobes: string;
   readonly frontFacing: string;
+  readonly environment: string;
+  readonly envRotation: string;
 }
 
 /** @hime5 effect-three.renderer.shading-dialect.function-spec */
@@ -56,6 +58,7 @@ export interface ShadingEmitter {
   readonly dx: (expr: string) => string;
   readonly dy: (expr: string) => string;
   readonly dfg: (roughness: string, dotNv: string) => string;
+  readonly envSample: (direction: string, lod: string) => string;
   readonly lightLoop: (maxLights: number, body: readonly string[]) => readonly string[];
 }
 
@@ -91,6 +94,8 @@ const WGSL_INPUTS: ShadingInputs = {
   film: "uMaterial.uFilm",
   lobes: "uMaterial.uLobes",
   frontFacing: "inFrag.isFront",
+  environment: "uMaterial.uEnvironment",
+  envRotation: "uMaterial.uEnvRotation",
 };
 
 /** @hime5 effect-three.renderer.shading-dialect.glsl-inputs */
@@ -116,6 +121,8 @@ const GLSL_INPUTS: ShadingInputs = {
   film: "uFilm",
   lobes: "uLobes",
   frontFacing: "gl_FrontFacing",
+  environment: "uEnvironment",
+  envRotation: "uEnvRotation",
 };
 
 /** @hime5 effect-three.renderer.shading-dialect.wgsl */
@@ -144,6 +151,8 @@ const WGSL_EMITTER: ShadingEmitter = {
   dy: (expr) => `(-dpdy(${expr}))`,
   dfg: (roughness, dotNv) =>
     `textureSampleLevel(uDfgLut, uDfgSampler, vec2<f32>(${roughness}, ${dotNv}), 0.0).xy`,
+  envSample: (direction, lod) =>
+    `textureSampleLevel(uEnvMap, uEnvSampler, ${direction}, ${lod}).xyz`,
   lightLoop: (maxLights, body) => [
     `  let lightCount = min(u32(uMaterial.uAmbientColor.w), ${String(maxLights)}u);`,
     "  for (var idx: u32 = 0u; idx < lightCount; idx = idx + 1u) {",
@@ -181,6 +190,7 @@ const GLSL_EMITTER: ShadingEmitter = {
   dx: (expr) => `dFdx(${expr})`,
   dy: (expr) => `dFdy(${expr})`,
   dfg: (roughness, dotNv) => `textureLod(uDfgLut, vec2(${roughness}, ${dotNv}), 0.0).rg`,
+  envSample: (direction, lod) => `textureLod(uEnvMap, ${direction}, ${lod}).rgb`,
   lightLoop: (maxLights, body) => [
     `  for (int idx = 0; idx < ${String(maxLights)}; idx++) {`,
     "    if (idx >= uLightCount) { break; }",

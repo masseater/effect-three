@@ -8,8 +8,8 @@ import type {
   RenderTargetHandle,
 } from "#/types.ts";
 
-import { currentTimestampMs, normalizeMaterialInput } from "./backend-shared.ts";
-import type { RendererRuntimeState } from "./backend-shared.ts";
+import { NO_ENVIRONMENT, currentTimestampMs, quadMaterialFor } from "./backend-shared.ts";
+import type { EnvironmentUniforms, RendererRuntimeState } from "./backend-shared.ts";
 import type { PixelReadRegion } from "./scene-types.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
 import type { GlExtensions, GlTimerQueryExt } from "./webgl2-acquire.ts";
@@ -28,6 +28,7 @@ import {
   bindGlUserUniforms,
   resolveGlRtReadFormat,
   bindGlDfgLut,
+  bindGlEnvironment,
 } from "./webgl2-state.ts";
 
 export { collectEnabledPasses, readGlPixelsOptionalRegion } from "./webgl2-fbo.ts";
@@ -154,7 +155,12 @@ export const invokeGlMaterialHooks = (
 export const bindGlProgramUserResources = (
   ctx: GlPassHelperContext,
   entry: GlMaterialProgramEntry,
+  environment: EnvironmentUniforms,
 ): void => {
+  bindGlEnvironment(ctx.gl, entry.program, {
+    environment,
+    resolveTexture: (raw) => ctx.tracker.resolveAnyTexture(raw),
+  });
   bindGlDfgLut(ctx.gl, entry.program, (texture) => ctx.tracker.getTexture(texture));
   bindGlUserUniforms(ctx.gl, entry.program, entry.userUniforms);
   bindGlUserTextures(ctx.gl, entry.program, {
@@ -275,7 +281,7 @@ const drawFsQuadPass = (
     material: spec.material,
     dims: spec.dest.dims,
   });
-  bindGlProgramUserResources(ctx, spec.progEntry);
+  bindGlProgramUserResources(ctx, spec.progEntry, NO_ENVIRONMENT);
   ctx.gl.bindVertexArray(spec.fsVao);
   ctx.gl.drawArrays(ctx.gl.TRIANGLES, ZERO, THREE);
   ctx.gl.bindVertexArray(GL_NULL);
@@ -288,7 +294,7 @@ export const runGlFullscreenQuad = (
 ): void => {
   const fsVao = ctx.tracker.getFullscreenVao();
   const dest = resolveQuadTarget(ctx, target);
-  const material = normalizeMaterialInput(materialInput);
+  const material = quadMaterialFor(target, materialInput);
   const progEntry = ctx.tracker.getMaterialProgram({
     material,
     toneMapping: ctx.state.getToneMapping(),

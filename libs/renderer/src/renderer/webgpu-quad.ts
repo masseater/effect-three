@@ -4,7 +4,7 @@ import { Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, MaterialInput, RenderTargetHandle } from "#/types.ts";
 
-import { normalizeMaterialInput, packSceneLights } from "./backend-shared.ts";
+import { NO_ENVIRONMENT, packSceneLights, quadMaterialFor } from "./backend-shared.ts";
 import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import { bindUserGroupIfPresent, buildGroup0Entries, invokeDrawHooks } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
@@ -99,6 +99,7 @@ const buildQuadGroup0 = (
     lightBuf,
     albedoTex: host.tracker.getWhiteTexture(),
     albedoSampler: host.tracker.getSampler(),
+    environment: NO_ENVIRONMENT,
   });
   return host.device.createBindGroup({ layout: pipe.pipeline.getBindGroupLayout(ZERO), entries });
 };
@@ -145,7 +146,7 @@ export const runGpuFullscreenQuad = (
 ): void => {
   const prev = host.state.getActiveRenderTarget();
   host.state.setActiveRenderTarget(Option.fromNullishOr(target));
-  const material = normalizeMaterialInput(materialInput);
+  const material = quadMaterialFor(target, materialInput);
   const pipeOpt = host.tracker.getPipeline(buildQuadPipelineReq(host, material, target));
   if (Option.isSome(pipeOpt)) {
     encodeQuadDraw(host, pipeOpt.value, { material, target });

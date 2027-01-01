@@ -50,6 +50,11 @@ const surfaceStateLines = (emit: ShadingEmitter, spec: ShadingBodySpec): readonl
   `  if (${emit.inputs.hasHemi} > 0.5) {`,
   `    irradiance = irradiance + mix(${emit.inputs.hemiGround}, ${emit.inputs.hemiSky}, dot(norm, ${emit.inputs.hemiDir}) * 0.5 + 0.5);`,
   "  }",
+  ...when(spec.features.environment, [
+    `  if (${emit.inputs.environment}.x > 0.0) {`,
+    "    irradiance = irradiance + envRadiance(norm, norm, 1.0) * PI_VAL;",
+    "  }",
+  ]),
 ];
 
 const lightLoopLines = (
@@ -326,6 +331,26 @@ const physicalContribution = (
 const hemiRadianceExpr = (emit: ShadingEmitter, lookup: string): string =>
   `hemiRadiance(${lookup}, ${emit.inputs.hemiSky}, ${emit.inputs.hemiGround}, ${emit.inputs.hemiDir})`;
 
+const environmentRadianceLines = (
+  emit: ShadingEmitter,
+  features: ShadingFeatures,
+  normal: string,
+): readonly string[] => {
+  const mirrored = `envRadiance(reflect(-viewDir, ${normal}), ${normal}, rough)`;
+  let along = mirrored;
+  if (features.retroreflection) {
+    along = `mix(${mirrored}, envRadiance(viewDir, ${normal}, rough), ${saturate(`${emit.inputs.lobes}.y`)})`;
+  }
+  return [
+    `  if (${emit.inputs.environment}.x > 0.0) {`,
+    `    radiance = radiance + ${along};`,
+    ...when(features.clearcoat, [
+      "    coatRadiance = coatRadiance + envRadiance(reflect(-viewDir, coatNormal), coatNormal, coatRough);",
+    ]),
+    "  }",
+  ];
+};
+
 const radianceLines = (emit: ShadingEmitter, features: ShadingFeatures): readonly string[] => {
   let normal = "norm";
   if (features.anisotropy) {
@@ -347,6 +372,7 @@ const radianceLines = (emit: ShadingEmitter, features: ShadingFeatures): readonl
       `    coatRadiance = coatRadiance + ${hemiRadianceExpr(emit, "reflect(-viewDir, coatNormal), coatNormal, coatRough")};`,
     ]),
     "  }",
+    ...environmentRadianceLines(emit, features, normal),
   ];
 };
 

@@ -15,6 +15,7 @@ import {
   resolvePrimitiveDivisor,
 } from "./backend-shared.ts";
 import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
+import type { EnvironmentUniforms } from "./environment.ts";
 import { packUserUniformsBuffer } from "./material-shader-chunks.ts";
 import type {
   SceneRenderInput,
@@ -30,6 +31,7 @@ import type {
 import { isDepthTextureFormat } from "./texture-formats.ts";
 import {
   dfgLutEntries,
+  environmentEntries,
   packDrawUniforms,
   packMaterialUniforms,
   resolveUserTextureTarget,
@@ -69,6 +71,7 @@ export interface SceneDrawEncodeSpec {
   readonly viewProj: Mat4;
   readonly lights: PackedLights;
   readonly lightBuf: WebGpuBufferLike;
+  readonly environment: EnvironmentUniforms;
   readonly size: Readonly<{ width: number; height: number }>;
 }
 
@@ -283,6 +286,7 @@ export const buildGroup0Entries = (
     lightBuf: WebGpuBufferLike;
     albedoTex: WebGpuTextureLike;
     albedoSampler: object;
+    environment: EnvironmentUniforms;
   }>,
 ): readonly WebGpuBindEntry[] => {
   const entries: WebGpuBindEntry[] = [];
@@ -300,6 +304,9 @@ export const buildGroup0Entries = (
   );
   if (spec.pipe.hasDfgBinding) {
     entries.push(...dfgLutEntries(host.tracker));
+  }
+  if (spec.pipe.hasEnvironmentBinding) {
+    entries.push(...environmentEntries(host.tracker, spec.environment));
   }
   return entries;
 };
@@ -339,6 +346,7 @@ const packMainMatBuf = (
       hasAlbedoMap,
       width: draw.size.width,
       height: draw.size.height,
+      environment: draw.environment,
     }),
   );
 
@@ -362,6 +370,7 @@ export const bindMainDrawGroups = (
       lightBuf: spec.draw.lightBuf,
       albedoTex: albedo.texture,
       albedoSampler: albedo.sampler,
+      environment: spec.draw.environment,
     });
     const bg0 = host.device.createBindGroup({
       layout: spec.pipe.pipeline.getBindGroupLayout(ZERO),

@@ -13,7 +13,13 @@ import {
 import { frustumFromProjection, mat4Multiply, vec3ApplyMat4 } from "@effect-three/math/math";
 import { computeVertexNormals } from "@effect-three/spatial/geometry";
 import { cullBatchRanges, layerTest, updateWorldMatrices } from "@effect-three/spatial/scene";
-import { Number as EffNumber, Option, Predicate, Record as EffRecord } from "effect";
+import {
+  Array as EffArray,
+  Number as EffNumber,
+  Option,
+  Predicate,
+  Record as EffRecord,
+} from "effect";
 
 import type {
   BatchedMeshNode,
@@ -41,6 +47,8 @@ import type { DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
 import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 
+export { NO_ENVIRONMENT, resolveEnvironment } from "./environment.ts";
+export type { EnvironmentUniforms } from "./environment.ts";
 export type { SceneDrawItem } from "./scene-collect.ts";
 export { MAX_SCENE_LIGHTS } from "./scene-lights.ts";
 export type { PackedLights } from "./scene-lights.ts";
@@ -67,6 +75,7 @@ interface ClampedRegion {
 export interface CollectDrawsOptions {
   readonly castShadowOnly?: boolean;
   readonly layerMaskOverride?: number;
+  readonly linearOutput?: boolean;
 }
 
 /** @hime5 effect-three.renderer.scene-utils.visit-ctx */
@@ -252,9 +261,9 @@ const visitSceneNode = (node: SceneNode, ctx: VisitContext): readonly SceneDrawI
   return out;
 };
 
-export const collectSceneDrawItems = (
+const collectUnsortedDraws = (
   input: SceneRenderInput,
-  options: CollectDrawsOptions = {},
+  options: CollectDrawsOptions,
 ): readonly SceneDrawItem[] => {
   const camInfo = normalizeCameraInput(
     input.camera,
@@ -262,25 +271,39 @@ export const collectSceneDrawItems = (
   );
   const castShadowOnly = options.castShadowOnly ?? false;
   if (isMutableSceneGraph(input.scene)) {
-    const raw = collectMutableSceneDraws(input.scene, {
+    return collectMutableSceneDraws(input.scene, {
       materials: input.materials,
       camera: input.camera,
       layersMask: camInfo.layersMask,
       castShadowOnly,
       sceneRoot: input.scene,
     });
-    return sortDrawItems(raw);
   }
   const updated = updateWorldMatrices(input.scene);
   const viewProj = mat4Multiply(camInfo.state.projectionMatrix, camInfo.state.viewMatrix);
   const frustum = frustumFromProjection(viewProj, camInfo.state.depthMode);
-  const collected = visitSceneNode(updated, {
+  return visitSceneNode(updated, {
     materials: input.materials,
     frustum,
     layersMask: camInfo.layersMask,
     castShadowOnly,
   });
-  return sortDrawItems(collected);
+};
+
+const withLinearOutput = (item: SceneDrawItem): SceneDrawItem => ({
+  ...item,
+  material: { ...item.material, toneMapped: false },
+});
+
+export const collectSceneDrawItems = (
+  input: SceneRenderInput,
+  options: CollectDrawsOptions = {},
+): readonly SceneDrawItem[] => {
+  const sorted = sortDrawItems(collectUnsortedDraws(input, options));
+  if (options.linearOutput === true) {
+    return EffArray.map(withLinearOutput)(sorted);
+  }
+  return sorted;
 };
 
 export const countDrawItemInstances = (draws: readonly SceneDrawItem[]): number => {
