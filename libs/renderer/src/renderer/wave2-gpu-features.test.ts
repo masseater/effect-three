@@ -382,29 +382,26 @@ const buildPostPipeline = (
   const passNode = makePostPassNode();
   const gtao = tslGtao(
     passNode.getTextureNode("depth"),
-    passNode.getTextureNode("normal"),
+    Option.getOrNull(Option.none()),
     passNode.camera,
   );
-  const bloom = tslBloom(
-    passNode.getTextureNode("output"),
-    FEAT.bloomStrength,
-    FEAT.bloomRadius,
-    FEAT.bloomThresh,
-  );
-  const outNode = tslRenderOutput(
-    passNode.add(bloom).mul(gtao.getTextureNode().red),
-    "neutral",
-    "srgb",
-  );
+  const bloom = tslBloom(passNode.getTextureNode("output"), {
+    strength: FEAT.bloomStrength,
+    radius: FEAT.bloomRadius,
+    threshold: FEAT.bloomThresh,
+  });
+  const outNode = tslRenderOutput(passNode.add(bloom).mul(gtao.getTextureNode().red), {
+    toneMapping: "neutral",
+  });
   const fxaa = tslFxaa(outNode);
   const pipeline = createRenderPipeline(ren, fxaa, { outputColorTransform: false });
   return {
     pipeline,
     disposeAll: (): boolean => {
-      for (const item of [passNode, gtao, bloom, outNode, fxaa, pipeline]) {
+      for (const item of [passNode, gtao, bloom, fxaa, pipeline]) {
         item.dispose();
       }
-      return passNode.renderTarget.disposed && fxaa.renderTarget.disposed && pipeline.disposed;
+      return passNode.renderTarget.disposed && bloom.renderTarget.disposed && pipeline.disposed;
     },
   };
 };

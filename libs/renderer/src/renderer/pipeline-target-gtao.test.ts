@@ -77,7 +77,7 @@ const buildTestOutNode = (): ReturnType<typeof tslRenderOutput> => {
     });
     return tslVec4(gtaoNode.xyz.mul(gain), NUM.one);
   })();
-  return tslRenderOutput(topFn.mul(NUM.one), "neutral", "srgb");
+  return tslRenderOutput(topFn.mul(NUM.one), { toneMapping: "neutral" });
 };
 
 const verifyToneGetters = (): Effect.Effect<boolean, never, GpuRenderer> =>
@@ -155,7 +155,7 @@ oracleProperty({
   id: "effect-three.postprocessing.pipeline-target-gtao-and-viewport-depth",
   owns: [
     "src/postprocessing/render-graph.ts#createRenderPipeline",
-    "src/postprocessing/display-nodes.ts#tslGtao",
+    "src/postprocessing/gtao-node.ts#tslGtao",
     "src/renderer/service-shell.ts#makeBackendService",
   ],
   law: {

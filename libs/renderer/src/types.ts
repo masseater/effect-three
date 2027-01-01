@@ -340,6 +340,7 @@ export interface RendererHostLike {
   readonly compileAsync: (shaderSource: string) => Effect.Effect<Fiber.Fiber<number>>;
   readonly getDrawingBufferSize: Effect.Effect<Readonly<{ width: number; height: number }>>;
   readonly getBackendInfo: Effect.Effect<BackendInfo>;
+  readonly getToneMapping: Effect.Effect<ToneMappingKind>;
   readonly updateFrame: (delta?: number) => Effect.Effect<number>;
   readonly renderScene: (input: {
     readonly scene: SceneGraphInput;

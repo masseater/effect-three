@@ -1,22 +1,14 @@
-import { standardMaterial } from "@effect-three/shading/materials";
+import { createNodeMaterial, standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { tslMrt, tslNormalView, tslVec4 } from "@effect-three/tsl/tsl";
+import { tslMrt, tslNormalView, tslUv, tslVec4 } from "@effect-three/tsl/tsl";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation, Verdict } from "@tanstack/oracles";
 import { Effect, Option, Predicate, String as EffString } from "effect";
 import { parseWgsl, validate } from "naga-wasm";
 
 import {
-  compileBloomDisplayGlsl,
-  compileBloomDisplayWgsl,
-  compileFxaaDisplayGlsl,
-  compileFxaaDisplayWgsl,
-  compileGtaoGlsl,
-  compileGtaoWgsl,
-  compileRenderOutputGlsl,
-  compileRenderOutputWgsl,
   createCustomNode,
   createRenderPipeline,
   tslBloom,
@@ -24,7 +16,10 @@ import {
   tslGtao,
   tslPass,
   tslRenderOutput,
-} from "./index.ts";
+  tslRtt,
+} from "#/postprocessing/index.ts";
+
+import { compileMaterialShaders } from "./index.ts";
 
 type HostLike = Parameters<typeof createRenderPipeline>[0];
 type QuadMatArg = Parameters<HostLike["renderFullscreenQuad"]>[1];
@@ -46,8 +41,6 @@ const NUM = {
   bloomStrength: 0.6,
   bloomRadius: 0.34,
   bloomThresh: 0.25,
-  gtaoRadius: 3.2,
-  gtaoSamples: 8,
 } as const;
 
 /** @hime5 effect-three.test.render-graph.authority */
@@ -55,15 +48,9 @@ const AUTHORITY =
   "Postprocessing render graph executes real offscreen RenderTargets, topological composed-AST updateBefore ordering, valid WGSL/GLSL compilation without placeholder strings, and clean disposal.";
 
 /** @hime5 effect-three.test.render-graph.tone-modes */
-const TONE_MODES: readonly Parameters<typeof compileRenderOutputWgsl>[0][] = [
-  "none",
-  "linear",
-  "reinhard",
-  "cineon",
-  "aces-filmic",
-  "agx",
-  "neutral",
-];
+const TONE_MODES: readonly NonNullable<
+  NonNullable<Parameters<typeof tslRenderOutput>[1]>["toneMapping"]
+>[] = ["none", "linear", "reinhard", "cineon", "aces-filmic", "agx", "neutral"];
 
 /** @hime5 effect-three.test.render-graph.color-spaces */
 const COLOR_SPACES: readonly ("srgb" | "linear-srgb")[] = ["srgb", "linear-srgb"];
@@ -135,6 +122,7 @@ const createMockHostRenderer = (): Readonly<{
     compileAsync: (src) => Effect.forkChild(Effect.sync(() => recordCompile(src))),
     updateFrame: () => Effect.sync(incFrame),
     getBackendInfo: Effect.succeed(MOCK_BACKEND_INFO),
+    getToneMapping: Effect.succeed("neutral"),
   };
   return { host, order, compiledSources, quadMats };
 };
@@ -146,43 +134,23 @@ const isValidWgsl = (wgsl: string): boolean => {
 
 const hasGlsl300 = EffString.includes("#version 300 es");
 
+const isValidQuad = (material: QuadMatArg): boolean => {
+  const compiled = compileMaterialShaders({ material, fullscreenQuad: true });
+  return isValidWgsl(compiled.fragmentWgsl) && hasGlsl300(compiled.fragmentGlsl);
+};
+
 const verifyRenderOutputVariants = (): boolean => {
-  for (const mode of TONE_MODES) {
-    for (const space of COLOR_SPACES) {
-      if (
-        !isValidWgsl(compileRenderOutputWgsl(mode, space)) ||
-        !hasGlsl300(compileRenderOutputGlsl(mode, space))
-      ) {
+  const color = tslVec4(tslUv(), NUM.half, NUM.one);
+  for (const toneMapping of TONE_MODES) {
+    for (const outputColorSpace of COLOR_SPACES) {
+      const outputNode = tslRenderOutput(color, { toneMapping, outputColorSpace });
+      const id = `output-${toneMapping}-${outputColorSpace}`;
+      if (!isValidQuad(createNodeMaterial({ id, outputNode, toneMapped: false }))) {
         return false;
       }
     }
   }
   return true;
-};
-
-const verifyAllDisplayShaders = (): boolean => {
-  const gtao = {
-    radius: NUM.gtaoRadius,
-    thickness: NUM.two,
-    distanceExponent: NUM.one,
-    scale: NUM.one,
-    samples: NUM.gtaoSamples,
-    temporalBlend: NUM.zero,
-  };
-  const bloom = {
-    strength: NUM.bloomStrength,
-    radius: NUM.bloomRadius,
-    threshold: NUM.bloomThresh,
-  };
-  return (
-    verifyRenderOutputVariants() &&
-    isValidWgsl(compileGtaoWgsl(gtao)) &&
-    hasGlsl300(compileGtaoGlsl(gtao)) &&
-    isValidWgsl(compileBloomDisplayWgsl(bloom)) &&
-    hasGlsl300(compileBloomDisplayGlsl(bloom)) &&
-    isValidWgsl(compileFxaaDisplayWgsl()) &&
-    hasGlsl300(compileFxaaDisplayGlsl())
-  );
 };
 
 const verifyCustomNodeLifecycle = (): Effect.Effect<boolean> =>
@@ -245,7 +213,6 @@ interface ChainBundle {
     gtao: string;
     bloom: string;
     out: string;
-    fxaa: string;
   }>;
   readonly getBloomWidth: () => number;
   readonly disposeAll: () => boolean;
@@ -280,12 +247,11 @@ const assembleComposedChain = (host: HostLike): ChainBundle => {
     radius: NUM.bloomRadius,
     threshold: NUM.bloomThresh,
   });
-  const outNode = tslRenderOutput(
-    gtao.getTextureNode().red.mul(bloom.add(passNode)),
-    "neutral",
-    "srgb",
-  );
-  const fxaa = tslFxaa(outNode);
+  const outNode = tslRenderOutput(gtao.getTextureNode().red.mul(bloom.add(passNode)), {
+    toneMapping: "neutral",
+  });
+  const sheet = tslRtt(outNode);
+  const fxaa = tslFxaa(sheet);
   const pipeline = createRenderPipeline(host, fxaa, { outputColorTransform: false });
   return {
     passNode,
@@ -294,11 +260,10 @@ const assembleComposedChain = (host: HostLike): ChainBundle => {
       pass: passNode.renderTarget.id,
       gtao: gtao.renderTarget.id,
       bloom: bloom.renderTarget.id,
-      out: outNode.renderTarget.id,
-      fxaa: fxaa.renderTarget.id,
+      out: sheet.renderTarget.id,
     },
     getBloomWidth: () => bloom.renderTarget.width,
-    disposeAll: () => disposeTargets([passNode, gtao, bloom, outNode, fxaa], pipeline),
+    disposeAll: () => disposeTargets([passNode, gtao, bloom, sheet], pipeline),
   };
 };
 
@@ -321,7 +286,7 @@ const checkQuadMaterialsDialectAgnostic = (mats: readonly QuadMatArg[]): boolean
   for (const mat of mats) {
     const hasOutNode = "outputNode" in mat && Predicate.isObject(mat.outputNode);
     const hasRawFrag = "fragmentNode" in mat && Predicate.isString(mat.fragmentNode);
-    if (!hasOutNode || hasRawFrag) {
+    if (!hasOutNode || hasRawFrag || !isValidQuad(mat)) {
       return false;
     }
   }
@@ -333,7 +298,6 @@ const isOrderValid = (order: readonly string[], ids: ChainBundle["targetIds"]): 
   const gtaoIdx = order.indexOf(ids.gtao);
   const bloomIdx = order.indexOf(ids.bloom);
   const outIdx = order.indexOf(ids.out);
-  const fxaaIdx = order.indexOf(ids.fxaa);
   const screenIdx = order.lastIndexOf("screen");
   return (
     passIdx >= NUM.zero &&
@@ -341,14 +305,13 @@ const isOrderValid = (order: readonly string[], ids: ChainBundle["targetIds"]): 
     passIdx < bloomIdx &&
     gtaoIdx < outIdx &&
     bloomIdx < outIdx &&
-    outIdx < fxaaIdx &&
-    fxaaIdx < screenIdx
+    outIdx < screenIdx
   );
 };
 
 const checkMockChainState = (passNode: ReturnType<typeof tslPass>, bloomWidth: number): boolean =>
   passNode.renderTarget.width === NUM.eight &&
-  bloomWidth === NUM.size &&
+  bloomWidth === NUM.eight &&
   Option.isSome(passNode.getTexture("normal")) &&
   Option.isSome(passNode.getTexture("depth")) &&
   Predicate.isString(passNode.getViewZNode().ast.op);
@@ -372,7 +335,7 @@ const verifyComposedPipelineMock = (): Effect.Effect<boolean> =>
 
 /** @hime5 effect-three.test.render-graph.runners */
 const SCENARIO_RUNNERS: Readonly<Record<GraphScenario, () => Effect.Effect<boolean>>> = {
-  shaders: () => Effect.succeed(verifyAllDisplayShaders()),
+  shaders: () => Effect.succeed(verifyRenderOutputVariants()),
   "custom-node": verifyCustomNodeLifecycle,
   "pipeline-mock": verifyComposedPipelineMock,
 };
@@ -398,11 +361,11 @@ oracleProperty({
   owns: [
     "src/postprocessing/render-graph.ts#tslPass",
     "src/postprocessing/render-graph.ts#createRenderPipeline",
-    "src/postprocessing/display-nodes.ts#tslGtao",
-    "src/postprocessing/display-nodes.ts#tslBloom",
-    "src/postprocessing/display-nodes.ts#tslFxaa",
-    "src/postprocessing/display-nodes.ts#tslRenderOutput",
-    "src/postprocessing/display-nodes.ts#createCustomNode",
+    "src/postprocessing/gtao-node.ts#tslGtao",
+    "src/postprocessing/bloom-node.ts#tslBloom",
+    "src/postprocessing/fxaa-node.ts#tslFxaa",
+    "src/postprocessing/render-output.ts#tslRenderOutput",
+    "src/postprocessing/custom-node.ts#createCustomNode",
   ],
   law: {
     statement: AUTHORITY,

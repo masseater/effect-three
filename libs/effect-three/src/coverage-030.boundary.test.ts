@@ -329,7 +329,7 @@ const buildPostChain = (
   ren: Effect.Success<typeof GpuRenderer>,
 ): Readonly<{
   pass: ReturnType<typeof tslPass>;
-  fxaa: ReturnType<typeof tslFxaa>;
+  bloom: ReturnType<typeof tslBloom>;
   pipeline: ReturnType<typeof createRenderPipeline>;
   disposables: readonly Readonly<{ dispose: () => void }>[];
 }> => {
@@ -342,15 +342,21 @@ const buildPostChain = (
     format: "rgba16float",
     materials: { "post-mat-030": material },
   });
-  const gtao = tslGtao(pass.getTextureNode("depth"), pass.getTextureNode("normal"), pass.camera);
-  const bloom = tslBloom(pass.getTextureNode("output"), NUM.half, NUM.quarter, NUM.quarter);
-  const output = tslRenderOutput(pass.add(bloom).mul(gtao.getTextureNode().red), "neutral", "srgb");
+  const gtao = tslGtao(pass.getTextureNode("depth"), Option.getOrNull(Option.none()), pass.camera);
+  const bloom = tslBloom(pass.getTextureNode("output"), {
+    strength: NUM.half,
+    radius: NUM.quarter,
+    threshold: NUM.quarter,
+  });
+  const output = tslRenderOutput(pass.add(bloom).mul(gtao.getTextureNode().red), {
+    toneMapping: "neutral",
+  });
   const fxaa = tslFxaa(output);
   return {
     pass,
-    fxaa,
+    bloom,
     pipeline: createRenderPipeline(ren, fxaa, { outputColorTransform: false }),
-    disposables: [pass, gtao, bloom, output, fxaa],
+    disposables: [pass, gtao, bloom, fxaa],
   };
 };
 
@@ -377,7 +383,7 @@ const runPostPipelineProbe = Effect.fn(function* runPostPipelineProbe() {
     rgbSum: sumColorChannels(pixels),
     allDisposed:
       chain.pass.renderTarget.disposed &&
-      chain.fxaa.renderTarget.disposed &&
+      chain.bloom.renderTarget.disposed &&
       chain.pipeline.disposed,
   };
 });

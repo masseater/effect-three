@@ -1,5 +1,4 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
-import { createNodeMaterial } from "@effect-three/shading/materials";
 import { texture2D } from "@effect-three/shading/textures";
 import { tslFloat, tslTexture } from "@effect-three/tsl/tsl";
 import type { tslVec4 } from "@effect-three/tsl/tsl";
@@ -20,17 +19,21 @@ import type {
   TextureDescriptor,
   TextureFormat,
   TextureInput,
+  ToneMappingKind,
   ViewportRect,
 } from "#/types.ts";
 
-import type { NodeFrameContext } from "./display-nodes.ts";
-import { compilePassSceneMaterials, resolveVec4TslExpr } from "./display-shaders.ts";
 import {
   collectGraphUpdaters,
   createPassRenderTarget,
+  createQuadMat,
   registerOwnedTex,
   unregisterTexNameOwner,
 } from "./pass-target.ts";
+import type { NodeFrameContext } from "./pass-target.ts";
+import { tslRenderOutput } from "./render-output.ts";
+import { compilePassSceneMaterials } from "./scene-materials.ts";
+import { resolveVec4TslExpr } from "./texture-input.ts";
 
 type TslTexHandle = ReturnType<typeof tslTexture>;
 type TslFloatExpr = ReturnType<typeof tslFloat>;
@@ -320,39 +323,52 @@ const isRenderStatsObj = (val: unknown): val is RenderStats =>
   Predicate.isNumber(val["instances"]) &&
   Predicate.isString(val["backend"]);
 
-const makeQuadMatCache = (): Readonly<{
-  resolve: (outputNode: unknown, transform: boolean) => NodeMaterialHandle;
-  dispose: () => void;
-}> => {
-  let lastNode: unknown = Option.none();
-  let lastTransform = false;
-  let lastMat: Option.Option<NodeMaterialHandle> = Option.none();
+/** @hime5 effect-three.post.render-graph.output-cache */
+interface OutputCache {
+  readonly resolve: (
+    outputNode: unknown,
+    toneMapping: Option.Option<ToneMappingKind>,
+  ) => NodeMaterialHandle;
+  readonly dispose: () => void;
+}
+
+const makeOutputCache = (): OutputCache => {
+  let last: Option.Option<
+    Readonly<{ node: unknown; tone: string | undefined; material: NodeMaterialHandle }>
+  > = Option.none();
   const dispose = (): void => {
-    if (Option.isSome(lastMat)) {
-      lastMat.value.dispose();
-      lastMat = Option.none();
+    if (Option.isSome(last)) {
+      last.value.material.dispose();
+      last = Option.none();
     }
   };
   return {
-    resolve: (outputNode, transform): NodeMaterialHandle => {
-      if (Option.isSome(lastMat) && lastNode === outputNode && lastTransform === transform) {
-        return lastMat.value;
+    resolve: (node, toneMapping): NodeMaterialHandle => {
+      const tone = Option.getOrUndefined(toneMapping);
+      if (Option.isSome(last) && last.value.node === node && last.value.tone === tone) {
+        return last.value.material;
       }
       dispose();
-      const next = createNodeMaterial({
-        id: "render-pipeline-output",
-        outputNode: resolveVec4TslExpr(outputNode),
-        toneMapped: transform,
-        depthTest: false,
-        depthWrite: false,
+      const output = Option.match(toneMapping, {
+        onNone: () => resolveVec4TslExpr(node),
+        onSome: (kind) => tslRenderOutput(node, { toneMapping: kind }),
       });
-      lastNode = outputNode;
-      lastTransform = transform;
-      lastMat = Option.some(next);
-      return next;
+      const material = createQuadMat("render-pipeline-output", output);
+      last = Option.some({ node, tone, material });
+      return material;
     },
     dispose,
   };
+};
+
+const pickToneMapping = (
+  renderer: RendererHostLike,
+  isTransformed: boolean,
+): Effect.Effect<Option.Option<ToneMappingKind>> => {
+  if (isTransformed) {
+    return Effect.asSome(renderer.getToneMapping);
+  }
+  return Effect.succeedNone;
 };
 
 const runPipelineSteps = (
@@ -377,7 +393,7 @@ export const createRenderPipeline = (
 ): RenderPipelineHandle => {
   let disposed = false;
   const deps = options.dependencies ?? [];
-  const quadCache = makeQuadMatCache();
+  const quadCache = makeOutputCache();
   const handle: RenderPipelineHandle = {
     outputNode,
     outputColorTransform: options.outputColorTransform ?? true,
@@ -390,9 +406,9 @@ export const createRenderPipeline = (
       for (const dep of deps) {
         yield* dep.updateBefore(frame);
       }
-      const updaters = collectGraphUpdaters(handle.outputNode);
-      const lastStats = yield* runPipelineSteps(frame, updaters);
-      const outMat = quadCache.resolve(handle.outputNode, handle.outputColorTransform);
+      const lastStats = yield* runPipelineSteps(frame, collectGraphUpdaters(handle.outputNode));
+      const toneMapping = yield* pickToneMapping(renderer, handle.outputColorTransform);
+      const outMat = quadCache.resolve(handle.outputNode, toneMapping);
       const activeTarget = yield* renderer.getRenderTarget;
       yield* renderer.renderFullscreenQuad(Option.getOrNull(activeTarget), outMat);
       return { ...lastStats, frame: frameId, drawCalls: lastStats.drawCalls + ONE };

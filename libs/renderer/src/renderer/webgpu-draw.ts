@@ -183,10 +183,7 @@ const resolveUserSampler = (
     return tracker.getBuiltinSampler("nearest");
   }
   if (Option.isSome(spec.descOpt)) {
-    if (
-      isDepthTextureFormat(spec.descOpt.value.format) ||
-      spec.descOpt.value.minFilter === "nearest"
-    ) {
+    if (isDepthTextureFormat(spec.descOpt.value.format)) {
       return tracker.getBuiltinSampler("nearest");
     }
     return tracker.getSampler(spec.descOpt.value);

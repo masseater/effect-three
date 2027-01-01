@@ -1,429 +1,352 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, QUARTER, TWO, ZERO } from "@effect-three/core/numbers";
 import {
+  tslAbs,
+  tslAcos,
+  tslBool,
+  tslClamp,
   tslCos,
+  tslCross,
   tslDot,
-  tslExpr,
   tslFloat,
+  tslFloor,
   tslFn,
+  tslFract,
+  tslGetNormalFromDepth,
+  tslGetScreenPositionFromClip,
+  tslGetViewPosition,
+  tslIf,
   tslInt,
   tslInterleavedGradientNoise,
+  tslIVec2,
+  tslLength,
   tslLoop,
+  tslMax,
+  tslMin,
+  tslMix,
+  tslNormalize,
+  tslRand,
   tslScreenCoordinate,
+  tslSelect,
   tslSin,
-  tslUniform,
+  tslTextureSize,
   tslUv,
   tslVec2,
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
-import type { tslTexture } from "@effect-three/tsl/tsl";
-import { Effect, Option, Predicate } from "effect";
+import type { tslUniform } from "@effect-three/tsl/tsl";
+import { Predicate } from "effect";
 
-type TslVec2Expr = ReturnType<typeof tslVec2>;
-type TslVec3Expr = ReturnType<typeof tslVec3>;
-type TslVec4Expr = ReturnType<typeof tslVec4>;
-type TslFloatExpr = ReturnType<typeof tslFloat>;
-type TslTexHandle = ReturnType<typeof tslTexture>;
-type TslFloatUniform = ReturnType<typeof tslUniform<number>>;
-type TslAstVal = TslVec4Expr["ast"];
+import { NOISE_SIZE } from "./gtao-noise.ts";
+import type { TslFloatUniform, TslTexHandle, TslVec2Expr, TslVec4Expr } from "./texture-input.ts";
 
-/** @hime5 effect-three.post.gtao-expr.consts */
-const GTAO_NUM = {
-  tau: Math.PI * TWO,
-  maxSamples: 32,
-  radiusStep: 0.002,
-  minThick: 0.001,
-  depthGain: 8,
-  normBias: 0.15,
-  bendWeight: 0.2,
-  minFalloff: 0.0001,
-  normEps: 0.0001,
-  defaultRadius: 3.2,
-  defaultThickness: 2,
-  defaultDistExp: 1.4,
-  defaultScale: 1.25,
-  defaultSamples: 8,
-  defaultTemporal: 0.1,
+type FloatExpr = ReturnType<typeof tslFloat>;
+type Vec3Expr = ReturnType<typeof tslVec3>;
+
+/** @hime5 effect-three.post.gtao-expr.nums */
+const GTAO = {
+  fewSamples: 30,
+  fewSlices: 3,
+  manySlices: 5,
+  minLength: 0.0001,
+  depthBias: 0.0005,
+  jitterScale: 0.02,
 } as const;
 
-/** @hime5 effect-three.post.gtao-expr.sample-node */
-interface SampleCallbackNode {
-  readonly kind: "sample";
-  readonly sample: (uv: TslVec2Expr) => unknown;
-}
+export type MatrixUniform = ReturnType<typeof tslUniform<readonly number[]>>;
 
-/** @hime5 effect-three.post.gtao-expr.scalar-ref */
-export interface MutableScalarRef {
-  value: number;
+/** @hime5 effect-three.post.gtao-expr.normal-source */
+export interface NormalSource {
+  readonly sample: (uv: TslVec2Expr) => Readonly<{ xyz: Parameters<typeof tslNormalize>[0] }>;
 }
-
-/** @hime5 effect-three.post.gtao-expr.ref-key */
-export type GtaoRefKey = "radius" | "thickness" | "distanceExponent" | "scale" | "samples";
 
 /** @hime5 effect-three.post.gtao-expr.uniforms */
-export interface GtaoUniformPack {
-  readonly uRadius: TslFloatUniform;
-  readonly uThickness: TslFloatUniform;
-  readonly uDistExp: TslFloatUniform;
-  readonly uScale: TslFloatUniform;
-  readonly uSamples: TslFloatUniform;
-  readonly uJitter: TslFloatUniform;
+export interface GtaoUniforms {
+  readonly radius: TslFloatUniform;
+  readonly thickness: TslFloatUniform;
+  readonly scale: TslFloatUniform;
+  readonly turn: TslFloatUniform;
+  readonly stepOffset: TslFloatUniform;
+  readonly resolutionScale: TslFloatUniform;
+  readonly resolution: ReturnType<typeof tslUniform<readonly [number, number]>>;
+  readonly projection: MatrixUniform;
+  readonly projectionInverse: MatrixUniform;
 }
 
-/** @hime5 effect-three.post.gtao-expr.vec-tag */
-type GtaoVecTag = "vec4" | "vec3" | "float";
+/** @hime5 effect-three.post.gtao-expr.inputs */
+export interface GtaoInputs {
+  readonly depth: TslTexHandle;
+  readonly normal: NormalSource | null;
+  readonly noise: TslTexHandle;
+  readonly uniforms: GtaoUniforms;
+  readonly isPerspective: boolean;
+  readonly samples: number;
+}
 
-type TypedExpr<TTag extends GtaoVecTag> = Readonly<{
-  type: TTag;
-  ast: TslAstVal;
-}>;
-
-const isTslTexHandle = (val: unknown): val is TslTexHandle =>
-  Predicate.isObject(val) &&
-  "textureName" in val &&
-  Predicate.isString(val["textureName"]) &&
-  "sample" in val &&
-  Predicate.isFunction(val["sample"]);
-
-const isTexNodeProvider = (val: unknown): val is Readonly<{ getTextureNode: () => unknown }> =>
-  Predicate.isObject(val) && "getTextureNode" in val && Predicate.isFunction(val["getTextureNode"]);
-
-export const resolveSampleableTexture = (input: unknown): Option.Option<TslTexHandle> => {
-  if (isTslTexHandle(input)) {
-    return Option.some(input);
-  }
-  if (isTexNodeProvider(input)) {
-    const provided = input.getTextureNode();
-    if (isTslTexHandle(provided)) {
-      return Option.some(provided);
-    }
-  }
-  return Option.none();
-};
-
-const isTypedExpr = <TTag extends GtaoVecTag>(val: unknown, tag: TTag): val is TypedExpr<TTag> =>
-  Predicate.isObject(val) &&
-  "type" in val &&
-  val["type"] === tag &&
-  "ast" in val &&
-  Predicate.isObject(val["ast"]) &&
-  "op" in val["ast"];
-
-export const resolveVec4TslExpr = (input: unknown): TslVec4Expr => {
-  if (isTypedExpr(input, "vec4")) {
-    return tslExpr(input);
-  }
-  if (isTypedExpr(input, "vec3")) {
-    return tslVec4(input, ONE);
-  }
-  if (isTypedExpr(input, "float")) {
-    return tslVec4(input, input, input, ONE);
-  }
-  return tslVec4(ONE, ONE, ONE, ONE);
-};
-
-const isSampleCallbackNode = (val: unknown): val is SampleCallbackNode =>
-  Predicate.isObject(val) &&
-  "kind" in val &&
-  val["kind"] === "sample" &&
-  "sample" in val &&
-  Predicate.isFunction(val["sample"]);
-
-const sampleDepthExpr = (
-  depthInput: unknown,
-  depthTexOpt: Option.Option<TslTexHandle>,
-  uvExpr: TslVec2Expr,
-): TslFloatExpr => {
-  if (isSampleCallbackNode(depthInput)) {
-    return tslFloat(resolveVec4TslExpr(depthInput.sample(uvExpr)).x);
-  }
-  if (Option.isSome(depthTexOpt)) {
-    return tslFloat(depthTexOpt.value.sample(uvExpr).x);
-  }
-  return tslFloat(resolveVec4TslExpr(depthInput).x);
-};
-
-const sampleNormalExpr = (
-  normalInput: unknown,
-  normalTexOpt: Option.Option<TslTexHandle>,
-  uvExpr: TslVec2Expr,
-): TslVec3Expr => {
-  const epsVec = tslVec3(ZERO, ZERO, GTAO_NUM.normEps);
-  if (isSampleCallbackNode(normalInput)) {
-    const raw = resolveVec4TslExpr(normalInput.sample(uvExpr)).xyz;
-    return tslVec3(raw.add(epsVec).normalize());
-  }
-  let packed: TslVec3Expr = tslVec3(resolveVec4TslExpr(normalInput).xyz);
-  if (Option.isSome(normalTexOpt)) {
-    packed = tslVec3(normalTexOpt.value.sample(uvExpr).xyz);
-  }
-  const unpacked = packed.mul(TWO).sub(ONE);
-  return tslVec3(unpacked.add(epsVec).normalize());
-};
-
-/** @hime5 effect-three.post.gtao-expr.tap-ctx */
-interface GtaoTapCtx {
-  readonly depthInput: unknown;
-  readonly depthTexOpt: Option.Option<TslTexHandle>;
-  readonly normalInput: unknown;
-  readonly normalTexOpt: Option.Option<TslTexHandle>;
+/** @hime5 effect-three.post.gtao-expr.surface */
+interface Surface {
   readonly uv: TslVec2Expr;
-  readonly centerDepth: TslFloatExpr;
-  readonly normalVec: TslVec3Expr;
-  readonly stepRadius: TslFloatExpr;
-  readonly safeThick: TslFloatExpr;
-  readonly uDistExp: TslFloatUniform;
+  readonly depthSize: TslVec2Expr;
+  readonly centerTexel: TslVec2Expr;
+  readonly normal: Vec3Expr;
+  readonly toEye: Vec3Expr;
+  readonly lifted: Vec3Expr;
+  readonly clip: TslVec4Expr;
+  readonly jitter: FloatExpr;
 }
 
-const evalGtaoHorizon = (
-  ctx: GtaoTapCtx,
-  sample: Readonly<{
-    dirX: TslFloatExpr;
-    dirY: TslFloatExpr;
-    tapDepth: TslFloatExpr;
-    tapNorm: TslVec3Expr;
-  }>,
-): TslFloatExpr => {
-  const delta = ctx.centerDepth.sub(sample.tapDepth);
-  const falloff = tslFloat(ONE)
-    .sub(delta.abs().div(ctx.safeThick))
-    .clamp(GTAO_NUM.minFalloff, ONE)
-    .pow(ctx.uDistExp);
-  const normalProj = ctx.normalVec.x
-    .mul(sample.dirX)
-    .add(ctx.normalVec.y.mul(sample.dirY))
-    .mul(GTAO_NUM.normBias);
-  const bend = tslFloat(ONE)
-    .sub(tslDot(ctx.normalVec, sample.tapNorm).clamp(ZERO, ONE))
-    .mul(GTAO_NUM.bendWeight);
-  const horizon = delta.mul(GTAO_NUM.depthGain).add(normalProj).add(bend).clamp(ZERO, ONE);
-  return tslFloat(horizon.mul(falloff));
-};
+/** @hime5 effect-three.post.gtao-expr.slice */
+interface Slice {
+  readonly clipReach: TslVec4Expr;
+  readonly weight: FloatExpr;
+  readonly normalSin: FloatExpr;
+  readonly normalCos: FloatExpr;
+  readonly normalAngle: FloatExpr;
+  readonly startCos: FloatExpr;
+}
 
-const evalGtaoTap = (ctx: GtaoTapCtx, angle: TslFloatExpr): TslFloatExpr => {
-  const dirX = tslFloat(tslCos(angle));
-  const dirY = tslFloat(tslSin(angle));
-  const tapUv = tslVec2(
-    ctx.uv.x.add(dirX.mul(ctx.stepRadius)),
-    ctx.uv.y.add(dirY.mul(ctx.stepRadius)),
-  );
-  const tapDepth = sampleDepthExpr(ctx.depthInput, ctx.depthTexOpt, tapUv);
-  const tapNorm = sampleNormalExpr(ctx.normalInput, ctx.normalTexOpt, tapUv);
-  return evalGtaoHorizon(ctx, { dirX, dirY, tapDepth, tapNorm });
-};
+const texelOf = (uv: TslVec2Expr, size: TslVec2Expr): TslVec2Expr =>
+  tslVec2(tslFloor(uv.mul(size)));
 
-export const makeGtaoRefs = (): Readonly<Record<GtaoRefKey, MutableScalarRef>> => ({
-  radius: { value: GTAO_NUM.defaultRadius },
-  thickness: { value: GTAO_NUM.defaultThickness },
-  distanceExponent: { value: GTAO_NUM.defaultDistExp },
-  scale: { value: GTAO_NUM.defaultScale },
-  samples: { value: GTAO_NUM.defaultSamples },
-});
-
-export const snapGtaoParams = (
-  refs: Readonly<Record<GtaoRefKey, Readonly<MutableScalarRef>>>,
-  temporalOn: boolean,
-): Readonly<{
-  radius: number;
-  thickness: number;
-  distanceExponent: number;
-  scale: number;
-  samples: number;
-  temporalBlend: number;
-}> => {
-  let temporalBlend = ZERO;
-  if (temporalOn) {
-    temporalBlend = GTAO_NUM.defaultTemporal;
-  }
-  return {
-    radius: refs.radius.value,
-    thickness: refs.thickness.value,
-    distanceExponent: refs.distanceExponent.value,
-    scale: refs.scale.value,
-    samples: refs.samples.value,
-    temporalBlend,
-  };
-};
-
-export const makeGtaoUniforms = (
-  refs: Readonly<Record<GtaoRefKey, Readonly<MutableScalarRef>>>,
-): GtaoUniformPack => ({
-  uRadius: tslUniform(refs.radius.value, "float", "uRadius"),
-  uThickness: tslUniform(refs.thickness.value, "float", "uThickness"),
-  uDistExp: tslUniform(refs.distanceExponent.value, "float", "uDistExp"),
-  uScale: tslUniform(refs.scale.value, "float", "uScale"),
-  uSamples: tslUniform(refs.samples.value, "float", "uSamples"),
-  uJitter: tslUniform(ZERO, "float", "uJitter"),
-});
-
-export const syncGtaoUniforms = (
-  uniforms: GtaoUniformPack,
-  refs: Readonly<Record<GtaoRefKey, Readonly<MutableScalarRef>>>,
-  temporalOn: boolean,
-): void => {
-  uniforms.uRadius.value = refs.radius.value;
-  uniforms.uThickness.value = refs.thickness.value;
-  uniforms.uDistExp.value = refs.distanceExponent.value;
-  uniforms.uScale.value = refs.scale.value;
-  uniforms.uSamples.value = refs.samples.value;
-  uniforms.uJitter.value = ZERO;
-  if (temporalOn) {
-    uniforms.uJitter.value = ONE;
-  }
-};
-
-export const buildGtaoTslExpr = (
-  depthInput: unknown,
-  normalInput: unknown,
-  uniforms: GtaoUniformPack,
-): TslVec4Expr => {
-  const depthTexOpt = resolveSampleableTexture(depthInput);
-  const normalTexOpt = resolveSampleableTexture(normalInput);
-  const built = tslFn(() => {
-    const uv = tslUv();
-    const tapCtx: GtaoTapCtx = {
-      depthInput,
-      depthTexOpt,
-      normalInput,
-      normalTexOpt,
-      uv,
-      centerDepth: sampleDepthExpr(depthInput, depthTexOpt, uv),
-      normalVec: sampleNormalExpr(normalInput, normalTexOpt, uv),
-      stepRadius: tslFloat(uniforms.uRadius.mul(GTAO_NUM.radiusStep)),
-      safeThick: tslFloat(uniforms.uThickness.max(GTAO_NUM.minThick)),
-      uDistExp: uniforms.uDistExp,
-    };
-    const sampleCount = tslFloat(uniforms.uSamples.clamp(ONE, GTAO_NUM.maxSamples));
-    const stepAngle = tslFloat(GTAO_NUM.tau).div(sampleCount);
-    const noiseAngle = tslInterleavedGradientNoise(tslScreenCoordinate().xy)
-      .mul(stepAngle)
-      .mul(uniforms.uJitter);
-    const occ = tslFloat(ZERO).toVar();
-    tslLoop({ start: ZERO, end: tslInt(sampleCount) }, ({ index }) => {
-      const tapAngle = tslFloat(tslFloat(index).mul(stepAngle).add(noiseAngle));
-      occ.addAssign(evalGtaoTap(tapCtx, tapAngle));
+const nearestTexel = (
+  depth: TslTexHandle,
+  uv: TslVec2Expr,
+  size: TslVec2Expr,
+): Readonly<{ depth: FloatExpr; uv: TslVec2Expr }> => {
+  const base = tslVec2(tslFloor(uv.mul(size).sub(HALF))).toConst();
+  const last = tslVec2(size.sub(ONE));
+  const near = tslFloat(ONE + ONE).toVar();
+  const found = tslVec2(base).toVar();
+  for (const offset of [
+    tslVec2(ZERO, ZERO),
+    tslVec2(ONE, ZERO),
+    tslVec2(ONE, ONE),
+    tslVec2(ZERO, ONE),
+  ]) {
+    const texel = tslClamp(base.add(offset), tslVec2(ZERO), last);
+    const seen = tslFloat(depth.load(tslIVec2(texel)).x).toConst();
+    tslIf(seen.lessThan(near), () => {
+      near.assign(seen);
+      found.assign(base.add(offset));
     });
-    const aoVal = tslFloat(ONE).sub(occ.div(sampleCount).mul(uniforms.uScale)).clamp(ZERO, ONE);
-    return tslVec4(aoVal, aoVal, aoVal, ONE);
-  })();
-  return resolveVec4TslExpr(built);
+  }
+  return { depth: near, uv: tslVec2(found.add(HALF).div(size)) };
 };
 
-/** @hime5 effect-three.post.gtao-expr.fxaa-consts */
-const FXAA_NUM = {
-  lumaR: 0.2126,
-  lumaG: 0.7152,
-  lumaB: 0.0722,
-  contrastMin: 0.0312,
-  contrastRel: 0.125,
-  reduceMul: 0.03125,
-  reduceMin: 0.0078125,
-  spanMax: 8,
-  tapA: -0.16666666666666666,
-  tapB: 0.16666666666666666,
-  half: 0.5,
-} as const;
-
-const fxaaLumaTsl = (rgb: TslVec3Expr): TslFloatExpr =>
-  tslDot(rgb, tslVec3(FXAA_NUM.lumaR, FXAA_NUM.lumaG, FXAA_NUM.lumaB));
-
-const sampleOffsetLuma = (
-  tex: TslTexHandle,
+const readCenter = (
+  inputs: GtaoInputs,
   uv: TslVec2Expr,
-  offset: TslVec2Expr,
-): TslFloatExpr => {
-  const sample = tex.sample(uv.add(offset));
-  return fxaaLumaTsl(tslVec3(sample.xyz));
+  size: TslVec2Expr,
+): Readonly<{ depth: FloatExpr; uv: TslVec2Expr }> => {
+  const depth = tslFloat(ZERO).toVar();
+  const normalUv = tslVec2(uv).toVar();
+  tslIf(inputs.uniforms.resolutionScale.lessThan(ONE), () => {
+    const nearest = nearestTexel(inputs.depth, uv, size);
+    depth.assign(nearest.depth);
+    normalUv.assign(nearest.uv);
+  }).Else(() => {
+    depth.assign(inputs.depth.sample(uv).level(ZERO).x);
+  });
+  return { depth, uv: normalUv };
 };
 
-const computeFxaaDirection = (
-  lumas: Readonly<{ nw: TslFloatExpr; ne: TslFloatExpr; sw: TslFloatExpr; se: TslFloatExpr }>,
-  uTexelStep: ReturnType<typeof tslUniform<readonly [number, number]>>,
-): TslVec2Expr => {
-  const dir = tslVec2(
-    lumas.nw.add(lumas.ne).sub(lumas.sw.add(lumas.se)).negate(),
-    lumas.nw.add(lumas.sw).sub(lumas.ne.add(lumas.se)),
-  );
-  const sum = lumas.nw.add(lumas.ne).add(lumas.sw).add(lumas.se);
-  const reduce = sum.mul(FXAA_NUM.reduceMul).max(FXAA_NUM.reduceMin);
-  const invScale = tslFloat(ONE).div(dir.x.abs().min(dir.y.abs()).add(reduce));
-  const scaled = dir.mul(invScale).clamp(-FXAA_NUM.spanMax, FXAA_NUM.spanMax);
-  return tslVec2(scaled.mul(uTexelStep));
+const readNormal = (inputs: GtaoInputs, uv: TslVec2Expr): Vec3Expr => {
+  const { normal, depth, uniforms } = inputs;
+  if (Predicate.isNull(normal)) {
+    return tslGetNormalFromDepth(uv, depth, uniforms.projectionInverse);
+  }
+  return tslVec3(tslNormalize(normal.sample(uv).xyz));
 };
 
-const sampleFxaaCornerLumas = (
-  tex: TslTexHandle,
-  uv: TslVec2Expr,
-  uTexelStep: ReturnType<typeof tslUniform<readonly [number, number]>>,
-): Readonly<{ nw: TslFloatExpr; ne: TslFloatExpr; sw: TslFloatExpr; se: TslFloatExpr }> => {
-  const negX = uTexelStep.x.negate();
-  const negY = uTexelStep.y.negate();
+const readToEye = (inputs: GtaoInputs, position: Vec3Expr): Vec3Expr => {
+  if (inputs.isPerspective) {
+    return tslVec3(tslNormalize(position.negate()));
+  }
+  return tslVec3(ZERO, ZERO, ONE);
+};
+
+const readJitter = (uniforms: GtaoUniforms, uv: TslVec2Expr): FloatExpr => {
+  const gradient = tslInterleavedGradientNoise(tslScreenCoordinate().xy.add(uniforms.stepOffset));
+  const grain = tslRand(uv.add(uniforms.turn.mul(GTAO.jitterScale)));
+  return tslFloat(tslFract(gradient.add(grain)));
+};
+
+const readSurface = (
+  inputs: GtaoInputs,
+  spot: Readonly<{ uv: TslVec2Expr; size: TslVec2Expr; depth: FloatExpr; normal: Vec3Expr }>,
+): Surface => {
+  const { uniforms } = inputs;
+  const { uv, size } = spot;
+  const position = tslGetViewPosition(uv, spot.depth, uniforms.projectionInverse).toConst();
+  const toEye = readToEye(inputs, position).toConst();
+  const lift = tslAbs(position.zz).mul(GTAO.depthBias);
   return {
-    nw: sampleOffsetLuma(tex, uv, tslVec2(negX, negY)),
-    ne: sampleOffsetLuma(tex, uv, tslVec2(uTexelStep.x, negY)),
-    sw: sampleOffsetLuma(tex, uv, tslVec2(negX, uTexelStep.y)),
-    se: sampleOffsetLuma(tex, uv, tslVec2(uTexelStep.x, uTexelStep.y)),
+    uv,
+    depthSize: size,
+    centerTexel: texelOf(uv, size).toConst(),
+    normal: spot.normal,
+    toEye,
+    lifted: tslVec3(position.add(toEye.mul(lift))).toConst(),
+    clip: tslVec4(uniforms.projection.mul(tslVec4(position, ONE))).toConst(),
+    jitter: readJitter(uniforms, uv).toConst(),
   };
 };
 
-const computeFxaaLumaRange = (
-  lumaM: TslFloatExpr,
-  lumas: Readonly<{ nw: TslFloatExpr; ne: TslFloatExpr; sw: TslFloatExpr; se: TslFloatExpr }>,
-): Readonly<{ range: TslFloatExpr; lumaMax: TslFloatExpr }> => {
-  const minTop = lumas.nw.min(lumas.ne);
-  const minBot = lumas.sw.min(lumas.se);
-  const lumaMin = lumaM.min(minTop.min(minBot));
-  const maxTop = lumas.nw.max(lumas.ne);
-  const maxBot = lumas.sw.max(lumas.se);
-  const lumaMax = tslFloat(lumaM.max(maxTop.max(maxBot)));
-  return { range: tslFloat(lumaMax.sub(lumaMin)), lumaMax };
+const readTurn = (inputs: GtaoInputs, uv: TslVec2Expr): TslVec2Expr => {
+  const tile = inputs.uniforms.resolution.div(NOISE_SIZE);
+  const noiseUv = tslVec2(uv.x, tslFloat(ONE).sub(uv.y)).mul(tile);
+  const noise = inputs.noise.sample(noiseUv).level(ZERO).xy;
+  return tslVec2(tslNormalize(noise.mul(TWO).sub(ONE)));
 };
 
-const resolveFxaaFilteredRgb = (
-  tex: TslTexHandle,
-  spec: Readonly<{
-    uv: TslVec2Expr;
-    colM: TslVec4Expr;
-    clamped: TslVec2Expr;
-    range: TslFloatExpr;
-    lumaMax: TslFloatExpr;
-  }>,
-): TslVec3Expr => {
-  const tapA = tex.sample(spec.uv.add(spec.clamped.mul(FXAA_NUM.tapA))).xyz;
-  const tapB = tex.sample(spec.uv.add(spec.clamped.mul(FXAA_NUM.tapB))).xyz;
-  const aaRgb = tslVec3(tapA.add(tapB).mul(FXAA_NUM.half));
-  const threshold = spec.lumaMax.mul(FXAA_NUM.contrastRel).max(FXAA_NUM.contrastMin);
-  const useAa = spec.range.greaterThanEqual(threshold);
-  return tslVec3(useAa.select(aaRgb, tslVec3(spec.colM.xyz)));
+const readNormalAngle = (normalSin: FloatExpr, normalCos: FloatExpr): FloatExpr => {
+  const turned = tslSelect(normalSin.greaterThanEqual(ZERO), ONE, NEG_ONE);
+  return tslFloat(turned.mul(tslAcos(normalCos))).toConst();
 };
 
-export const buildFxaaTslExpr = (
-  input: unknown,
-  uTexelStep: ReturnType<typeof tslUniform<readonly [number, number]>>,
-): TslVec4Expr => {
-  const texOpt = resolveSampleableTexture(input);
-  if (Option.isNone(texOpt)) {
-    return resolveVec4TslExpr(input);
-  }
-  const uv = tslUv();
-  const colM = texOpt.value.sample(uv);
-  const lumas = sampleFxaaCornerLumas(texOpt.value, uv, uTexelStep);
-  const stats = computeFxaaLumaRange(fxaaLumaTsl(tslVec3(colM.xyz)), lumas);
-  const clamped = computeFxaaDirection(lumas, uTexelStep);
-  const outRgb = resolveFxaaFilteredRgb(texOpt.value, { uv, colM, clamped, ...stats });
-  return tslVec4(outRgb, colM.ww);
+const readSlice = (surface: Surface, uniforms: GtaoUniforms, direction: Vec3Expr): Slice => {
+  const { toEye, normal } = surface;
+  const side = tslVec3(tslNormalize(tslCross(direction, toEye))).toConst();
+  const tangent = tslCross(side, toEye);
+  const aside = side.mul(tslDot(normal, side));
+  const flat = tslVec3(normal.sub(aside)).toConst();
+  const weight = tslFloat(tslLength(flat)).toConst();
+  const facing = tslVec3(flat.div(tslMax(weight, GTAO.minLength))).toConst();
+  const normalSin = tslFloat(tslDot(facing, tangent)).toConst();
+  const normalCos = tslFloat(facing.dot(toEye).clamp(ZERO, ONE)).toConst();
+  return {
+    clipReach: tslVec4(
+      uniforms.projection.mul(tslVec4(direction, ZERO)).mul(uniforms.radius),
+    ).toConst(),
+    weight,
+    normalSin,
+    normalCos,
+    normalAngle: readNormalAngle(normalSin, normalCos),
+    startCos: tslFloat(tslDot(toEye, tslCross(facing, side))).toConst(),
+  };
 };
 
-export const invokeCustomHook = <TFrame>(
-  hookFn: ((frame: TFrame) => void | Effect.Effect<void>) | undefined,
-  frame: TFrame,
-): Effect.Effect<void> => {
-  if (Predicate.isUndefined(hookFn)) {
-    return Effect.void;
+/** @hime5 effect-three.post.gtao-expr.occluder */
+interface Occluder {
+  readonly delta: Vec3Expr;
+  readonly length: FloatExpr;
+  readonly isCounted: ReturnType<typeof tslBool>;
+}
+
+const isOtherTexel = (surface: Surface, spot: TslVec2Expr): ReturnType<typeof tslBool> => {
+  const texel = texelOf(spot, surface.depthSize).toConst();
+  const isInside = tslBool(spot.x.greaterThan(ZERO))
+    .and(spot.x.lessThan(ONE))
+    .and(spot.y.greaterThan(ZERO))
+    .and(spot.y.lessThan(ONE));
+  const isOther = texel.x
+    .notEqual(surface.centerTexel.x)
+    .or(texel.y.notEqual(surface.centerTexel.y));
+  return tslBool(isInside.and(isOther));
+};
+
+const readOccluder = (inputs: GtaoInputs, surface: Surface, clip: TslVec4Expr): Occluder => {
+  const { depth: depthTexture, uniforms } = inputs;
+  const spot = tslGetScreenPositionFromClip(clip).toConst();
+  const depth = tslFloat(depthTexture.sample(spot).level(ZERO).x).toConst();
+  const seen = tslGetViewPosition(spot, depth, uniforms.projectionInverse);
+  const delta = tslVec3(seen.sub(surface.lifted)).toConst();
+  const isThin = tslAbs(delta.zz).lessThan(uniforms.thickness);
+  return {
+    delta,
+    length: tslFloat(tslLength(delta)).toConst(),
+    isCounted: tslBool(isOtherTexel(surface, spot).and(isThin)),
+  };
+};
+
+const raiseHorizon = (
+  inputs: GtaoInputs,
+  surface: Surface,
+  march: Readonly<{ clip: TslVec4Expr; horizon: FloatExpr }>,
+): void => {
+  const { horizon } = march;
+  const { delta, length, isCounted } = readOccluder(inputs, surface, march.clip);
+  const slope = tslDot(surface.toEye, delta).div(tslMax(length, GTAO.minLength));
+  const reach = tslMin(length.mul(inputs.uniforms.radius.reciprocal()), ONE);
+  tslIf(isCounted, () => {
+    horizon.assign(tslMix(tslMax(horizon, slope), horizon, reach.mul(reach)));
+  });
+};
+
+const sliceTerm = (slice: Slice, angle: FloatExpr): FloatExpr => {
+  const twice = angle.mul(TWO);
+  const swing = tslCos(twice.sub(slice.normalAngle));
+  return tslFloat(slice.normalCos.sub(swing).add(twice.mul(slice.normalSin)));
+};
+
+const sliceVisibility = (
+  inputs: GtaoInputs,
+  surface: Surface,
+  march: Readonly<{ slice: Slice; steps: number }>,
+): FloatExpr => {
+  const { slice, steps } = march;
+  const ahead = tslFloat(slice.startCos).toVar();
+  const behind = tslFloat(slice.startCos.negate()).toVar();
+  tslLoop({ start: ZERO, end: tslInt(steps) }, ({ index }) => {
+    const part = tslFloat(
+      tslFloat(index)
+        .add(surface.jitter)
+        .mul(ONE / steps),
+    ).toConst();
+    const offset = tslVec4(slice.clipReach.mul(part.mul(part))).toConst();
+    raiseHorizon(inputs, surface, { clip: tslVec4(surface.clip.add(offset)), horizon: ahead });
+    raiseHorizon(inputs, surface, { clip: tslVec4(surface.clip.sub(offset)), horizon: behind });
+  });
+  const upper = tslFloat(tslAcos(tslClamp(behind, NEG_ONE, ONE))).toConst();
+  const lower = tslFloat(tslAcos(tslClamp(ahead, NEG_ONE, ONE)).negate()).toConst();
+  const area = sliceTerm(slice, upper).add(sliceTerm(slice, lower)).mul(QUARTER);
+  return tslFloat(slice.weight.mul(area));
+};
+
+const sliceCount = (samples: number): number => {
+  if (samples < GTAO.fewSamples) {
+    return GTAO.fewSlices;
   }
-  const res = hookFn(frame);
-  if (Effect.isEffect(res)) {
-    return res;
-  }
-  return Effect.void;
+  return GTAO.manySlices;
+};
+
+const sumVisibility = (inputs: GtaoInputs, surface: Surface): FloatExpr => {
+  const { uniforms } = inputs;
+  const slices = sliceCount(inputs.samples);
+  const steps = Math.ceil(inputs.samples / slices);
+  const turn = readTurn(inputs, surface.uv).toConst();
+  const total = tslFloat(ZERO).toVar();
+  tslLoop({ start: ZERO, end: tslInt(slices) }, ({ index }) => {
+    const angle = tslFloat(tslFloat(index).add(uniforms.turn).div(slices).mul(Math.PI)).toConst();
+    const along = tslVec2(tslCos(angle), tslSin(angle)).toConst();
+    const direction = tslVec3(
+      turn.x.mul(along.x).sub(turn.y.mul(along.y)),
+      turn.y.mul(along.x).add(turn.x.mul(along.y)),
+      ZERO,
+    ).toConst();
+    const slice = readSlice(surface, uniforms, direction);
+    total.addAssign(sliceVisibility(inputs, surface, { slice, steps }));
+  });
+  return tslFloat(tslClamp(total.div(slices), ZERO, ONE).pow(uniforms.scale));
+};
+
+export const buildGtao = (inputs: GtaoInputs): TslVec4Expr => {
+  const shaded = tslFn(() => {
+    const uv = tslVec2(tslUv()).toConst();
+    const size = tslVec2(tslTextureSize(inputs.depth, ZERO)).toConst();
+    const center = readCenter(inputs, uv, size);
+    const normal = readNormal(inputs, center.uv).toConst();
+    const visibility = tslFloat(ONE).toVar();
+    tslIf(center.depth.lessThan(ONE), () => {
+      const surface = readSurface(inputs, {
+        uv,
+        size,
+        depth: center.depth,
+        normal,
+      });
+      visibility.assign(sumVisibility(inputs, surface));
+    });
+    return tslVec4(visibility, visibility, visibility, ONE);
+  });
+  return tslVec4(shaded());
 };

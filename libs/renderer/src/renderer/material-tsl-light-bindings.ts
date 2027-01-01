@@ -143,6 +143,7 @@ const WGSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ["tsl_cameraViewMatrix", "  let tsl_cameraViewMatrix = uMaterial.uViewMatrix;"],
   ["tsl_cameraProjectionMatrix", "  let tsl_cameraProjectionMatrix = uMaterial.uProjMatrix;"],
   ["tsl_cameraWorldMatrix", "  let tsl_cameraWorldMatrix = uMaterial.uCameraWorldMatrix;"],
+  ["tsl_toneMappingExposure", "  let tsl_toneMappingExposure = uMaterial.uRenderParams.x;"],
   ["tsl_cameraNear", "  let tsl_cameraNear = uMaterial.uRenderParams.w;"],
   ["tsl_cameraFar", "  let tsl_cameraFar = uMaterial.uCameraAndDepth.w;"],
   [
@@ -186,6 +187,7 @@ const GLSL_FRAG_ALIASES: readonly (readonly [string, string])[] = [
   ["tsl_cameraViewMatrix", "  mat4 tsl_cameraViewMatrix = uViewMatrix;"],
   ["tsl_cameraProjectionMatrix", "  mat4 tsl_cameraProjectionMatrix = uProjMatrix;"],
   ["tsl_cameraWorldMatrix", "  mat4 tsl_cameraWorldMatrix = uCameraWorldMatrix;"],
+  ["tsl_toneMappingExposure", "  float tsl_toneMappingExposure = uExposure;"],
   ["tsl_cameraNear", "  float tsl_cameraNear = uNearPlane;"],
   ["tsl_cameraFar", "  float tsl_cameraFar = uFarPlane;"],
   [
