@@ -31,6 +31,7 @@ import {
   RGBAFormat,
 } from "three/webgpu";
 
+import { DEPTH_MATERIAL_CASES } from "./depth-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { ALL_LIGHTS } from "./surface-cases.ts";
 
@@ -326,4 +327,5 @@ export const REFLECTION_CASES: readonly SurfaceCase[] = [
   ...nodeCases(),
   surroundedCase("cube"),
   surroundedCase("sheet"),
+  ...DEPTH_MATERIAL_CASES,
 ];

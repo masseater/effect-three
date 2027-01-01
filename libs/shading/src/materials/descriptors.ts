@@ -75,6 +75,7 @@ export interface MaterialDescriptor extends MaterialMaps, MaterialMapLevels, Mat
   readonly depthWrite: boolean;
   readonly depthTest: boolean;
   readonly depthFunc: DepthFuncMode;
+  readonly depthPacking: "basic" | "rg" | "rgb" | "rgba";
   readonly wireframe: boolean;
   readonly fog: boolean;
   readonly toneMapped: boolean;
@@ -234,13 +235,14 @@ const depthStateDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<
   MaterialDescriptor,
-  "side" | "shadowSide" | "depthWrite" | "depthTest" | "depthFunc" | "wireframe"
+  "side" | "shadowSide" | "depthWrite" | "depthTest" | "depthFunc" | "depthPacking" | "wireframe"
 > => ({
   side: options.side ?? "front",
   shadowSide: options.shadowSide,
   depthWrite: options.depthWrite ?? true,
   depthTest: options.depthTest ?? true,
   depthFunc: options.depthFunc ?? "less-equal",
+  depthPacking: options.depthPacking ?? "basic",
   wireframe: options.wireframe ?? false,
 });
 
@@ -368,7 +370,7 @@ export const normalMaterial = (options: Partial<MaterialDescriptor> = {}): Mater
   makeMaterial("normal", options);
 
 export const depthMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
-  makeMaterial("depth", options);
+  makeMaterial("depth", { toneMapped: false, ...options });
 
 export const matcapMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
   makeMaterial("matcap", options);

@@ -1,14 +1,10 @@
 import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import {
-  tslCameraFar,
-  tslCameraNear,
-  tslCameraPosition,
   tslCross,
   tslExpr,
   tslFloat,
   tslFwidth,
   tslMix,
-  tslSaturate,
   tslSmoothstep,
   tslSrgbTransferEotf,
   tslTexture,
@@ -19,6 +15,7 @@ import {
 import { Option, Predicate } from "effect";
 
 import { shadeCustom } from "./custom-lighting.ts";
+import { isOpaqueSurface } from "./shading-features.ts";
 import type { ShadingModel } from "./shading-features.ts";
 import { INV_PI, blinnPhong } from "./shading-functions.ts";
 import { shadePhysical } from "./shading-physical.ts";
@@ -28,12 +25,12 @@ import {
   finishSurface,
   openSurface,
   overBackdrop,
+  packDepth,
   rotateToView,
   shadedNormal,
   surfaceColor,
   viewDirection,
   whenLit,
-  worldPosition,
 } from "./shading-surface.ts";
 import type { ShadedLight, ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
 import {
@@ -43,7 +40,7 @@ import {
   specularStrength,
   surfaceValue,
 } from "./surface-maps.ts";
-import { local, namedNode } from "./surface-nodes.ts";
+import { local, namedNode, outAlpha, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 
 /** @hime5 effect-three.renderer.shading-body.toon */
@@ -178,12 +175,15 @@ const shadeMatcap = (spec: ShadingBodySpec): void => {
 };
 
 const shadeDepth = (spec: ShadingBodySpec): void => {
-  const distance = tslCameraPosition().sub(worldPosition()).length();
-  const near = tslCameraNear();
-  const span = tslCameraFar().sub(near).max(MIN_VALUE);
-  const depth = tslSaturate(distance.sub(near).div(span)).oneMinus();
-  const gray = local(tslVec3(depth));
-  finishPlain(spec, tslSrgbTransferEotf(gray));
+  const { depthPacking } = spec.material;
+  const packed = packDepth(depthPacking, surfaceInput("fragCoord").zz);
+  const alpha = outAlpha();
+  if (depthPacking !== "basic") {
+    alpha.assign(packed.ww);
+  } else if (!isOpaqueSurface(spec.material)) {
+    alpha.assign(surfaceValue(spec.material, "opacity"));
+  }
+  finishPlain(spec, tslSrgbTransferEotf(packed.xyz));
 };
 
 const shadeNormal = (spec: ShadingBodySpec): void => {

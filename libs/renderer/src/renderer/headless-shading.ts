@@ -3,7 +3,6 @@ import {
   linearToSrgb,
   vec3Add,
   vec3ApplyMat4,
-  vec3Length,
   vec3Normalize,
   vec3Scale,
   vec3Sub,
@@ -28,9 +27,6 @@ import { addRgb, shadeDirect, shadeIndirect } from "./headless-brdf.ts";
 import type { HeadlessSurface } from "./headless-brdf.ts";
 import { isDirectLightKind } from "./scene-lights.ts";
 import { resolveShadingFeatures } from "./shading-features.ts";
-
-/** @hime5 effect-three.renderer.headless-shading.min-depth-span */
-const MIN_DEPTH_SPAN = 1e-4;
 
 /** @hime5 effect-three.renderer.headless-shading.shadow-map */
 export interface HeadlessShadowMap {
@@ -176,7 +172,6 @@ const resolveBaseColorAndAlpha = (
 const shadeUtilityKind = (
   frag: FragmentInput,
   alpha: number,
-  env: ShadingEnv,
 ): Option.Option<readonly [number, number, number, number]> => {
   if (frag.material.kind === "normal") {
     return Option.some([
@@ -187,10 +182,7 @@ const shadeUtilityKind = (
     ]);
   }
   if (frag.material.kind === "depth") {
-    const distCam = vec3Length(vec3Sub(env.cameraPos, frag.worldPos));
-    const span = Math.max(MIN_DEPTH_SPAN, env.cameraFar - env.cameraNear);
-    const shade =
-      ONE - EffNumber.clamp((distCam - env.cameraNear) / span, { minimum: ZERO, maximum: ONE });
+    const shade = ONE - frag.depth;
     return Option.some([shade, shade, shade, alpha]);
   }
   return Option.none();
@@ -229,7 +221,7 @@ export const shadeFragment = (
   if (frag.material.alphaTest > ZERO && alpha < frag.material.alphaTest) {
     return Option.none();
   }
-  const util = shadeUtilityKind(frag, alpha, env);
+  const util = shadeUtilityKind(frag, alpha);
   if (Option.isSome(util)) {
     return util;
   }
