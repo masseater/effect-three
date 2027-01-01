@@ -9,3 +9,4 @@ This workspace implements all 12 capability domains of `three@0.188.0` in Effect
 - Load optional codec peers (`draco3dgltf`, `ktx-parse`, `fflate`, `meshoptimizer`) dynamically inside the loaders/exporters that require them.
 - Keep shader depth convention explicit (`"webgpu-zero-to-one"` vs `"webgl-neg-one-to-one"`).
 - Do not write comments other than `@hime5` concept tags, and never use unsafe type assertions (`as unknown as`, `as any`, `as never`).
+- `src/three-exports.json` lists every export of `three`, `three/webgpu`, `three/tsl` and `three/addons`. When an export gets an equivalent here, move its name from `missing` to `ported` with the `./<subpath>#<name>` that replaces it. Add a test that compares it with `three` in the same change.

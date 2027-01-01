@@ -1,0 +1,3539 @@
+{
+  "three": {
+    "ported": {
+      "ACESFilmicToneMapping": "./renderer#acesFilmicToneMapping",
+      "AgXToneMapping": "./renderer#agxToneMapping",
+      "AmbientLight": "./lights#ambientLight",
+      "AnimationAction": "./animation#animationAction",
+      "AnimationClip": "./animation#animationClip",
+      "AnimationMixer": "./animation#createAnimationMixer",
+      "AudioListener": "./audio#createAudioListener",
+      "BatchedMesh": "./scene#batchedMeshNode",
+      "Bone": "./scene#createBone",
+      "BooleanKeyframeTrack": "./animation#booleanKeyframeTrack",
+      "Box3": "./math#createBox3",
+      "BoxGeometry": "./geometry#boxGeometry",
+      "BufferAttribute": "./geometry#createBufferAttribute",
+      "BufferGeometry": "./geometry#createBufferGeometryHandle",
+      "CanvasTexture": "./textures#createCanvasTexture",
+      "CapsuleGeometry": "./geometry#capsuleGeometry",
+      "CatmullRomCurve3": "./curves#catmullRomCurve3Point",
+      "CineonToneMapping": "./renderer#cineonToneMapping",
+      "CircleGeometry": "./geometry#circleGeometry",
+      "Color": "./math#createColor",
+      "ColorKeyframeTrack": "./animation#colorKeyframeTrack",
+      "CompressedTexture": "./textures#compressedTexture",
+      "ConeGeometry": "./geometry#coneGeometry",
+      "CubeTexture": "./textures#cubeTexture",
+      "CubicBezierCurve": "./curves#cubicBezier2Point",
+      "CubicBezierCurve3": "./curves#cubicBezier3Point",
+      "CubicInterpolant": "./math#sampleCubic",
+      "CylinderGeometry": "./geometry#cylinderGeometry",
+      "Cylindrical": "./math#vec3FromCylindrical",
+      "Data3DTexture": "./textures#data3DTexture",
+      "DataArrayTexture": "./textures#dataArrayTexture",
+      "DataTexture": "./textures#dataTexture",
+      "DepthTexture": "./textures#depthTexture",
+      "DirectionalLight": "./lights#directionalLight",
+      "DiscreteInterpolant": "./math#sampleDiscrete",
+      "DodecahedronGeometry": "./geometry#dodecahedronGeometry",
+      "EdgesGeometry": "./geometry#edgesGeometry",
+      "EllipseCurve": "./curves#ellipseCurvePoint",
+      "Euler": "./math#euler",
+      "ExtrudeGeometry": "./geometry#extrudeGeometry",
+      "Fog": "./lights#fog",
+      "FogExp2": "./lights#fogExp2",
+      "Frustum": "./math#createFrustum",
+      "Group": "./scene#groupNode",
+      "HemisphereLight": "./lights#hemisphereLight",
+      "IcosahedronGeometry": "./geometry#icosahedronGeometry",
+      "InstancedBufferAttribute": "./geometry#createInstancedBufferAttribute",
+      "InstancedMesh": "./scene#instancedMeshNode",
+      "InterleavedBuffer": "./geometry#interleavedBuffer",
+      "LOD": "./scene#createLod",
+      "LatheGeometry": "./geometry#latheGeometry",
+      "Layers": "./scene#createLayers",
+      "LightProbe": "./lights#lightProbe",
+      "Line3": "./math#line3",
+      "LineBasicMaterial": "./materials#lineBasicMaterial",
+      "LineCurve": "./curves#lineCurve2Point",
+      "LineCurve3": "./curves#lineCurve3Point",
+      "LineDashedMaterial": "./materials#lineDashedMaterial",
+      "LineSegments": "./scene#createLineSegments",
+      "LinearInterpolant": "./math#sampleLinear",
+      "LinearToneMapping": "./renderer#linearToneMapping",
+      "LoadingManager": "./loaders#createLoadingManager",
+      "Matrix2": "./math#mat2Identity",
+      "Matrix3": "./math#createMat3",
+      "Matrix4": "./math#createMat4",
+      "Mesh": "./scene#meshNode",
+      "MeshBasicMaterial": "./materials#basicMaterial",
+      "MeshDepthMaterial": "./materials#depthMaterial",
+      "MeshLambertMaterial": "./materials#lambertMaterial",
+      "MeshMatcapMaterial": "./materials#matcapMaterial",
+      "MeshNormalMaterial": "./materials#normalMaterial",
+      "MeshPhongMaterial": "./materials#phongMaterial",
+      "MeshPhysicalMaterial": "./materials#physicalMaterial",
+      "MeshStandardMaterial": "./materials#standardMaterial",
+      "MeshToonMaterial": "./materials#toonMaterial",
+      "NeutralToneMapping": "./renderer#neutralToneMapping",
+      "NumberKeyframeTrack": "./animation#numberKeyframeTrack",
+      "Object3D": "./scene#object3D",
+      "OctahedronGeometry": "./geometry#octahedronGeometry",
+      "OrthographicCamera": "./cameras#orthographicCamera",
+      "PerspectiveCamera": "./cameras#perspectiveCamera",
+      "Plane": "./math#plane",
+      "PlaneGeometry": "./geometry#planeGeometry",
+      "PointLight": "./lights#pointLight",
+      "PointsMaterial": "./materials#pointsMaterial",
+      "PolyhedronGeometry": "./geometry#polyhedronGeometry",
+      "PositionalAudio": "./audio#createPositionalAudio",
+      "QuadraticBezierCurve": "./curves#quadraticBezier2Point",
+      "QuadraticBezierCurve3": "./curves#quadraticBezier3Point",
+      "Quaternion": "./math#quat",
+      "QuaternionKeyframeTrack": "./animation#quaternionKeyframeTrack",
+      "QuaternionLinearInterpolant": "./math#sampleQuaternionLinear",
+      "RawShaderMaterial": "./materials#rawShaderMaterial",
+      "Ray": "./math#ray",
+      "Raycaster": "./interaction#rayFromCamera",
+      "RectAreaLight": "./lights#rectAreaLight",
+      "ReinhardToneMapping": "./renderer#reinhardToneMapping",
+      "RenderTarget": "./textures#renderTarget",
+      "RingGeometry": "./geometry#ringGeometry",
+      "Scene": "./scene#sceneNode",
+      "ShaderMaterial": "./materials#shaderMaterial",
+      "ShadowMaterial": "./materials#shadowMaterial",
+      "ShapeGeometry": "./geometry#shapeGeometry",
+      "ShapeUtils": "./curves#triangulateShape",
+      "Skeleton": "./scene#skeletonFromBones",
+      "SkinnedMesh": "./scene#skinnedMeshNode",
+      "Sphere": "./math#sphere",
+      "SphereGeometry": "./geometry#sphereGeometry",
+      "Spherical": "./math#vec3FromSpherical",
+      "SphericalHarmonics3": "./math#sphericalHarmonics3Eval",
+      "SplineCurve": "./curves#splineCurve2Point",
+      "SpotLight": "./lights#spotLight",
+      "SpriteMaterial": "./materials#spriteMaterial",
+      "StringKeyframeTrack": "./animation#stringKeyframeTrack",
+      "TetrahedronGeometry": "./geometry#tetrahedronGeometry",
+      "Texture": "./textures#texture2D",
+      "TorusGeometry": "./geometry#torusGeometry",
+      "TorusKnotGeometry": "./geometry#torusKnotGeometry",
+      "Triangle": "./math#triangleNormal",
+      "TubeGeometry": "./geometry#tubeGeometry",
+      "Vector2": "./math#vec2",
+      "Vector3": "./math#vec3",
+      "Vector4": "./math#vec4",
+      "VectorKeyframeTrack": "./animation#vectorKeyframeTrack",
+      "VideoTexture": "./textures#videoTexture",
+      "WebGLRenderer": "./renderer#webGl2BackendLive",
+      "WireframeGeometry": "./geometry#wireframeGeometry"
+    },
+    "missing": [
+      "AddEquation",
+      "AddOperation",
+      "AdditiveAnimationBlendMode",
+      "AdditiveBlending",
+      "AlphaFormat",
+      "AlwaysCompare",
+      "AlwaysDepth",
+      "AlwaysStencilFunc",
+      "AnimationLoader",
+      "AnimationObjectGroup",
+      "AnimationUtils",
+      "ArcCurve",
+      "ArrayCamera",
+      "ArrowHelper",
+      "AttachedBindMode",
+      "Audio",
+      "AudioAnalyser",
+      "AudioContext",
+      "AudioLoader",
+      "AxesHelper",
+      "BackSide",
+      "BasicDepthPacking",
+      "BasicShadowMap",
+      "BezierInterpolant",
+      "Box2",
+      "Box3Helper",
+      "BoxHelper",
+      "BufferGeometryLoader",
+      "ByteType",
+      "Cache",
+      "Camera",
+      "CameraHelper",
+      "ClampToEdgeWrapping",
+      "Clock",
+      "ColorManagement",
+      "Compatibility",
+      "CompressedArrayTexture",
+      "CompressedCubeTexture",
+      "CompressedTextureLoader",
+      "ConstantAlphaFactor",
+      "ConstantColorFactor",
+      "Controls",
+      "CubeCamera",
+      "CubeDepthTexture",
+      "CubeReflectionMapping",
+      "CubeRefractionMapping",
+      "CubeTextureLoader",
+      "CullFaceBack",
+      "CullFaceFront",
+      "CullFaceFrontBack",
+      "CullFaceNone",
+      "Curve",
+      "CurvePath",
+      "CustomBlending",
+      "CustomToneMapping",
+      "DataTextureLoader",
+      "DataUtils",
+      "DecrementStencilOp",
+      "DecrementWrapStencilOp",
+      "DefaultLoadingManager",
+      "DepthFormat",
+      "DepthStencilFormat",
+      "DetachedBindMode",
+      "DirectionalLightHelper",
+      "DoubleSide",
+      "DstAlphaFactor",
+      "DstColorFactor",
+      "DynamicCopyUsage",
+      "DynamicDrawUsage",
+      "DynamicReadUsage",
+      "EqualCompare",
+      "EqualDepth",
+      "EqualStencilFunc",
+      "EquirectangularReflectionMapping",
+      "EquirectangularRefractionMapping",
+      "EventDispatcher",
+      "ExternalTexture",
+      "FileLoader",
+      "Float16BufferAttribute",
+      "Float32BufferAttribute",
+      "FloatType",
+      "FramebufferTexture",
+      "FrontSide",
+      "FrustumArray",
+      "GLBufferAttribute",
+      "GLSL1",
+      "GLSL3",
+      "GreaterCompare",
+      "GreaterDepth",
+      "GreaterEqualCompare",
+      "GreaterEqualDepth",
+      "GreaterEqualStencilFunc",
+      "GreaterStencilFunc",
+      "GridHelper",
+      "HTMLTexture",
+      "HalfFloatType",
+      "HemisphereLightHelper",
+      "ImageBitmapLoader",
+      "ImageLoader",
+      "ImageUtils",
+      "IncrementStencilOp",
+      "IncrementWrapStencilOp",
+      "InstancedBufferGeometry",
+      "InstancedInterleavedBuffer",
+      "Int16BufferAttribute",
+      "Int32BufferAttribute",
+      "Int8BufferAttribute",
+      "IntType",
+      "InterleavedBufferAttribute",
+      "Interpolant",
+      "InterpolateBezier",
+      "InterpolateDiscrete",
+      "InterpolateLinear",
+      "InterpolateSmooth",
+      "InterpolationSamplingMode",
+      "InterpolationSamplingType",
+      "InvertStencilOp",
+      "KeepStencilOp",
+      "KeyframeTrack",
+      "LessCompare",
+      "LessDepth",
+      "LessEqualCompare",
+      "LessEqualDepth",
+      "LessEqualStencilFunc",
+      "LessStencilFunc",
+      "Light",
+      "LightShadow",
+      "Line",
+      "LineLoop",
+      "LinearFilter",
+      "LinearMipMapLinearFilter",
+      "LinearMipMapNearestFilter",
+      "LinearMipmapLinearFilter",
+      "LinearMipmapNearestFilter",
+      "LinearSRGBColorSpace",
+      "LinearTransfer",
+      "Loader",
+      "LoaderUtils",
+      "LoopOnce",
+      "LoopPingPong",
+      "LoopRepeat",
+      "MOUSE",
+      "Material",
+      "MaterialBlending",
+      "MaterialLoader",
+      "MathUtils",
+      "MaxEquation",
+      "MeshDistanceMaterial",
+      "MinEquation",
+      "MirroredRepeatWrapping",
+      "MixOperation",
+      "MultiplyBlending",
+      "MultiplyOperation",
+      "NearestFilter",
+      "NearestMipMapLinearFilter",
+      "NearestMipMapNearestFilter",
+      "NearestMipmapLinearFilter",
+      "NearestMipmapNearestFilter",
+      "NeverCompare",
+      "NeverDepth",
+      "NeverStencilFunc",
+      "NoBlending",
+      "NoColorSpace",
+      "NoNormalPacking",
+      "NoToneMapping",
+      "NormalAnimationBlendMode",
+      "NormalBlending",
+      "NormalGAPacking",
+      "NormalRGPacking",
+      "NotEqualCompare",
+      "NotEqualDepth",
+      "NotEqualStencilFunc",
+      "ObjectLoader",
+      "ObjectSpaceNormalMap",
+      "OneFactor",
+      "OneMinusConstantAlphaFactor",
+      "OneMinusConstantColorFactor",
+      "OneMinusDstAlphaFactor",
+      "OneMinusDstColorFactor",
+      "OneMinusSrcAlphaFactor",
+      "OneMinusSrcColorFactor",
+      "PCFShadowMap",
+      "PCFSoftShadowMap",
+      "PMREMGenerator",
+      "Path",
+      "PlaneHelper",
+      "PointLightHelper",
+      "Points",
+      "PolarGridHelper",
+      "PropertyBinding",
+      "PropertyMixer",
+      "R11_EAC_Format",
+      "RED_GREEN_RGTC2_Format",
+      "RED_RGTC1_Format",
+      "REVISION",
+      "RG11_EAC_Format",
+      "RGBADepthPacking",
+      "RGBAFormat",
+      "RGBAIntegerFormat",
+      "RGBA_ASTC_10x10_Format",
+      "RGBA_ASTC_10x5_Format",
+      "RGBA_ASTC_10x6_Format",
+      "RGBA_ASTC_10x8_Format",
+      "RGBA_ASTC_12x10_Format",
+      "RGBA_ASTC_12x12_Format",
+      "RGBA_ASTC_4x4_Format",
+      "RGBA_ASTC_5x4_Format",
+      "RGBA_ASTC_5x5_Format",
+      "RGBA_ASTC_6x5_Format",
+      "RGBA_ASTC_6x6_Format",
+      "RGBA_ASTC_8x5_Format",
+      "RGBA_ASTC_8x6_Format",
+      "RGBA_ASTC_8x8_Format",
+      "RGBA_BPTC_Format",
+      "RGBA_ETC2_EAC_Format",
+      "RGBA_PVRTC_2BPPV1_Format",
+      "RGBA_PVRTC_4BPPV1_Format",
+      "RGBA_S3TC_DXT1_Format",
+      "RGBA_S3TC_DXT3_Format",
+      "RGBA_S3TC_DXT5_Format",
+      "RGBDepthPacking",
+      "RGBFormat",
+      "RGBIntegerFormat",
+      "RGB_BPTC_SIGNED_Format",
+      "RGB_BPTC_UNSIGNED_Format",
+      "RGB_ETC1_Format",
+      "RGB_ETC2_Format",
+      "RGB_PVRTC_2BPPV1_Format",
+      "RGB_PVRTC_4BPPV1_Format",
+      "RGB_S3TC_DXT1_Format",
+      "RGDepthPacking",
+      "RGFormat",
+      "RGIntegerFormat",
+      "RedFormat",
+      "RedIntegerFormat",
+      "RenderObjectRefreshType",
+      "RenderTarget3D",
+      "RepeatWrapping",
+      "ReplaceStencilOp",
+      "ReverseSubtractEquation",
+      "SIGNED_R11_EAC_Format",
+      "SIGNED_RED_GREEN_RGTC2_Format",
+      "SIGNED_RED_RGTC1_Format",
+      "SIGNED_RG11_EAC_Format",
+      "SRGBColorSpace",
+      "SRGBTransfer",
+      "ShaderChunk",
+      "ShaderLib",
+      "Shape",
+      "ShapePath",
+      "ShortType",
+      "SkeletonHelper",
+      "Source",
+      "SpotLightHelper",
+      "Sprite",
+      "SrcAlphaFactor",
+      "SrcAlphaSaturateFactor",
+      "SrcColorFactor",
+      "StaticCopyUsage",
+      "StaticDrawUsage",
+      "StaticReadUsage",
+      "StereoCamera",
+      "StreamCopyUsage",
+      "StreamDrawUsage",
+      "StreamReadUsage",
+      "SubtractEquation",
+      "SubtractiveBlending",
+      "TOUCH",
+      "TangentSpaceNormalMap",
+      "TextureLoader",
+      "TextureSource",
+      "TextureUtils",
+      "Timer",
+      "TimestampQuery",
+      "TriangleFanDrawMode",
+      "TriangleStripDrawMode",
+      "TrianglesDrawMode",
+      "UVMapping",
+      "Uint16BufferAttribute",
+      "Uint32BufferAttribute",
+      "Uint8BufferAttribute",
+      "Uint8ClampedBufferAttribute",
+      "Uniform",
+      "UniformsGroup",
+      "UniformsLib",
+      "UniformsUtils",
+      "UnsignedByteType",
+      "UnsignedInt101111Type",
+      "UnsignedInt248Type",
+      "UnsignedInt5999Type",
+      "UnsignedIntType",
+      "UnsignedShort4444Type",
+      "UnsignedShort5551Type",
+      "UnsignedShortType",
+      "VSMShadowMap",
+      "VideoFrameTexture",
+      "WebGL3DRenderTarget",
+      "WebGLArrayRenderTarget",
+      "WebGLCoordinateSystem",
+      "WebGLCubeRenderTarget",
+      "WebGLRenderTarget",
+      "WebGLUtils",
+      "WebGPUCoordinateSystem",
+      "WebXRController",
+      "WrapAroundEnding",
+      "ZeroCurvatureEnding",
+      "ZeroFactor",
+      "ZeroSlopeEnding",
+      "ZeroStencilOp",
+      "createCanvasElement",
+      "error",
+      "getConsoleFunction",
+      "log",
+      "setConsoleFunction",
+      "warn",
+      "warnOnce"
+    ]
+  },
+  "three/webgpu": {
+    "ported": {
+      "AttributeNode": "./tsl#tslAttribute",
+      "BuiltinNode": "./tsl#builtinNode",
+      "CanvasTarget": "./renderer#createCanvasTarget",
+      "CubeRenderTarget": "./textures#cubeRenderTarget",
+      "CubeTextureNode": "./tsl#tslCubeTexture",
+      "IndexNode": "./tsl#indexNode",
+      "LineBasicNodeMaterial": "./materials#createLineBasicNodeMaterial",
+      "LoopNode": "./tsl#tslLoop",
+      "MRTNode": "./tsl#tslMrt",
+      "MeshBasicNodeMaterial": "./materials#createMeshBasicNodeMaterial",
+      "MeshPhysicalNodeMaterial": "./materials#createMeshPhysicalNodeMaterial",
+      "MeshStandardNodeMaterial": "./materials#createMeshStandardNodeMaterial",
+      "Node": "./tsl#tslExpr",
+      "NodeMaterial": "./materials#createNodeMaterial",
+      "PassNode": "./postprocessing#tslPass",
+      "RenderOutputNode": "./postprocessing#tslRenderOutput",
+      "RenderPipeline": "./postprocessing#createRenderPipeline",
+      "SampleNode": "./tsl#tslSample",
+      "StorageTexture": "./tsl#tslStorageTexture",
+      "StorageTextureNode": "./tsl#tslStorageTexture",
+      "TextureNode": "./tsl#tslTexture",
+      "TextureSizeNode": "./tsl#tslTextureSize",
+      "UniformArrayNode": "./tsl#tslUniformArray",
+      "UniformNode": "./tsl#uniformNode",
+      "VaryingNode": "./tsl#varyingNode",
+      "ViewportDepthTextureNode": "./tsl#tslViewportDepthTexture",
+      "ViewportTextureNode": "./tsl#tslViewportTexture",
+      "WebGPURenderer": "./renderer#webGpuBackendLive"
+    },
+    "missing": [
+      "AONode",
+      "AmbientLightNode",
+      "AnalyticLightNode",
+      "ArrayElementNode",
+      "ArrayNode",
+      "AssignNode",
+      "AtomicFunctionNode",
+      "Backend",
+      "BarrierNode",
+      "BasicEnvironmentNode",
+      "BasicLightMapNode",
+      "BasicNodeLibrary",
+      "BitcastNode",
+      "BitcountNode",
+      "BlendMode",
+      "BufferAttributeNode",
+      "BufferNode",
+      "BumpMapNode",
+      "BundleGroup",
+      "BypassNode",
+      "ClippingGroup",
+      "ClippingNode",
+      "CodeNode",
+      "ColorSpaceNode",
+      "ComputeBuiltinNode",
+      "ComputeNode",
+      "ConditionalNode",
+      "ConstNode",
+      "ContextNode",
+      "ConvertNode",
+      "CubeMapNode",
+      "DebugNode",
+      "DeferredNode",
+      "DirectRenderPipeline",
+      "DirectionalLightNode",
+      "EnvironmentNode",
+      "EventNode",
+      "ExpressionNode",
+      "FlipNode",
+      "FrontFacingNode",
+      "FunctionCallNode",
+      "FunctionNode",
+      "FunctionOverloadingNode",
+      "GLSLNodeBuilder",
+      "GLSLNodeParser",
+      "GPUTimer",
+      "HemisphereLightNode",
+      "IESSpotLight",
+      "IESSpotLightNode",
+      "IndirectStorageBufferAttribute",
+      "InputNode",
+      "InspectorBase",
+      "InspectorNode",
+      "IrradianceNode",
+      "IsolateNode",
+      "JoinNode",
+      "LightProbeNode",
+      "Lighting",
+      "LightingContextNode",
+      "LightingModel",
+      "LightingNode",
+      "LightsNode",
+      "Line2NodeMaterial",
+      "LineDashedNodeMaterial",
+      "MaterialNode",
+      "MaterialReferenceNode",
+      "MathNode",
+      "MaxMipLevelNode",
+      "MemberNode",
+      "MeshLambertNodeMaterial",
+      "MeshMatcapNodeMaterial",
+      "MeshNormalNodeMaterial",
+      "MeshPhongNodeMaterial",
+      "MeshSSSNodeMaterial",
+      "MeshToonNodeMaterial",
+      "ModelNode",
+      "NodeAccess",
+      "NodeAttribute",
+      "NodeBuilder",
+      "NodeCache",
+      "NodeCode",
+      "NodeError",
+      "NodeFrame",
+      "NodeFunctionInput",
+      "NodeLoader",
+      "NodeMaterialInstance",
+      "NodeMaterialLoader",
+      "NodeMaterialObserver",
+      "NodeObjectLoader",
+      "NodeShaderStage",
+      "NodeType",
+      "NodeUniform",
+      "NodeUpdateType",
+      "NodeUtils",
+      "NodeVar",
+      "NodeVarying",
+      "NormalMapNode",
+      "Object3DNode",
+      "OperatorNode",
+      "OutputStructNode",
+      "OverrideContextNode",
+      "PMREMNode",
+      "PackFloatNode",
+      "Packed4x8IntegerNode",
+      "ParameterNode",
+      "PhongLightingModel",
+      "PhysicalLightingModel",
+      "PointLightNode",
+      "PointShadowNode",
+      "PointUVNode",
+      "PointsNodeMaterial",
+      "PostProcessing",
+      "ProjectorLight",
+      "ProjectorLightNode",
+      "PropertyNode",
+      "QuadMesh",
+      "RTTNode",
+      "RangeNode",
+      "ReadbackBuffer",
+      "RectAreaLightNode",
+      "ReferenceAttributeNode",
+      "ReferenceBaseNode",
+      "ReferenceNode",
+      "ReflectorNode",
+      "Renderer",
+      "RendererReferenceNode",
+      "RendererUtils",
+      "RotateNode",
+      "SetNode",
+      "ShadowBaseNode",
+      "ShadowNode",
+      "ShadowNodeMaterial",
+      "SplitNode",
+      "SpotLightNode",
+      "SpriteNodeMaterial",
+      "StackNode",
+      "StackTrace",
+      "StandardDrawingPipeline",
+      "StandardNodeLibrary",
+      "Storage3DTexture",
+      "StorageArrayTexture",
+      "StorageBufferAttribute",
+      "StorageBufferNode",
+      "StorageInstancedBufferAttribute",
+      "StorageStructNode",
+      "StorageTexture3DNode",
+      "StructNode",
+      "StructTypeNode",
+      "SubBuildNode",
+      "SubgroupFunctionNode",
+      "TSL",
+      "TempNode",
+      "Texture3DNode",
+      "ToneMappingNode",
+      "ToonOutlinePassNode",
+      "UniformGroupNode",
+      "UnpackFloatNode",
+      "UserDataNode",
+      "VarNode",
+      "VelocityNode",
+      "VertexColorNode",
+      "ViewportDepthNode",
+      "ViewportSharedTextureNode",
+      "VolumeNodeMaterial",
+      "WGSLNodeBuilder",
+      "WebGLBackend",
+      "WebGLCapabilities",
+      "WebGPUBackend",
+      "WorkgroupInfoNode",
+      "defaultBuildStages",
+      "defaultShaderStages",
+      "shaderStages",
+      "vectorComponents"
+    ]
+  },
+  "three/tsl": {
+    "ported": {
+      "Break": "./tsl#tslBreak",
+      "DFGLUT": "./tsl#tslDfgLut",
+      "Discard": "./tsl#tslDiscard",
+      "Fn": "./tsl#tslFn",
+      "If": "./tsl#tslIf",
+      "Loop": "./tsl#tslLoop",
+      "OnObjectUpdate": "./tsl#tslOnObjectUpdate",
+      "PI": "./tsl#tslPi",
+      "abs": "./tsl#tslAbs",
+      "acos": "./tsl#tslAcos",
+      "add": "./tsl#tslAdd",
+      "and": "./tsl#andNode",
+      "atan": "./tsl#tslAtan",
+      "attribute": "./tsl#tslAttribute",
+      "bitAnd": "./tsl#bitAndNode",
+      "bitOr": "./tsl#bitOrNode",
+      "bitXor": "./tsl#bitXorNode",
+      "bool": "./tsl#tslBool",
+      "builtin": "./tsl#builtinNode",
+      "cameraFar": "./tsl#tslCameraFar",
+      "cameraNear": "./tsl#tslCameraNear",
+      "cameraPosition": "./tsl#tslCameraPosition",
+      "cameraProjectionMatrix": "./tsl#tslCameraProjectionMatrix",
+      "cameraViewMatrix": "./tsl#tslCameraViewMatrix",
+      "cameraWorldMatrix": "./tsl#tslCameraWorldMatrix",
+      "clamp": "./tsl#tslClamp",
+      "computeKernel": "./tsl#computeKernel",
+      "cos": "./tsl#tslCos",
+      "cross": "./tsl#tslCross",
+      "cubeTexture": "./tsl#tslCubeTexture",
+      "dFdx": "./tsl#tslDFdx",
+      "dFdy": "./tsl#tslDFdy",
+      "distance": "./tsl#tslDistance",
+      "div": "./tsl#divNode",
+      "dot": "./tsl#tslDot",
+      "equal": "./tsl#tslEqual",
+      "exp": "./tsl#tslExp",
+      "exp2": "./tsl#tslExp2",
+      "float": "./tsl#tslFloat",
+      "floor": "./tsl#tslFloor",
+      "fract": "./tsl#tslFract",
+      "fwidth": "./tsl#tslFwidth",
+      "globalId": "./tsl#tslGlobalId",
+      "hash": "./tsl#tslHash",
+      "int": "./tsl#tslInt",
+      "interleavedGradientNoise": "./tsl#tslInterleavedGradientNoise",
+      "inverseSqrt": "./tsl#tslInverseSqrt",
+      "inversesqrt": "./tsl#tslInverseSqrt",
+      "ivec2": "./tsl#tslIVec2",
+      "length": "./tsl#tslLength",
+      "lightPosition": "./tsl#tslLightPosition",
+      "lightShadowMatrix": "./tsl#tslLightShadowMatrix",
+      "log2": "./tsl#tslLog2",
+      "luminance": "./tsl#tslLuminance",
+      "mat3": "./tsl#tslMat3",
+      "mat4": "./tsl#tslMat4",
+      "max": "./tsl#tslMax",
+      "min": "./tsl#tslMin",
+      "mix": "./tsl#tslMix",
+      "mod": "./tsl#tslMod",
+      "modelViewProjection": "./tsl#tslModelViewProjection",
+      "mrt": "./tsl#tslMrt",
+      "mul": "./tsl#mulNode",
+      "normalGeometry": "./tsl#tslNormalGeometry",
+      "normalLocal": "./tsl#tslNormalLocal",
+      "normalView": "./tsl#tslNormalView",
+      "normalViewGeometry": "./tsl#tslNormalViewGeometry",
+      "normalWorld": "./tsl#tslNormalWorld",
+      "normalWorldGeometry": "./tsl#tslNormalWorldGeometry",
+      "normalize": "./tsl#tslNormalize",
+      "not": "./tsl#notNode",
+      "or": "./tsl#orNode",
+      "output": "./tsl#tslOutput",
+      "packNormalToRGB": "./tsl#tslPackNormalToRGB",
+      "pass": "./postprocessing#tslPass",
+      "positionGeometry": "./tsl#tslPositionGeometry",
+      "positionLocal": "./tsl#tslPositionLocal",
+      "positionView": "./tsl#tslPositionView",
+      "positionViewDirection": "./tsl#tslPositionViewDirection",
+      "positionWorld": "./tsl#tslPositionWorld",
+      "pow": "./tsl#tslPow",
+      "reflect": "./tsl#tslReflect",
+      "refract": "./tsl#tslRefract",
+      "renderGroup": "./tsl#tslRenderGroup",
+      "renderOutput": "./postprocessing#tslRenderOutput",
+      "sample": "./tsl#tslSample",
+      "screenCoordinate": "./tsl#tslScreenCoordinate",
+      "screenSize": "./tsl#tslScreenSize",
+      "screenUV": "./tsl#tslScreenUV",
+      "select": "./tsl#tslSelect",
+      "shiftLeft": "./tsl#shiftLeftNode",
+      "shiftRight": "./tsl#shiftRightNode",
+      "sign": "./tsl#tslSign",
+      "sin": "./tsl#tslSin",
+      "smoothstep": "./tsl#tslSmoothstep",
+      "sqrt": "./tsl#tslSqrt",
+      "step": "./tsl#tslStep",
+      "storageTexture": "./tsl#tslStorageTexture",
+      "sub": "./tsl#subNode",
+      "tanh": "./tsl#tslTanh",
+      "texture": "./tsl#tslTexture",
+      "textureLevel": "./tsl#textureLevelNode",
+      "textureLoad": "./tsl#tslTextureLoad",
+      "textureSize": "./tsl#tslTextureSize",
+      "textureStore": "./tsl#tslTextureStore",
+      "uint": "./tsl#uintNode",
+      "uniform": "./tsl#uniformNode",
+      "uniformArray": "./tsl#tslUniformArray",
+      "unpackRGBToNormal": "./tsl#tslUnpackRGBToNormal",
+      "uv": "./tsl#tslUv",
+      "uvec2": "./tsl#uvec2Node",
+      "uvec3": "./tsl#uvec3Node",
+      "varying": "./tsl#varyingNode",
+      "vec2": "./tsl#vec2Node",
+      "vec3": "./tsl#vec3Node",
+      "vec4": "./tsl#vec4Node",
+      "viewportDepthTexture": "./tsl#tslViewportDepthTexture",
+      "viewportLinearDepth": "./tsl#tslViewportLinearDepth",
+      "viewportTexture": "./tsl#tslViewportTexture"
+    },
+    "missing": [
+      "BRDF_EON",
+      "BRDF_GGX",
+      "BRDF_Lambert",
+      "BRDF_Sheen",
+      "BasicPointShadowFilter",
+      "BasicShadowFilter",
+      "Const",
+      "Continue",
+      "D_GGX",
+      "D_GGX_Anisotropic",
+      "EON_DirectionalAlbedo",
+      "EPSILON",
+      "EnvironmentBRDF",
+      "EnvironmentBRDF_MultiScattering",
+      "F_Schlick",
+      "HALF_PI",
+      "INFINITY",
+      "LTC_Evaluate",
+      "LTC_Evaluate_Volume",
+      "LTC_Uv",
+      "NodeAccess",
+      "NodeShaderStage",
+      "NodeType",
+      "NodeUpdateType",
+      "OnAfterObjectUpdate",
+      "OnAfterRenderPipeline",
+      "OnBeforeFrameUpdate",
+      "OnBeforeMaterialUpdate",
+      "OnBeforeObjectUpdate",
+      "OnBeforeRenderPipeline",
+      "OnFrameUpdate",
+      "OnMaterialUpdate",
+      "PCFShadowFilter",
+      "PI2",
+      "PointShadowFilter",
+      "Return",
+      "Schlick_to_F0",
+      "ShaderNode",
+      "Stack",
+      "Switch",
+      "TBNViewMatrix",
+      "TWO_PI",
+      "VSMShadowFilter",
+      "V_GGX_SmithCorrelated",
+      "V_GGX_SmithCorrelated_Anisotropic",
+      "Var",
+      "acesFilmicToneMapping",
+      "acosh",
+      "addMethodChaining",
+      "addNodeElement",
+      "agxToneMapping",
+      "all",
+      "alphaT",
+      "ambientOcclusion",
+      "anisotropy",
+      "anisotropyB",
+      "anisotropyT",
+      "any",
+      "array",
+      "asin",
+      "asinh",
+      "assign",
+      "atanh",
+      "atomicAdd",
+      "atomicAnd",
+      "atomicExchange",
+      "atomicFunc",
+      "atomicLoad",
+      "atomicMax",
+      "atomicMin",
+      "atomicOr",
+      "atomicStore",
+      "atomicSub",
+      "atomicXor",
+      "attenuationColor",
+      "attenuationDistance",
+      "attributeArray",
+      "backgroundBlurriness",
+      "backgroundIntensity",
+      "backgroundRotation",
+      "batch",
+      "batchColor",
+      "batchIndirectIndex",
+      "bentNormalView",
+      "billboarding",
+      "bitNot",
+      "bitangentGeometry",
+      "bitangentLocal",
+      "bitangentView",
+      "bitangentViewFrame",
+      "bitangentWorld",
+      "bitcast",
+      "blendBurn",
+      "blendColor",
+      "blendDodge",
+      "blendOverlay",
+      "blendScreen",
+      "buffer",
+      "bufferAttribute",
+      "builtinAOContext",
+      "builtinIndirectDiffuseContext",
+      "builtinIndirectSpecularContext",
+      "builtinShadowContext",
+      "bumpMap",
+      "bvec2",
+      "bvec3",
+      "bvec4",
+      "bypass",
+      "cache",
+      "call",
+      "cameraIndex",
+      "cameraNormalMatrix",
+      "cameraProjectionMatrixInverse",
+      "cameraViewport",
+      "cbrt",
+      "cdl",
+      "ceil",
+      "checker",
+      "cineonToneMapping",
+      "clearcoat",
+      "clearcoatNormalView",
+      "clearcoatRoughness",
+      "clipSpace",
+      "clipping",
+      "clippingAlpha",
+      "code",
+      "color",
+      "colorSpaceToWorking",
+      "colorToDirection",
+      "compute",
+      "computeSkinning",
+      "context",
+      "convert",
+      "convertColorSpace",
+      "convertToTexture",
+      "cosh",
+      "countLeadingZeros",
+      "countOneBits",
+      "countTrailingZeros",
+      "cubeTextureBase",
+      "dashSize",
+      "debug",
+      "decrement",
+      "decrementBefore",
+      "defaultBuildStages",
+      "defaultShaderStages",
+      "defined",
+      "degrees",
+      "deltaTime",
+      "densityFogFactor",
+      "depth",
+      "depthPass",
+      "depthToViewZ",
+      "determinant",
+      "difference",
+      "diffuseColor",
+      "diffuseContribution",
+      "diffuseRoughness",
+      "directPointLight",
+      "directionToColor",
+      "directionToFaceDirection",
+      "dispersion",
+      "dither",
+      "dot4I8Packed",
+      "dot4U8Packed",
+      "drawIndex",
+      "dynamicBufferAttribute",
+      "element",
+      "emissive",
+      "equirectDirection",
+      "equirectUV",
+      "exponentialHeightFogFactor",
+      "expression",
+      "faceDirection",
+      "faceForward",
+      "faceforward",
+      "floatBitsToInt",
+      "floatBitsToUint",
+      "fog",
+      "frameGroup",
+      "frameId",
+      "frontFacing",
+      "gain",
+      "gapSize",
+      "getConstNodeType",
+      "getCurrentStack",
+      "getDistanceAttenuation",
+      "getGeometryRoughness",
+      "getNormalFromDepth",
+      "getParallaxCorrectNormal",
+      "getRoughness",
+      "getScreenPosition",
+      "getScreenPositionAndDepth",
+      "getScreenPositionFromClip",
+      "getShIrradianceAt",
+      "getViewPosition",
+      "glsl",
+      "glslFn",
+      "grayscale",
+      "greaterThan",
+      "greaterThanEqual",
+      "hardwareClipping",
+      "highpModelNormalViewMatrix",
+      "highpModelViewMatrix",
+      "hue",
+      "increment",
+      "incrementBefore",
+      "inspect",
+      "instance",
+      "instanceColor",
+      "instanceIndex",
+      "instancedArray",
+      "instancedBufferAttribute",
+      "instancedDynamicBufferAttribute",
+      "instancedMesh",
+      "intBitsToFloat",
+      "inverse",
+      "invocationLocalIndex",
+      "invocationSubgroupIndex",
+      "ior",
+      "iridescence",
+      "iridescenceIOR",
+      "iridescenceThickness",
+      "isBackgroundDepth",
+      "isDepthInFront",
+      "isolate",
+      "ivec3",
+      "ivec4",
+      "js",
+      "label",
+      "lengthSq",
+      "lessThan",
+      "lessThanEqual",
+      "lightProjectionUV",
+      "lightTargetDirection",
+      "lightTargetPosition",
+      "lightViewPosition",
+      "lightingContext",
+      "lights",
+      "linearDepth",
+      "linearToneMapping",
+      "localId",
+      "lodDither",
+      "lodTransition",
+      "lodTransitionState",
+      "log",
+      "logarithmicDepthToViewZ",
+      "mat2",
+      "matcapUV",
+      "materialAO",
+      "materialAlphaTest",
+      "materialAnisotropy",
+      "materialAnisotropyVector",
+      "materialAttenuationColor",
+      "materialAttenuationDistance",
+      "materialClearcoat",
+      "materialClearcoatNormal",
+      "materialClearcoatRoughness",
+      "materialColor",
+      "materialDiffuseRoughness",
+      "materialDispersion",
+      "materialEmissive",
+      "materialEnvIntensity",
+      "materialEnvRotation",
+      "materialIOR",
+      "materialIridescence",
+      "materialIridescenceIOR",
+      "materialIridescenceThickness",
+      "materialLightMap",
+      "materialLineDashOffset",
+      "materialLineDashSize",
+      "materialLineGapSize",
+      "materialLineScale",
+      "materialLineWidth",
+      "materialMetalness",
+      "materialNormal",
+      "materialOpacity",
+      "materialPointSize",
+      "materialReference",
+      "materialReflectivity",
+      "materialRefractionRatio",
+      "materialRetroreflectivity",
+      "materialRotation",
+      "materialRoughness",
+      "materialSheen",
+      "materialSheenRoughness",
+      "materialShininess",
+      "materialSpecular",
+      "materialSpecularColor",
+      "materialSpecularIntensity",
+      "materialSpecularStrength",
+      "materialThickness",
+      "materialTransmission",
+      "maxMipLevel",
+      "mediumpModelViewMatrix",
+      "metalness",
+      "mixElement",
+      "modelDirection",
+      "modelNormalMatrix",
+      "modelPosition",
+      "modelRadius",
+      "modelScale",
+      "modelViewMatrix",
+      "modelViewPosition",
+      "modelWorldMatrix",
+      "modelWorldMatrixInverse",
+      "morphColor",
+      "morphReference",
+      "mx_aastep",
+      "mx_add",
+      "mx_atan2",
+      "mx_cell_noise_float",
+      "mx_cell_noise_vec3",
+      "mx_contrast",
+      "mx_divide",
+      "mx_fractal_noise_float",
+      "mx_fractal_noise_float_2d",
+      "mx_fractal_noise_vec2",
+      "mx_fractal_noise_vec3",
+      "mx_fractal_noise_vec4",
+      "mx_frame",
+      "mx_heighttonormal",
+      "mx_hsvtorgb",
+      "mx_ifequal",
+      "mx_ifgreater",
+      "mx_ifgreatereq",
+      "mx_invert",
+      "mx_modulo",
+      "mx_multiply",
+      "mx_noise_float",
+      "mx_noise_vec3",
+      "mx_noise_vec4",
+      "mx_place2d",
+      "mx_power",
+      "mx_ramp4",
+      "mx_ramplr",
+      "mx_ramptb",
+      "mx_rgbtohsv",
+      "mx_rotate2d",
+      "mx_rotate3d",
+      "mx_safepower",
+      "mx_separate",
+      "mx_smoothstep",
+      "mx_splitlr",
+      "mx_splittb",
+      "mx_srgb_texture_to_lin_rec709",
+      "mx_subtract",
+      "mx_timer",
+      "mx_transform_uv",
+      "mx_unifiednoise2d",
+      "mx_unifiednoise3d",
+      "mx_worley_noise_float",
+      "mx_worley_noise_float_2d",
+      "mx_worley_noise_float_3d",
+      "mx_worley_noise_vec2",
+      "mx_worley_noise_vec3",
+      "mx_worley_noise_vec3_style",
+      "negate",
+      "negateOnBackSide",
+      "neutralToneMapping",
+      "nodeArray",
+      "nodeImmutable",
+      "nodeObject",
+      "nodeObjectAssignable",
+      "nodeObjects",
+      "nodeProxy",
+      "nodeProxyAssignable",
+      "nodeProxyConstructor",
+      "normalFlat",
+      "normalMap",
+      "notEqual",
+      "numWorkgroups",
+      "objectDirection",
+      "objectGroup",
+      "objectPosition",
+      "objectRadius",
+      "objectScale",
+      "objectViewPosition",
+      "objectWorldMatrix",
+      "oneMinus",
+      "orthographicDepthToViewZ",
+      "orthonormalBasis",
+      "oscSawtooth",
+      "oscSine",
+      "oscSquare",
+      "oscTriangle",
+      "outputStruct",
+      "overloadingFn",
+      "overrideNode",
+      "overrideNodes",
+      "pack4xI8",
+      "pack4xI8Clamp",
+      "pack4xU8",
+      "pack4xU8Clamp",
+      "packHalf2x16",
+      "packNormalToOctahedral",
+      "packSnorm2x16",
+      "packSnorm4x8",
+      "packUnorm2x16",
+      "packUnorm4x8",
+      "parabola",
+      "parallaxDirection",
+      "parallaxUV",
+      "parameter",
+      "passTexture",
+      "pcurve",
+      "perspectiveDepthToViewZ",
+      "pmremTexture",
+      "pointShadow",
+      "pointUV",
+      "pointWidth",
+      "positionPrevious",
+      "positionWorldDirection",
+      "posterize",
+      "pow2",
+      "pow3",
+      "pow4",
+      "premultiplyAlpha",
+      "projectionDepth",
+      "property",
+      "quadBroadcast",
+      "quadSwapDiagonal",
+      "quadSwapX",
+      "quadSwapY",
+      "radians",
+      "rand",
+      "range",
+      "rangeFogFactor",
+      "reciprocal",
+      "reference",
+      "referenceAttribute",
+      "referenceBuffer",
+      "reflectVector",
+      "reflectView",
+      "reflector",
+      "refractVector",
+      "refractView",
+      "reinhardToneMapping",
+      "remap",
+      "remapClamp",
+      "rendererReference",
+      "replaceDefaultUV",
+      "retroreflectivity",
+      "rotate",
+      "rotateUV",
+      "roughness",
+      "round",
+      "rtt",
+      "sRGBTransferEOTF",
+      "sRGBTransferOETF",
+      "safeHalfFloat",
+      "sampler",
+      "samplerComparison",
+      "saturate",
+      "saturation",
+      "screenDPR",
+      "setCurrentStack",
+      "setName",
+      "shaderStages",
+      "shadow",
+      "shadowPositionWorld",
+      "shapeCircle",
+      "sharedUniformGroup",
+      "sheen",
+      "sheenRoughness",
+      "shininess",
+      "sinc",
+      "sinh",
+      "skinning",
+      "smoothstepElement",
+      "specularColor",
+      "specularColorBlended",
+      "specularF90",
+      "spherizeUV",
+      "split",
+      "spritesheetUV",
+      "stack",
+      "stepElement",
+      "storage",
+      "storageBarrier",
+      "storageStruct",
+      "storageTexture3D",
+      "struct",
+      "subBuild",
+      "subgroupAdd",
+      "subgroupAll",
+      "subgroupAnd",
+      "subgroupAny",
+      "subgroupBallot",
+      "subgroupBroadcast",
+      "subgroupBroadcastFirst",
+      "subgroupElect",
+      "subgroupExclusiveAdd",
+      "subgroupExclusiveMul",
+      "subgroupInclusiveAdd",
+      "subgroupInclusiveMul",
+      "subgroupIndex",
+      "subgroupMax",
+      "subgroupMin",
+      "subgroupMul",
+      "subgroupOr",
+      "subgroupShuffle",
+      "subgroupShuffleDown",
+      "subgroupShuffleUp",
+      "subgroupShuffleXor",
+      "subgroupSize",
+      "subgroupXor",
+      "tan",
+      "tangentGeometry",
+      "tangentLocal",
+      "tangentView",
+      "tangentViewFrame",
+      "tangentWorld",
+      "texture3D",
+      "texture3DLevel",
+      "texture3DLoad",
+      "textureBarrier",
+      "textureBicubic",
+      "textureBicubicLevel",
+      "textureMatrix",
+      "thickness",
+      "time",
+      "toneMapping",
+      "toneMappingExposure",
+      "toonOutlinePass",
+      "transformDirection",
+      "transformNormal",
+      "transformNormalByInverseViewMatrix",
+      "transformNormalByViewMatrix",
+      "transformNormalToView",
+      "transmission",
+      "transpose",
+      "triNoise3D",
+      "triplanarTexture",
+      "triplanarTextures",
+      "trunc",
+      "uintBitsToFloat",
+      "uniformCubeTexture",
+      "uniformFlow",
+      "uniformGroup",
+      "uniformTexture",
+      "unpack4xI8",
+      "unpack4xU8",
+      "unpackHalf2x16",
+      "unpackNormal",
+      "unpackOctahedralToNormal",
+      "unpackSnorm2x16",
+      "unpackSnorm4x8",
+      "unpackUnorm2x16",
+      "unpackUnorm4x8",
+      "unpremultiplyAlpha",
+      "userData",
+      "uvec4",
+      "varyingProperty",
+      "vectorComponents",
+      "velocity",
+      "velocityViewZ",
+      "vertexColor",
+      "vertexIndex",
+      "vertexStage",
+      "vibrance",
+      "viewZToLogarithmicDepth",
+      "viewZToOrthographicDepth",
+      "viewZToPerspectiveDepth",
+      "viewZToReversedOrthographicDepth",
+      "viewZToReversedPerspectiveDepth",
+      "viewport",
+      "viewportCoordinate",
+      "viewportMipTexture",
+      "viewportOpaqueMipTexture",
+      "viewportSafeUV",
+      "viewportSharedTexture",
+      "viewportSize",
+      "viewportUV",
+      "vogelDiskSample",
+      "wgsl",
+      "wgslFn",
+      "workgroupArray",
+      "workgroupBarrier",
+      "workgroupId",
+      "workingLuminanceCoefficients",
+      "workingToColorSpace",
+      "xor"
+    ]
+  },
+  "three/addons/animation/AnimationClipCreator.js": {
+    "ported": {},
+    "missing": ["AnimationClipCreator"]
+  },
+  "three/addons/animation/CCDIKSolver.js": {
+    "ported": {},
+    "missing": ["CCDIKHelper", "CCDIKSolver"]
+  },
+  "three/addons/capabilities/WebGL.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/capabilities/WebGPU.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/controls/ArcballControls.js": {
+    "ported": {
+      "ArcballControls": "./controls#createArcballControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/DragControls.js": {
+    "ported": {
+      "DragControls": "./controls#createDragControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/FirstPersonControls.js": {
+    "ported": {
+      "FirstPersonControls": "./controls#createFirstPersonControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/FlyControls.js": {
+    "ported": {
+      "FlyControls": "./controls#createFlyControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/MapControls.js": {
+    "ported": {
+      "MapControls": "./controls#createMapControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/OrbitControls.js": {
+    "ported": {
+      "OrbitControls": "./controls#createOrbitControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/PointerLockControls.js": {
+    "ported": {
+      "PointerLockControls": "./controls#createPointerLockControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/TrackballControls.js": {
+    "ported": {
+      "TrackballControls": "./controls#createTrackballControls"
+    },
+    "missing": []
+  },
+  "three/addons/controls/TransformControls.js": {
+    "ported": {
+      "TransformControls": "./controls#createTransformControls"
+    },
+    "missing": ["TransformControlsGizmo", "TransformControlsPlane"]
+  },
+  "three/addons/csm/CSM.js": {
+    "ported": {},
+    "missing": ["CSM"]
+  },
+  "three/addons/csm/CSMFrustum.js": {
+    "ported": {},
+    "missing": ["CSMFrustum"]
+  },
+  "three/addons/csm/CSMHelper.js": {
+    "ported": {},
+    "missing": ["CSMHelper"]
+  },
+  "three/addons/csm/CSMShader.js": {
+    "ported": {},
+    "missing": ["CSMShader"]
+  },
+  "three/addons/csm/CSMShadowNode.js": {
+    "ported": {},
+    "missing": ["CSMShadowNode"]
+  },
+  "three/addons/curves/CurveExtras.js": {
+    "ported": {},
+    "missing": [
+      "CinquefoilKnot",
+      "DecoratedTorusKnot4a",
+      "DecoratedTorusKnot4b",
+      "DecoratedTorusKnot5a",
+      "DecoratedTorusKnot5c",
+      "FigureEightPolynomialKnot",
+      "GrannyKnot",
+      "HeartCurve",
+      "HelixCurve",
+      "KnotCurve",
+      "TorusKnot",
+      "TrefoilKnot",
+      "TrefoilPolynomialKnot",
+      "VivianiCurve"
+    ]
+  },
+  "three/addons/curves/NURBSCurve.js": {
+    "ported": {},
+    "missing": ["NURBSCurve"]
+  },
+  "three/addons/curves/NURBSSurface.js": {
+    "ported": {},
+    "missing": ["NURBSSurface"]
+  },
+  "three/addons/curves/NURBSUtils.js": {
+    "ported": {},
+    "missing": [
+      "calcBSplineDerivatives",
+      "calcBSplinePoint",
+      "calcBasisFunctionDerivatives",
+      "calcBasisFunctions",
+      "calcKoverI",
+      "calcNURBSDerivatives",
+      "calcRationalCurveDerivatives",
+      "calcSurfacePoint",
+      "calcVolumePoint",
+      "findSpan"
+    ]
+  },
+  "three/addons/curves/NURBSVolume.js": {
+    "ported": {},
+    "missing": ["NURBSVolume"]
+  },
+  "three/addons/effects/AnaglyphEffect.js": {
+    "ported": {},
+    "missing": ["AnaglyphEffect"]
+  },
+  "three/addons/effects/AsciiEffect.js": {
+    "ported": {},
+    "missing": ["AsciiEffect"]
+  },
+  "three/addons/effects/OutlineEffect.js": {
+    "ported": {},
+    "missing": ["OutlineEffect"]
+  },
+  "three/addons/effects/ParallaxBarrierEffect.js": {
+    "ported": {},
+    "missing": ["ParallaxBarrierEffect"]
+  },
+  "three/addons/effects/StereoEffect.js": {
+    "ported": {},
+    "missing": ["StereoEffect"]
+  },
+  "three/addons/environments/ColorEnvironment.js": {
+    "ported": {},
+    "missing": ["ColorEnvironment"]
+  },
+  "three/addons/environments/DebugEnvironment.js": {
+    "ported": {},
+    "missing": ["DebugEnvironment"]
+  },
+  "three/addons/environments/RoomEnvironment.js": {
+    "ported": {},
+    "missing": ["RoomEnvironment"]
+  },
+  "three/addons/exporters/DRACOExporter.js": {
+    "ported": {},
+    "missing": ["DRACOExporter"]
+  },
+  "three/addons/exporters/EXRExporter.js": {
+    "ported": {},
+    "missing": [
+      "EXRExporter",
+      "NO_COMPRESSION",
+      "PIZ_COMPRESSION",
+      "RLE_COMPRESSION",
+      "ZIPS_COMPRESSION",
+      "ZIP_COMPRESSION"
+    ]
+  },
+  "three/addons/exporters/GLTFExporter.js": {
+    "ported": {
+      "GLTFExporter": "./exporters#exportGltfJson"
+    },
+    "missing": []
+  },
+  "three/addons/exporters/KTX2Exporter.js": {
+    "ported": {},
+    "missing": ["KTX2Exporter"]
+  },
+  "three/addons/exporters/OBJExporter.js": {
+    "ported": {
+      "OBJExporter": "./exporters#exportObj"
+    },
+    "missing": []
+  },
+  "three/addons/exporters/PLYExporter.js": {
+    "ported": {
+      "PLYExporter": "./exporters#exportPlyAscii"
+    },
+    "missing": []
+  },
+  "three/addons/exporters/STLExporter.js": {
+    "ported": {
+      "STLExporter": "./exporters#exportStlAscii"
+    },
+    "missing": []
+  },
+  "three/addons/exporters/USDZExporter.js": {
+    "ported": {
+      "USDZExporter": "./exporters#exportUsdzArchive"
+    },
+    "missing": []
+  },
+  "three/addons/generators/CityGenerator.js": {
+    "ported": {},
+    "missing": ["CityGenerator", "createBuildingMaterial", "createRoadMaterial"]
+  },
+  "three/addons/generators/ForestGenerator.js": {
+    "ported": {},
+    "missing": ["ForestGenerator", "createForestMaterial"]
+  },
+  "three/addons/generators/TerrainGenerator.js": {
+    "ported": {},
+    "missing": ["TerrainGenerator"]
+  },
+  "three/addons/generators/TreeGenerator.js": {
+    "ported": {},
+    "missing": ["TreeGenerator", "createTreeMaterial"]
+  },
+  "three/addons/geometries/BoxLineGeometry.js": {
+    "ported": {},
+    "missing": ["BoxLineGeometry"]
+  },
+  "three/addons/geometries/ConvexGeometry.js": {
+    "ported": {},
+    "missing": ["ConvexGeometry"]
+  },
+  "three/addons/geometries/DecalGeometry.js": {
+    "ported": {},
+    "missing": ["DecalGeometry", "DecalVertex"]
+  },
+  "three/addons/geometries/LoftGeometry.js": {
+    "ported": {},
+    "missing": ["LoftGeometry"]
+  },
+  "three/addons/geometries/ParametricFunctions.js": {
+    "ported": {},
+    "missing": ["klein", "mobius", "mobius3d", "plane"]
+  },
+  "three/addons/geometries/ParametricGeometry.js": {
+    "ported": {
+      "ParametricGeometry": "./geometry#parametricGeometry"
+    },
+    "missing": []
+  },
+  "three/addons/geometries/RoundedBoxGeometry.js": {
+    "ported": {
+      "RoundedBoxGeometry": "./geometry#roundedBoxGeometry"
+    },
+    "missing": []
+  },
+  "three/addons/geometries/TeapotGeometry.js": {
+    "ported": {},
+    "missing": ["TeapotGeometry"]
+  },
+  "three/addons/geometries/TextGeometry.js": {
+    "ported": {
+      "TextGeometry": "./loaders#createTextGeometry"
+    },
+    "missing": []
+  },
+  "three/addons/gpgpu/BitonicSort.js": {
+    "ported": {},
+    "missing": ["BitonicSort", "getBitonicDisperseIndices", "getBitonicFlipIndices"]
+  },
+  "three/addons/gpgpu/CountingSort.js": {
+    "ported": {},
+    "missing": ["CountingSort"]
+  },
+  "three/addons/gpgpu/PrefixSum.js": {
+    "ported": {},
+    "missing": ["PrefixSum"]
+  },
+  "three/addons/helpers/AnimationPathHelper.js": {
+    "ported": {},
+    "missing": ["AnimationPathHelper"]
+  },
+  "three/addons/helpers/LightProbeGridHelper.js": {
+    "ported": {},
+    "missing": ["LightProbeGridHelper"]
+  },
+  "three/addons/helpers/LightProbeGridHelperWebGL.js": {
+    "ported": {},
+    "missing": ["LightProbeGridHelperWebGL"]
+  },
+  "three/addons/helpers/LightProbeHelper.js": {
+    "ported": {},
+    "missing": ["LightProbeHelper"]
+  },
+  "three/addons/helpers/LightProbeHelperGPU.js": {
+    "ported": {},
+    "missing": ["LightProbeHelper"]
+  },
+  "three/addons/helpers/OctreeHelper.js": {
+    "ported": {},
+    "missing": ["OctreeHelper"]
+  },
+  "three/addons/helpers/PositionalAudioHelper.js": {
+    "ported": {},
+    "missing": ["PositionalAudioHelper"]
+  },
+  "three/addons/helpers/RapierHelper.js": {
+    "ported": {},
+    "missing": ["RapierHelper"]
+  },
+  "three/addons/helpers/RectAreaLightHelper.js": {
+    "ported": {},
+    "missing": ["RectAreaLightHelper"]
+  },
+  "three/addons/helpers/TextureHelper.js": {
+    "ported": {},
+    "missing": ["TextureHelper"]
+  },
+  "three/addons/helpers/TextureHelperGPU.js": {
+    "ported": {},
+    "missing": ["TextureHelper"]
+  },
+  "three/addons/helpers/VertexNormalsHelper.js": {
+    "ported": {},
+    "missing": ["VertexNormalsHelper"]
+  },
+  "three/addons/helpers/VertexTangentsHelper.js": {
+    "ported": {},
+    "missing": ["VertexTangentsHelper"]
+  },
+  "three/addons/helpers/ViewHelper.js": {
+    "ported": {},
+    "missing": ["ViewHelper"]
+  },
+  "three/addons/inspector/Extension.js": {
+    "ported": {},
+    "missing": ["Extension"]
+  },
+  "three/addons/inspector/Inspector.js": {
+    "ported": {},
+    "missing": ["Inspector", "getItem", "setItem"]
+  },
+  "three/addons/inspector/RendererInspector.js": {
+    "ported": {},
+    "missing": ["RendererInspector"]
+  },
+  "three/addons/inspector/Storage.js": {
+    "ported": {},
+    "missing": ["getItem", "setItem"]
+  },
+  "three/addons/interaction/InteractionManager.js": {
+    "ported": {},
+    "missing": ["InteractionManager"]
+  },
+  "three/addons/interactive/HTMLMesh.js": {
+    "ported": {},
+    "missing": ["HTMLMesh"]
+  },
+  "three/addons/interactive/InteractiveGroup.js": {
+    "ported": {},
+    "missing": ["InteractiveGroup"]
+  },
+  "three/addons/interactive/SelectionBox.js": {
+    "ported": {},
+    "missing": ["SelectionBox"]
+  },
+  "three/addons/interactive/SelectionHelper.js": {
+    "ported": {},
+    "missing": ["SelectionHelper"]
+  },
+  "three/addons/lighting/ClusteredLighting.js": {
+    "ported": {},
+    "missing": ["ClusteredLighting"]
+  },
+  "three/addons/lighting/DynamicLighting.js": {
+    "ported": {},
+    "missing": ["DynamicLighting", "default"]
+  },
+  "three/addons/lighting/LightMapper.js": {
+    "ported": {},
+    "missing": ["LightMapper"]
+  },
+  "three/addons/lighting/LightProbeGrid.js": {
+    "ported": {},
+    "missing": ["LightProbeGrid"]
+  },
+  "three/addons/lighting/LightProbeGridUtils.js": {
+    "ported": {},
+    "missing": ["replaceSunLights", "restoreSunLights"]
+  },
+  "three/addons/lighting/LightProbeGridVoxelBaker.js": {
+    "ported": {},
+    "missing": ["LightProbeGridVoxelBaker"]
+  },
+  "three/addons/lighting/LightProbeGridWebGL.js": {
+    "ported": {},
+    "missing": ["LightProbeGridWebGL"]
+  },
+  "three/addons/lighting/RayTracedRadiosity.js": {
+    "ported": {},
+    "missing": ["RayTracedRadiosity", "rayTracedRadiosityIrradiance"]
+  },
+  "three/addons/lights/LightProbeGenerator.js": {
+    "ported": {},
+    "missing": ["LightProbeGenerator"]
+  },
+  "three/addons/lights/RectAreaLightTexturesLib.js": {
+    "ported": {},
+    "missing": ["RectAreaLightTexturesLib"]
+  },
+  "three/addons/lights/RectAreaLightUniformsLib.js": {
+    "ported": {},
+    "missing": ["RectAreaLightUniformsLib"]
+  },
+  "three/addons/lights/SunLight.js": {
+    "ported": {},
+    "missing": ["SunLight"]
+  },
+  "three/addons/lights/SunLightNode.js": {
+    "ported": {},
+    "missing": ["SunLightNode"]
+  },
+  "three/addons/lights/SunLightShadow.js": {
+    "ported": {},
+    "missing": ["SunLightShadow"]
+  },
+  "three/addons/lights/SunShadowNode.js": {
+    "ported": {},
+    "missing": ["SunShadowNode", "sunShadow"]
+  },
+  "three/addons/lines/Line2.js": {
+    "ported": {},
+    "missing": ["Line2"]
+  },
+  "three/addons/lines/LineGeometry.js": {
+    "ported": {},
+    "missing": ["LineGeometry"]
+  },
+  "three/addons/lines/LineMaterial.js": {
+    "ported": {},
+    "missing": ["LineMaterial"]
+  },
+  "three/addons/lines/LineSegments2.js": {
+    "ported": {},
+    "missing": ["LineSegments2"]
+  },
+  "three/addons/lines/LineSegmentsGeometry.js": {
+    "ported": {},
+    "missing": ["LineSegmentsGeometry"]
+  },
+  "three/addons/lines/Wireframe.js": {
+    "ported": {},
+    "missing": ["Wireframe"]
+  },
+  "three/addons/lines/WireframeGeometry2.js": {
+    "ported": {},
+    "missing": ["WireframeGeometry2"]
+  },
+  "three/addons/loaders/3DMLoader.js": {
+    "ported": {},
+    "missing": ["Rhino3dmLoader"]
+  },
+  "three/addons/loaders/3MFLoader.js": {
+    "ported": {},
+    "missing": ["ThreeMFLoader"]
+  },
+  "three/addons/loaders/AMFLoader.js": {
+    "ported": {},
+    "missing": ["AMFLoader"]
+  },
+  "three/addons/loaders/BVHLoader.js": {
+    "ported": {},
+    "missing": ["BVHLoader"]
+  },
+  "three/addons/loaders/ColladaLoader.js": {
+    "ported": {
+      "ColladaLoader": "./loaders#parseColladaXml"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/DDSLoader.js": {
+    "ported": {},
+    "missing": ["DDSLoader"]
+  },
+  "three/addons/loaders/DRACOLoader.js": {
+    "ported": {
+      "DRACOLoader": "./loaders#decodeDracoGeometry"
+    },
+    "missing": ["DRACO_GLTF_CONFIG"]
+  },
+  "three/addons/loaders/EXRLoader.js": {
+    "ported": {},
+    "missing": ["EXRLoader"]
+  },
+  "three/addons/loaders/FBXLoader.js": {
+    "ported": {
+      "FBXLoader": "./loaders#parseFbxAscii"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/FontLoader.js": {
+    "ported": {
+      "FontLoader": "./loaders#parseTypefaceJson"
+    },
+    "missing": ["Font"]
+  },
+  "three/addons/loaders/GCodeLoader.js": {
+    "ported": {},
+    "missing": ["GCodeLoader"]
+  },
+  "three/addons/loaders/GLTFGaussianSplatLoaderExtension.js": {
+    "ported": {},
+    "missing": ["GLTFGaussianSplatLoaderExtension"]
+  },
+  "three/addons/loaders/GLTFLoader.js": {
+    "ported": {
+      "GLTFLoader": "./loaders#parseGltfJson"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/GaussianSplatPLYLoader.js": {
+    "ported": {},
+    "missing": ["GaussianSplatPLYLoader"]
+  },
+  "three/addons/loaders/HDRCubeTextureLoader.js": {
+    "ported": {},
+    "missing": ["HDRCubeTextureLoader"]
+  },
+  "three/addons/loaders/HDRLoader.js": {
+    "ported": {},
+    "missing": ["HDRLoader"]
+  },
+  "three/addons/loaders/IESLoader.js": {
+    "ported": {},
+    "missing": ["IESLoader"]
+  },
+  "three/addons/loaders/JXLLoader.js": {
+    "ported": {},
+    "missing": ["JXLLoader"]
+  },
+  "three/addons/loaders/KMZLoader.js": {
+    "ported": {},
+    "missing": ["KMZLoader"]
+  },
+  "three/addons/loaders/KSPLATLoader.js": {
+    "ported": {},
+    "missing": ["KSPLATLoader"]
+  },
+  "three/addons/loaders/KTX2Loader.js": {
+    "ported": {
+      "KTX2Loader": "./loaders#parseKtx2Container"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/KTXLoader.js": {
+    "ported": {},
+    "missing": ["KTXLoader"]
+  },
+  "three/addons/loaders/LDrawLoader.js": {
+    "ported": {},
+    "missing": ["LDrawLoader"]
+  },
+  "three/addons/loaders/LUT3dlLoader.js": {
+    "ported": {},
+    "missing": ["LUT3dlLoader"]
+  },
+  "three/addons/loaders/LUTCubeLoader.js": {
+    "ported": {},
+    "missing": ["LUTCubeLoader"]
+  },
+  "three/addons/loaders/LUTImageLoader.js": {
+    "ported": {},
+    "missing": ["LUTImageLoader"]
+  },
+  "three/addons/loaders/LWOLoader.js": {
+    "ported": {},
+    "missing": ["LWOLoader"]
+  },
+  "three/addons/loaders/MD2Loader.js": {
+    "ported": {},
+    "missing": ["MD2Loader"]
+  },
+  "three/addons/loaders/MDDLoader.js": {
+    "ported": {},
+    "missing": ["MDDLoader"]
+  },
+  "three/addons/loaders/MTLLoader.js": {
+    "ported": {
+      "MTLLoader": "./loaders#parseMtl"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/MaterialXLoader.js": {
+    "ported": {},
+    "missing": ["MaterialXLoader"]
+  },
+  "three/addons/loaders/NRRDLoader.js": {
+    "ported": {},
+    "missing": ["NRRDLoader"]
+  },
+  "three/addons/loaders/OBJLoader.js": {
+    "ported": {
+      "OBJLoader": "./loaders#parseObj"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/PCDLoader.js": {
+    "ported": {},
+    "missing": ["PCDLoader"]
+  },
+  "three/addons/loaders/PDBLoader.js": {
+    "ported": {},
+    "missing": ["PDBLoader"]
+  },
+  "three/addons/loaders/PLYLoader.js": {
+    "ported": {
+      "PLYLoader": "./loaders#parsePly"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/PVRLoader.js": {
+    "ported": {},
+    "missing": ["PVRLoader"]
+  },
+  "three/addons/loaders/RGBELoader.js": {
+    "ported": {},
+    "missing": ["RGBELoader"]
+  },
+  "three/addons/loaders/SPLATLoader.js": {
+    "ported": {},
+    "missing": ["SPLATLoader"]
+  },
+  "three/addons/loaders/SPZLoader.js": {
+    "ported": {},
+    "missing": ["SPZLoader"]
+  },
+  "three/addons/loaders/STLLoader.js": {
+    "ported": {
+      "STLLoader": "./loaders#parseStl"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/SVGLoader.js": {
+    "ported": {
+      "SVGLoader": "./loaders#parseSvgPathData"
+    },
+    "missing": []
+  },
+  "three/addons/loaders/TDSLoader.js": {
+    "ported": {},
+    "missing": ["TDSLoader"]
+  },
+  "three/addons/loaders/TGALoader.js": {
+    "ported": {},
+    "missing": ["TGALoader"]
+  },
+  "three/addons/loaders/TIFFLoader.js": {
+    "ported": {},
+    "missing": ["TIFFLoader"]
+  },
+  "three/addons/loaders/TTFLoader.js": {
+    "ported": {},
+    "missing": ["TTFLoader"]
+  },
+  "three/addons/loaders/USDLoader.js": {
+    "ported": {},
+    "missing": ["USDLoader"]
+  },
+  "three/addons/loaders/USDZLoader.js": {
+    "ported": {},
+    "missing": ["USDZLoader"]
+  },
+  "three/addons/loaders/UltraHDRLoader.js": {
+    "ported": {},
+    "missing": ["UltraHDRLoader"]
+  },
+  "three/addons/loaders/VOXLoader.js": {
+    "ported": {},
+    "missing": ["VOXData3DTexture", "VOXLoader", "VOXMesh", "buildData3DTexture", "buildMesh"]
+  },
+  "three/addons/loaders/VRMLLoader.js": {
+    "ported": {},
+    "missing": ["VRMLLoader"]
+  },
+  "three/addons/loaders/VTKLoader.js": {
+    "ported": {},
+    "missing": ["VTKLoader"]
+  },
+  "three/addons/loaders/XYZLoader.js": {
+    "ported": {},
+    "missing": ["XYZLoader"]
+  },
+  "three/addons/materials/LDrawConditionalLineMaterial.js": {
+    "ported": {},
+    "missing": ["LDrawConditionalLineMaterial"]
+  },
+  "three/addons/materials/LDrawConditionalLineNodeMaterial.js": {
+    "ported": {},
+    "missing": ["LDrawConditionalLineMaterial"]
+  },
+  "three/addons/materials/WoodNodeMaterial.js": {
+    "ported": {},
+    "missing": ["Finishes", "GetWoodPreset", "WoodGenuses", "WoodNodeMaterial"]
+  },
+  "three/addons/math/Capsule.js": {
+    "ported": {},
+    "missing": ["Capsule"]
+  },
+  "three/addons/math/ColorConverter.js": {
+    "ported": {},
+    "missing": ["ColorConverter"]
+  },
+  "three/addons/math/ColorSpaces.js": {
+    "ported": {},
+    "missing": [
+      "DisplayP3ColorSpace",
+      "DisplayP3ColorSpaceImpl",
+      "ExtendedSRGBColorSpace",
+      "ExtendedSRGBColorSpaceImpl",
+      "LinearDisplayP3ColorSpace",
+      "LinearDisplayP3ColorSpaceImpl",
+      "LinearRec2020ColorSpace",
+      "LinearRec2020ColorSpaceImpl"
+    ]
+  },
+  "three/addons/math/ConvexHull.js": {
+    "ported": {},
+    "missing": ["ConvexHull", "Face", "HalfEdge", "VertexList", "VertexNode"]
+  },
+  "three/addons/math/Halton.js": {
+    "ported": {},
+    "missing": ["halton", "haltonSequence"]
+  },
+  "three/addons/math/ImprovedNoise.js": {
+    "ported": {},
+    "missing": ["ImprovedNoise"]
+  },
+  "three/addons/math/Lut.js": {
+    "ported": {},
+    "missing": ["ColorMapKeywords", "Lut"]
+  },
+  "three/addons/math/MeshSurfaceSampler.js": {
+    "ported": {},
+    "missing": ["MeshSurfaceSampler"]
+  },
+  "three/addons/math/OBB.js": {
+    "ported": {},
+    "missing": ["OBB"]
+  },
+  "three/addons/math/Octree.js": {
+    "ported": {},
+    "missing": ["Octree"]
+  },
+  "three/addons/math/SimplexNoise.js": {
+    "ported": {},
+    "missing": ["SimplexNoise"]
+  },
+  "three/addons/misc/ConvexObjectBreaker.js": {
+    "ported": {},
+    "missing": ["ConvexObjectBreaker"]
+  },
+  "three/addons/misc/GPUComputationRenderer.js": {
+    "ported": {},
+    "missing": ["GPUComputationRenderer"]
+  },
+  "three/addons/misc/Gyroscope.js": {
+    "ported": {},
+    "missing": ["Gyroscope"]
+  },
+  "three/addons/misc/LoadingScreen.js": {
+    "ported": {},
+    "missing": ["LoadingScreen"]
+  },
+  "three/addons/misc/MD2Character.js": {
+    "ported": {},
+    "missing": ["MD2Character"]
+  },
+  "three/addons/misc/MD2CharacterComplex.js": {
+    "ported": {},
+    "missing": ["MD2CharacterComplex"]
+  },
+  "three/addons/misc/MorphAnimMesh.js": {
+    "ported": {},
+    "missing": ["MorphAnimMesh"]
+  },
+  "three/addons/misc/MorphBlendMesh.js": {
+    "ported": {},
+    "missing": ["MorphBlendMesh"]
+  },
+  "three/addons/misc/ProgressiveLightMapGPU.js": {
+    "ported": {},
+    "missing": ["ProgressiveLightMap"]
+  },
+  "three/addons/misc/RollerCoaster.js": {
+    "ported": {},
+    "missing": [
+      "RollerCoasterGeometry",
+      "RollerCoasterLiftersGeometry",
+      "RollerCoasterShadowGeometry",
+      "SkyGeometry",
+      "TreesGeometry"
+    ]
+  },
+  "three/addons/misc/Sculptor.js": {
+    "ported": {},
+    "missing": ["Sculptor"]
+  },
+  "three/addons/misc/SculptorMesh.js": {
+    "ported": {},
+    "missing": ["SculptorMesh"]
+  },
+  "three/addons/misc/SculptorTools.js": {
+    "ported": {},
+    "missing": [
+      "areaCenter",
+      "areaNormal",
+      "decimationPass",
+      "getFrontVertices",
+      "subdivisionPass",
+      "toolBrush",
+      "toolCrease",
+      "toolDrag",
+      "toolFlatten",
+      "toolInflate",
+      "toolPinch",
+      "toolScale",
+      "toolSmooth"
+    ]
+  },
+  "three/addons/misc/SculptorUtils.js": {
+    "ported": {},
+    "missing": [
+      "MAX_FLAG",
+      "TRI_INDEX",
+      "falloff",
+      "getMemory",
+      "intersectionRayTriangle",
+      "removeElement",
+      "replaceElement",
+      "sqrDist",
+      "tidy",
+      "triangleInsideSphere"
+    ]
+  },
+  "three/addons/misc/TileCreasedNormalsPlugin.js": {
+    "ported": {},
+    "missing": ["TileCreasedNormalsPlugin"]
+  },
+  "three/addons/misc/TubePainter.js": {
+    "ported": {},
+    "missing": ["TubePainter"]
+  },
+  "three/addons/misc/Volume.js": {
+    "ported": {},
+    "missing": ["Volume"]
+  },
+  "three/addons/misc/VolumeSlice.js": {
+    "ported": {},
+    "missing": ["VolumeSlice"]
+  },
+  "three/addons/modifiers/CurveModifier.js": {
+    "ported": {},
+    "missing": ["Flow", "InstancedFlow"]
+  },
+  "three/addons/modifiers/CurveModifierGPU.js": {
+    "ported": {},
+    "missing": ["Flow"]
+  },
+  "three/addons/modifiers/EdgeSplitModifier.js": {
+    "ported": {},
+    "missing": ["EdgeSplitModifier"]
+  },
+  "three/addons/modifiers/SimplifyModifier.js": {
+    "ported": {},
+    "missing": ["SimplifyModifier"]
+  },
+  "three/addons/modifiers/TessellateModifier.js": {
+    "ported": {},
+    "missing": ["TessellateModifier"]
+  },
+  "three/addons/objects/GaussianSplat.js": {
+    "ported": {},
+    "missing": ["GaussianSplat"]
+  },
+  "three/addons/objects/GroundedSkybox.js": {
+    "ported": {},
+    "missing": ["GroundedSkybox"]
+  },
+  "three/addons/objects/Impostor.js": {
+    "ported": {},
+    "missing": ["Impostor"]
+  },
+  "three/addons/objects/Lensflare.js": {
+    "ported": {},
+    "missing": ["Lensflare", "LensflareElement"]
+  },
+  "three/addons/objects/LensflareMesh.js": {
+    "ported": {},
+    "missing": ["LensflareElement", "LensflareMesh"]
+  },
+  "three/addons/objects/MarchingCubes.js": {
+    "ported": {},
+    "missing": ["MarchingCubes", "edgeTable", "triTable"]
+  },
+  "three/addons/objects/Reflector.js": {
+    "ported": {},
+    "missing": ["Reflector"]
+  },
+  "three/addons/objects/ShadowMesh.js": {
+    "ported": {},
+    "missing": ["ShadowMesh"]
+  },
+  "three/addons/objects/Sky.js": {
+    "ported": {},
+    "missing": ["Sky"]
+  },
+  "three/addons/objects/SkyMesh.js": {
+    "ported": {},
+    "missing": ["SkyMesh", "SkyNode", "sky"]
+  },
+  "three/addons/objects/Water.js": {
+    "ported": {},
+    "missing": ["Water"]
+  },
+  "three/addons/objects/Water2Mesh.js": {
+    "ported": {},
+    "missing": ["WaterMesh"]
+  },
+  "three/addons/objects/WaterMesh.js": {
+    "ported": {},
+    "missing": ["WaterMesh"]
+  },
+  "three/addons/offscreen/jank.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/offscreen/scene.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/physics/AmmoPhysics.js": {
+    "ported": {},
+    "missing": ["AmmoPhysics"]
+  },
+  "three/addons/physics/JoltPhysics.js": {
+    "ported": {},
+    "missing": ["JoltPhysics"]
+  },
+  "three/addons/physics/RapierPhysics.js": {
+    "ported": {},
+    "missing": ["RapierPhysics"]
+  },
+  "three/addons/pipelines/MeshletDrawingPipeline.js": {
+    "ported": {},
+    "missing": [
+      "CULLED",
+      "LOD_MASK",
+      "MeshletBatch",
+      "MeshletDrawingPipeline",
+      "cacheAttributes",
+      "createDebugMaterial",
+      "createDitherMask",
+      "createDrawMaterial",
+      "createOcclusion",
+      "getQueueCapacity"
+    ]
+  },
+  "three/addons/pipelines/VisibilityBufferDrawingPipeline.js": {
+    "ported": {},
+    "missing": ["VisibilityBufferDrawingPipeline"]
+  },
+  "three/addons/postprocessing/AfterimagePass.js": {
+    "ported": {},
+    "missing": ["AfterimagePass"]
+  },
+  "three/addons/postprocessing/BloomPass.js": {
+    "ported": {
+      "BloomPass": "./postprocessing#bloomPass"
+    },
+    "missing": []
+  },
+  "three/addons/postprocessing/BokehPass.js": {
+    "ported": {},
+    "missing": ["BokehPass"]
+  },
+  "three/addons/postprocessing/ClearPass.js": {
+    "ported": {},
+    "missing": ["ClearPass"]
+  },
+  "three/addons/postprocessing/CubeTexturePass.js": {
+    "ported": {},
+    "missing": ["CubeTexturePass"]
+  },
+  "three/addons/postprocessing/DotScreenPass.js": {
+    "ported": {},
+    "missing": ["DotScreenPass"]
+  },
+  "three/addons/postprocessing/EffectComposer.js": {
+    "ported": {},
+    "missing": ["EffectComposer"]
+  },
+  "three/addons/postprocessing/FXAAPass.js": {
+    "ported": {
+      "FXAAPass": "./postprocessing#fxaaPass"
+    },
+    "missing": []
+  },
+  "three/addons/postprocessing/FilmPass.js": {
+    "ported": {
+      "FilmPass": "./postprocessing#filmPass"
+    },
+    "missing": []
+  },
+  "three/addons/postprocessing/GlitchPass.js": {
+    "ported": {},
+    "missing": ["GlitchPass"]
+  },
+  "three/addons/postprocessing/HalftonePass.js": {
+    "ported": {},
+    "missing": ["HalftonePass"]
+  },
+  "three/addons/postprocessing/LUTPass.js": {
+    "ported": {},
+    "missing": ["LUTPass"]
+  },
+  "three/addons/postprocessing/MaskPass.js": {
+    "ported": {},
+    "missing": ["ClearMaskPass", "MaskPass"]
+  },
+  "three/addons/postprocessing/OutlinePass.js": {
+    "ported": {
+      "OutlinePass": "./postprocessing#outlinePass"
+    },
+    "missing": []
+  },
+  "three/addons/postprocessing/OutputPass.js": {
+    "ported": {},
+    "missing": ["OutputPass"]
+  },
+  "three/addons/postprocessing/Pass.js": {
+    "ported": {},
+    "missing": ["FullScreenQuad", "Pass"]
+  },
+  "three/addons/postprocessing/RenderPass.js": {
+    "ported": {},
+    "missing": ["RenderPass"]
+  },
+  "three/addons/postprocessing/RenderPixelatedPass.js": {
+    "ported": {},
+    "missing": ["RenderPixelatedPass"]
+  },
+  "three/addons/postprocessing/RenderTransitionPass.js": {
+    "ported": {},
+    "missing": ["RenderTransitionPass"]
+  },
+  "three/addons/postprocessing/SMAAPass.js": {
+    "ported": {
+      "SMAAPass": "./postprocessing#smaaPass"
+    },
+    "missing": []
+  },
+  "three/addons/postprocessing/SSAARenderPass.js": {
+    "ported": {},
+    "missing": ["SSAARenderPass"]
+  },
+  "three/addons/postprocessing/ShaderPass.js": {
+    "ported": {},
+    "missing": ["ShaderPass"]
+  },
+  "three/addons/postprocessing/TexturePass.js": {
+    "ported": {},
+    "missing": ["TexturePass"]
+  },
+  "three/addons/postprocessing/UnrealBloomPass.js": {
+    "ported": {},
+    "missing": ["UnrealBloomPass"]
+  },
+  "three/addons/renderers/CSS2DRenderer.js": {
+    "ported": {},
+    "missing": ["CSS2DObject", "CSS2DRenderer"]
+  },
+  "three/addons/renderers/CSS3DRenderer.js": {
+    "ported": {},
+    "missing": ["CSS3DObject", "CSS3DRenderer", "CSS3DSprite"]
+  },
+  "three/addons/renderers/Projector.js": {
+    "ported": {},
+    "missing": [
+      "Projector",
+      "RenderableFace",
+      "RenderableLine",
+      "RenderableObject",
+      "RenderableSprite",
+      "RenderableVertex"
+    ]
+  },
+  "three/addons/renderers/SVGRenderer.js": {
+    "ported": {},
+    "missing": ["SVGObject", "SVGRenderer"]
+  },
+  "three/addons/shaders/AfterimageShader.js": {
+    "ported": {},
+    "missing": ["AfterimageShader"]
+  },
+  "three/addons/shaders/BleachBypassShader.js": {
+    "ported": {},
+    "missing": ["BleachBypassShader"]
+  },
+  "three/addons/shaders/BokehShader.js": {
+    "ported": {},
+    "missing": ["BokehShader"]
+  },
+  "three/addons/shaders/BokehShader2.js": {
+    "ported": {},
+    "missing": ["BokehDepthShader", "BokehShader"]
+  },
+  "three/addons/shaders/BrightnessContrastShader.js": {
+    "ported": {},
+    "missing": ["BrightnessContrastShader"]
+  },
+  "three/addons/shaders/ColorCorrectionShader.js": {
+    "ported": {},
+    "missing": ["ColorCorrectionShader"]
+  },
+  "three/addons/shaders/ColorifyShader.js": {
+    "ported": {},
+    "missing": ["ColorifyShader"]
+  },
+  "three/addons/shaders/ConvolutionShader.js": {
+    "ported": {},
+    "missing": ["ConvolutionShader"]
+  },
+  "three/addons/shaders/CopyShader.js": {
+    "ported": {},
+    "missing": ["CopyShader"]
+  },
+  "three/addons/shaders/DigitalGlitch.js": {
+    "ported": {},
+    "missing": ["DigitalGlitch"]
+  },
+  "three/addons/shaders/DotScreenShader.js": {
+    "ported": {},
+    "missing": ["DotScreenShader"]
+  },
+  "three/addons/shaders/FXAAShader.js": {
+    "ported": {},
+    "missing": ["FXAAShader"]
+  },
+  "three/addons/shaders/FilmShader.js": {
+    "ported": {},
+    "missing": ["FilmShader"]
+  },
+  "three/addons/shaders/FocusShader.js": {
+    "ported": {},
+    "missing": ["FocusShader"]
+  },
+  "three/addons/shaders/HalftoneShader.js": {
+    "ported": {},
+    "missing": ["HalftoneShader"]
+  },
+  "three/addons/shaders/HorizontalBlurShader.js": {
+    "ported": {},
+    "missing": ["HorizontalBlurShader"]
+  },
+  "three/addons/shaders/HorizontalTiltShiftShader.js": {
+    "ported": {},
+    "missing": ["HorizontalTiltShiftShader"]
+  },
+  "three/addons/shaders/HueSaturationShader.js": {
+    "ported": {},
+    "missing": ["HueSaturationShader"]
+  },
+  "three/addons/shaders/KaleidoShader.js": {
+    "ported": {},
+    "missing": ["KaleidoShader"]
+  },
+  "three/addons/shaders/LuminosityHighPassShader.js": {
+    "ported": {},
+    "missing": ["LuminosityHighPassShader"]
+  },
+  "three/addons/shaders/LuminosityShader.js": {
+    "ported": {},
+    "missing": ["LuminosityShader"]
+  },
+  "three/addons/shaders/MirrorShader.js": {
+    "ported": {},
+    "missing": ["MirrorShader"]
+  },
+  "three/addons/shaders/OutputShader.js": {
+    "ported": {},
+    "missing": ["OutputShader"]
+  },
+  "three/addons/shaders/RGBShiftShader.js": {
+    "ported": {},
+    "missing": ["RGBShiftShader"]
+  },
+  "three/addons/shaders/SMAAShader.js": {
+    "ported": {},
+    "missing": ["SMAABlendShader", "SMAAEdgesShader", "SMAAWeightsShader"]
+  },
+  "three/addons/shaders/SepiaShader.js": {
+    "ported": {},
+    "missing": ["SepiaShader"]
+  },
+  "three/addons/shaders/SobelOperatorShader.js": {
+    "ported": {},
+    "missing": ["SobelOperatorShader"]
+  },
+  "three/addons/shaders/TechnicolorShader.js": {
+    "ported": {},
+    "missing": ["TechnicolorShader"]
+  },
+  "three/addons/shaders/ToonShader.js": {
+    "ported": {},
+    "missing": ["ToonShader1", "ToonShader2", "ToonShaderDotted", "ToonShaderHatching"]
+  },
+  "three/addons/shaders/TriangleBlurShader.js": {
+    "ported": {},
+    "missing": ["TriangleBlurShader"]
+  },
+  "three/addons/shaders/VelocityShader.js": {
+    "ported": {},
+    "missing": ["VelocityShader"]
+  },
+  "three/addons/shaders/VerticalBlurShader.js": {
+    "ported": {},
+    "missing": ["VerticalBlurShader"]
+  },
+  "three/addons/shaders/VerticalTiltShiftShader.js": {
+    "ported": {},
+    "missing": ["VerticalTiltShiftShader"]
+  },
+  "three/addons/shaders/VignetteShader.js": {
+    "ported": {},
+    "missing": ["VignetteShader"]
+  },
+  "three/addons/shaders/VolumeShader.js": {
+    "ported": {},
+    "missing": ["VolumeRenderShader1"]
+  },
+  "three/addons/textures/FlakesTexture.js": {
+    "ported": {},
+    "missing": ["FlakesTexture"]
+  },
+  "three/addons/transpiler/AST.js": {
+    "ported": {},
+    "missing": [
+      "ASTNode",
+      "Accessor",
+      "AccessorElements",
+      "Break",
+      "Comment",
+      "Conditional",
+      "Continue",
+      "Discard",
+      "DynamicElement",
+      "Expression",
+      "For",
+      "FunctionCall",
+      "FunctionDeclaration",
+      "FunctionParameter",
+      "Number",
+      "Operator",
+      "Program",
+      "Return",
+      "StaticElement",
+      "String",
+      "StructDefinition",
+      "StructMember",
+      "Switch",
+      "SwitchCase",
+      "Ternary",
+      "Unary",
+      "Uniform",
+      "VariableDeclaration",
+      "Varying",
+      "While"
+    ]
+  },
+  "three/addons/transpiler/GLSLDecoder.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/transpiler/Linker.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/transpiler/ShaderToyDecoder.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/transpiler/TSLEncoder.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/transpiler/Transpiler.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/transpiler/TranspilerUtils.js": {
+    "ported": {},
+    "missing": ["isBuiltinType", "isExpression", "isPrimitive", "toFloatType"]
+  },
+  "three/addons/transpiler/WGSLEncoder.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/WebGLNodesHandler.js": {
+    "ported": {},
+    "missing": ["WebGLNodesHandler"]
+  },
+  "three/addons/utils/BufferGeometryUtils.js": {
+    "ported": {
+      "mergeGeometries": "./geometry#mergeGeometries"
+    },
+    "missing": [
+      "computeMikkTSpaceTangents",
+      "computeMorphedAttributes",
+      "deepCloneAttribute",
+      "deinterleaveAttribute",
+      "deinterleaveGeometry",
+      "estimateBytesUsed",
+      "interleaveAttributes",
+      "mergeAttributes",
+      "mergeGroups",
+      "mergeVertices",
+      "remapAttribute",
+      "toCreasedNormals",
+      "toTrianglesDrawMode"
+    ]
+  },
+  "three/addons/utils/CameraUtils.js": {
+    "ported": {},
+    "missing": ["frameCorners"]
+  },
+  "three/addons/utils/ColorUtils.js": {
+    "ported": {},
+    "missing": ["setKelvin"]
+  },
+  "three/addons/utils/GaussianSplatUtils.js": {
+    "ported": {},
+    "missing": [
+      "SH_BAND_COMPONENTS",
+      "SH_BAND_WORDS",
+      "SH_C0",
+      "createGaussianSplatGeometry",
+      "createPackedSphericalHarmonicsBand",
+      "getSphericalHarmonicsDegree",
+      "linearToSH0",
+      "sh0ToLinear",
+      "sigmoid",
+      "writeColorBytes",
+      "writeColorBytesFromSH0",
+      "writeCovariance"
+    ]
+  },
+  "three/addons/utils/GeometryCompressionUtils.js": {
+    "ported": {},
+    "missing": ["compressNormals", "compressPositions", "compressUvs"]
+  },
+  "three/addons/utils/GeometryUtils.js": {
+    "ported": {},
+    "missing": ["gosper", "hilbert2D", "hilbert3D"]
+  },
+  "three/addons/utils/GutterFillGenerator.js": {
+    "ported": {},
+    "missing": ["GutterFillGenerator"]
+  },
+  "three/addons/utils/ImpostorAtlas.js": {
+    "ported": {},
+    "missing": ["ImpostorAtlas"]
+  },
+  "three/addons/utils/LDrawUtils.js": {
+    "ported": {},
+    "missing": ["LDrawUtils"]
+  },
+  "three/addons/utils/MeshletGeometryUtils.js": {
+    "ported": {},
+    "missing": ["CHUNK_STRIDE", "MAX_LODS", "MESHLET_SIZE", "ROOT_ERROR", "createMeshlets", "ready"]
+  },
+  "three/addons/utils/Reprojection.js": {
+    "ported": {},
+    "missing": ["Reprojection"]
+  },
+  "three/addons/utils/SceneOptimizer.js": {
+    "ported": {},
+    "missing": ["SceneOptimizer"]
+  },
+  "three/addons/utils/SceneUtils.js": {
+    "ported": {},
+    "missing": [
+      "createMeshesFromInstancedMesh",
+      "createMeshesFromMultiMaterialMesh",
+      "createMultiMaterialObject",
+      "reduceVertices",
+      "sortInstancedMesh",
+      "traverseAncestorsGenerator",
+      "traverseGenerator",
+      "traverseVisibleGenerator"
+    ]
+  },
+  "three/addons/utils/SeamStitchGenerator.js": {
+    "ported": {},
+    "missing": ["SeamStitchGenerator"]
+  },
+  "three/addons/utils/ShadowMapViewer.js": {
+    "ported": {},
+    "missing": ["ShadowMapViewer"]
+  },
+  "three/addons/utils/ShadowMapViewerGPU.js": {
+    "ported": {},
+    "missing": ["ShadowMapViewer"]
+  },
+  "three/addons/utils/SkeletonUtils.js": {
+    "ported": {},
+    "missing": ["clone", "retarget", "retargetClip"]
+  },
+  "three/addons/utils/SortUtils.js": {
+    "ported": {},
+    "missing": ["radixSort"]
+  },
+  "three/addons/utils/UVsDebug.js": {
+    "ported": {},
+    "missing": ["UVsDebug"]
+  },
+  "three/addons/utils/WebGLTextureUtils.js": {
+    "ported": {},
+    "missing": ["decompress"]
+  },
+  "three/addons/utils/WebGPUTextureUtils.js": {
+    "ported": {},
+    "missing": ["decompress"]
+  },
+  "three/addons/utils/WorkerPool.js": {
+    "ported": {},
+    "missing": ["WorkerPool"]
+  },
+  "three/addons/utils/unwrapUVs.js": {
+    "ported": {},
+    "missing": ["unwrapUVs"]
+  },
+  "three/addons/webxr/ARButton.js": {
+    "ported": {},
+    "missing": ["ARButton"]
+  },
+  "three/addons/webxr/OculusHandModel.js": {
+    "ported": {},
+    "missing": ["OculusHandModel"]
+  },
+  "three/addons/webxr/OculusHandPointerModel.js": {
+    "ported": {},
+    "missing": ["OculusHandPointerModel"]
+  },
+  "three/addons/webxr/Text2D.js": {
+    "ported": {},
+    "missing": ["createText"]
+  },
+  "three/addons/webxr/VRButton.js": {
+    "ported": {},
+    "missing": ["VRButton"]
+  },
+  "three/addons/webxr/WebGLXRFallback.js": {
+    "ported": {},
+    "missing": ["setupWebGLXRFallback"]
+  },
+  "three/addons/webxr/XRButton.js": {
+    "ported": {},
+    "missing": ["XRButton"]
+  },
+  "three/addons/webxr/XRControllerModelFactory.js": {
+    "ported": {},
+    "missing": ["XRControllerModelFactory"]
+  },
+  "three/addons/webxr/XREstimatedLight.js": {
+    "ported": {},
+    "missing": ["XREstimatedLight"]
+  },
+  "three/addons/webxr/XRHandMeshModel.js": {
+    "ported": {},
+    "missing": ["XRHandMeshModel"]
+  },
+  "three/addons/webxr/XRHandModelFactory.js": {
+    "ported": {},
+    "missing": ["XRHandModelFactory"]
+  },
+  "three/addons/webxr/XRHandPrimitiveModel.js": {
+    "ported": {},
+    "missing": ["XRHandPrimitiveModel"]
+  },
+  "three/addons/webxr/XRPlanes.js": {
+    "ported": {},
+    "missing": ["XRPlanes"]
+  },
+  "three/addons/generators/city/BenchGenerator.js": {
+    "ported": {},
+    "missing": ["BenchGenerator"]
+  },
+  "three/addons/generators/city/CarGenerator.js": {
+    "ported": {},
+    "missing": ["CarGenerator"]
+  },
+  "three/addons/generators/city/CityGeneratorUtils.js": {
+    "ported": {},
+    "missing": ["bumpNormal", "part"]
+  },
+  "three/addons/generators/city/HydrantGenerator.js": {
+    "ported": {},
+    "missing": ["HydrantGenerator"]
+  },
+  "three/addons/generators/city/InstancedMeshGenerator.js": {
+    "ported": {},
+    "missing": ["InstancedMeshGenerator", "createInstances", "updateInstances"]
+  },
+  "three/addons/generators/city/PersonGenerator.js": {
+    "ported": {},
+    "missing": ["PersonGenerator"]
+  },
+  "three/addons/generators/city/SidewalkGenerator.js": {
+    "ported": {},
+    "missing": ["SidewalkGenerator"]
+  },
+  "three/addons/generators/city/SkyscraperGenerator.js": {
+    "ported": {},
+    "missing": [
+      "SkyscraperGenerator",
+      "buildingPalette",
+      "createSkyscraperMaterial",
+      "pickBuildingColor"
+    ]
+  },
+  "three/addons/generators/city/StreetTreeGenerator.js": {
+    "ported": {},
+    "missing": ["StreetTreeGenerator"]
+  },
+  "three/addons/generators/city/StreetlightGenerator.js": {
+    "ported": {},
+    "missing": ["StreetlightGenerator"]
+  },
+  "three/addons/generators/city/TrafficlightGenerator.js": {
+    "ported": {},
+    "missing": ["TrafficlightGenerator"]
+  },
+  "three/addons/generators/city/TrashcanGenerator.js": {
+    "ported": {},
+    "missing": ["TrashcanGenerator"]
+  },
+  "three/addons/inspector/tabs/Console.js": {
+    "ported": {},
+    "missing": ["Console"]
+  },
+  "three/addons/inspector/tabs/Memory.js": {
+    "ported": {},
+    "missing": ["Memory"]
+  },
+  "three/addons/inspector/tabs/Parameters.js": {
+    "ported": {},
+    "missing": ["Parameters"]
+  },
+  "three/addons/inspector/tabs/Performance.js": {
+    "ported": {},
+    "missing": ["Performance"]
+  },
+  "three/addons/inspector/tabs/Settings.js": {
+    "ported": {},
+    "missing": ["Settings"]
+  },
+  "three/addons/inspector/tabs/Timeline.js": {
+    "ported": {},
+    "missing": ["Timeline"]
+  },
+  "three/addons/inspector/tabs/Viewer.js": {
+    "ported": {},
+    "missing": ["Viewer"]
+  },
+  "three/addons/inspector/ui/Graph.js": {
+    "ported": {},
+    "missing": ["Graph"]
+  },
+  "three/addons/inspector/ui/Item.js": {
+    "ported": {},
+    "missing": ["Item"]
+  },
+  "three/addons/inspector/ui/List.js": {
+    "ported": {},
+    "missing": ["List"]
+  },
+  "three/addons/inspector/ui/Profiler.js": {
+    "ported": {},
+    "missing": ["Profiler"]
+  },
+  "three/addons/inspector/ui/Style.js": {
+    "ported": {},
+    "missing": ["Style"]
+  },
+  "three/addons/inspector/ui/Tab.js": {
+    "ported": {},
+    "missing": ["Tab"]
+  },
+  "three/addons/inspector/ui/Values.js": {
+    "ported": {},
+    "missing": [
+      "Value",
+      "ValueButton",
+      "ValueCheckbox",
+      "ValueColor",
+      "ValueNumber",
+      "ValueSelect",
+      "ValueSlider",
+      "ValueString"
+    ]
+  },
+  "three/addons/inspector/ui/utils.js": {
+    "ported": {},
+    "missing": [
+      "createValueSpan",
+      "formatBytes",
+      "getText",
+      "hideTooltip",
+      "info",
+      "setText",
+      "showTooltip",
+      "splitCamelCase",
+      "splitPath"
+    ]
+  },
+  "three/addons/lighting/vxgi/VXGIConeTracer.js": {
+    "ported": {},
+    "missing": ["createConeTracer", "gather", "intersectVolume", "sampleDirectional"]
+  },
+  "three/addons/lighting/vxgi/VXGINode.js": {
+    "ported": {},
+    "missing": ["default", "vxgi"]
+  },
+  "three/addons/lighting/vxgi/VXGISceneCollector.js": {
+    "ported": {},
+    "missing": [
+      "TRIANGLE_STRIDE",
+      "collectSceneTriangles",
+      "computeSceneBounds",
+      "computeSolidVoxels"
+    ]
+  },
+  "three/addons/lighting/vxgi/VXGIVolume.js": {
+    "ported": {},
+    "missing": ["VXGIVolume"]
+  },
+  "three/addons/lines/webgpu/Line2.js": {
+    "ported": {},
+    "missing": ["Line2"]
+  },
+  "three/addons/lines/webgpu/LineSegments2.js": {
+    "ported": {},
+    "missing": ["LineSegments2"]
+  },
+  "three/addons/lines/webgpu/Wireframe.js": {
+    "ported": {},
+    "missing": ["Wireframe"]
+  },
+  "three/addons/loaders/collada/ColladaComposer.js": {
+    "ported": {},
+    "missing": ["ColladaComposer"]
+  },
+  "three/addons/loaders/collada/ColladaParser.js": {
+    "ported": {},
+    "missing": [
+      "ColladaParser",
+      "getElementsByTagName",
+      "parseFloats",
+      "parseId",
+      "parseInts",
+      "parseStrings"
+    ]
+  },
+  "three/addons/loaders/lwo/IFFParser.js": {
+    "ported": {},
+    "missing": ["IFFParser"]
+  },
+  "three/addons/loaders/lwo/LWO2Parser.js": {
+    "ported": {},
+    "missing": ["LWO2Parser"]
+  },
+  "three/addons/loaders/lwo/LWO3Parser.js": {
+    "ported": {},
+    "missing": ["LWO3Parser"]
+  },
+  "three/addons/loaders/materialx/MaterialXArchive.js": {
+    "ported": {},
+    "missing": ["createArchiveResolver", "isZipBuffer", "readMtlxArchive"]
+  },
+  "three/addons/loaders/materialx/MaterialXDocument.js": {
+    "ported": {},
+    "missing": ["MaterialXDocument"]
+  },
+  "three/addons/loaders/materialx/MaterialXHextile.js": {
+    "ported": {},
+    "missing": ["mxHextileComputeBlendWeights", "mxHextileCoord"]
+  },
+  "three/addons/loaders/materialx/MaterialXInterfaceValidation.js": {
+    "ported": {},
+    "missing": ["createStrictInterfaceValidator"]
+  },
+  "three/addons/loaders/materialx/MaterialXLog.js": {
+    "ported": {},
+    "missing": ["MaterialXLog", "MaterialXLogCodes"]
+  },
+  "three/addons/loaders/materialx/MaterialXNodeDefs.js": {
+    "ported": {},
+    "missing": ["getNodeDefNames", "resolveNodeDef"]
+  },
+  "three/addons/loaders/materialx/MaterialXNodeInterfaceRegistry.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/loaders/materialx/MaterialXNodeLibrary.js": {
+    "ported": {},
+    "missing": ["MtlXLibrary"]
+  },
+  "three/addons/loaders/materialx/MaterialXSurfaceMappings.js": {
+    "ported": {},
+    "missing": [
+      "MaterialXSurfaceMappings",
+      "applyDisplacement",
+      "applyGltfPbrSurface",
+      "applyOpenPbrSurface",
+      "applyStandardSurface",
+      "applySurfaceUnlit",
+      "getSupportedSurfaceCategories",
+      "getSurfaceMapper",
+      "mappedGltfPbrInputs",
+      "mappedOpenPbrInputs",
+      "mappedStandardSurfaceInputs",
+      "surfaceMapperRegistry"
+    ]
+  },
+  "three/addons/loaders/materialx/MaterialXUtils.js": {
+    "ported": {},
+    "missing": [
+      "TEXTURE_ADDRESS_MODE_WRAPPING",
+      "getComponentCountForType",
+      "isBooleanNode",
+      "normalizeSpaceName",
+      "resolveTextureAddressMode",
+      "toBooleanNode",
+      "toVec3Channels"
+    ]
+  },
+  "three/addons/loaders/usd/USDAParser.js": {
+    "ported": {},
+    "missing": ["USDAParser"]
+  },
+  "three/addons/loaders/usd/USDCParser.js": {
+    "ported": {},
+    "missing": ["USDCParser"]
+  },
+  "three/addons/loaders/usd/USDComposer.js": {
+    "ported": {},
+    "missing": ["SpecType", "USDComposer"]
+  },
+  "three/addons/tsl/display/AfterImageNode.js": {
+    "ported": {},
+    "missing": ["afterImage", "default"]
+  },
+  "three/addons/tsl/display/AnaglyphPassNode.js": {
+    "ported": {},
+    "missing": ["AnaglyphAlgorithm", "AnaglyphColorMode", "anaglyphPass", "default"]
+  },
+  "three/addons/tsl/display/BilateralBlurNode.js": {
+    "ported": {},
+    "missing": ["bilateralBlur", "default"]
+  },
+  "three/addons/tsl/display/BleachBypass.js": {
+    "ported": {},
+    "missing": ["bleach"]
+  },
+  "three/addons/tsl/display/BloomNode.js": {
+    "ported": {
+      "bloom": "./postprocessing#tslBloom",
+      "default": "./postprocessing#tslBloom"
+    },
+    "missing": []
+  },
+  "three/addons/tsl/display/CRT.js": {
+    "ported": {},
+    "missing": ["barrelMask", "barrelUV", "colorBleeding", "scanlines", "vignette"]
+  },
+  "three/addons/tsl/display/ChromaticAberrationNode.js": {
+    "ported": {},
+    "missing": ["chromaticAberration", "default"]
+  },
+  "three/addons/tsl/display/DenoiseNode.js": {
+    "ported": {},
+    "missing": ["default", "denoise", "temporalDenoise"]
+  },
+  "three/addons/tsl/display/DepthOfFieldNode.js": {
+    "ported": {},
+    "missing": ["default", "dof"]
+  },
+  "three/addons/tsl/display/DotScreenNode.js": {
+    "ported": {},
+    "missing": ["default", "dotScreen"]
+  },
+  "three/addons/tsl/display/FSR1Node.js": {
+    "ported": {},
+    "missing": ["default", "fsr1"]
+  },
+  "three/addons/tsl/display/FXAANode.js": {
+    "ported": {
+      "default": "./postprocessing#tslFxaa",
+      "fxaa": "./postprocessing#tslFxaa"
+    },
+    "missing": []
+  },
+  "three/addons/tsl/display/FilmNode.js": {
+    "ported": {},
+    "missing": ["default", "film"]
+  },
+  "three/addons/tsl/display/GTAONode.js": {
+    "ported": {
+      "ao": "./postprocessing#tslGtao",
+      "default": "./postprocessing#tslGtao"
+    },
+    "missing": []
+  },
+  "three/addons/tsl/display/GaussianBlurNode.js": {
+    "ported": {},
+    "missing": ["default", "gaussianBlur", "premultipliedGaussianBlur"]
+  },
+  "three/addons/tsl/display/GodraysNode.js": {
+    "ported": {},
+    "missing": ["default", "godrays"]
+  },
+  "three/addons/tsl/display/LensflareNode.js": {
+    "ported": {},
+    "missing": ["default", "lensflare"]
+  },
+  "three/addons/tsl/display/Lut3DNode.js": {
+    "ported": {},
+    "missing": ["default", "lut3D"]
+  },
+  "three/addons/tsl/display/MotionBlur.js": {
+    "ported": {},
+    "missing": ["motionBlur"]
+  },
+  "three/addons/tsl/display/OITPassNode.js": {
+    "ported": {},
+    "missing": ["default", "oitPass"]
+  },
+  "three/addons/tsl/display/OutlineNode.js": {
+    "ported": {},
+    "missing": ["default", "outline"]
+  },
+  "three/addons/tsl/display/ParallaxBarrierPassNode.js": {
+    "ported": {},
+    "missing": ["default", "parallaxBarrierPass"]
+  },
+  "three/addons/tsl/display/PixelationPassNode.js": {
+    "ported": {},
+    "missing": ["default", "pixelationPass"]
+  },
+  "three/addons/tsl/display/RGBShiftNode.js": {
+    "ported": {},
+    "missing": ["default", "rgbShift"]
+  },
+  "three/addons/tsl/display/RecurrentDenoiseNode.js": {
+    "ported": {},
+    "missing": ["default", "recurrentDenoise"]
+  },
+  "three/addons/tsl/display/ReprojectedBeautyNode.js": {
+    "ported": {},
+    "missing": ["default", "reprojectedBeauty"]
+  },
+  "three/addons/tsl/display/RetroPassNode.js": {
+    "ported": {},
+    "missing": ["default", "retroPass"]
+  },
+  "three/addons/tsl/display/SMAANode.js": {
+    "ported": {},
+    "missing": ["default", "smaa"]
+  },
+  "three/addons/tsl/display/SSAAPassNode.js": {
+    "ported": {},
+    "missing": ["default", "ssaaPass"]
+  },
+  "three/addons/tsl/display/SSAONode.js": {
+    "ported": {},
+    "missing": ["default", "ssao"]
+  },
+  "three/addons/tsl/display/SSGINode.js": {
+    "ported": {},
+    "missing": ["default", "ssgi"]
+  },
+  "three/addons/tsl/display/SSRNode.js": {
+    "ported": {},
+    "missing": ["default", "ssr"]
+  },
+  "three/addons/tsl/display/SSSNode.js": {
+    "ported": {},
+    "missing": ["default", "sss"]
+  },
+  "three/addons/tsl/display/Sepia.js": {
+    "ported": {},
+    "missing": ["sepia"]
+  },
+  "three/addons/tsl/display/Shape.js": {
+    "ported": {},
+    "missing": ["circle"]
+  },
+  "three/addons/tsl/display/SharpenNode.js": {
+    "ported": {},
+    "missing": ["default", "sharpen"]
+  },
+  "three/addons/tsl/display/SobelOperatorNode.js": {
+    "ported": {},
+    "missing": ["default", "sobel"]
+  },
+  "three/addons/tsl/display/StereoCompositePassNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/display/StereoPassNode.js": {
+    "ported": {},
+    "missing": ["default", "stereoPass"]
+  },
+  "three/addons/tsl/display/TAAUNode.js": {
+    "ported": {},
+    "missing": ["default", "taau"]
+  },
+  "three/addons/tsl/display/TRAANode.js": {
+    "ported": {},
+    "missing": ["default", "traa"]
+  },
+  "three/addons/tsl/display/TemporalReprojectNode.js": {
+    "ported": {},
+    "missing": ["default", "temporalReproject"]
+  },
+  "three/addons/tsl/display/TransitionNode.js": {
+    "ported": {},
+    "missing": ["default", "transition"]
+  },
+  "three/addons/tsl/display/boxBlur.js": {
+    "ported": {},
+    "missing": ["boxBlur"]
+  },
+  "three/addons/tsl/display/depthAwareBlend.js": {
+    "ported": {},
+    "missing": ["depthAwareBlend"]
+  },
+  "three/addons/tsl/display/depthAwareBlur.js": {
+    "ported": {},
+    "missing": ["depthAwareBlur"]
+  },
+  "three/addons/tsl/display/hashBlur.js": {
+    "ported": {},
+    "missing": ["hashBlur"]
+  },
+  "three/addons/tsl/display/lensDirt.js": {
+    "ported": {},
+    "missing": ["lensDirt"]
+  },
+  "three/addons/tsl/display/radialBlur.js": {
+    "ported": {},
+    "missing": ["radialBlur"]
+  },
+  "three/addons/tsl/lighting/ClusteredLightsNode.js": {
+    "ported": {},
+    "missing": ["clusteredLights", "default"]
+  },
+  "three/addons/tsl/lighting/DynamicLightsNode.js": {
+    "ported": {},
+    "missing": ["default", "dynamicLights"]
+  },
+  "three/addons/tsl/lighting/LightProbeGridNode.js": {
+    "ported": {},
+    "missing": ["ATLAS_PADDING", "LightProbeGridNode", "evaluateGridIrradiance"]
+  },
+  "three/addons/tsl/math/Bayer.js": {
+    "ported": {},
+    "missing": ["bayer16", "bayerDither"]
+  },
+  "three/addons/tsl/math/curlNoise.js": {
+    "ported": {},
+    "missing": ["curlNoise", "permute", "snoise", "snoiseVec3"]
+  },
+  "three/addons/tsl/math/voronoiNoise.js": {
+    "ported": {},
+    "missing": ["hash2d", "hash3d", "voronoi2d", "voronoi3d"]
+  },
+  "three/addons/tsl/shadows/TileShadowNode.js": {
+    "ported": {},
+    "missing": ["TileShadowNode"]
+  },
+  "three/addons/tsl/shadows/TileShadowNodeHelper.js": {
+    "ported": {},
+    "missing": ["TileShadowNodeHelper"]
+  },
+  "three/addons/tsl/utils/GroundedSkybox.js": {
+    "ported": {},
+    "missing": ["getGroundProjectedNormal"]
+  },
+  "three/addons/tsl/utils/HierarchicalHashedWeyl.js": {
+    "ported": {},
+    "missing": ["bindHierarchicalHashedWeyl", "hierarchicalHashedWeyl"]
+  },
+  "three/addons/tsl/utils/ImpostorUtils.js": {
+    "ported": {},
+    "missing": ["impostorBlendDither", "impostorBlendLinear"]
+  },
+  "three/addons/tsl/utils/RNoise.js": {
+    "ported": {},
+    "missing": ["R1_STEPS", "R2_STEPS", "R3_STEPS", "R4_STEPS", "bindAnalyticNoise", "rSequence"]
+  },
+  "three/addons/tsl/utils/Raymarching.js": {
+    "ported": {},
+    "missing": ["RaymarchingBox"]
+  },
+  "three/addons/tsl/utils/SoftParticles.js": {
+    "ported": {},
+    "missing": ["softParticles"]
+  },
+  "three/addons/tsl/utils/SpecularHelpers.js": {
+    "ported": {},
+    "missing": [
+      "ENV_RAY_LENGTH",
+      "ENV_RAY_LENGTH_THRESHOLD",
+      "getSpecularDominantFactor",
+      "ggxReflectionSample"
+    ]
+  },
+  "three/addons/tsl/utils/TAAUtils.js": {
+    "ported": {},
+    "missing": ["clipAABB", "flickerReduction", "sampleCurrentDepth"]
+  },
+  "three/addons/tsl/utils/traceLinear.js": {
+    "ported": {},
+    "missing": ["traceLinear"]
+  },
+  "three/addons/inspector/extensions/color-grading/ColorGrading.js": {
+    "ported": {},
+    "missing": ["ColorGrading"]
+  },
+  "three/addons/inspector/extensions/color-grading/ColorWheel.js": {
+    "ported": {},
+    "missing": ["ColorWheel"]
+  },
+  "three/addons/inspector/extensions/color-grading/CurveEditor.js": {
+    "ported": {},
+    "missing": ["CurveEditor"]
+  },
+  "three/addons/inspector/extensions/color-grading/LUT3DStyle.js": {
+    "ported": {},
+    "missing": ["LUT3DStyle"]
+  },
+  "three/addons/inspector/extensions/color-grading/LUTMath.js": {
+    "ported": {},
+    "missing": [
+      "LUT_PRESETS",
+      "applyColorTransform",
+      "createDefaultParams",
+      "evaluateSpline",
+      "exportCubeFormat",
+      "exportLUTCanvas",
+      "generate3DLUTData",
+      "hsvToRgb",
+      "parseCubeFormat",
+      "rgbToHsv",
+      "sample3DLUT"
+    ]
+  },
+  "three/addons/inspector/extensions/tsl-graph/TSLGraphEditor.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/inspector/extensions/tsl-graph/TSLGraphLoader.js": {
+    "ported": {},
+    "missing": ["TSLGraphLoader"]
+  },
+  "three/addons/loaders/materialx/compile/MaterialXCompileRegistry.js": {
+    "ported": {},
+    "missing": ["compileNodeFromRegistry", "createMaterialXCompileRegistry"]
+  },
+  "three/addons/loaders/materialx/parse/MaterialXParser.js": {
+    "ported": {},
+    "missing": ["parseMaterialXNodeTree", "parseMaterialXText"]
+  },
+  "three/addons/tsl/lighting/data/AmbientLightDataNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/lighting/data/DirectionalLightDataNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/lighting/data/HemisphereLightDataNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/lighting/data/PointLightDataNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/tsl/lighting/data/SpotLightDataNode.js": {
+    "ported": {},
+    "missing": ["default"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/BrightnessModule.js": {
+    "ported": {},
+    "missing": ["BrightnessModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/ColorWheelModule.js": {
+    "ported": {},
+    "missing": ["ColorWheelModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/ContrastModule.js": {
+    "ported": {},
+    "missing": ["ContrastModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/CurvesModule.js": {
+    "ported": {},
+    "missing": ["CurvesModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/ExposureHueModule.js": {
+    "ported": {},
+    "missing": ["ExposureHueModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/ExposureModule.js": {
+    "ported": {},
+    "missing": ["ExposureModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/HueModule.js": {
+    "ported": {},
+    "missing": ["HueModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/ImportedCubeModule.js": {
+    "ported": {},
+    "missing": ["ImportedCubeModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/Module.js": {
+    "ported": {},
+    "missing": ["Module"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/OutputModule.js": {
+    "ported": {},
+    "missing": ["OutputModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/RendererModule.js": {
+    "ported": {},
+    "missing": ["RendererModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/SatVibranceModule.js": {
+    "ported": {},
+    "missing": ["SatVibranceModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/SaturationModule.js": {
+    "ported": {},
+    "missing": ["SaturationModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/VibranceModule.js": {
+    "ported": {},
+    "missing": ["VibranceModule"]
+  },
+  "three/addons/inspector/extensions/color-grading/modules/WhiteBalanceModule.js": {
+    "ported": {},
+    "missing": ["WhiteBalanceModule"]
+  }
+}
