@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIFTEEN, FOUR, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
@@ -13,6 +13,7 @@ import {
 } from "./texture-formats.ts";
 import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
 import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
+import { dfgLutTexture, packLayerUniforms } from "./webgpu-pack.ts";
 
 export { resolveGlDepthFunc } from "./texture-formats.ts";
 export {
@@ -21,6 +22,9 @@ export {
   resolveGlRtReadFormat,
 } from "./webgl2-tex-region.ts";
 export { GL_NULL } from "./webgl2-textures.ts";
+
+/** @hime5 effect-three.renderer.webgl2-state.dfg-unit */
+const DFG_TEXTURE_UNIT = FIFTEEN;
 
 /** @hime5 effect-three.renderer.webgl2-state.shadow-bias */
 const DEFAULT_SHADOW_BIAS = 0.002;
@@ -308,6 +312,34 @@ const bindPbrScalarUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformIn
   setUniform1f(gl, program, { name: "uHasAlbedoMap", value: spec.hasAlbedoMap });
 };
 
+const bindLayerUniforms = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  material: MaterialDescriptor,
+): void => {
+  const packed = packLayerUniforms(material);
+  for (const [slot, name] of ["uSpecular", "uSheen", "uFilm", "uLobes"].entries()) {
+    withUniformLoc(gl, { program, name }, (loc) => {
+      gl.uniform4fv(loc, packed, slot * FOUR, FOUR);
+    });
+  }
+};
+
+export const bindGlDfgLut = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  resolveTexture: (texture: ReturnType<typeof dfgLutTexture>) => Option.Option<WebGLTexture>,
+): void => {
+  withUniformLoc(gl, { program, name: "uDfgLut" }, (loc) => {
+    gl.activeTexture(gl.TEXTURE0 + DFG_TEXTURE_UNIT);
+    const texture = resolveTexture(dfgLutTexture());
+    if (Option.isSome(texture)) {
+      gl.bindTexture(gl.TEXTURE_2D, texture.value);
+      gl.uniform1i(loc, DFG_TEXTURE_UNIT);
+    }
+  });
+};
+
 const bindCameraAndColorUniforms = (gl: WebGL2RenderingContext, spec: GlDrawUniformInput): void => {
   const { material, program, camera } = spec;
   setUniform3f(gl, program, {
@@ -341,6 +373,7 @@ export const bindGlMaterialUniforms = (
     cameraWorldMatrix: spec.camera.worldMatrix,
   });
   bindPbrScalarUniforms(gl, spec);
+  bindLayerUniforms(gl, spec.program, spec.material);
   bindCameraAndColorUniforms(gl, spec);
   if (Predicate.isNotUndefined(spec.resolution)) {
     bindGlResolutionUniform(gl, spec.program, {

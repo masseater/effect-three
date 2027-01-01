@@ -403,6 +403,10 @@ export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "  uLightShadowMatrix: mat4x4<f32>,",
   "  uProjMatrix: mat4x4<f32>,",
   "  uCameraWorldMatrix: mat4x4<f32>,",
+  "  uSpecular: vec4<f32>,",
+  "  uSheen: vec4<f32>,",
+  "  uFilm: vec4<f32>,",
+  "  uLobes: vec4<f32>,",
   "}",
 ];
 

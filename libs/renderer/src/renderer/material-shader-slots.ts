@@ -22,6 +22,7 @@ import type {
   UserUniformBinding,
 } from "./material-tsl-hooks.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
+import { shadingEmitter } from "./shading-dialect.ts";
 
 export { rewriteWgslDepthSamples } from "./material-tsl-stmts.ts";
 
@@ -109,6 +110,21 @@ export const syncMutatedVertLocals = (lines: readonly string[]): readonly string
   return out;
 };
 
+export const emitNormalOverride = (
+  material: MaterialDescriptor,
+  dialect: ShaderDialect,
+): readonly string[] => {
+  const compiled = compileHookInput(material.hooks.normalNode, dialect);
+  if (Option.isNone(compiled)) {
+    return [];
+  }
+  const emit = shadingEmitter(dialect);
+  return [
+    ...compiled.value.statements,
+    `  norm = normalize((${emit.vec4}(${compiled.value.code}, 0.0) * ${emit.inputs.viewMatrix}).xyz);`,
+  ];
+};
+
 export const emitSurfaceOverrides = (
   material: MaterialDescriptor,
   dialect: ShaderDialect,
@@ -116,12 +132,11 @@ export const emitSurfaceOverrides = (
   const lines: string[] = [];
   const { hooks } = material;
   const pairs: readonly (readonly [Option.Option<TslHookInput>, string, string])[] = [
-    [hooks.normalNode, "norm = normalize(", ");"],
-    [hooks.roughnessNode, "rough = clamp(", ", 0.045, 1.0);"],
-    [hooks.metalnessNode, "metal = clamp(", ", 0.0, 1.0);"],
-    [hooks.clearcoatNode, "coatVal = clamp(", ", 0.0, 1.0);"],
-    [hooks.clearcoatRoughnessNode, "coatRough = clamp(", ", 0.045, 1.0);"],
-    [hooks.aoNode, "aoFactor = clamp(", ", 0.0, 1.0);"],
+    [hooks.roughnessNode, "rough = ", ";"],
+    [hooks.metalnessNode, "metal = ", ";"],
+    [hooks.clearcoatNode, "coatVal = ", ";"],
+    [hooks.clearcoatRoughnessNode, "coatRough = ", ";"],
+    [hooks.aoNode, "aoFactor = ", ";"],
     [hooks.emissiveNode, "emissiveCol = ", ";"],
   ];
   for (const [slot, prefix, suffix] of pairs) {

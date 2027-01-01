@@ -1,13 +1,13 @@
 import { Array as EffArray, Option } from "effect";
 
-import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
+import type { MaterialDescriptor } from "#/types.ts";
 
-import { GLSL_PBR_HELPERS, emitGlslToneAndSrgbChunk } from "./material-shader-chunks.ts";
+import { emitMaterialLitLines, emitMaterialShadingFunctions } from "./material-lit-lines.ts";
+import { emitGlslToneAndSrgbChunk } from "./material-shader-chunks.ts";
 import {
   emitBaseAndMaskOverrides,
   emitPostLightHookLines,
   emitSetupPosViewLines,
-  emitSurfaceOverrides,
   emitVertexSlotLines,
   glslUserBindingHeader,
   syncMutatedVertLocals,
@@ -15,10 +15,7 @@ import {
 import type { FragCompileContext, VertCompileContext } from "./material-shader-slots.ts";
 import { emitReferencedAliases, hasShaderIdent } from "./material-tsl-aliases.ts";
 import { compileHookInput, extractMrtNormalHook, resolveStageHook } from "./material-tsl-hooks.ts";
-import {
-  emitCustomLightNodeLines,
-  emitVertPostPositionUpdates,
-} from "./material-tsl-light-bindings.ts";
+import { emitVertPostPositionUpdates } from "./material-tsl-light-bindings.ts";
 import {
   assembleFragCorpus,
   glslExtraVertInputs,
@@ -27,6 +24,7 @@ import {
   glslVaryingDecls,
   glslVertVaryingAssignLines,
 } from "./material-tsl-stmts.ts";
+import { surfaceNormalLines } from "./shading-dialect.ts";
 
 export {
   glslExtraVertInputs,
@@ -158,42 +156,6 @@ export const buildMaterialVertexGlsl = (ctx: VertCompileContext): string => {
   );
 };
 
-const glslLightLoopContribution = (kind: MaterialKind): readonly string[] => {
-  if (kind === "lambert") {
-    return ["    litColor += (baseColor / PI_VAL) * radiance * nDotL;"];
-  }
-  if (kind === "toon") {
-    return [
-      "    float band = step(0.05, nDotL) * 0.35 + step(0.45, nDotL) * 0.35 + step(0.8, nDotL) * 0.3;",
-      "    litColor += baseColor * radiance * band;",
-    ];
-  }
-  if (kind === "phong") {
-    return [
-      "    vec3 halfVec = normalize(lightDir + viewDir);",
-      "    float shininess = mix(128.0, 8.0, rough);",
-      "    float spec = pow(max(dot(norm, halfVec), 0.0), shininess) * 0.5;",
-      "    litColor += (baseColor * nDotL / PI_VAL + vec3(spec)) * radiance;",
-    ];
-  }
-  return [
-    "    vec3 halfVec = normalize(lightDir + viewDir);",
-    "    float nDotH = max(dot(norm, halfVec), 0.0);",
-    "    float vDotH = max(dot(viewDir, halfVec), 0.0);",
-    "    vec3 f0 = mix(vec3(0.04), baseColor, metal);",
-    "    vec3 fres = fSchlick(vDotH, f0);",
-    "    vec3 spec = fres * (dGgx(nDotH, rough) * vSmithGgx(nDotV, nDotL, rough));",
-    "    vec3 diff = baseColor * ((1.0 - metal) / PI_VAL) * (vec3(1.0) - fres);",
-    "    vec3 lobe = (diff + spec) * radiance * nDotL;",
-    "    if (coatVal > 0.0) {",
-    "      float coatF = fSchlick(vDotH, vec3(0.04)).r;",
-    "      float coatSpec = coatF * dGgx(nDotH, coatRough) * vSmithGgx(nDotV, nDotL, coatRough);",
-    "      lobe = lobe * (1.0 - coatVal * coatF) + vec3(coatVal * coatSpec) * radiance * nDotL;",
-    "    }",
-    "    litColor += lobe;",
-  ];
-};
-
 const glslShadowFactorLines = (
   ctx: FragCompileContext,
   needsShadowFactor: boolean,
@@ -212,61 +174,6 @@ const glslShadowFactorLines = (
     ];
   }
   return ["  float shadowFactor = sampleShadowFactor(vWorldPos);"];
-};
-
-const glslPbrLightLoopLines = (ctx: FragCompileContext): readonly string[] => [
-  "  vec3 norm = normalize(vNormal);",
-  "  vec3 viewDir = normalize(uCameraPos - vWorldPos);",
-  "  float rough = clamp(uRoughness, 0.045, 1.0);",
-  "  float metal = clamp(uMetalness, 0.0, 1.0);",
-  "  float coatVal = clamp(uClearcoat, 0.0, 1.0);",
-  "  float coatRough = clamp(uClearcoatRoughness, 0.045, 1.0);",
-  "  float aoFactor = 1.0;",
-  "  vec3 emissiveCol = uEmissive * uEmissiveIntensity;",
-  ...emitSurfaceOverrides(ctx.material, "glsl"),
-  "  float nDotV = max(dot(norm, viewDir), 0.0001);",
-  "  vec3 litColor = emissiveCol;",
-  "  litColor += uAmbientColor * baseColor * (1.0 - metal) * aoFactor;",
-  "  if (uHasHemi > 0.5) {",
-  "    float hemiW = dot(norm, normalize(uHemiDir)) * 0.5 + 0.5;",
-  "    vec3 hemiIrr = mix(uHemiGround, uHemiSky, hemiW);",
-  "    litColor += hemiIrr * baseColor * (1.0 - metal) * aoFactor;",
-  "  }",
-  `  for (int idx = 0; idx < ${String(ctx.maxLights)}; idx++) {`,
-  "    if (idx >= uLightCount) { break; }",
-  "    vec4 posType = uLightPosType[idx];",
-  "    vec4 colorInt = uLightColorInt[idx];",
-  "    vec4 dirDecay = uLightDirDecay[idx];",
-  "    vec4 spotParams = uLightSpotParams[idx];",
-  "    vec4 dirDist = evalLightDir(posType, vWorldPos);",
-  "    vec3 lightDir = dirDist.xyz;",
-  "    float nDotL = max(dot(norm, lightDir), 0.0);",
-  "    float atten = evalLightAtten(posType, colorInt, dirDecay, spotParams, lightDir, dirDist.w);",
-  ...emitCustomLightNodeLines(ctx.customLightNodes, "glsl"),
-  "    float lightShadow = 1.0;",
-  "    if (posType.w < 1.5) { lightShadow = shadowFactor; }",
-  "    vec3 radiance = colorInt.rgb * atten * lightShadow;",
-  ...glslLightLoopContribution(ctx.material.kind),
-  "  }",
-];
-
-const glslLitBodyLines = (ctx: FragCompileContext): readonly string[] => {
-  const { kind } = ctx.material;
-  if (kind === "basic" || kind === "node" || kind === "line-basic" || kind === "line-dashed") {
-    return ["  vec3 litColor = baseColor;"];
-  }
-  if (kind === "normal") {
-    return ["  vec3 litColor = normalize(vNormal) * 0.5 + vec3(0.5);"];
-  }
-  if (kind === "depth") {
-    return [
-      "  float distCam = length(uCameraPos - vWorldPos);",
-      "  float span = max(uFarPlane - uNearPlane, 0.0001);",
-      "  float depthNorm = 1.0 - clamp((distCam - uNearPlane) / span, 0.0, 1.0);",
-      "  vec3 litColor = vec3(depthNorm);",
-    ];
-  }
-  return glslPbrLightLoopLines(ctx);
 };
 
 /** @hime5 effect-three.renderer.material-glsl.frag-base-uniforms */
@@ -296,6 +203,11 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform vec3 uHemiDir;",
   "uniform float uHasHemi;",
   "uniform int uLightCount;",
+  "uniform vec4 uSpecular;",
+  "uniform vec4 uSheen;",
+  "uniform vec4 uFilm;",
+  "uniform vec4 uLobes;",
+  "uniform sampler2D uDfgLut;",
 ];
 
 const glslFragmentHeader = (
@@ -378,7 +290,7 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
     return hook.fullOverride.value;
   }
   const preLines = emitBaseAndMaskOverrides(ctx.material, "glsl");
-  const litLines = glslLitBodyLines(ctx);
+  const litLines = emitMaterialLitLines(ctx, "glsl");
   const postLines = emitPostLightHookLines(ctx, "glsl");
   const retLines = buildGlslReturnLines(ctx);
   const { shadowLines, corpus } = assembleFragCorpus({
@@ -393,10 +305,11 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
   return EffArray.join(
     [
       ...glslFragmentHeader(ctx, hasShaderIdent(corpus, "tsl_lightShadowMatrix")),
-      GLSL_PBR_HELPERS,
+      ...emitMaterialShadingFunctions(ctx.material, "glsl"),
       emitGlslToneAndSrgbChunk(ctx.toneMapping),
       "void main() {",
       ...glslFragAttrVaryingLocals(ctx.resources.varyings),
+      ...surfaceNormalLines(ctx.material, "glsl"),
       ...emitReferencedAliases(corpus, "glsl", "fragment"),
       ...shadowLines,
       "  vec4 texSample = texture(uAlbedoMap, vUv);",

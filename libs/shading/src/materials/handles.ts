@@ -51,10 +51,13 @@ export type NodeMaterialHandleOptions = Readonly<
   }
 >;
 
+/** @hime5 effect-three.materials.handles.color-field */
+type ColorField = "color" | "emissive" | "specularColor" | "sheenColor";
+
 /** @hime5 effect-three.materials.handles.mutable-fields */
 type MutableMaterialFields = {
   -readonly [
-    TKey in keyof Omit<MaterialDescriptor, "kind" | "hooks" | "color" | "emissive">
+    TKey in keyof Omit<MaterialDescriptor, "kind" | "hooks" | ColorField>
   ]: MaterialDescriptor[TKey];
 };
 
@@ -63,6 +66,8 @@ export interface NodeMaterialHandle extends MutableMaterialFields, MutableNodeHo
   readonly kind: MaterialKind;
   color: MutableRgbColor;
   emissive: MutableRgbColor;
+  specularColor: MutableRgbColor;
+  sheenColor: MutableRgbColor;
   needsUpdate: boolean;
   disposed: boolean;
   clone: () => NodeMaterialHandle;
@@ -231,15 +236,14 @@ const hooksFromSlots = (slots: ReadonlyNodeHookSlots): NodeMaterialHooks => ({
 
 const extractCoreState = (
   base: MaterialDescriptor,
-): Omit<MaterialDescriptor, "hooks" | "color" | "emissive"> & {
-  color: MutableRgbColor;
-  emissive: MutableRgbColor;
-} => {
+): Omit<MaterialDescriptor, "hooks" | ColorField> & Record<ColorField, MutableRgbColor> => {
   const { hooks: _ignored, ...rest } = base;
   return {
     ...rest,
     color: copyColor(base.color),
     emissive: copyColor(base.emissive),
+    specularColor: copyColor(base.specularColor),
+    sheenColor: copyColor(base.sheenColor),
   };
 };
 
@@ -248,6 +252,8 @@ const handleToDescriptor = (snapshot: ReadonlyMaterialSnapshot): MaterialDescrip
     ...snapshot,
     color: copyColor(snapshot.color),
     emissive: copyColor(snapshot.emissive),
+    specularColor: copyColor(snapshot.specularColor),
+    sheenColor: copyColor(snapshot.sheenColor),
     hooks: hooksFromSlots(snapshot),
   });
 
@@ -270,6 +276,8 @@ const createMaterialHandle = (
         ...handle,
         color: copyColor(handle.color),
         emissive: copyColor(handle.emissive),
+        specularColor: copyColor(handle.specularColor),
+        sheenColor: copyColor(handle.sheenColor),
       });
     },
     dispose(): void {

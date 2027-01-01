@@ -1,0 +1,208 @@
+import { ONE, ZERO } from "@effect-three/core/numbers";
+import type { detectGpuBackend } from "@effect-three/renderer/renderer";
+import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three/renderer/renderer";
+import type { directionalLight } from "@effect-three/shading/lights";
+import type { standardMaterial } from "@effect-three/shading/materials";
+import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
+import { sphereGeometry } from "@effect-three/spatial/geometry";
+import { meshNode, sceneNode } from "@effect-three/spatial/scene";
+import { Array as EffArray, Effect, ManagedRuntime, Option } from "effect";
+import type { Scope } from "effect";
+import {
+  FloatType,
+  LinearSRGBColorSpace,
+  Mesh,
+  PerspectiveCamera,
+  RenderTarget,
+  Scene,
+  SphereGeometry,
+  WebGPURenderer,
+} from "three/webgpu";
+import type { Light, Material } from "three/webgpu";
+
+import { encodeSrgbByte, FRAME_SIZE, readCanvas } from "./pixels.ts";
+
+type PortLight = ReturnType<typeof directionalLight>;
+
+type PortMaterial = ReturnType<typeof standardMaterial>;
+
+export type PixelBackend = Exclude<ReturnType<typeof detectGpuBackend>, "headless">;
+
+/** @hime5 effect-three.pixel-match.light-pair */
+export interface LightPair {
+  readonly upstream: () => Light;
+  readonly port: () => PortLight;
+}
+
+/** @hime5 effect-three.pixel-match.surface-case */
+export interface SurfaceCase {
+  readonly name: string;
+  readonly upstream: () => Material;
+  readonly port: (id: string) => PortMaterial;
+  readonly lights: readonly LightPair[];
+}
+
+/** @hime5 effect-three.pixel-match.view */
+const VIEW = {
+  fov: 50,
+  near: 0.1,
+  far: 50,
+  eye: { x: 0.9, y: 0.7, zz: 2.8 },
+  radius: 1,
+  widthSegments: 32,
+  heightSegments: 16,
+} as const;
+
+const makeUpstream = (backend: PixelBackend): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.gen(function* start() {
+      const renderer = new WebGPURenderer({ forceWebGL: backend === "webgl2", antialias: false });
+      renderer.setSize(FRAME_SIZE, FRAME_SIZE, false);
+      renderer.setClearColor(ZERO, ONE);
+      yield* Effect.promise(() => renderer.init());
+      return renderer;
+    }),
+    (renderer) => Effect.promise(() => Promise.resolve(renderer.dispose())),
+  );
+
+const upstreamScene = (surface: SurfaceCase): Scene => {
+  const scene = new Scene();
+  const sphere = new SphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
+  scene.add(new Mesh(sphere, surface.upstream()));
+  for (const light of surface.lights) {
+    scene.add(light.upstream());
+  }
+  return scene;
+};
+
+const upstreamCamera = (): PerspectiveCamera => {
+  const camera = new PerspectiveCamera(VIEW.fov, ONE, VIEW.near, VIEW.far);
+  camera.position.set(VIEW.eye.x, VIEW.eye.y, VIEW.eye.zz);
+  camera.lookAt(ZERO, ZERO, ZERO);
+  return camera;
+};
+
+const readUpstreamTarget = (
+  renderer: WebGPURenderer,
+  view: Readonly<{ scene: Scene; camera: PerspectiveCamera }>,
+): Effect.Effect<ArrayLike<number>> =>
+  Effect.gen(function* read() {
+    const target = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
+      type: FloatType,
+      colorSpace: LinearSRGBColorSpace,
+    });
+    renderer.setRenderTarget(target);
+    renderer.render(view.scene, view.camera);
+    const linear = yield* Effect.promise(() =>
+      renderer.readRenderTargetPixelsAsync(target, ZERO, ZERO, FRAME_SIZE, FRAME_SIZE),
+    );
+    renderer.setRenderTarget(Option.getOrNull(Option.none()));
+    target.dispose();
+    return Array.from(linear, encodeSrgbByte);
+  });
+
+const renderUpstream = (
+  renderer: WebGPURenderer,
+  backend: PixelBackend,
+  surface: SurfaceCase,
+): Effect.Effect<ArrayLike<number>> => {
+  const scene = upstreamScene(surface);
+  const camera = upstreamCamera();
+  if (backend === "webgl2") {
+    renderer.render(scene, camera);
+    return readCanvas(renderer.domElement);
+  }
+  return readUpstreamTarget(renderer, { scene, camera });
+};
+
+const makePort = (
+  backend: PixelBackend,
+): Readonly<{ canvas: HTMLCanvasElement; layer: ReturnType<typeof webGpuBackendLive> }> => {
+  const canvas = document.createElement("canvas");
+  canvas.width = FRAME_SIZE;
+  canvas.height = FRAME_SIZE;
+  const options = {
+    canvas,
+    width: FRAME_SIZE,
+    height: FRAME_SIZE,
+    toneMapping: "none",
+    preserveDrawingBuffer: true,
+  } as const;
+  if (backend === "webgl2") {
+    return { canvas, layer: webGl2BackendLive(options) };
+  }
+  return { canvas, layer: webGpuBackendLive(options) };
+};
+
+const portCamera = (): ReturnType<typeof cameraLookAt> =>
+  cameraLookAt(
+    perspectiveCamera({
+      fovDegrees: VIEW.fov,
+      aspect: ONE,
+      near: VIEW.near,
+      far: VIEW.far,
+      position: VIEW.eye,
+      depthMode: "webgpu-zero-to-one",
+    }),
+    { x: ZERO, y: ZERO, zz: ZERO },
+  );
+
+const portScene = (materialId: string): ReturnType<typeof sceneNode> => {
+  const geometry = sphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
+  const sphere = meshNode({ id: "sphere", geometry, materialId });
+  return sceneNode({ id: "root", children: [sphere] });
+};
+
+const renderPort = (
+  canvas: HTMLCanvasElement,
+  backend: PixelBackend,
+  surface: SurfaceCase,
+): Effect.Effect<ArrayLike<number>, never, GpuRenderer> =>
+  Effect.gen(function* render() {
+    const renderer = yield* GpuRenderer;
+    yield* renderer.renderScene({
+      scene: portScene(surface.name),
+      camera: portCamera(),
+      materials: { [surface.name]: surface.port(surface.name) },
+      lights: EffArray.map((light: LightPair) => light.port())(surface.lights),
+      clearColor: { red: ZERO, green: ZERO, blue: ZERO },
+    });
+    if (backend === "webgl2") {
+      return yield* readCanvas(canvas);
+    }
+    return yield* renderer.readPixels({
+      x: ZERO,
+      y: ZERO,
+      width: FRAME_SIZE,
+      height: FRAME_SIZE,
+    });
+  }).pipe(Effect.orDie);
+
+/** @hime5 effect-three.pixel-match.frames */
+export interface FramePair {
+  readonly upstream: ArrayLike<number>;
+  readonly port: ArrayLike<number>;
+}
+
+export const renderAll = (
+  backend: PixelBackend,
+  surfaces: readonly SurfaceCase[],
+): Effect.Effect<ReadonlyMap<string, FramePair>> =>
+  Effect.scoped(
+    Effect.gen(function* run() {
+      const renderer = yield* makeUpstream(backend);
+      const { canvas, layer } = makePort(backend);
+      const runtime = yield* Effect.acquireRelease(
+        Effect.sync(() => ManagedRuntime.make(layer)),
+        (made) => made.disposeEffect,
+      );
+      const context = yield* Effect.orDie(runtime.contextEffect);
+      const frames = new Map<string, FramePair>();
+      for (const surface of surfaces) {
+        const upstream = yield* renderUpstream(renderer, backend, surface);
+        const port = yield* renderPort(canvas, backend, surface).pipe(Effect.provide(context));
+        frames.set(surface.name, { upstream, port });
+      }
+      return frames;
+    }),
+  );

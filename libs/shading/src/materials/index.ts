@@ -1,3 +1,4 @@
+export { dfgLutTexture, sampleDfgLut } from "./dfg-lut.ts";
 export {
   basicMaterial,
   cloneMaterial,
@@ -34,7 +35,6 @@ export {
   fresnelSchlickRoughness,
   ggxDistribution,
   iridescenceFresnel,
-  sampleDfgLut,
   sheenCharlieD,
   sheenNeubeltV,
   smithGgxCorrelated,

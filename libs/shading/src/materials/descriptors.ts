@@ -74,10 +74,18 @@ export interface MaterialDescriptor {
   readonly metalness: number;
   readonly clearcoat: number;
   readonly clearcoatRoughness: number;
+  readonly flatShading: boolean;
+  readonly specularColor: RgbColor;
+  readonly specularIntensity: number;
+  readonly shininess: number;
+  readonly diffuseRoughness: number;
+  readonly retroreflectivity: number;
   readonly sheen: number;
+  readonly sheenColor: RgbColor;
   readonly sheenRoughness: number;
   readonly iridescence: number;
   readonly iridescenceIor: number;
+  readonly iridescenceThickness: number;
   readonly transmission: number;
   readonly thickness: number;
   readonly ior: number;
@@ -92,6 +100,15 @@ const DEFAULT_IOR = 1.5;
 /** @hime5 effect-three.materials.descriptors.default-iridescence-ior */
 const DEFAULT_IRIDESCENCE_IOR = 1.3;
 
+/** @hime5 effect-three.materials.descriptors.default-iridescence-thickness */
+const DEFAULT_IRIDESCENCE_THICKNESS = 400;
+
+/** @hime5 effect-three.materials.descriptors.default-shininess */
+const DEFAULT_SHININESS = 30;
+
+/** @hime5 effect-three.materials.descriptors.phong-specular */
+const PHONG_SPECULAR_LINEAR = 0.0056053916;
+
 /** @hime5 effect-three.materials.descriptors.default-sheen-roughness */
 const DEFAULT_SHEEN_ROUGHNESS = 1;
 
@@ -100,6 +117,17 @@ const WHITE: RgbColor = { red: ONE, green: ONE, blue: ONE };
 
 /** @hime5 effect-three.materials.descriptors.black */
 const BLACK: RgbColor = { red: ZERO, green: ZERO, blue: ZERO };
+
+const defaultSpecularColor = (kind: MaterialKind): RgbColor => {
+  if (kind === "phong") {
+    return {
+      red: PHONG_SPECULAR_LINEAR,
+      green: PHONG_SPECULAR_LINEAR,
+      blue: PHONG_SPECULAR_LINEAR,
+    };
+  }
+  return WHITE;
+};
 
 const emptyNodeHooks = (): NodeMaterialHooks => ({
   positionNode: Option.none(),
@@ -195,18 +223,47 @@ const polygonOffsetDefaults = (
   polygonOffsetUnits: options.polygonOffsetUnits ?? ZERO,
 });
 
+const specularDefaults = (
+  kind: MaterialKind,
+  options: Partial<MaterialDescriptor>,
+): Pick<
+  MaterialDescriptor,
+  | "flatShading"
+  | "specularColor"
+  | "specularIntensity"
+  | "shininess"
+  | "diffuseRoughness"
+  | "retroreflectivity"
+> => ({
+  flatShading: options.flatShading ?? false,
+  specularColor: options.specularColor ?? defaultSpecularColor(kind),
+  specularIntensity: options.specularIntensity ?? ONE,
+  shininess: options.shininess ?? DEFAULT_SHININESS,
+  diffuseRoughness: options.diffuseRoughness ?? ZERO,
+  retroreflectivity: options.retroreflectivity ?? ZERO,
+});
+
 const coatAndSheenDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<
   MaterialDescriptor,
-  "clearcoat" | "clearcoatRoughness" | "sheen" | "sheenRoughness" | "iridescence" | "iridescenceIor"
+  | "clearcoat"
+  | "clearcoatRoughness"
+  | "sheen"
+  | "sheenColor"
+  | "sheenRoughness"
+  | "iridescence"
+  | "iridescenceIor"
+  | "iridescenceThickness"
 > => ({
   clearcoat: options.clearcoat ?? ZERO,
   clearcoatRoughness: options.clearcoatRoughness ?? ZERO,
   sheen: options.sheen ?? ZERO,
+  sheenColor: options.sheenColor ?? BLACK,
   sheenRoughness: options.sheenRoughness ?? DEFAULT_SHEEN_ROUGHNESS,
   iridescence: options.iridescence ?? ZERO,
   iridescenceIor: options.iridescenceIor ?? DEFAULT_IRIDESCENCE_IOR,
+  iridescenceThickness: options.iridescenceThickness ?? DEFAULT_IRIDESCENCE_THICKNESS,
 });
 
 const opticalDefaults = (
@@ -233,6 +290,7 @@ export const makeMaterial = (
   ...pbrBaseDefaults(options),
   ...renderFlagDefaults(options),
   ...polygonOffsetDefaults(options),
+  ...specularDefaults(kind, options),
   ...coatAndSheenDefaults(options),
   ...opticalDefaults(options),
 });
@@ -259,7 +317,7 @@ export const matcapMaterial = (options: Partial<MaterialDescriptor> = {}): Mater
   makeMaterial("matcap", options);
 
 export const shadowMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
-  makeMaterial("shadow", { transparent: true, ...options });
+  makeMaterial("shadow", { transparent: true, color: BLACK, ...options });
 
 export const spriteMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>
   makeMaterial("sprite", options);
@@ -300,5 +358,7 @@ export const cloneMaterial = (material: MaterialDescriptor): MaterialDescriptor 
   ...material,
   color: { ...material.color },
   emissive: { ...material.emissive },
+  specularColor: { ...material.specularColor },
+  sheenColor: { ...material.sheenColor },
   hooks: { ...material.hooks },
 });

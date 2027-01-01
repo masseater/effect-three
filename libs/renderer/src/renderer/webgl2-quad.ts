@@ -27,6 +27,7 @@ import {
   bindGlUserTextures,
   bindGlUserUniforms,
   resolveGlRtReadFormat,
+  bindGlDfgLut,
 } from "./webgl2-state.ts";
 
 export { collectEnabledPasses, readGlPixelsOptionalRegion } from "./webgl2-fbo.ts";
@@ -154,6 +155,7 @@ export const bindGlProgramUserResources = (
   ctx: GlPassHelperContext,
   entry: GlMaterialProgramEntry,
 ): void => {
+  bindGlDfgLut(ctx.gl, entry.program, (texture) => ctx.tracker.getTexture(texture));
   bindGlUserUniforms(ctx.gl, entry.program, entry.userUniforms);
   bindGlUserTextures(ctx.gl, entry.program, {
     textures: entry.userTextures,

@@ -3,6 +3,8 @@ import { Number as EffNumber } from "effect";
 
 import type { RgbColor } from "#/types.ts";
 
+import { sampleDfgLut } from "./dfg-lut.ts";
+
 /** @hime5 effect-three.materials.pbr.min-roughness */
 const MIN_ROUGHNESS = 0.045;
 
@@ -15,38 +17,14 @@ const SHEEN_SIN2H_MIN = 0.0078125;
 /** @hime5 effect-three.materials.pbr.dielectric-f0 */
 const DIELECTRIC_F0 = 0.04;
 
+/** @hime5 effect-three.materials.pbr.schlick-square */
+const SCHLICK_SQUARE = -5.55473;
+
+/** @hime5 effect-three.materials.pbr.schlick-linear */
+const SCHLICK_LINEAR = -6.98316;
+
 /** @hime5 effect-three.materials.pbr.eps */
 const PBR_EPS = 1e-6;
-
-/** @hime5 effect-three.materials.pbr.dfg-scale */
-const DFG_SCALE_C0 = -1;
-
-/** @hime5 effect-three.materials.pbr.dfg-scale-y */
-const DFG_SCALE_C1 = -0.0275;
-
-/** @hime5 effect-three.materials.pbr.dfg-scale-z */
-const DFG_SCALE_C2 = -0.572;
-
-/** @hime5 effect-three.materials.pbr.dfg-scale-w */
-const DFG_SCALE_C3 = 0.022;
-
-/** @hime5 effect-three.materials.pbr.dfg-bias-x */
-const DFG_BIAS_C0 = 1;
-
-/** @hime5 effect-three.materials.pbr.dfg-bias-y */
-const DFG_BIAS_C1 = 0.0425;
-
-/** @hime5 effect-three.materials.pbr.dfg-bias-z */
-const DFG_BIAS_C2 = 1.04;
-
-/** @hime5 effect-three.materials.pbr.dfg-bias-w */
-const DFG_BIAS_C3 = -0.04;
-
-/** @hime5 effect-three.materials.pbr.dfg-exp */
-const DFG_EXP = -9.28;
-
-/** @hime5 effect-three.materials.pbr.dfg-min */
-const DFG_MIN_TERM = -1.04;
 
 /** @hime5 effect-three.materials.pbr.irid-default-thickness */
 const DEFAULT_IRID_THICKNESS_NM = 400;
@@ -138,6 +116,13 @@ const XYZ_BY = -0.2040259;
 /** @hime5 effect-three.materials.pbr.xyz-bz */
 const XYZ_BZ = 1.0572252;
 
+/** @hime5 effect-three.materials.pbr.dielectric-rgb */
+const DIELECTRIC_RGB: RgbColor = {
+  red: DIELECTRIC_F0,
+  green: DIELECTRIC_F0,
+  blue: DIELECTRIC_F0,
+};
+
 /** @hime5 effect-three.materials.pbr.white */
 const WHITE_RGB: RgbColor = { red: ONE, green: ONE, blue: ONE };
 
@@ -151,12 +136,17 @@ const smoothstepUnit = (edge0: number, edge1: number, val: number): number => {
   return lin * lin * (THREE - TWO * lin);
 };
 
+const schlickFactor = (cosTheta: number): number => {
+  const cos = clampUnit(cosTheta);
+  return TWO ** ((SCHLICK_SQUARE * cos + SCHLICK_LINEAR) * cos);
+};
+
 export const ggxDistribution = (nDotH: number, roughness: number): number => {
   const alpha = clampRoughness(roughness) ** TWO;
   const a2 = alpha * alpha;
   const clamped = clampUnit(nDotH);
   const denom = clamped * clamped * (a2 - ONE) + ONE;
-  return a2 / (Math.PI * denom * denom + PBR_EPS);
+  return a2 / (Math.PI * denom * denom);
 };
 
 export const anisotropicGgxD = (
@@ -185,7 +175,7 @@ export const smithGgxCorrelated = (nDotV: number, nDotL: number, roughness: numb
 };
 
 export const fresnelSchlick = (cosTheta: number, f0: RgbColor, f90 = ONE): RgbColor => {
-  const factor = (ONE - clampUnit(cosTheta)) ** FIVE;
+  const factor = schlickFactor(cosTheta);
   return {
     red: f0.red + (f90 - f0.red) * factor,
     green: f0.green + (f90 - f0.green) * factor,
@@ -229,7 +219,7 @@ export const clearcoatLobe = (
   const ndf = ggxDistribution(angles.nDotH, roughness);
   const vis = smithGgxCorrelated(angles.nDotV, angles.nDotL, roughness);
   const dotVh = angles.vDotH ?? angles.nDotV;
-  const fVal = DIELECTRIC_F0 + (ONE - DIELECTRIC_F0) * (ONE - clampUnit(dotVh)) ** FIVE;
+  const fVal = DIELECTRIC_F0 + (ONE - DIELECTRIC_F0) * schlickFactor(dotVh);
   return clampUnit(clearcoat) * ndf * vis * fVal;
 };
 
@@ -290,7 +280,7 @@ const iridSecondInterface = (
   if (baseIor < eta2) {
     phi23 = Math.PI;
   }
-  return { r23: r1Val + (ONE - r1Val) * (ONE - cos2) ** FIVE, phi23 };
+  return { r23: r1Val + (ONE - r1Val) * schlickFactor(cos2), phi23 };
 };
 
 const iridRgbReflectance = (
@@ -339,7 +329,7 @@ const iridFirstInterface = (
   cos2: number;
 }> => {
   const r0 = iorToF0Scalar(eta2, ONE);
-  const r12 = r0 + (ONE - r0) * (ONE - clampUnit(cosTheta)) ** FIVE;
+  const r12 = r0 + (ONE - r0) * schlickFactor(cosTheta);
   let phi21 = Math.PI;
   if (eta2 < ONE) {
     phi21 = ZERO;
@@ -409,22 +399,23 @@ export const transmissionAttenuationRgb = (
   return { red: channel(color.red), green: channel(color.green), blue: channel(color.blue) };
 };
 
-export const sampleDfgLut = (
-  nDotV: number,
+const ggxLobe = (
+  angles: Readonly<{ nDotH: number; nDotV: number; nDotL: number }>,
   roughness: number,
-): Readonly<{ scale: number; bias: number }> => {
-  const rVal = clampRoughness(roughness);
-  const nv = clampUnit(nDotV);
-  const r0 = DFG_SCALE_C0 * rVal + DFG_BIAS_C0;
-  const r1 = DFG_SCALE_C1 * rVal + DFG_BIAS_C1;
-  const r2 = DFG_SCALE_C2 * rVal + DFG_BIAS_C2;
-  const r3 = DFG_SCALE_C3 * rVal + DFG_BIAS_C3;
-  const a004 = Math.min(r0 * r0, TWO ** (DFG_EXP * nv)) * r0 + r1;
-  return {
-    scale: Math.max(ZERO, DFG_MIN_TERM * a004 + r2),
-    bias: Math.max(ZERO, -DFG_MIN_TERM * a004 + r3),
-  };
+): number =>
+  ggxDistribution(angles.nDotH, roughness) *
+  smithGgxCorrelated(angles.nDotV, angles.nDotL, roughness);
+
+const scatterBoost = (nDotV: number, roughness: number): number => {
+  const dfg = sampleDfgLut(nDotV, roughness);
+  return ONE / (dfg.scale + dfg.bias) - ONE;
 };
+
+const mixMetalF0 = (baseColor: RgbColor, metal: number): RgbColor => ({
+  red: DIELECTRIC_F0 + (baseColor.red - DIELECTRIC_F0) * metal,
+  green: DIELECTRIC_F0 + (baseColor.green - DIELECTRIC_F0) * metal,
+  blue: DIELECTRIC_F0 + (baseColor.blue - DIELECTRIC_F0) * metal,
+});
 
 export const evaluatePbrBrdf = (
   angles: Readonly<{ nDotH: number; nDotV: number; nDotL: number; vDotH?: number }>,
@@ -432,20 +423,17 @@ export const evaluatePbrBrdf = (
   params: Readonly<{ roughness: number; metalness: number }>,
 ): RgbColor => {
   const metal = clampUnit(params.metalness);
-  const f0: RgbColor = {
-    red: DIELECTRIC_F0 + (baseColor.red - DIELECTRIC_F0) * metal,
-    green: DIELECTRIC_F0 + (baseColor.green - DIELECTRIC_F0) * metal,
-    blue: DIELECTRIC_F0 + (baseColor.blue - DIELECTRIC_F0) * metal,
-  };
-  const spec =
-    ggxDistribution(angles.nDotH, params.roughness) *
-    smithGgxCorrelated(angles.nDotV, angles.nDotL, params.roughness);
-  const fresnel = fresnelSchlick(angles.vDotH ?? angles.nDotV, f0);
+  const f0 = mixMetalF0(baseColor, metal);
+  const boost = scatterBoost(angles.nDotV, params.roughness);
   const nl = clampUnit(angles.nDotL);
-  const diffScale = ((ONE - metal) / Math.PI) * nl;
+  const cosVh = angles.vDotH ?? angles.nDotV;
+  const dielectric = fresnelSchlick(cosVh, DIELECTRIC_RGB).red;
+  const fresnel = fresnelSchlick(cosVh, f0);
+  const spec = ggxLobe(angles, params.roughness) * nl;
+  const diffScale = ((ONE - metal) / Math.PI) * nl * (ONE - dielectric);
   return {
-    red: baseColor.red * diffScale * (ONE - fresnel.red) + fresnel.red * spec * nl,
-    green: baseColor.green * diffScale * (ONE - fresnel.green) + fresnel.green * spec * nl,
-    blue: baseColor.blue * diffScale * (ONE - fresnel.blue) + fresnel.blue * spec * nl,
+    red: baseColor.red * diffScale + fresnel.red * spec * (f0.red * boost + ONE),
+    green: baseColor.green * diffScale + fresnel.green * spec * (f0.green * boost + ONE),
+    blue: baseColor.blue * diffScale + fresnel.blue * spec * (f0.blue * boost + ONE),
   };
 };
