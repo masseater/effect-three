@@ -14,6 +14,7 @@ import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
   serializeShadowNodeKey,
+  shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import type { VertexLayoutSchema } from "./vertex-layout.ts";
@@ -284,7 +285,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${req.material.kind}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.hasShadowMap === true)}:${String(req.fullscreenQuad === true)}:${serializeShadowNodeKey(req.customShadowNode)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
+  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.hasShadowMap === true)}:${String(req.fullscreenQuad === true)}:${serializeShadowNodeKey(req.customShadowNode)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

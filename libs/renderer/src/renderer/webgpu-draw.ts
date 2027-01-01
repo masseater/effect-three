@@ -30,7 +30,12 @@ import type {
   WebGpuTextureViewDescriptor,
 } from "./scene-types.ts";
 import { isDepthTextureFormat } from "./texture-formats.ts";
-import { packDrawUniforms, packMaterialUniforms, resolveUserTextureTarget } from "./webgpu-pack.ts";
+import {
+  dfgLutEntries,
+  packDrawUniforms,
+  packMaterialUniforms,
+  resolveUserTextureTarget,
+} from "./webgpu-pack.ts";
 import type {
   CachedGpuPipeline,
   GpuUserTextureKind,
@@ -321,6 +326,9 @@ export const buildGroup0Entries = (
         resource: { kind: "sampler", sampler: host.tracker.getBuiltinSampler("shadow") },
       },
     );
+  }
+  if (spec.pipe.hasDfgBinding) {
+    entries.push(...dfgLutEntries(host.tracker));
   }
   return entries;
 };

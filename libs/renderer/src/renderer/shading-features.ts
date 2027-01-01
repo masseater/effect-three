@@ -1,0 +1,85 @@
+import { ZERO } from "@effect-three/core/numbers";
+import { Array as EffArray, Option } from "effect";
+
+import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
+
+/** @hime5 effect-three.renderer.shading-features.model */
+export type ShadingModel =
+  | "unlit"
+  | "matcap"
+  | "normal"
+  | "depth"
+  | "shadow"
+  | "lambert"
+  | "phong"
+  | "toon"
+  | "physical";
+
+/** @hime5 effect-three.renderer.shading-features.features */
+export interface ShadingFeatures {
+  readonly model: ShadingModel;
+  readonly layered: boolean;
+  readonly clearcoat: boolean;
+  readonly sheen: boolean;
+  readonly iridescence: boolean;
+  readonly anisotropy: boolean;
+  readonly retroreflection: boolean;
+  readonly diffuseRoughness: boolean;
+}
+
+/** @hime5 effect-three.renderer.shading-features.models */
+const MODEL_BY_KIND: Readonly<Record<MaterialKind, ShadingModel>> = {
+  basic: "unlit",
+  node: "unlit",
+  sprite: "unlit",
+  points: "unlit",
+  "line-basic": "unlit",
+  "line-dashed": "unlit",
+  shader: "unlit",
+  "raw-shader": "unlit",
+  matcap: "matcap",
+  normal: "normal",
+  depth: "depth",
+  shadow: "shadow",
+  lambert: "lambert",
+  phong: "phong",
+  toon: "toon",
+  standard: "physical",
+  physical: "physical",
+};
+
+export const resolveShadingFeatures = (material: MaterialDescriptor): ShadingFeatures => {
+  const layered = material.kind === "physical";
+  return {
+    model: MODEL_BY_KIND[material.kind],
+    layered,
+    clearcoat:
+      layered && (material.clearcoat > ZERO || Option.isSome(material.hooks.clearcoatNode)),
+    sheen: layered && material.sheen > ZERO,
+    iridescence: layered && material.iridescence > ZERO,
+    anisotropy: layered && material.anisotropy > ZERO,
+    retroreflection: layered && material.retroreflectivity > ZERO,
+    diffuseRoughness: layered && material.diffuseRoughness > ZERO,
+  };
+};
+
+export const usesDfgLut = (material: MaterialDescriptor): boolean =>
+  MODEL_BY_KIND[material.kind] === "physical";
+
+export const shadingVariantKey = (material: MaterialDescriptor): string => {
+  const features = resolveShadingFeatures(material);
+  return EffArray.join(
+    [
+      material.kind,
+      material.side,
+      String(material.flatShading),
+      String(features.clearcoat),
+      String(features.sheen),
+      String(features.iridescence),
+      String(features.anisotropy),
+      String(features.retroreflection),
+      String(features.diffuseRoughness),
+    ],
+    ",",
+  );
+};

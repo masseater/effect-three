@@ -13,15 +13,18 @@ import {
   ZERO,
 } from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Identity, mat4Multiply } from "@effect-three/math/math";
+import { dfgLutTexture } from "@effect-three/shading/materials";
 import { Option, Predicate } from "effect";
 
 import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
 import type {
+  WebGpuBindEntry,
   WebGpuBlendFactor,
   WebGpuBlendState,
   WebGpuColorTargetState,
   WebGpuTextureFormat,
+  WebGpuTextureLike,
 } from "./scene-types.ts";
 import type { ExtractedGeometry, PackedLights } from "./scene-utils.ts";
 import {
@@ -30,6 +33,7 @@ import {
   resolveGpuTextureFormat,
 } from "./texture-formats.ts";
 
+export { dfgLutTexture } from "@effect-three/shading/materials";
 export {
   canGpuBlitMipmaps,
   generateGpuBlitMipmaps,
@@ -65,7 +69,7 @@ export const DEFAULT_SHADOW_BIAS = 0.002;
 const PACK = {
   rowAlign: 256,
   drawFloats: 96,
-  matFloats: 104,
+  matFloats: 120,
   lightFloats: 128,
   off20: 20,
   off24: 24,
@@ -81,6 +85,7 @@ const PACK = {
   off80: 80,
   off88: 88,
   off96: 96,
+  off104: 104,
 } as const;
 
 /** @hime5 effect-three.renderer.webgpu-pack.mat-uniform-spec */
@@ -198,6 +203,32 @@ export const packDrawUniforms = (
   return out;
 };
 
+export const packLayerUniforms = (material: MaterialDescriptor): Float32Array => {
+  const { specularColor, sheenColor, sheen } = material;
+  let specularWeight = material.specularIntensity;
+  if (material.kind === "phong") {
+    specularWeight = material.shininess;
+  }
+  return new Float32Array([
+    specularColor.red,
+    specularColor.green,
+    specularColor.blue,
+    specularWeight,
+    sheenColor.red * sheen,
+    sheenColor.green * sheen,
+    sheenColor.blue * sheen,
+    material.sheenRoughness,
+    material.iridescence,
+    material.iridescenceIor,
+    material.iridescenceThickness,
+    material.ior,
+    material.diffuseRoughness,
+    material.retroreflectivity,
+    material.anisotropy * Math.cos(material.anisotropyRotation),
+    material.anisotropy * Math.sin(material.anisotropyRotation),
+  ]);
+};
+
 const packLightEnvUniforms = (
   out: Float32Array,
   lights: PackedLights,
@@ -229,6 +260,7 @@ const packMaterialTail = (out: Float32Array, spec: MaterialUniformPackSpec): voi
   out.set(spec.lightShadowMatrix ?? mat4Identity(), PACK.off56);
   out.set(computeGpuProj(spec.camera), PACK.off72);
   out.set(spec.camera.worldMatrix, PACK.off88);
+  out.set(packLayerUniforms(spec.material), PACK.off104);
 };
 
 export const packMaterialUniforms = (spec: MaterialUniformPackSpec): Float32Array => {
@@ -354,3 +386,22 @@ export const buildGpuColorTargets = (
   }
   return out;
 };
+
+export const dfgLutEntries = (
+  tracker: Readonly<{
+    getTexture: (texture: ReturnType<typeof dfgLutTexture>) => WebGpuTextureLike;
+    getSampler: (texture: ReturnType<typeof dfgLutTexture>) => object;
+  }>,
+): readonly WebGpuBindEntry[] => [
+  {
+    binding: SEVEN,
+    resource: {
+      kind: "texture-view",
+      view: tracker.getTexture(dfgLutTexture()).createView({ dimension: "2d" }),
+    },
+  },
+  {
+    binding: EIGHT,
+    resource: { kind: "sampler", sampler: tracker.getSampler(dfgLutTexture()) },
+  },
+];

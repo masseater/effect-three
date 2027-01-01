@@ -26,6 +26,7 @@ import type { ShadowPassEntry } from "./shadow-pass.ts";
 import { DEFAULT_SHADOW_BIAS } from "./webgpu-pack.ts";
 
 export { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
+export { shadingVariantKey } from "./shading-features.ts";
 
 /** @hime5 effect-three.renderer.shadow-light-hooks.min-clip-w */
 const MIN_CLIP_W = 1e-6;

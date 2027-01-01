@@ -1,0 +1,28 @@
+{
+  "name": "@effect-three/pixel-match",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser tests that render the same scene with three and with effect-three and compare the pixels.",
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "devDependencies": {
+    "@effect-three/core": "workspace:*",
+    "@effect-three/math": "workspace:*",
+    "@effect-three/renderer": "workspace:*",
+    "@effect-three/shading": "workspace:*",
+    "@effect-three/spatial": "workspace:*",
+    "@r_masseater/msch": "catalog:",
+    "@types/three": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "@webgpu/types": "catalog:",
+    "dejavu-fonts-ttf": "catalog:",
+    "effect": "catalog:stack",
+    "playwright": "catalog:",
+    "three": "catalog:",
+    "vite-plus": "catalog:stack",
+    "vitest": "catalog:"
+  }
+}

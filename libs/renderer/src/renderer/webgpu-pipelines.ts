@@ -34,6 +34,7 @@ import {
   computeMaterialHooksKey,
   serializeCustomLightNodesKey,
   serializeShadowNodeKey,
+  shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 import { resolveGpuCompareFunc } from "./texture-formats.ts";
@@ -81,6 +82,7 @@ export interface CachedGpuPipeline {
   readonly userTextures: CompiledMaterialShaders["userTextures"];
   readonly hasDrawBinding: boolean;
   readonly hasShadowBinding: boolean;
+  readonly hasDfgBinding: boolean;
   readonly hasGroup0: boolean;
   readonly hasGroup1: boolean;
 }
@@ -229,7 +231,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
   const { material } = req;
   return EffArray.join(
     [
-      material.kind,
+      shadingVariantKey(material),
       req.toneMapping,
       req.colorFormat,
       material.side,
@@ -340,6 +342,7 @@ const makeCachedPipeEntry = (
     userTextures: compiled.userTextures,
     hasDrawBinding: EffString.includes("@group(0) @binding(0)")(wgsl),
     hasShadowBinding: EffString.includes("@group(0) @binding(5)")(wgsl),
+    hasDfgBinding: EffString.includes("@group(0) @binding(7)")(wgsl),
     hasGroup0: EffString.includes("@group(0)")(wgsl),
     hasGroup1: hasUser && EffString.includes("@group(1)")(wgsl),
   };
