@@ -11,11 +11,11 @@ import type { MaterialInput, RendererHostLike } from "#/types.ts";
 import { compileMaterialShaders } from "./index.ts";
 
 /** @hime5 effect-three.test.gtao-expr.nums */
-const NUM = { zero: 0, one: 1, four: 4, six: 6, eight: 8, twelve: 12 } as const;
+const NUM = { zero: 0, one: 1, four: 4, eight: 8, nine: 9, twelve: 12 } as const;
 
 /** @hime5 effect-three.test.gtao-expr.authority */
 const AUTHORITY =
-  "tslGtao evaluates tslSample normal callbacks at sampled UVs, wires configurable uSamples/uRadius/uThickness/uDistExp/uScale/uJitter uniforms, and emits naga-wasm-valid WGSL via renderFullscreenQuad.";
+  "tslGtao evaluates tslSample normal callbacks at sampled UVs, wires its uniforms, and emits naga-wasm-valid WGSL via renderFullscreenQuad.";
 
 const validateWgsl = (wgsl: string): boolean => {
   try {
@@ -42,6 +42,7 @@ const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => 
     coordinateSystem: "webgpu",
     hasTimestampQueries: false,
   }),
+  getToneMapping: Effect.succeed("none"),
   renderScene: () =>
     Effect.succeed({
       frame: NUM.one,
@@ -79,8 +80,7 @@ const verifyGtaoSampleWgsl = (): boolean => {
   const compiled = compileMaterialShaders({ material: matOpt.value, fullscreenQuad: true });
   return (
     EffString.includes("uGtaoFacing")(compiled.fragmentWgsl) &&
-    EffString.includes("uSamples")(compiled.fragmentWgsl) &&
-    compiled.userUniforms.length === NUM.six &&
+    compiled.userUniforms.length === NUM.nine &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl)
   );
@@ -112,7 +112,7 @@ const isTrue = (val: boolean): boolean => Predicate.isBoolean(val) && val;
 
 oracleProperty({
   id: "effect-three.postprocessing.gtao-sample-callback-and-wgsl",
-  owns: ["src/postprocessing/display-nodes.ts#tslGtao"],
+  owns: ["src/postprocessing/gtao-node.ts#tslGtao"],
   law: {
     statement: AUTHORITY,
     authority: AUTHORITY,

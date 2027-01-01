@@ -24,6 +24,13 @@ export default defineConfig({
     },
   },
   ...mergeConfig(browserTest({ width: 320, height: 240 }), {
+    optimizeDeps: {
+      include: [
+        "three/addons/tsl/display/BloomNode.js",
+        "three/addons/tsl/display/FXAANode.js",
+        "three/addons/tsl/display/GTAONode.js",
+      ],
+    },
     test: {
       browser: {
         provider: playwright({

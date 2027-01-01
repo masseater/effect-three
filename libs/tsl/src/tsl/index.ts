@@ -52,6 +52,7 @@ export {
   tslUv,
   tslViewportDepthTexture,
   tslShadowFactor,
+  tslToneMappingExposure,
   tslViewportLinearDepth,
   tslViewportTexture,
 } from "./builtins.ts";
@@ -342,3 +343,4 @@ export {
   tslViewZToReversedOrthographicDepth,
   tslViewZToReversedPerspectiveDepth,
 } from "./view-depth.ts";
+export { tslGetNormalFromDepth, tslGetViewPosition } from "./view-position.ts";

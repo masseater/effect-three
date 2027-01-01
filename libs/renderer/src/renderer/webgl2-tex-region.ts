@@ -1,5 +1,6 @@
 import { NINE, ONE, SIX, SIXTEEN, TWO, ZERO } from "@effect-three/core/numbers";
 import {
+  Array as EffArray,
   Number as EffNumber,
   Option,
   Predicate,
@@ -362,17 +363,19 @@ export const bindGlUserTextures = (
     isTargetTexture: (texture: WebGLTexture) => boolean;
   }>,
 ): void => {
-  for (let idx = ZERO; idx < spec.textures.length; idx += ONE) {
-    const entry = spec.textures[idx];
-    if (Predicate.isNotUndefined(entry)) {
-      bindSingleUserTex(gl, program, {
-        entry,
-        unit: TWO + idx,
-        texOpt: spec.resolveTexture(entry.getTexture()),
-        whiteTexture: spec.whiteTexture,
-        isTargetTexture: spec.isTargetTexture,
-      });
-    }
+  gl.activeTexture(gl.TEXTURE0 + TWO);
+  const resolved = EffArray.map((entry: GlUserTextureEntry) => ({
+    entry,
+    texOpt: spec.resolveTexture(entry.getTexture()),
+  }))(spec.textures);
+  for (const [idx, { entry, texOpt }] of resolved.entries()) {
+    bindSingleUserTex(gl, program, {
+      entry,
+      unit: TWO + idx,
+      texOpt,
+      whiteTexture: spec.whiteTexture,
+      isTargetTexture: spec.isTargetTexture,
+    });
   }
 };
 

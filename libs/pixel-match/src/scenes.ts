@@ -41,7 +41,7 @@ export interface SurfaceCase {
   readonly port: (id: string) => PortMaterial;
   readonly lights: readonly LightPair[];
   readonly before?: Readonly<{
-    upstream: (renderer: WebGPURenderer) => void;
+    upstream?: (renderer: WebGPURenderer) => void;
     port: Effect.Effect<void, never, GpuRenderer>;
   }>;
 }
@@ -190,9 +190,13 @@ const runBefore = (
   if (Predicate.isUndefined(before)) {
     return Effect.void;
   }
+  const { upstream } = before;
+  if (Predicate.isUndefined(upstream)) {
+    return before.port;
+  }
   return Effect.andThen(
     Effect.sync(() => {
-      before.upstream(renderer);
+      upstream(renderer);
     }),
     before.port,
   );

@@ -268,6 +268,7 @@ const rewriteOneWgslDepthLine = (
       `textureSampleLevel(${tex.name}, ${tex.name}_sampler, `,
       `_sampleDepthLod_${tex.name}(`,
     )(cur);
+    cur = EffString.replaceAll(`textureLoad(${tex.name}, `, `_loadDepth_${tex.name}(`)(cur);
   }
   if (hasViewportColor) {
     cur = EffString.replaceAll(

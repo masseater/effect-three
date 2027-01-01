@@ -343,9 +343,14 @@ const wgslTextureDeclType = (tex: UserTextureBinding): string => {
 
 const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
   if (tex.isDepthSampled === true) {
+    const load = `fn _loadDepth_${tex.name}(texel: vec2<i32>, lod: i32) -> vec4<f32> { return vec4<f32>(textureLoad(${tex.name}, texel, lod), 0.0, 0.0, 1.0); }`;
+    if (tex.needsSampler === false) {
+      return [load];
+    }
     return [
       `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0), 0.0, 0.0, 1.0); }`,
       `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod)), 0.0, 0.0, 1.0); }`,
+      load,
     ];
   }
   if (tex.name !== "tsl_viewport_texture") {

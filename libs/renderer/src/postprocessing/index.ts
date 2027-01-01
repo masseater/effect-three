@@ -1,14 +1,9 @@
-export { createCustomNode, tslBloom, tslFxaa, tslGtao, tslRenderOutput } from "./display-nodes.ts";
-export {
-  compileBloomDisplayGlsl,
-  compileBloomDisplayWgsl,
-  compileFxaaDisplayGlsl,
-  compileFxaaDisplayWgsl,
-  compileGtaoGlsl,
-  compileGtaoWgsl,
-  compileRenderOutputGlsl,
-  compileRenderOutputWgsl,
-} from "./display-shaders.ts";
+export { tslBloom } from "./bloom-node.ts";
+export { createCustomNode } from "./custom-node.ts";
+export { tslFxaa } from "./fxaa-node.ts";
+export { tslGtao } from "./gtao-node.ts";
+export { tslRenderOutput } from "./render-output.ts";
+export { tslConvertToTexture, tslRtt } from "./render-to-texture.ts";
 export {
   bloomPass,
   colorGradingPass,

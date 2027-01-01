@@ -27,6 +27,7 @@ const DEFAULT_QUAD_CAM = { near: 0.1, far: 1000, minDenom: 0.0001 } as const;
 
 /** @hime5 effect-three.renderer.headless-tsl.quad-res */
 export interface QuadEvalResources {
+  readonly exposure: number;
   readonly uniforms: Readonly<Record<string, readonly number[]>>;
   readonly textures: ReadonlyMap<string, HeadlessSampleableTex>;
   readonly texCache: WeakMap<object, boolean>;
@@ -159,6 +160,7 @@ export const buildQuadPixelBuiltins = (
     cameraViewMatrix: overrides.cameraViewMatrix ?? mat4Identity(),
     cameraProjectionMatrix: overrides.cameraProjectionMatrix ?? mat4Identity(),
     cameraWorldMatrix: overrides.cameraWorldMatrix ?? mat4Identity(),
+    toneMappingExposure: [res.exposure],
     lightPosition: [ZERO, ZERO, ZERO],
     lightShadowMatrix: mat4Identity(),
     shadowFactor: [ONE],
@@ -170,7 +172,10 @@ export const buildQuadPixelBuiltins = (
 
 export const collectQuadUniformsAndTex = (
   compiled: ReturnType<typeof compileMaterialShaders>,
-  resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>,
+  spec: Readonly<{
+    exposure: number;
+    resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
+  }>,
 ): QuadEvalResources => {
   const uniforms: Record<string, readonly number[]> = {};
   for (const entry of compiled.userUniforms) {
@@ -178,12 +183,17 @@ export const collectQuadUniformsAndTex = (
   }
   const textures = new Map<string, HeadlessSampleableTex>();
   for (const entry of compiled.userTextures) {
-    const resolved = resolveTexture(entry.getTexture());
+    const resolved = spec.resolveTexture(entry.getTexture());
     if (Option.isSome(resolved)) {
       textures.set(entry.name, resolved.value);
     }
   }
-  return { uniforms, textures, texCache: new WeakMap<object, boolean>() };
+  return {
+    uniforms,
+    textures,
+    exposure: spec.exposure,
+    texCache: new WeakMap<object, boolean>(),
+  };
 };
 
 export const prepareQuadResources = (
@@ -191,6 +201,7 @@ export const prepareQuadResources = (
   material: MaterialDescriptor,
   spec: Readonly<{
     frameId: number;
+    exposure: number;
     resolveTexture: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
   }>,
 ): QuadEvalResources => {
@@ -201,5 +212,5 @@ export const prepareQuadResources = (
   if (Option.isSome(material.hooks.onBeforeDraw)) {
     material.hooks.onBeforeDraw.value({ object: materialInput, frameId: spec.frameId });
   }
-  return collectQuadUniformsAndTex(compiled, spec.resolveTexture);
+  return collectQuadUniformsAndTex(compiled, spec);
 };

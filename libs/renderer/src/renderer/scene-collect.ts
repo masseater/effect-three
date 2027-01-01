@@ -3,6 +3,7 @@ import { mat4Identity } from "@effect-three/math/math";
 import { layerTest } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, Order, Predicate, Record as EffRecord } from "effect";
 
+import { isMutableCamera } from "#/camera/index.ts";
 import type {
   BufferGeometry,
   CameraInput,
@@ -12,12 +13,7 @@ import type {
   MutableObject3D,
 } from "#/types.ts";
 
-import {
-  float32ToMat4,
-  isMutableCamera,
-  isNodeProbe,
-  resolveTopology,
-} from "./scene-collect-helpers.ts";
+import { float32ToMat4, isNodeProbe, resolveTopology } from "./scene-collect-helpers.ts";
 import type {
   DrawRangeSlice,
   MutableNodeProbe,

@@ -308,7 +308,10 @@ export const createHeadlessDrawTslSession = (
       const compiled = compileMaterialShaders({ material: item.material });
       ensureSnapshot(compiled.userTextures);
       runHeadlessDrawHooks(compiled, item, spec.state.getFrameId());
-      const res = collectQuadUniformsAndTex(compiled, (raw) => spec.pool.resolveSampleable(raw));
+      const res = collectQuadUniformsAndTex(compiled, {
+        exposure: spec.state.getToneMappingExposure(),
+        resolveTexture: (raw) => spec.pool.resolveSampleable(raw),
+      });
       return Option.some(
         makeHeadlessPixelEvaluator(hookOpt.value, res, {
           material: item.material,

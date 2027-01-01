@@ -20,6 +20,7 @@ import {
 import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
+import { isMutableCamera, readCameraState } from "#/camera/index.ts";
 import type { createPipeline } from "#/postprocessing/index.ts";
 import type {
   BlendEquationMode,
@@ -282,15 +283,12 @@ export interface MutableNodeProbe {
 
 export const isNodeProbe = (val: unknown): val is MutableNodeProbe => Predicate.isObject(val);
 
-export const isMutableCamera = (cam: CameraInput): cam is Exclude<CameraInput, CameraState> =>
-  "toCameraState" in cam && Predicate.isFunction(cam.toCameraState);
-
 export const normalizeCameraInput = (
   cam: CameraInput,
   explicitLayers?: number,
 ): Readonly<{ state: CameraState; layersMask: number }> => {
   if (isMutableCamera(cam)) {
-    return { state: cam.toCameraState(), layersMask: explicitLayers ?? cam.layers.mask };
+    return { state: readCameraState(cam), layersMask: explicitLayers ?? cam.layers.mask };
   }
   return { state: cam, layersMask: explicitLayers ?? ONE };
 };

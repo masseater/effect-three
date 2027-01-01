@@ -2,7 +2,6 @@ import {
   EIGHT,
   FIVE,
   FOUR,
-  HALF,
   ONE,
   SEVEN,
   SIX,
@@ -16,6 +15,7 @@ import { mat3NormalMatrix, mat4Identity, mat4Multiply } from "@effect-three/math
 import { dfgLutTexture } from "@effect-three/shading/materials";
 import { Option, Predicate } from "effect";
 
+import { computeGpuProj } from "#/camera/index.ts";
 import type { CameraState, Mat4, MaterialDescriptor, MrtAttachmentSpec } from "#/types.ts";
 
 import type {
@@ -102,26 +102,6 @@ export interface MaterialUniformPackSpec {
   readonly lightShadowMatrix?: Mat4;
 }
 
-/** @hime5 effect-three.renderer.webgpu-pack.clip-gl-to-gpu */
-const CLIP_GL_TO_GPU: Mat4 = [
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  HALF,
-  ZERO,
-  ZERO,
-  ZERO,
-  HALF,
-  ONE,
-];
-
 /** @hime5 effect-three.renderer.webgpu-pack.blend-presets */
 const PRESET_GPU_BLENDS: Readonly<Record<string, WebGpuBlendState>> = {
   additive: {
@@ -143,13 +123,6 @@ export const alignBytesPerRow = (width: number, bytesPerPixel: number = FOUR): n
 
 export const alignBufferSize = (bytes: number): number =>
   Math.max(FOUR, Math.ceil(bytes / FOUR) * FOUR);
-
-export const computeGpuProj = (camera: CameraState): Mat4 => {
-  if (camera.depthMode === "webgl-neg-one-to-one") {
-    return mat4Multiply(CLIP_GL_TO_GPU, camera.projectionMatrix);
-  }
-  return camera.projectionMatrix;
-};
 
 export const computeGpuViewProj = (camera: CameraState): Mat4 =>
   mat4Multiply(computeGpuProj(camera), camera.viewMatrix);

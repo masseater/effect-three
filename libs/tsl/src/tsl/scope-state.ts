@@ -129,10 +129,8 @@ export const recordStatements = (stmts: readonly TslStatement[]): void => {
     return;
   }
   for (const stmt of stmts) {
-    if (!root.seenStmts.has(stmt)) {
-      root.seenStmts.add(stmt);
-      frame.statements.push(stmt);
-    }
+    root.seenStmts.add(stmt);
+    frame.statements.push(stmt);
   }
 };
 

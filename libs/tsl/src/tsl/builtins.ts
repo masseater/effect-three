@@ -169,6 +169,9 @@ export const tslViewportDepthTexture = (uv?: TslInput): TslExpr<"float"> => {
 export const tslViewportLinearDepth = (): TslExpr<"float"> =>
   stageBuiltin("float", "viewportLinearDepth");
 
+export const tslToneMappingExposure = (): TslExpr<"float"> =>
+  stageBuiltin("float", "toneMappingExposure");
+
 export const tslShadowFactor = (): TslExpr<"float"> => stageBuiltin("float", "shadowFactor");
 
 export const tslLightPosition = (light?: unknown): TslExpr<"vec3"> => {

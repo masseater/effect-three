@@ -2,7 +2,8 @@ import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import { depthTexture, renderTarget, texture2D } from "@effect-three/shading/textures";
 import type { tslTexture, tslVec4 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Effect, Option, Predicate, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
+import type { Effect } from "effect";
 
 import type {
   MrtAttachmentBlendMode,
@@ -229,25 +230,6 @@ export const registerOwnedTex = (texNode: TslTexHandle, owner: object): void => 
   registerAstOwner(texNode.ast, owner);
   registerTexNameOwner(texNode.textureName, owner);
 };
-
-export const runOffscreenQuadStep = (
-  renderer: RendererHostLike,
-  spec: Readonly<{
-    rt: RenderTargetHandle;
-    texNode: TslTexHandle;
-    scale: number;
-    prepare: (dims: Readonly<{ width: number; height: number }>) => NodeMaterialHandle;
-  }>,
-): Effect.Effect<void> =>
-  Effect.gen(function* execQuad() {
-    const dims = yield* renderer.getDrawingBufferSize;
-    const targetW = Math.max(ONE, Math.round(dims.width * spec.scale));
-    const targetH = Math.max(ONE, Math.round(dims.height * spec.scale));
-    spec.rt.setSize(targetW, targetH);
-    spec.texNode.value = spec.rt.texture;
-    const mat = spec.prepare({ width: targetW, height: targetH });
-    yield* renderer.renderFullscreenQuad(spec.rt, mat);
-  });
 
 /** @hime5 effect-three.post.pass-target.frame-context */
 export interface NodeFrameContext {
