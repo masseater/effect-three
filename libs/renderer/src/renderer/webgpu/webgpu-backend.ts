@@ -3,6 +3,7 @@ import { Array as EffArray, Effect, Option, Predicate } from "effect";
 import type { Fiber, Scope } from "effect";
 
 import {
+  activeSamples,
   createRendererRuntimeState,
   makeTrackedTextureOps,
   packSceneLights,
@@ -301,6 +302,10 @@ const executeGpuFrame = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const draws = collectSceneDrawItems(input, {
     linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+    samples: activeSamples(ctx.state),
+    cutsInHardware: Option.exists(ctx.nativeDevice, ({ features }) =>
+      features.has("clip-distances"),
+    ),
     order: ctx.state.ordering.current(),
   });
   const lights = packSceneLights(input.lights);
@@ -448,6 +453,7 @@ const makeRuntimeStateForGpu = (config: RendererConfig): RendererRuntimeState =>
     toneMapping: config.toneMapping,
     toneMappingExposure: config.toneMappingExposure,
     stencil: config.stencil,
+    sampling: config,
   };
   if (Predicate.isNotUndefined(config.canvas)) {
     return createRendererRuntimeState({ ...base, canvas: config.canvas });

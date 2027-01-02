@@ -5,6 +5,10 @@ import type { TslHookInput } from "#/types.ts";
 /** @hime5 effect-three.materials.layer-hooks.hooks */
 export interface LayerNodeHooks {
   readonly clipNode: Option.Option<TslHookInput>;
+  readonly clipAlphaNode: Option.Option<TslHookInput>;
+  readonly clipDistanceNode: Option.Option<TslHookInput>;
+  readonly clipDistanceTailNode: Option.Option<TslHookInput>;
+  readonly coverageNode: Option.Option<TslHookInput>;
   readonly vertexColorNode: Option.Option<TslHookInput>;
   readonly tangentNode: Option.Option<TslHookInput>;
   readonly depthNode: Option.Option<TslHookInput>;
@@ -61,6 +65,10 @@ export const pickLayerSlots = (
   hooks: Partial<LayerNodeHooks>,
 ): MutableLayerSlots => ({
   clipNode: pickSlot(options.clipNode, hooks.clipNode),
+  clipAlphaNode: pickSlot(options.clipAlphaNode, hooks.clipAlphaNode),
+  clipDistanceNode: pickSlot(options.clipDistanceNode, hooks.clipDistanceNode),
+  clipDistanceTailNode: pickSlot(options.clipDistanceTailNode, hooks.clipDistanceTailNode),
+  coverageNode: pickSlot(options.coverageNode, hooks.coverageNode),
   vertexColorNode: pickSlot(options.vertexColorNode, hooks.vertexColorNode),
   tangentNode: pickSlot(options.tangentNode, hooks.tangentNode),
   depthNode: pickSlot(options.depthNode, hooks.depthNode),
@@ -100,6 +108,10 @@ export const pickLayerSlots = (
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
   clipNode: Option.fromUndefinedOr(slots.clipNode),
+  clipAlphaNode: Option.fromUndefinedOr(slots.clipAlphaNode),
+  clipDistanceNode: Option.fromUndefinedOr(slots.clipDistanceNode),
+  clipDistanceTailNode: Option.fromUndefinedOr(slots.clipDistanceTailNode),
+  coverageNode: Option.fromUndefinedOr(slots.coverageNode),
   vertexColorNode: Option.fromUndefinedOr(slots.vertexColorNode),
   tangentNode: Option.fromUndefinedOr(slots.tangentNode),
   depthNode: Option.fromUndefinedOr(slots.depthNode),

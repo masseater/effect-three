@@ -41,6 +41,7 @@ export interface GlDrawBuffersIndexedExt {
 export interface GlExtensions {
   readonly colorBufferFloat: boolean;
   readonly textureFloatLinear: boolean;
+  readonly clipDistance: boolean;
   readonly timerQuery: Option.Option<GlTimerQueryExt>;
   readonly parallelCompile: Option.Option<GlParallelCompileExt>;
   readonly drawBuffersIndexed: Option.Option<GlDrawBuffersIndexedExt>;
@@ -115,6 +116,7 @@ const readDrawBuffersIndexedExt = (
 const enableGlExtensions = (gl: WebGL2RenderingContext): GlExtensions => ({
   colorBufferFloat: Predicate.isNotNullish(safeGetExtension(gl, "EXT_color_buffer_float")),
   textureFloatLinear: Predicate.isNotNullish(safeGetExtension(gl, "OES_texture_float_linear")),
+  clipDistance: Predicate.isNotNullish(safeGetExtension(gl, "WEBGL_clip_cull_distance")),
   timerQuery: readTimerQueryExt(gl),
   parallelCompile: readParallelCompileExt(gl),
   drawBuffersIndexed: readDrawBuffersIndexedExt(gl),
@@ -172,7 +174,7 @@ export const acquireGlContext = (
     const { width, height } = configureCanvasSize(canvas, config);
     const ctx = getWebGl2Raw(canvas, {
       preserveDrawingBuffer: config.preserveDrawingBuffer,
-      antialias: config.antialias ?? false,
+      antialias: false,
     });
     if (!isWebGl2Context(ctx)) {
       return Effect.fail(

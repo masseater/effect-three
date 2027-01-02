@@ -11,7 +11,7 @@ import type {
 } from "#/renderer/scene-input/index.ts";
 import type { CameraInput, CameraState, ViewportRect } from "#/types.ts";
 
-import { drawsToScreen } from "./screen-frame.ts";
+import { isScreen } from "./screen-frame.ts";
 
 export { sortDrawItems, splitSides } from "./draw-order.ts";
 export type { DrawOrder } from "#/renderer/contract.ts";
@@ -69,7 +69,7 @@ const isCullable = Predicate.compose(
 );
 
 const logicalScale = (state: RendererRuntimeState): number => {
-  if (drawsToScreen(state)) {
+  if (isScreen(state.getActiveRenderTarget())) {
     return state.getPixelRatio();
   }
   return WHOLE;

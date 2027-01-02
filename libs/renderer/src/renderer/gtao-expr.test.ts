@@ -28,6 +28,7 @@ const validateWgsl = (wgsl: string): boolean => {
 
 const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => ({
   backend: "headless",
+  getSamples: Effect.succeed(PROBE.zero),
   getDrawingBufferSize: Effect.succeed({ width: PROBE.eight, height: PROBE.eight }),
   getRenderTarget: Effect.succeedNone,
   setRenderTarget: () => Effect.void,

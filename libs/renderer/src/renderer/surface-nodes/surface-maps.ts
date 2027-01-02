@@ -11,8 +11,8 @@ import {
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import { environmentSource } from "#/renderer/frame-state/index.ts";
-import { isTransmissive } from "#/renderer/material-blend.ts";
 import { isTslHookValue } from "#/renderer/material-hooks/index.ts";
+import { isTransmissive } from "#/renderer/material-transparency.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
 import { placedVaryings } from "./placed-varyings.ts";
@@ -127,6 +127,8 @@ export const layerHookSlots = (
   const { hooks } = material;
   return [
     hooks.clipNode,
+    hooks.clipAlphaNode,
+    hooks.coverageNode,
     hooks.specularNode,
     hooks.shininessNode,
     hooks.alphaTestNode,

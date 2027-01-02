@@ -7,6 +7,7 @@ import type { ViewportTextureKind } from "#/renderer/viewport-textures.ts";
 import type { TextureFormat } from "#/types.ts";
 
 import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./textures/index.ts";
+import type { DrawnSurface } from "./textures/index.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
 import { linkGlProgram } from "./webgl2-programs.ts";
 
@@ -25,6 +26,7 @@ export interface GlViewportCopySlot {
 /** @hime5 effect-three.renderer.webgl2-viewport-copy.target */
 export interface GlViewportBlitTarget {
   readonly framebuffer: WebGLFramebuffer | null;
+  readonly drawn: DrawnSurface;
   readonly drawBuffers: readonly number[];
   readonly width: number;
   readonly height: number;
@@ -269,7 +271,7 @@ const runWithoutGlScissor = (
 };
 
 const rebindTarget = (gl: WebGL2RenderingContext, target: GlViewportBlitTarget): void => {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.drawn.framebuffer);
   if (
     Predicate.isNotNull(target.framebuffer) &&
     target.drawBuffers.length > NO_ITEMS &&
@@ -289,6 +291,7 @@ const blitGlViewportSnapshot = (
   }
   const { target } = spec;
   runWithoutGlScissor(gl, () => {
+    target.drawn.resolve();
     for (const kind of spec.kinds) {
       host.setViewportTexture(kind, blitSingleChannel(gl, host, { kind, target }));
     }

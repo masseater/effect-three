@@ -1,4 +1,4 @@
-import { NO_ITEMS } from "@effect-three/numbers";
+import { NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Predicate, String as EffString } from "effect";
 
 import type { DrawPrimitiveTopology, TslHookInput } from "#/renderer/contract.ts";
@@ -59,6 +59,7 @@ export interface GpuPipelineRequest {
   readonly fullscreenQuad?: boolean;
   readonly hasDepth?: boolean;
   readonly depthFormat?: WebGpuTextureFormat;
+  readonly samples?: number;
 }
 
 /** @hime5 effect-three.renderer.webgpu-pipe.shadow-req */
@@ -108,6 +109,7 @@ interface GpuPipelineDescInput {
   readonly fullscreenQuad?: boolean;
   readonly hasDepth?: boolean;
   readonly depthFormat?: WebGpuTextureFormat;
+  readonly samples?: number;
 }
 
 const gpuCullMode = (
@@ -209,6 +211,14 @@ const attachOptionalDepthFields = (
   return out;
 };
 
+const coverageOf = ({
+  material,
+  samples = WHOLE,
+}: GpuPipelineDescInput): Pick<WebGpuRenderPipelineSpec, "alphaToCoverage" | "samples"> => ({
+  samples,
+  alphaToCoverage: material.alphaToCoverage && samples > WHOLE,
+});
+
 const buildGpuPipelineDescriptor = (spec: GpuPipelineDescInput): WebGpuRenderPipelineSpec =>
   attachOptionalDepthFields(
     {
@@ -219,6 +229,7 @@ const buildGpuPipelineDescriptor = (spec: GpuPipelineDescInput): WebGpuRenderPip
       topology: spec.topology,
       isMirrored: spec.isMirrored === true,
       hasDepth: spec.hasDepth ?? true,
+      ...coverageOf(spec),
     },
     spec,
   );
@@ -286,6 +297,8 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       String(req.fullscreenQuad === true),
       String(req.hasDepth !== false),
       req.depthFormat ?? "",
+      String(req.samples ?? WHOLE),
+      String(material.alphaToCoverage),
     ],
     ":",
   );
@@ -349,6 +362,7 @@ const toPipelineDescInput = (
     isMirrored: req.isMirrored === true,
     fullscreenQuad: req.fullscreenQuad === true,
     hasDepth: req.hasDepth !== false,
+    samples: req.samples ?? WHOLE,
   };
   if (Predicate.isNotUndefined(req.attachments)) {
     base = { ...base, attachments: req.attachments };

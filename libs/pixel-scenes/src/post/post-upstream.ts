@@ -99,4 +99,5 @@ export const UPSTREAM_POST = {
   smooth: (): UpstreamImage => asImage(Object.assign(fxaa(BLANK), { textureNode: makeImage() })),
   output: makeOutput,
   shade: makeShade,
+  picture: (): UpstreamImage => asImage(pass(makeScene(), makeCamera())),
 } as const;

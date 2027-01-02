@@ -256,6 +256,7 @@ const attachActiveRtFields = (
     ...base,
     attachments: activeRt.value.attachments,
     hasDepth: Option.isSome(rtGpu.depthTexture),
+    samples: rtGpu.samples,
   };
   if (Option.isSome(rtGpu.depthFormat)) {
     return { ...withRt, depthFormat: rtGpu.depthFormat.value };

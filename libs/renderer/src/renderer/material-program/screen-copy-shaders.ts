@@ -4,7 +4,10 @@ import {
   compileGlsl300,
   compileWgsl,
   shaderProgram,
+  textureLoadNode,
   textureSampleNode,
+  tslIVec2,
+  tslScreenCoordinate,
   tslVec2,
   tslVec4,
   tslVertexIndex,
@@ -33,12 +36,27 @@ const copyVertex = (uv: (corner: SurfaceNode) => SurfaceNode): ShaderProgram => 
 };
 
 /** @hime5 effect-three.renderer.screen-copy-shaders.copied */
-const COPIED = { color: "texture", depth: "texture-depth" } as const;
+const COPIED = {
+  color: "texture",
+  depth: "texture-depth",
+  "depth-samples": "texture-depth-samples",
+} as const;
 
-type CopiedPart = keyof typeof COPIED;
+export type CopiedPart = keyof typeof COPIED;
 
-const copyFragment = (part: CopiedPart = "color"): ShaderProgram =>
-  shaderProgram("fragment", textureSampleNode(COPY_SOURCE, varyingNode("vec2", "vUv")), {
+const settledDepth = (): ShaderProgram => {
+  const texel = tslIVec2(tslScreenCoordinate());
+  return shaderProgram("fragment", textureLoadNode(COPY_SOURCE, texel), {
+    bindings: [{ name: COPY_SOURCE, kind: COPIED["depth-samples"], type: "vec4", bindingIndex: 0 }],
+    writes: "depth",
+  });
+};
+
+const copyFragment = (part: CopiedPart = "color"): ShaderProgram => {
+  if (part === "depth-samples") {
+    return settledDepth();
+  }
+  return shaderProgram("fragment", textureSampleNode(COPY_SOURCE, varyingNode("vec2", "vUv")), {
     bindings: [
       { name: COPY_SOURCE, kind: COPIED[part], type: "vec4", bindingIndex: 0 },
       { name: `${COPY_SOURCE}_sampler`, kind: "sampler", type: "void", bindingIndex: 1 },
@@ -46,6 +64,7 @@ const copyFragment = (part: CopiedPart = "color"): ShaderProgram =>
     varyings: COPY_VARYINGS,
     writes: part,
   });
+};
 
 /** @hime5 effect-three.renderer.screen-copy-shaders.stages */
 interface CopyShaders {

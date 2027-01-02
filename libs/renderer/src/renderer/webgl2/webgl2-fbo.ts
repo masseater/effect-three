@@ -5,19 +5,13 @@ import {
   NO_ITEMS,
   STEP,
   TRIANGLE_CORNERS,
-  VEC4_SIZE,
   X_OFFSET,
 } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import { countEnabledPasses } from "#/postprocessing/index.ts";
-import {
-  packRgbaBytesToFormatBytes,
-  packRgbaFloatToFormatBytes,
-} from "#/renderer/frame-state/index.ts";
-import { clampPixelRegion } from "#/renderer/scene-collect/index.ts";
-import type { PixelReadRegion, SceneRenderInput } from "#/renderer/scene-input/index.ts";
-import { isFloatTextureFormat, resolveGlDepthFunc } from "#/renderer/targets/index.ts";
+import type { SceneRenderInput } from "#/renderer/scene-input/index.ts";
+import { resolveGlDepthFunc } from "#/renderer/targets/index.ts";
 import type {
   MrtAttachmentSpec,
   PostPassDescriptor,
@@ -32,7 +26,7 @@ import {
   resolveGlDepthAttachment,
   resolveGlTextureFormat,
 } from "./textures/index.ts";
-import type { OpenedLayers } from "./textures/index.ts";
+import type { DrawnSurface, OpenedLayers } from "./textures/index.ts";
 
 /** @hime5 effect-three.renderer.webgl2-fbo.gl-null */
 const GL_FBO_NULL = Option.getOrNull(Option.none());
@@ -52,8 +46,8 @@ export interface GlPostTargets {
   readonly ping: GlOffscreenTarget;
 }
 
-/** @hime5 effect-three.renderer.webgl2-fbo.custom-rt */
-export interface GlCustomRenderTarget {
+/** @hime5 effect-three.renderer.webgl2-fbo.stored-rt */
+export interface GlStoredRenderTarget {
   readonly version: number;
   readonly width: number;
   readonly height: number;
@@ -64,6 +58,11 @@ export interface GlCustomRenderTarget {
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly texIdEntries: readonly (readonly [string, WebGLTexture])[];
   readonly layers: OpenedLayers;
+}
+
+/** @hime5 effect-three.renderer.webgl2-fbo.custom-rt */
+export interface GlCustomRenderTarget extends GlStoredRenderTarget {
+  readonly drawn: DrawnSurface;
 }
 
 /** @hime5 effect-three.renderer.webgl2-fbo.post-host */
@@ -350,7 +349,7 @@ const bindRtDrawBuffers = (gl: WebGL2RenderingContext, drawBuffers: readonly num
 export const buildCustomGlRt = (
   gl: WebGL2RenderingContext,
   rt: RenderTargetHandle,
-): Option.Option<GlCustomRenderTarget> => {
+): Option.Option<GlStoredRenderTarget> => {
   const framebuffer = gl.createFramebuffer();
   if (Predicate.isNull(framebuffer)) {
     return Option.none();
@@ -370,11 +369,11 @@ export const buildCustomGlRt = (
     drawBuffers,
     attachments: [...rt.attachments],
     texIdEntries: collectRtTexEntries(rt, colorTextures, depthTexture),
-    layers: layersOf(gl, { colorTextures, depthTexture, drawBuffers }),
+    layers: layersOf(gl, { framebuffer, colorTextures, depthTexture, drawBuffers }),
   });
 };
 
-export const deleteCustomGlRt = (gl: WebGL2RenderingContext, rt: GlCustomRenderTarget): void => {
+export const deleteCustomGlRt = (gl: WebGL2RenderingContext, rt: GlStoredRenderTarget): void => {
   gl.deleteFramebuffer(rt.framebuffer);
   rt.layers.close();
   for (const tex of rt.colorTextures) {
@@ -387,54 +386,12 @@ export const deleteCustomGlRt = (gl: WebGL2RenderingContext, rt: GlCustomRenderT
 
 export const placeGlRt = (
   target: RenderTargetHandle,
-  stored: GlCustomRenderTarget,
+  stored: GlStoredRenderTarget,
 ): Option.Option<GlCustomRenderTarget> => {
-  const { slice, width, height } = target;
-  if (Predicate.isUndefined(slice)) {
-    return Option.some(stored);
-  }
+  const { width, height } = target;
   return stored.layers
     .open(target)
-    .pipe(Option.map((framebuffer) => ({ ...stored, framebuffer, width, height })));
-};
-
-const readGlPixelsFromFbo = (
-  gl: WebGL2RenderingContext,
-  spec: Readonly<{
-    fbo: WebGLFramebuffer | null;
-    width: number;
-    height: number;
-    format: TextureFormat;
-    region?: PixelReadRegion;
-  }>,
-): Uint8Array => {
-  const { x: left, y: top, width, height } = clampPixelRegion(spec.width, spec.height, spec.region);
-  const pixelCount = width * height;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, spec.fbo);
-  if (isFloatTextureFormat(spec.format)) {
-    const f32 = new Float32Array(pixelCount * VEC4_SIZE);
-    gl.readPixels(left, top, width, height, gl.RGBA, gl.FLOAT, f32);
-    return packRgbaFloatToFormatBytes(f32, pixelCount, spec.format);
-  }
-  const rgba = new Uint8Array(pixelCount * VEC4_SIZE);
-  gl.readPixels(left, top, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-  return packRgbaBytesToFormatBytes(rgba, pixelCount, spec.format);
-};
-
-export const readGlPixelsOptionalRegion = (
-  gl: WebGL2RenderingContext,
-  base: Readonly<{
-    fbo: WebGLFramebuffer | null;
-    width: number;
-    height: number;
-    format: TextureFormat;
-  }>,
-  region?: PixelReadRegion,
-): Uint8Array => {
-  if (Predicate.isNotUndefined(region)) {
-    return readGlPixelsFromFbo(gl, { ...base, region });
-  }
-  return readGlPixelsFromFbo(gl, base);
+    .pipe(Option.map((surface) => ({ ...stored, ...surface, width, height })));
 };
 
 const setupPostPassQuadState = (

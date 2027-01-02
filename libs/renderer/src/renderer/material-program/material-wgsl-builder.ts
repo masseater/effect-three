@@ -8,6 +8,7 @@ import {
   wgslDrawHeader,
 } from "#/renderer/material-hooks/index.ts";
 
+import { wgslClipDistances } from "./clip-distances.ts";
 import {
   finishWgslBody,
   wgslUserBindingHeader,
@@ -36,9 +37,13 @@ const WGSL_VERTEX_BUILTINS: readonly string[] = [
   "  @builtin(instance_index) instanceIndex: u32,",
 ];
 
-const wgslVertexOutput = (resources: VertCompileContext["resources"]): readonly string[] => [
+const wgslVertexOutput = (
+  resources: VertCompileContext["resources"],
+  outputs: readonly string[] = [],
+): readonly string[] => [
   "struct VertexOutput {",
   "  @builtin(position) position: vec4<f32>,",
+  ...outputs,
   ...wgslVaryingStructFields(resources.varyings),
   "}",
 ];
@@ -73,8 +78,9 @@ const buildWgslFullscreenVertex = (ctx: VertCompileContext): string =>
 
 const wgslVertexHeader = (
   resources: VertCompileContext["resources"],
-  hasInstanceMatrix: boolean,
+  { hasInstanceMatrix, material }: PlacedVertexPlan["ctx"],
 ): readonly string[] => [
+  ...wgslClipDistances(material).directives,
   ...WGSL_DRAW_UNIFORM_HEADER,
   ...wgslUserBindingHeader(resources, "vertex"),
   "struct VertexInput {",
@@ -84,7 +90,7 @@ const wgslVertexHeader = (
   "  @location(2) aUv: vec2<f32>,",
   ...wgslExtraVertInputs(resources.extraVertAttrs, hasInstanceMatrix),
   "}",
-  ...wgslVertexOutput(resources),
+  ...wgslVertexOutput(resources, wgslClipDistances(material).outputs),
 ];
 
 export const buildPlacedVertexWgsl = (plan: PlacedVertexPlan): string => {
@@ -101,15 +107,13 @@ export const buildPlacedVertexWgsl = (plan: PlacedVertexPlan): string => {
     ...wgslVertexAttrLocals(resources.extraVertAttrs, corpus),
     ...lines,
     ...WGSL_VERTEX_OUTPUTS,
+    ...wgslClipDistances(plan.ctx.material).writes,
     ...varyingLines,
     "  return outVert;",
     "}",
   ];
   return EffArray.join(
-    [
-      ...wgslVertexHeader(resources, plan.ctx.hasInstanceMatrix),
-      ...finishWgslBody(body, resources.userTextures),
-    ],
+    [...wgslVertexHeader(resources, plan.ctx), ...finishWgslBody(body, resources.userTextures)],
     "\n",
   );
 };

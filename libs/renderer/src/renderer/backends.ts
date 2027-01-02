@@ -88,7 +88,7 @@ const positiveOrOne = (val: number): number => {
   return Math.max(WHOLE, Math.trunc(val));
 };
 
-const attachOptionalFlags = (
+const attachSampling = (
   base: RendererConfig,
   options: Readonly<Partial<RendererConfig>>,
 ): RendererConfig => {
@@ -96,6 +96,17 @@ const attachOptionalFlags = (
   if (Predicate.isNotUndefined(options.antialias)) {
     out = { ...out, antialias: options.antialias };
   }
+  if (Predicate.isNotUndefined(options.samples)) {
+    out = { ...out, samples: options.samples };
+  }
+  return out;
+};
+
+const attachOptionalFlags = (
+  base: RendererConfig,
+  options: Readonly<Partial<RendererConfig>>,
+): RendererConfig => {
+  let out = attachSampling(base, options);
   if (Predicate.isNotUndefined(options.stencil)) {
     out = { ...out, stencil: options.stencil };
   }

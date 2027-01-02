@@ -13,7 +13,7 @@ import type {
 
 import { hasGlMethod, quadMaterialFor } from "./webgl2-acquire.ts";
 import type { GlExtensions, GlTimerQueryExt, PixelReadRegion } from "./webgl2-acquire.ts";
-import { readGlPixelsOptionalRegion, runGlPostChain } from "./webgl2-fbo.ts";
+import { runGlPostChain } from "./webgl2-fbo.ts";
 import type { GlPostTargets, collectEnabledPasses } from "./webgl2-fbo.ts";
 import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-resources.ts";
 import { presentGlTexToDefaultCanvas } from "./webgl2-scene-bind.ts";
@@ -29,6 +29,7 @@ import {
   bindGlUserTextures,
   bindGlUserUniforms,
   openGlSurface,
+  readGlPixelsOptionalRegion,
   regenerateTargetLevels,
   resolveGlRtReadFormat,
 } from "./webgl2-state.ts";
@@ -251,7 +252,7 @@ const resolveQuadTarget = (
     const rtGl = ctx.tracker.ensureRenderTarget(target);
     if (Option.isSome(rtGl)) {
       return {
-        fbo: rtGl.value.framebuffer,
+        fbo: rtGl.value.drawn.framebuffer,
         dims: { width: rtGl.value.width, height: rtGl.value.height },
         drawBuffers: rtGl.value.drawBuffers,
         attachments: rtGl.value.attachments,
@@ -316,6 +317,7 @@ const finishGlTarget = (ctx: GlPassHelperContext, target: RenderTargetHandle | n
   }
   const drawn = ctx.tracker.ensureRenderTarget(target);
   if (Option.isSome(drawn)) {
+    drawn.value.drawn.resolve();
     regenerateTargetLevels(ctx.gl, target, drawn.value.colorTextures);
   }
 };

@@ -411,6 +411,8 @@ const collectVertHookSlots = (
   resolveSetupHookOption(material.hooks.setupPositionView, coord, "vertex"),
   material.hooks.vertexNode,
   material.hooks.castShadowPositionNode,
+  material.hooks.clipDistanceNode,
+  material.hooks.clipDistanceTailNode,
   displacementNode(material),
 ];
 

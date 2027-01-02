@@ -71,6 +71,7 @@ export interface MaterialDescriptor
   readonly transparent: boolean;
   readonly alphaTest: number;
   readonly alphaHash: boolean;
+  readonly alphaToCoverage: boolean;
   readonly vertexColors: boolean;
   readonly side: MaterialSide;
   readonly shadowSide: MaterialSide | undefined;
@@ -210,9 +211,14 @@ const surfaceDefaults = (
 
 const grainDefaults = ({
   alphaHash = false,
+  alphaToCoverage = false,
   vertexColors = false,
-}: Partial<MaterialDescriptor>): Pick<MaterialDescriptor, "alphaHash" | "vertexColors"> => ({
+}: Partial<MaterialDescriptor>): Pick<
+  MaterialDescriptor,
+  "alphaHash" | "alphaToCoverage" | "vertexColors"
+> => ({
   alphaHash,
+  alphaToCoverage,
   vertexColors,
 });
 

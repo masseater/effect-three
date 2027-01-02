@@ -1,6 +1,6 @@
 import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { mipLevelCount } from "@effect-three/shading/textures";
-import { Option, Predicate, String as EffString } from "effect";
+import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
 import {
   canDownsample,
@@ -10,6 +10,8 @@ import {
 } from "#/renderer/targets/index.ts";
 import type { RenderTargetHandle, TextureDescriptor } from "#/types.ts";
 
+import { multisampleSurfaces } from "./multisample.ts";
+import type { DrawnSurface } from "./multisample.ts";
 import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./webgl2-formats.ts";
 
 /** @hime5 effect-three.renderer.target-layers.detached */
@@ -108,6 +110,7 @@ interface OpenedLayer {
 
 /** @hime5 effect-three.renderer.target-layers.stored */
 interface StoredTarget {
+  readonly framebuffer: WebGLFramebuffer;
   readonly colorTextures: readonly WebGLTexture[];
   readonly depthTexture: Option.Option<WebGLTexture>;
   readonly drawBuffers: readonly number[];
@@ -175,9 +178,15 @@ const openTargetLayer = (
   return Option.some({ framebuffer, depthBuffer });
 };
 
+/** @hime5 effect-three.renderer.target-layers.opened-surface */
+interface OpenedSurface {
+  readonly framebuffer: WebGLFramebuffer;
+  readonly drawn: DrawnSurface;
+}
+
 /** @hime5 effect-three.renderer.target-layers.opened-layers */
 export interface OpenedLayers {
-  readonly open: (target: RenderTargetHandle) => Option.Option<WebGLFramebuffer>;
+  readonly open: (target: RenderTargetHandle) => Option.Option<OpenedSurface>;
   readonly close: () => void;
 }
 
@@ -188,19 +197,30 @@ const placeKey = (target: RenderTargetHandle): string => {
 
 export const layersOf = (gl: WebGL2RenderingContext, stored: StoredTarget): OpenedLayers => {
   const opened = new Map<string, Option.Option<OpenedLayer>>();
+  const surfaces = multisampleSurfaces(gl);
+  const settledOn = (target: RenderTargetHandle): Option.Option<WebGLFramebuffer> => {
+    if (Predicate.isUndefined(target.slice)) {
+      return Option.some(stored.framebuffer);
+    }
+    return opened
+      .getOrInsertComputed(placeKey(target), () => openTargetLayer(gl, target, stored))
+      .pipe(Option.map(({ framebuffer }) => framebuffer));
+  };
   return {
-    open: (target): Option.Option<WebGLFramebuffer> =>
-      opened
-        .getOrInsertComputed(placeKey(target), () => openTargetLayer(gl, target, stored))
-        .pipe(Option.map(({ framebuffer }) => framebuffer)),
+    open: (target): Option.Option<OpenedSurface> =>
+      settledOn(target).pipe(
+        Option.map((framebuffer) => {
+          const settled = { framebuffer, drawBuffers: stored.drawBuffers };
+          return { framebuffer, drawn: surfaces.over(placeKey(target), target, settled) };
+        }),
+      ),
     close: (): void => {
-      for (const layer of opened.values()) {
-        if (Option.isSome(layer)) {
-          gl.deleteFramebuffer(layer.value.framebuffer);
-          gl.deleteRenderbuffer(Option.getOrNull(layer.value.depthBuffer));
-        }
+      for (const layer of EffArray.getSomes(opened.values())) {
+        gl.deleteFramebuffer(layer.framebuffer);
+        gl.deleteRenderbuffer(Option.getOrNull(layer.depthBuffer));
       }
       opened.clear();
+      surfaces.close();
     },
   };
 };

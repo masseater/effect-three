@@ -87,4 +87,5 @@ export const PORT_POST = {
   smooth: (): PortImage => tslRtt(tslFxaa(makeImage())),
   output: makeOutput,
   shade: makeShade,
+  picture: (): PortImage => tslRtt(makePass().getTextureNode()),
 } as const;

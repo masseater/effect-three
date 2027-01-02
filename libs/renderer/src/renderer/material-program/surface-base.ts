@@ -5,17 +5,19 @@ import {
   tslDiscard,
   tslExpr,
   tslFloat,
+  tslFwidth,
   tslIf,
   tslMix,
   tslPositionLocal,
+  tslSmoothstep,
   tslVec2,
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option } from "effect";
 
-import { isOpaqueMaterial as isOpaqueSurface } from "#/renderer/material-blend.ts";
 import { isSingleChannelTexture } from "#/renderer/material-hooks/index.ts";
+import { isOpaqueMaterial as isOpaqueSurface } from "#/renderer/material-transparency.ts";
 import {
   cutDashes,
   inlineColorHook,
@@ -83,12 +85,29 @@ const tintByVertex = ({ hooks }: MaterialDescriptor): void => {
   }
 };
 
-const settleAlpha = (material: MaterialDescriptor): void => {
+const cutByAlpha = (material: MaterialDescriptor): void => {
   const limit = local(surfaceValue(material, "alphaTest"));
-  tslIf(limit.greaterThan(NOTHING).and(outAlpha().lessThanEqual(limit)), tslDiscard);
+  if (!material.alphaToCoverage) {
+    tslIf(limit.greaterThan(NOTHING).and(outAlpha().lessThanEqual(limit)), tslDiscard);
+    return;
+  }
+  const faded = limit.add(tslFwidth(outAlpha()));
+  const softened = local(tslSmoothstep(limit, faded, outAlpha()));
+  tslIf(limit.greaterThan(NOTHING), () => {
+    outAlpha().assign(softened);
+    tslIf(outAlpha().lessThanEqual(NOTHING), tslDiscard);
+  });
+};
+
+const settleAlpha = (material: MaterialDescriptor): void => {
+  cutByAlpha(material);
   if (material.alphaHash) {
     const least = tslAlphaHashThreshold(tslPositionLocal());
     tslIf(outAlpha().lessThan(least), tslDiscard);
+  }
+  if (Option.isSome(material.hooks.clipAlphaNode)) {
+    outAlpha().mulAssign(inlineHook(material.hooks.clipAlphaNode.value, "float"));
+    tslIf(outAlpha().lessThanEqual(NOTHING), tslDiscard);
   }
   if (isOpaqueSurface(material)) {
     outAlpha().assign(WHOLE);
@@ -101,7 +120,16 @@ const keepMasked = ({ hooks }: MaterialDescriptor): void => {
   }
 };
 
+const nameCoverage = ({ hooks }: MaterialDescriptor): void => {
+  if (Option.isSome(hooks.coverageNode)) {
+    inlineHook(hooks.coverageNode.value, "float").toVar("tsl_coverage");
+    return;
+  }
+  tslFloat(NOTHING).toVar("tsl_coverage");
+};
+
 export const baseBlock = (material: MaterialDescriptor): void => {
+  nameCoverage(material);
   keepMasked(material);
   cutDashes(material);
   paintSurface(material);

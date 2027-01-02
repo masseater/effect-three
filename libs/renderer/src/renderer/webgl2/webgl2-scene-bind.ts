@@ -4,6 +4,7 @@ import { Option } from "effect";
 import type { RendererRuntimeState } from "#/renderer/frame-state/index.ts";
 import type { MrtAttachmentSpec, RenderTargetHandle, TextureFormat } from "#/types.ts";
 
+import { drawnDirectly } from "./textures/index.ts";
 import type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-fbo.ts";
 import type { GlViewportBlitTarget } from "./webgl2-viewport-copy.ts";
 
@@ -64,12 +65,13 @@ const bindActiveCustomRt = (ctx: GlSceneBindHost): Option.Option<GlBoundSceneTar
       ctx.tracker.ensureRenderTarget(activeRt).pipe(Option.map((rtGl) => ({ activeRt, rtGl }))),
     ),
     Option.map(({ activeRt, rtGl }) => {
-      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, rtGl.framebuffer);
+      ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, rtGl.drawn.framebuffer);
       if (rtGl.drawBuffers.length > NO_ITEMS) {
         ctx.gl.drawBuffers(rtGl.drawBuffers);
       }
       return {
         framebuffer: rtGl.framebuffer,
+        drawn: rtGl.drawn,
         drawBuffers: rtGl.drawBuffers,
         width: rtGl.width,
         height: rtGl.height,
@@ -99,6 +101,7 @@ export const bindGlSceneFramebuffer = (
       ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, postTargets.value.scene.framebuffer);
       return {
         framebuffer: postTargets.value.scene.framebuffer,
+        drawn: drawnDirectly(postTargets.value.scene.framebuffer),
         drawBuffers: [],
         width: size.width,
         height: size.height,
@@ -115,6 +118,7 @@ export const bindGlSceneFramebuffer = (
   ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, GL_NULL);
   return {
     framebuffer: GL_NULL,
+    drawn: drawnDirectly(GL_NULL),
     drawBuffers: [],
     width: size.width,
     height: size.height,

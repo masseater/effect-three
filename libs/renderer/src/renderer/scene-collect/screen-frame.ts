@@ -34,20 +34,21 @@ interface ScreenFrame {
 /** @hime5 effect-three.renderer.screen-frame.targets */
 const SCREEN_TARGETS = new WeakSet<RenderTargetHandle>();
 
-export const drawsToScreen = (
-  state: Pick<RendererRuntimeState, "getActiveRenderTarget">,
-): boolean =>
-  Option.match(state.getActiveRenderTarget(), {
+export const isScreen = (drawn: Option.Option<RenderTargetHandle>): boolean =>
+  Option.match(drawn, {
     onNone: () => true,
     onSome: (target) => SCREEN_TARGETS.has(target),
   });
 
-const makeFrame = (size: ScreenSize, stencilBuffer: boolean): ScreenFrame => {
+type FrameTraits = Pick<RendererRuntimeState, "hasStencil" | "samples">;
+
+const makeFrame = (size: ScreenSize, { hasStencil, samples }: FrameTraits): ScreenFrame => {
   const target = createRenderTarget({
     id: "screen-frame",
     ...size,
     format: "rgba16float",
-    stencilBuffer,
+    stencilBuffer: hasStencil,
+    samples,
   });
   SCREEN_TARGETS.add(target);
   return { target, outputs: new Map() };
@@ -73,14 +74,14 @@ const hasEnabledPass = EffArray.some<Readonly<{ enabled: boolean }>>(({ enabled 
 const hasPostPasses = ({ postPipeline }: SceneRenderInput): boolean =>
   Predicate.isNotUndefined(postPipeline) && hasEnabledPass(postPipeline.passes);
 
-const makeFrameStore = (hasStencil: boolean): ((size: ScreenSize) => ScreenFrame) => {
+const makeFrameStore = (traits: FrameTraits): ((size: ScreenSize) => ScreenFrame) => {
   let kept: Option.Option<ScreenFrame> = Option.none();
   return (size) => {
     if (Option.isSome(kept)) {
       kept.value.target.setSize(size.width, size.height);
       return kept.value;
     }
-    const made = makeFrame(size, hasStencil);
+    const made = makeFrame(size, traits);
     kept = Option.some(made);
     return made;
   };
@@ -109,7 +110,7 @@ export const makeScreenRenderer = <TCounts>(
   if (Predicate.isUndefined(screenSize) || Predicate.isUndefined(renderFullscreenQuad)) {
     return host.renderScene;
   }
-  const frameFor = makeFrameStore(state.hasStencil);
+  const frameFor = makeFrameStore(state);
   return (input) =>
     Effect.suspend(() => {
       if (Option.isSome(state.getActiveRenderTarget()) || hasPostPasses(input)) {

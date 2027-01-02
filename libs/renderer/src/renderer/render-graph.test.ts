@@ -105,6 +105,7 @@ const createMockHostRenderer = (): Readonly<{
   };
   const host: HostLike = {
     backend: "webgpu",
+    getSamples: Effect.succeed(PROBE.zero),
     getDrawingBufferSize: Effect.succeed({ width: PROBE.size, height: PROBE.size }),
     getRenderTarget: Effect.sync(() => activeRt),
     setRenderTarget: (rt) =>

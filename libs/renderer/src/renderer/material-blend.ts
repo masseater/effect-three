@@ -1,4 +1,3 @@
-import { NOTHING } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
@@ -52,17 +51,14 @@ const customBlend = (material: MaterialDescriptor): MaterialBlend => ({
   alpha: [material.blendSrcAlpha, material.blendDstAlpha, material.blendEquationAlpha],
 });
 
-export const isTransmissive = ({ kind, transmission, hooks }: MaterialDescriptor): boolean =>
-  kind === "physical" && (transmission > NOTHING || Option.isSome(hooks.transmissionNode));
-
-export const isOpaqueMaterial = (material: MaterialDescriptor): boolean =>
-  !material.transparent && material.blending === "normal";
+const replacesBehind = ({ transparent, blending }: MaterialDescriptor): boolean =>
+  !transparent && blending === "normal";
 
 export const resolveMaterialBlend = (
   material: MaterialDescriptor,
 ): Option.Option<MaterialBlend> => {
   const { blending } = material;
-  if (blending === "none" || isOpaqueMaterial(material)) {
+  if (blending === "none" || replacesBehind(material)) {
     return Option.none();
   }
   if (blending === "custom") {

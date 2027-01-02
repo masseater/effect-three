@@ -34,6 +34,7 @@ import {
   copyGlFrameToTexture,
   countDrawItemInstances,
   createGlViewportSnapSession,
+  activeSamples,
   createRendererRuntimeState,
   finishGlPostAndPresent,
   invokeGlMaterialHooks,
@@ -366,6 +367,8 @@ const prepareGlFrameSetup = (
   const size = currentGlSize(ctx);
   const draws = collectSceneDrawItems(input, {
     linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+    samples: activeSamples(ctx.state),
+    cutsInHardware: ctx.extensions.clipDistance,
     order: ctx.state.ordering.current(),
   });
   const customLightNodes = collectCustomLightNodes(input.lights, ctx.state.liveSpots);
@@ -484,6 +487,7 @@ export const createWebGl2RendererService = Effect.fn(function* createWebGl2Rende
     toneMapping: config.toneMapping,
     toneMappingExposure: config.toneMappingExposure,
     stencil: config.stencil,
+    sampling: config,
     canvas: canvasOpt.value,
   });
   const tracker = createWebGl2Tracker(gl, {

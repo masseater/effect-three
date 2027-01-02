@@ -37,6 +37,7 @@ import type {
 import type { BatchedMeshNode, MeshNode } from "./contract.ts";
 import {
   collectMutableSceneDraws,
+  coveredDraw,
   dressDraw,
   followsCasterRule,
   isMutableSceneGraph,
@@ -67,6 +68,8 @@ export interface CollectDrawsOptions {
   readonly casters?: CasterRule;
   readonly layerMaskOverride?: number;
   readonly linearOutput?: boolean;
+  readonly samples?: number;
+  readonly cutsInHardware?: boolean;
   readonly order?: DrawOrder;
 }
 
@@ -336,6 +339,16 @@ const collectShownDraws = (
   return withOverride(input, shown);
 };
 
+const withCoverage = (
+  items: readonly SceneDrawItem[],
+  { samples = WHOLE, cutsInHardware = false }: CollectDrawsOptions,
+): readonly SceneDrawItem[] => {
+  if (samples === WHOLE) {
+    return items;
+  }
+  return EffArray.map(coveredDraw(cutsInHardware))(items);
+};
+
 export const collectSceneDrawItems = (
   input: SceneRenderInput,
   options: CollectDrawsOptions = {},
@@ -349,7 +362,7 @@ export const collectSceneDrawItems = (
   if (Predicate.isNotUndefined(options.casters)) {
     return ordered;
   }
-  const sorted = splitSides(ordered);
+  const sorted = splitSides(withCoverage(ordered, options));
   if (options.linearOutput === true) {
     return EffArray.map(withLinearOutput)(sorted);
   }

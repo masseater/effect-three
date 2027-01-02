@@ -111,6 +111,7 @@ export const copyGlFrameToTexture =
       const plan = planFrameCopy(ctx, into, region);
       if (Option.isSome(plan)) {
         gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, plan.value.bound.framebuffer);
         copyOf[frameCopyKind(into)](ctx, plan.value);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, GL_NULL);

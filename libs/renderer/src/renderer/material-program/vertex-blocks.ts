@@ -43,6 +43,7 @@ import {
 import type { SurfaceNode } from "#/renderer/surface-nodes/index.ts";
 import type { CoordinateSystemKind, MaterialDescriptor } from "#/types.ts";
 
+import { nameClipGaps } from "./clip-distances.ts";
 import { declareAliases, syncPlacedAliases, withStageInputs } from "./stage-aliases.ts";
 
 /** @hime5 effect-three.renderer.vertex-blocks.source */
@@ -206,6 +207,7 @@ const clipBlock = (source: VertexSource, isShadow: boolean): void => {
   namedNode("mat3", "vertNormMat").mul(localNorm()).normalize().toVar("worldNormal");
   vertexInput("mapUv").toVar("mapUv");
   placeInstance(source);
+  nameClipGaps(source.material);
 };
 
 /** @hime5 effect-three.renderer.vertex-blocks.lines */

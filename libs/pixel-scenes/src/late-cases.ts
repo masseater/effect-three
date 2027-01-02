@@ -4,6 +4,7 @@ import {
   CLEARED_CASES,
   DEPTH_CUBE_CASES,
   DRAWN_CASES,
+  SMOOTHED_CASES,
   UNROLLED_CASES,
   VOLUME_CASES,
 } from "./layered/index.ts";
@@ -30,4 +31,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...DEPTH_CUBE_CASES,
   ...CLIP_CASES,
   ...CHOSEN_ORDER_CASES,
+  ...SMOOTHED_CASES,
 ];

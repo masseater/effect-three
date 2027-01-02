@@ -3,7 +3,7 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import { resumeSurface } from "#/renderer/frame-state/index.ts";
 import type { SurfaceOpening } from "#/renderer/frame-state/index.ts";
-import { frameCopyRegion } from "#/renderer/scene-collect/index.ts";
+import { frameCopyRegion, isScreen } from "#/renderer/scene-collect/index.ts";
 import type {
   FrameCopyTexture,
   PixelReadRegion,
@@ -22,28 +22,59 @@ import type { RenderTargetHandle, RenderTargetPlace } from "#/types.ts";
 
 import { applyGpuViewportIfSet } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
-import { encodeGpuMipChain, generateGpuBlitMipmaps, levelView } from "./webgpu-mip-blit.ts";
+import {
+  encodeGpuMipChain,
+  generateGpuBlitMipmaps,
+  levelView,
+  settleGpuDepth,
+} from "./webgpu-mip-blit.ts";
 import { viewportMipCount } from "./webgpu-rt-store.ts";
 import type { GpuCustomRenderTarget } from "./webgpu-rt-store.ts";
 
 export type { WebGpuRenderPassLike } from "#/renderer/scene-input/index.ts";
 
-const buildColorAttachmentViews = (
-  { colorTextures, place, isVolume }: GpuCustomRenderTarget,
-  clearColor: readonly [number, number, number, number],
-): readonly WebGpuColorAttachmentSpec[] => {
-  const { layer, level } = place;
-  if (isVolume) {
-    return EffArray.map((tex: WebGpuTextureLike) => ({
-      view: tex.createView({ dimension: "3d", baseMipLevel: level, mipLevelCount: 1 }),
-      clearColor,
-      depthSlice: layer,
-    }))(colorTextures);
-  }
-  return EffArray.map((tex: WebGpuTextureLike) => ({
-    view: levelView(tex, level, layer),
+type ClearColor = WebGpuColorAttachmentSpec["clearColor"];
+
+const volumeAttachments = (
+  { colorTextures, place: { layer, level } }: GpuCustomRenderTarget,
+  clearColor: ClearColor,
+): readonly WebGpuColorAttachmentSpec[] =>
+  EffArray.map((tex: WebGpuTextureLike) => ({
+    view: tex.createView({ dimension: "3d", baseMipLevel: level, mipLevelCount: 1 }),
     clearColor,
+    depthSlice: layer,
   }))(colorTextures);
+
+const buildColorAttachmentViews = (
+  target: GpuCustomRenderTarget,
+  clearColor: ClearColor,
+): readonly WebGpuColorAttachmentSpec[] => {
+  if (target.isVolume) {
+    return volumeAttachments(target, clearColor);
+  }
+  const { layer, level } = target.place;
+  const settled = EffArray.map((tex: WebGpuTextureLike) => levelView(tex, level, layer))(
+    target.colorTextures,
+  );
+  if (Option.isNone(target.sampled)) {
+    return EffArray.map((view: object) => ({ view, clearColor }))(settled);
+  }
+  return EffArray.zipWith(target.sampled.value.colors, settled, (drawn, resolveView) => ({
+    view: drawn.createView({ dimension: "2d" }),
+    clearColor,
+    resolveView,
+  }));
+};
+
+const drawnDepthView = ({ sampled, depthTexture, depthLayer }: GpuCustomRenderTarget): object => {
+  const drawn = sampled.pipe(Option.flatMap(({ depth }) => depth));
+  if (Option.isSome(drawn)) {
+    return drawn.value.createView({ dimension: "2d" });
+  }
+  return Option.match(depthTexture, {
+    onNone: (): object => ({}),
+    onSome: (tex): object => levelView(tex, NOTHING, depthLayer),
+  });
 };
 
 const refreshGpuTargetLevels = (
@@ -62,12 +93,26 @@ const refreshGpuTargetLevels = (
   }
 };
 
+const settleTargetDepth = (device: WebGpuDeviceLike, drawn: GpuCustomRenderTarget): void => {
+  if (Option.isNone(drawn.sampled) || Option.isNone(drawn.depthTexture)) {
+    return;
+  }
+  const encoder = device.createCommandEncoder();
+  settleGpuDepth(device, encoder, drawn);
+  device.queue.submit([encoder.finish()]);
+};
+
 export const finishGpuTarget = (
   { device, tracker }: GpuPassHelperHost,
   target: Option.Option<RenderTargetHandle>,
 ): void => {
-  if (Option.isSome(target)) {
-    refreshGpuTargetLevels(device, target.value, tracker.ensureRenderTarget(target.value));
+  if (Option.isNone(target)) {
+    return;
+  }
+  const drawn = tracker.ensureRenderTarget(target.value);
+  refreshGpuTargetLevels(device, target.value, drawn);
+  if (!isScreen(target)) {
+    settleTargetDepth(device, drawn);
   }
 };
 
@@ -102,10 +147,7 @@ const beginCustomRtPass = (
 ): WebGpuRenderPassLike => {
   const rtGpu = host.tracker.ensureRenderTarget(spec.rt);
   const attachments = buildColorAttachmentViews(rtGpu, spec.opening.rgba);
-  const depthView = Option.match(rtGpu.depthTexture, {
-    onNone: (): object => ({}),
-    onSome: (tex): object => levelView(tex, NOTHING, rtGpu.depthLayer),
-  });
+  const depthView = drawnDepthView(rtGpu);
   const colorView = Option.getOrElse(Option.fromUndefinedOr(attachments[X_OFFSET]), () => ({
     view: depthView,
     clearColor: spec.opening.rgba,
@@ -271,6 +313,9 @@ const copyGpuViewportTextures = (
   }>,
 ): void => {
   const src = resolveGpuViewportCopySource(host, spec.target, spec.swapColorTex);
+  if (Option.isSome(spec.target) && EffArray.contains(spec.kinds, "depth")) {
+    settleGpuDepth(host.device, encoder, host.tracker.ensureRenderTarget(spec.target.value));
+  }
   for (const kind of spec.kinds) {
     const copied = copySingleViewportSurface(encoder, host, { kind, src });
     host.tracker.setViewportTexture(kind, copied);

@@ -149,21 +149,28 @@ const resolvePassAttachmentTex = (rt: RenderTargetHandle, name: string): Texture
 interface DrawablePass {
   readonly rt: RenderTargetHandle;
   readonly scale: number;
+  readonly samples?: number | undefined;
   readonly viewport: Option.Option<ViewportRect>;
   readonly syncTextures: () => void;
 }
+
+const fitPass = Effect.fn(function* fitPass(pass: DrawablePass, renderer: RendererHostLike) {
+  const dims = yield* renderer.getDrawingBufferSize;
+  const samples = yield* renderer.getSamples;
+  pass.rt.setSamples(pass.samples ?? samples);
+  pass.rt.setSize(
+    Math.max(WHOLE, Math.round(dims.width * pass.scale)),
+    Math.max(WHOLE, Math.round(dims.height * pass.scale)),
+  );
+  pass.syncTextures();
+});
 
 const drawScenePass = Effect.fn(function* drawScenePass(
   pass: DrawablePass,
   { renderer }: NodeFrameContext,
   sceneInput: RenderSceneArg,
 ): Effect.fn.Return<RenderStats> {
-  const dims = yield* renderer.getDrawingBufferSize;
-  pass.rt.setSize(
-    Math.max(WHOLE, Math.round(dims.width * pass.scale)),
-    Math.max(WHOLE, Math.round(dims.height * pass.scale)),
-  );
-  pass.syncTextures();
+  yield* fitPass(pass, renderer);
   const prevRt = yield* renderer.getRenderTarget;
   yield* renderer.setRenderTarget(pass.rt);
   yield* renderer.setViewport(Option.getOrNull(pass.viewport));
@@ -176,6 +183,7 @@ const drawScenePass = Effect.fn(function* drawScenePass(
 class PassNodeState {
   public readonly rt: RenderTargetHandle;
   public scale: number;
+  public readonly samples: number | undefined;
   public viewport: Option.Option<ViewportRect> = Option.none();
   public disposed = false;
   readonly #texNodes = new Map<string, TslTexHandle>();
@@ -183,11 +191,11 @@ class PassNodeState {
 
   public constructor(id: string, options: TslPassOptions) {
     this.scale = Math.max(Number.EPSILON, options.resolutionScale ?? WHOLE);
+    this.samples = options.samples;
     this.rt = createPassRenderTarget(`${id}-rt`, {
       width: options.width ?? WHOLE,
       height: options.height ?? WHOLE,
-      format: options.format ?? "rgba8unorm",
-      samples: options.samples ?? NOTHING,
+      format: options.format ?? "rgba16float",
       hasDepth: true,
     });
   }
