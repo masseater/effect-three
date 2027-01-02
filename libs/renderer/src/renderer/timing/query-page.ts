@@ -43,63 +43,74 @@ const copyOut = (device: GPUDevice, querySet: GPUQuerySet, used: number): GPUBuf
   return readable;
 };
 
-export class QueryPage {
-  readonly #device: GPUDevice;
-  readonly #querySet: GPUQuerySet;
-  #used = NOTHING;
-  #mapping: Option.Option<Readonly<{ buffer: GPUBuffer; ready: Promise<undefined> }>> =
-    Option.none();
-  #times: Option.Option<Uint32Array> = Option.none();
-
-  public constructor(device: GPUDevice) {
-    this.#device = device;
-    this.#querySet = device.createQuerySet({ type: "timestamp", count: PAGE.queries });
-  }
-
-  public isOpen(): boolean {
-    return Option.isNone(this.#mapping) && this.#used < PAGE.queries;
-  }
-
-  public takePass(): Required<GPURenderPassTimestampWrites> {
-    const beginningOfPassWriteIndex = this.#used;
-    this.#used += PAIR_SIZE;
-    return {
-      querySet: this.#querySet,
-      beginningOfPassWriteIndex,
-      endOfPassWriteIndex: beginningOfPassWriteIndex + STEP,
-    };
-  }
-
-  #map(): Readonly<{ buffer: GPUBuffer; ready: Promise<undefined> }> {
-    if (Option.isSome(this.#mapping)) {
-      return this.#mapping.value;
-    }
-    const buffer = copyOut(this.#device, this.#querySet, this.#used);
-    const mapping = { buffer, ready: buffer.mapAsync(MAP_FOR_READING) };
-    this.#mapping = Option.some(mapping);
-    return mapping;
-  }
-
-  #read(buffer: GPUBuffer): Uint32Array {
-    if (Option.isSome(this.#times)) {
-      return this.#times.value;
-    }
-    const times = new Uint32Array(buffer.getMappedRange()).slice(NOTHING);
-    this.#times = Option.some(times);
-    buffer.destroy();
-    this.#querySet.destroy();
-    return times;
-  }
-
-  public readonly timesAt = (first: number): Effect.Effect<Option.Option<PassTimes>> =>
-    Effect.suspend(() => {
-      const { buffer, ready } = this.#map();
-      return Effect.promise(() => ready).pipe(
-        Effect.map(() => {
-          const words = this.#read(buffer);
-          return Option.all({ begin: nanosAt(words, first), finish: nanosAt(words, first + STEP) });
-        }),
-        Effect.catchCause(() => Effect.succeedNone),
-      );
-    });
+/** @hime5 effect-three.renderer.timing.query-page */
+export interface QueryPage {
+  readonly isOpen: () => boolean;
+  readonly takePass: () => Required<GPURenderPassTimestampWrites>;
+  readonly timesAt: (first: number) => Effect.Effect<Option.Option<PassTimes>>;
 }
+
+const readWords = (buffer: GPUBuffer): Uint32Array => {
+  const words = new Uint32Array(buffer.getMappedRange()).slice(NOTHING);
+  buffer.destroy();
+  return words;
+};
+
+/** @hime5 effect-three.renderer.timing.mapped-copy */
+interface MappedCopy {
+  readonly ready: Promise<undefined>;
+  readonly words: () => Uint32Array;
+}
+
+const mapCopy = (buffer: GPUBuffer, release: () => void): MappedCopy => {
+  let kept: Option.Option<Uint32Array> = Option.none();
+  const read = (): Uint32Array => {
+    release();
+    return readWords(buffer);
+  };
+  return {
+    ready: buffer.mapAsync(MAP_FOR_READING),
+    words: () => {
+      const words = Option.getOrElse(kept, read);
+      kept = Option.some(words);
+      return words;
+    },
+  };
+};
+
+export const makeQueryPage = (device: GPUDevice): QueryPage => {
+  const querySet = device.createQuerySet({ type: "timestamp", count: PAGE.queries });
+  let used = NOTHING;
+  let copied: Option.Option<MappedCopy> = Option.none();
+  const copy = (): MappedCopy =>
+    mapCopy(copyOut(device, querySet, used), () => {
+      querySet.destroy();
+    });
+  return {
+    isOpen: () => Option.isNone(copied) && used < PAGE.queries,
+    takePass: (): Required<GPURenderPassTimestampWrites> => {
+      const beginningOfPassWriteIndex = used;
+      used += PAIR_SIZE;
+      return {
+        querySet,
+        beginningOfPassWriteIndex,
+        endOfPassWriteIndex: beginningOfPassWriteIndex + STEP,
+      };
+    },
+    timesAt: (first): Effect.Effect<Option.Option<PassTimes>> =>
+      Effect.suspend(() => {
+        const mapped = Option.getOrElse(copied, copy);
+        copied = Option.some(mapped);
+        return Effect.promise(() => mapped.ready).pipe(
+          Effect.map(() => {
+            const words = mapped.words();
+            return Option.all({
+              begin: nanosAt(words, first),
+              finish: nanosAt(words, first + STEP),
+            });
+          }),
+          Effect.catchCause(() => Effect.succeedNone),
+        );
+      }),
+  };
+};

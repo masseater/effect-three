@@ -67,7 +67,6 @@ const upstreamDraw = (renderer: WebGPURenderer): Effect.Effect<void> => {
   });
 };
 
-/** @hime5 effect-three.pixel-match.gpu-times.timer-steps */
 interface TimerSteps<TFailure> {
   readonly draw: Effect.Effect<unknown, TFailure>;
   readonly begin: Effect.Effect<void, TFailure>;
@@ -122,6 +121,7 @@ const plainReading = ({ start, end, delta }: PortSpan): TimeReading => ({
   delta,
 });
 
+/** @hime5 effect-three.pixel-match.gpu-times.port-habits */
 const portHabits = GpuRenderer.pipe(
   Effect.flatMap((renderer) => {
     const timer = createGpuTimer(renderer);

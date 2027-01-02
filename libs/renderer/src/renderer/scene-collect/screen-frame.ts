@@ -42,6 +42,7 @@ export const isScreen = (drawn: Option.Option<RenderTargetHandle>): boolean =>
     onSome: (target) => SCREEN_TARGETS.has(target),
   });
 
+/** @hime5 effect-three.renderer.screen-frame.traits */
 type FrameTraits = Pick<RendererRuntimeState, "hasStencil" | "samples"> &
   Pick<RenderTargetHandle, "format">;
 

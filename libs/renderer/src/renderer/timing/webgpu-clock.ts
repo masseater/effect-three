@@ -3,10 +3,10 @@ import { Array as EffArray, Effect, Option, Order, pipe } from "effect";
 
 import { NANOS_PER_MILLI } from "./gpu-clock.ts";
 import type { GpuClock, GpuSpan } from "./gpu-clock.ts";
-import { QueryPage } from "./query-page.ts";
-import type { PassTimes } from "./query-page.ts";
+import { makeQueryPage } from "./query-page.ts";
+import type { PassTimes, QueryPage } from "./query-page.ts";
 
-type PassReading = ReturnType<QueryPage["timesAt"]>;
+type PassReading = Effect.Effect<Option.Option<PassTimes>>;
 
 /** @hime5 effect-three.renderer.timing.webgpu-clock */
 export interface WebGpuClock extends GpuClock {
@@ -46,7 +46,7 @@ export const makeWebGpuClock = (device: GPUDevice): WebGpuClock => {
   const openPage = (): QueryPage => {
     const chosen = page.pipe(
       Option.filter((held) => held.isOpen()),
-      Option.getOrElse(() => new QueryPage(device)),
+      Option.getOrElse(() => makeQueryPage(device)),
     );
     page = Option.some(chosen);
     return chosen;
