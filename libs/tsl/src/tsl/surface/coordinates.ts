@@ -1,6 +1,7 @@
 import { FLIPPED, MIDPOINT, NOTHING, TWICE, TWO_PI, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
+import { varRefNode } from "#/tsl/ast.ts";
 import type { TslInput } from "#/tsl/coerce.ts";
 import { ensureFluent, tslFloat, tslVec2, tslVec3, tslVec4 } from "#/tsl/constructors.ts";
 import type { TslExpr, Vec3Expr } from "#/tsl/fluent/index.ts";
@@ -11,11 +12,13 @@ import {
   tslCos,
   tslDot,
   tslFloor,
+  tslFwidth,
   tslMax,
   tslMod,
   tslNormalize,
   tslSelect,
   tslSin,
+  tslSmoothstep,
   tslSqrt,
 } from "#/tsl/math-fluent.ts";
 import { tslAsin, tslCeil, tslNegate, tslOneMinus, tslSaturate } from "#/tsl/math-functions.ts";
@@ -157,7 +160,17 @@ export const tslGetScreenPosition = (
 ): TslExpr<"vec2"> =>
   tslGetScreenPositionFromClip(projectionMatrix.mul(tslVec4(viewPosition, WHOLE)));
 
+const hardDisc = (spread: TslExpr<"float">): TslExpr<"float"> =>
+  tslFloat(tslSelect(spread.greaterThan(WHOLE), NOTHING, WHOLE));
+
+const softDisc = (spread: TslExpr<"float">): TslExpr<"float"> => {
+  const slope = tslFloat(tslFwidth(spread));
+  return tslFloat(tslSmoothstep(slope.oneMinus(), slope.add(WHOLE), spread).oneMinus());
+};
+
 export const tslShapeCircle = (coord: TslInput): TslExpr<"float"> => {
   const centered = tslVec2(coord).mul(TWICE).sub(WHOLE);
-  return tslFloat(tslSelect(tslDot(centered, centered).greaterThan(WHOLE), NOTHING, WHOLE));
+  const spread = tslFloat(tslDot(centered, centered));
+  const isCovered = ensureFluent(varRefNode("float", "tsl_coverage")).greaterThan(NOTHING);
+  return tslFloat(tslSelect(isCovered, softDisc(spread), hardDisc(spread)));
 };

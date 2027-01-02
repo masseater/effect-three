@@ -19,4 +19,7 @@ export {
   regenerateTargetLevels,
 } from "./target-layers.ts";
 export type { OpenedLayers } from "./target-layers.ts";
+export { drawnDirectly } from "./multisample.ts";
+export type { DrawnSurface } from "./multisample.ts";
+export { readGlPixelsOptionalRegion } from "./framebuffer-pixels.ts";
 export { createWhiteGlTex } from "./webgl2-white-texture.ts";

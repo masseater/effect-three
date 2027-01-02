@@ -13,9 +13,10 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
 import { wgslCopyShaders } from "#/renderer/material-program/index.ts";
-import type { CopyTurn } from "#/renderer/material-program/index.ts";
+import type { CopiedPart, CopyTurn } from "#/renderer/material-program/index.ts";
 import type {
   CubeFaceWrite,
+  WebGpuBindEntry,
   WebGpuDeviceLike,
   WebGpuPipelineLike,
   WebGpuTextureFormat,
@@ -78,8 +79,10 @@ export const BLIT_FORMATS: ReadonlySet<WebGpuTextureFormat> = new Set<WebGpuText
 interface BlitLook {
   readonly format: WebGpuTextureFormat;
   readonly turn: CopyTurn;
-  readonly part?: NonNullable<Parameters<typeof wgslCopyShaders>[1]>;
+  readonly part?: CopiedPart;
 }
+
+const writesDepth = (part: CopiedPart = "color"): boolean => part !== "color";
 
 const writtenSurface = ({
   format,
@@ -88,7 +91,7 @@ const writtenSurface = ({
   Parameters<WebGpuDeviceLike["createRenderPipeline"]>[0],
   "depthFormat" | "depthWriteEnabled" | "hasDepth" | "targets"
 > => {
-  if (part === "depth") {
+  if (writesDepth(part)) {
     return { targets: [], depthWriteEnabled: true, hasDepth: true, depthFormat: format };
   }
   return { targets: [{ format }], depthWriteEnabled: false, hasDepth: false };
@@ -112,8 +115,8 @@ const getMipBlitPipeline = (device: WebGpuDeviceLike, look: BlitLook): WebGpuPip
 
 type SamplerSpec = NonNullable<Parameters<WebGpuDeviceLike["createSampler"]>[0]>;
 
-const filterOf = (part: NonNullable<BlitLook["part"]>): NonNullable<SamplerSpec["magFilter"]> => {
-  if (part === "depth") {
+const filterOf = (part: CopiedPart): NonNullable<SamplerSpec["magFilter"]> => {
+  if (writesDepth(part)) {
     return "nearest";
   }
   return "linear";
@@ -142,7 +145,7 @@ const passSurface = (
   Parameters<CommandEncoder["beginRenderPass"]>[0],
   "colorView" | "depthOnly" | "depthView"
 > => {
-  if (part === "depth") {
+  if (writesDepth(part)) {
     return { colorView: to, depthView: to, depthOnly: true };
   }
   return { colorView: to, depthView: {} };
@@ -152,6 +155,19 @@ type CommandEncoder = ReturnType<WebGpuDeviceLike["createCommandEncoder"]>;
 
 type TextureView = ReturnType<WebGpuTextureLike["createView"]>;
 
+const blitEntries = (
+  device: WebGpuDeviceLike,
+  from: TextureView,
+  look: BlitLook,
+): readonly WebGpuBindEntry[] => {
+  const source: WebGpuBindEntry = { binding: 0, resource: { kind: "texture-view", view: from } };
+  if (look.part === "depth-samples") {
+    return [source];
+  }
+  const sampler = getMipBlitSampler(device, look);
+  return [source, { binding: 1, resource: { kind: "sampler", sampler } }];
+};
+
 const encodeBlit = (
   device: WebGpuDeviceLike,
   enc: CommandEncoder,
@@ -160,10 +176,7 @@ const encodeBlit = (
   const pipe = getMipBlitPipeline(device, spec.look);
   const bg = device.createBindGroup({
     layout: pipe.getBindGroupLayout(NOTHING),
-    entries: [
-      { binding: 0, resource: { kind: "texture-view", view: spec.from } },
-      { binding: 1, resource: { kind: "sampler", sampler: getMipBlitSampler(device, spec.look) } },
-    ],
+    entries: blitEntries(device, spec.from, spec.look),
   });
   const pass = enc.beginRenderPass({
     ...passSurface(spec.to, spec.look),
@@ -185,6 +198,30 @@ export const levelView = (tex: WebGpuTextureLike, level: number, layer: number):
     baseArrayLayer: layer,
     arrayLayerCount: 1,
   });
+
+/** @hime5 effect-three.renderer.webgpu-mip-blit.settling-depth */
+interface SettlingDepth {
+  readonly sampled: Option.Option<Readonly<{ depth: Option.Option<WebGpuTextureLike> }>>;
+  readonly depthTexture: Option.Option<WebGpuTextureLike>;
+  readonly depthFormat: Option.Option<WebGpuTextureFormat>;
+  readonly depthLayer: number;
+}
+
+export const settleGpuDepth = (
+  device: WebGpuDeviceLike,
+  enc: CommandEncoder,
+  { sampled, depthTexture, depthFormat, depthLayer }: SettlingDepth,
+): void => {
+  const drawn = sampled.pipe(Option.flatMap(({ depth }) => depth));
+  if (Option.isNone(drawn) || Option.isNone(depthTexture) || Option.isNone(depthFormat)) {
+    return;
+  }
+  encodeBlit(device, enc, {
+    from: drawn.value.createView({ dimension: "2d", aspect: "depth-only" }),
+    to: levelView(depthTexture.value, NOTHING, depthLayer),
+    look: { format: depthFormat.value, turn: "kept", part: "depth-samples" },
+  });
+};
 
 export const encodeGpuMipChain = (
   device: WebGpuDeviceLike,

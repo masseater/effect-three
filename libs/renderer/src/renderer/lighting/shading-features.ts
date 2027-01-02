@@ -2,10 +2,10 @@ import { NOTHING } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import { environmentFeatures, isEnvironmentLit } from "#/renderer/frame-state/index.ts";
-import { isOpaqueMaterial, isTransmissive } from "#/renderer/material-blend.ts";
+import { isOpaqueMaterial, isTransmissive } from "#/renderer/material-transparency.ts";
 import type { MaterialDescriptor, MaterialKind } from "#/types.ts";
 
-export { isOpaqueMaterial as isOpaqueSurface } from "#/renderer/material-blend.ts";
+export { isOpaqueMaterial as isOpaqueSurface } from "#/renderer/material-transparency.ts";
 
 /** @hime5 effect-three.renderer.shading-features.model */
 export type ShadingModel =
@@ -114,6 +114,7 @@ export const shadingVariantKey = (material: MaterialDescriptor): string => {
       material.depthPacking,
       String(material.sizeAttenuation),
       String(material.alphaHash),
+      String(material.alphaToCoverage),
     ],
     ",",
   );

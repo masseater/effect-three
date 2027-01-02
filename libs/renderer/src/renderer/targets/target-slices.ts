@@ -93,6 +93,9 @@ class SlicedTarget implements RenderTargetHandle {
     return this.#owner.disposed;
   }
 
+  public setSamples(samples: number): void {
+    this.#owner.setSamples(samples);
+  }
   public setSize(width: number, height: number, depth?: number): void {
     this.#owner.setSize(width, height, depth);
   }

@@ -40,4 +40,8 @@ export const POST_CASES: readonly SurfaceCase[] = [
   shadeSurface("ao", { samples: 16, resolutionScale: 1 }),
   shadeSurface("ao with many samples", { samples: 32, resolutionScale: 1 }),
   shadeSurface("ao at half resolution", { samples: 16, resolutionScale: 0.5 }),
+  {
+    ...pairSurface("a pass on a smoothed screen", UPSTREAM_POST.picture(), PORT_POST.picture()),
+    isSmoothed: true,
+  },
 ];

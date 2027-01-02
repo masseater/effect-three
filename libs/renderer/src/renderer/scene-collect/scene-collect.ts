@@ -25,7 +25,7 @@ import {
 } from "./live-geometry.ts";
 import { asNumberOr, enterGroup, isOnLayers } from "./visit-group.ts";
 
-export { dressDraw } from "./draw-traits.ts";
+export { coveredDraw, dressDraw } from "./draw-traits.ts";
 export { overriddenBy } from "./override-material.ts";
 export {
   followsCasterRule,

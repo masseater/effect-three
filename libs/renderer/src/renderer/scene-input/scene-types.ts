@@ -137,6 +137,8 @@ export interface WebGpuRenderPipelineSpec {
   readonly depthBiasSlopeScale?: number;
   readonly stencil?: WebGpuStencilState;
   readonly hasDepth?: boolean;
+  readonly samples?: number;
+  readonly alphaToCoverage?: boolean;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-compute-pipe-spec */
@@ -168,6 +170,7 @@ export interface WebGpuColorAttachmentSpec {
   readonly view: object;
   readonly clearColor: readonly [number, number, number, number];
   readonly depthSlice?: number;
+  readonly resolveView?: object;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-load-op */
@@ -318,6 +321,7 @@ export interface RendererConfig {
   readonly toneMappingExposure: number;
   readonly preserveDrawingBuffer: boolean;
   readonly antialias?: boolean;
+  readonly samples?: number;
   readonly stencil?: boolean;
   readonly forceWebGl?: boolean;
   readonly powerPreference?: "low-power" | "high-performance";
@@ -462,6 +466,7 @@ export interface GpuRendererService {
   readonly setCanvasTarget: (target: CanvasTargetHandle | null) => Effect.Effect<void>;
   readonly setSize: (width: number, height: number, updateStyle?: boolean) => Effect.Effect<void>;
   readonly setPixelRatio: (ratio: number) => Effect.Effect<void>;
+  readonly getSamples: Effect.Effect<number>;
   readonly getDrawingBufferSize: Effect.Effect<Readonly<{ width: number; height: number }>>;
   readonly setClearColor: (color: RgbColor, alpha?: number) => Effect.Effect<void>;
   readonly setClearDepth: (depth: number) => Effect.Effect<void>;

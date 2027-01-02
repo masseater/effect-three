@@ -13,4 +13,4 @@ export {
 } from "./scene-utils.ts";
 export { sceneViews } from "./scene-views.ts";
 export type { SceneView } from "./scene-views.ts";
-export { makeScreenRenderer } from "./screen-frame.ts";
+export { isScreen, makeScreenRenderer } from "./screen-frame.ts";

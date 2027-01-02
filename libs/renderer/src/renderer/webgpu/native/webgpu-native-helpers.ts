@@ -13,6 +13,7 @@ import { Function as EffFunction, Option, Predicate } from "effect";
 import type {
   WebGpuBindEntry,
   WebGpuBufferLike,
+  WebGpuColorAttachmentSpec,
   WebGpuComputePassLike,
   WebGpuPipelineLike,
   WebGpuQueueLike,
@@ -270,8 +271,25 @@ const toNativeStencilAtt = (
   return { stencilClearValue: clearStencil, stencilLoadOp, stencilStoreOp: "store" };
 };
 
+const attachmentExtras = (
+  { depthSlice, resolveView }: WebGpuColorAttachmentSpec,
+  tables: NativeHandleTables,
+): Pick<GPURenderPassColorAttachment, "depthSlice" | "resolveTarget"> => {
+  if (Predicate.isNotUndefined(depthSlice)) {
+    return { depthSlice };
+  }
+  if (Predicate.isUndefined(resolveView)) {
+    return {};
+  }
+  const resolveTarget = tables.views.get(resolveView);
+  if (Predicate.isUndefined(resolveTarget)) {
+    return {};
+  }
+  return { resolveTarget };
+};
+
 const collectExplicitColorAtts = (
-  list: NonNullable<WebGpuRenderPassSpec["colorAttachments"]>,
+  list: readonly WebGpuColorAttachmentSpec[],
   loadOp: NonNullable<WebGpuRenderPassSpec["loadOp"]>,
   tables: NativeHandleTables,
 ): GPURenderPassColorAttachment[] => {
@@ -279,13 +297,8 @@ const collectExplicitColorAtts = (
   for (const att of list) {
     const view = tables.views.get(att.view);
     if (Predicate.isNotUndefined(view)) {
-      const { depthSlice } = att;
       const color = toNativeColorAtt(view, att.clearColor, loadOp);
-      if (Predicate.isUndefined(depthSlice)) {
-        out.push(color);
-      } else {
-        out.push({ ...color, depthSlice });
-      }
+      out.push({ ...color, ...attachmentExtras(att, tables) });
     }
   }
   return out;
@@ -389,6 +402,10 @@ export const buildNativeRenderPipelineDesc = (
     },
     fragment: { module: fragMod, entryPoint: "main", targets: [...spec.targets] },
     primitive: primitiveOf(spec),
+    multisample: {
+      count: spec.samples ?? WHOLE,
+      alphaToCoverageEnabled: spec.alphaToCoverage ?? false,
+    },
   };
   if (spec.hasDepth === false) {
     return base;

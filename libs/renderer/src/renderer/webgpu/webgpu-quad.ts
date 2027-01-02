@@ -39,6 +39,7 @@ const buildQuadTargetReq = (
     colorFormat,
     attachments: target.attachments,
     hasDepth: Option.isSome(rtGpu.depthTexture),
+    samples: rtGpu.samples,
   };
   if (Option.isSome(rtGpu.depthFormat)) {
     return { ...withRt, depthFormat: rtGpu.depthFormat.value };

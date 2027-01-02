@@ -225,6 +225,8 @@ const WGSL_BINDING_EMITTERS: Readonly<
   "texture-volume": (prefix, binding) => `${prefix} var ${binding.name}: texture_3d<f32>;`,
   "texture-cube": (prefix, binding) => `${prefix} var ${binding.name}: texture_cube<f32>;`,
   "texture-depth": (prefix, binding) => `${prefix} var ${binding.name}: texture_depth_2d;`,
+  "texture-depth-samples": (prefix, binding) =>
+    `${prefix} var ${binding.name}: texture_depth_multisampled_2d;`,
   "storage-texture": (prefix, binding) =>
     `${prefix} var ${binding.name}: texture_storage_2d<${binding.format ?? "rgba16float"}, write>;`,
   sampler: (prefix, binding) => `${prefix} var ${binding.name}: sampler;`,

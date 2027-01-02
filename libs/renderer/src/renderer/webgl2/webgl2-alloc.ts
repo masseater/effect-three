@@ -25,7 +25,7 @@ export {
   deleteOffscreenTarget,
   placeGlRt,
 } from "./webgl2-fbo.ts";
-export type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-fbo.ts";
+export type { GlCustomRenderTarget, GlPostTargets, GlStoredRenderTarget } from "./webgl2-fbo.ts";
 
 /** @hime5 effect-three.renderer.webgl2-alloc.tracked-buf */
 interface TrackedGlBuf {

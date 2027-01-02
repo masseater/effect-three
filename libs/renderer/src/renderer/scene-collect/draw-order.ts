@@ -4,7 +4,7 @@ import { computeBoundingSphere } from "@effect-three/spatial/geometry";
 import { Array as EffArray, Number as EffNumber, Option, Order, Predicate } from "effect";
 
 import type { DrawOrder, SortedDraw, Vec3 } from "#/renderer/contract.ts";
-import { isTransmissive } from "#/renderer/material-blend.ts";
+import { isTransmissive } from "#/renderer/material-transparency.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import type { CameraState } from "#/types.ts";
 

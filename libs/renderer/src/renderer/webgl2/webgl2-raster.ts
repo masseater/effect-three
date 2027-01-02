@@ -4,6 +4,7 @@ import { Option, Predicate } from "effect";
 import type { DrawPrimitiveTopology } from "#/renderer/contract.ts";
 import { resolveAttachmentBlend, resolveMaterialBlend } from "#/renderer/material-blend.ts";
 import type { MaterialBlend } from "#/renderer/material-blend.ts";
+import { clipDistanceCount } from "#/renderer/material-program/index.ts";
 import { isMirrored } from "#/renderer/scene-collect/index.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import {
@@ -130,6 +131,38 @@ const applyBlendState = (gl: WebGL2RenderingContext, material: MaterialDescripto
   gl.blendFuncSeparate(...factors);
 };
 
+/** @hime5 effect-three.renderer.webgl2-raster.first-clip-distance */
+const FIRST_CLIP_DISTANCE = 12_288;
+
+export const openClipDistances = (
+  gl: WebGL2RenderingContext,
+  material: MaterialDescriptor,
+): void => {
+  for (let index = 0; index < clipDistanceCount(material); index += STEP) {
+    gl.enable(FIRST_CLIP_DISTANCE + index);
+  }
+};
+
+export const closeClipDistances = (
+  gl: WebGL2RenderingContext,
+  material: MaterialDescriptor,
+): void => {
+  for (let index = 0; index < clipDistanceCount(material); index += STEP) {
+    gl.disable(FIRST_CLIP_DISTANCE + index);
+  }
+};
+
+const applyCoverageState = (
+  gl: WebGL2RenderingContext,
+  { alphaToCoverage }: MaterialDescriptor,
+): void => {
+  if (alphaToCoverage) {
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    return;
+  }
+  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+};
+
 export const applyMaterialGlState = (
   gl: WebGL2RenderingContext,
   material: MaterialDescriptor,
@@ -137,6 +170,7 @@ export const applyMaterialGlState = (
 ): void => {
   applyDepthAndOffsetState(gl, material);
   applyWriteState(gl, material);
+  applyCoverageState(gl, material);
   applySideState(gl, material.side, topology);
   applyBlendState(gl, material);
 };

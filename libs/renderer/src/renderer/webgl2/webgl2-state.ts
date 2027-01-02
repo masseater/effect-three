@@ -29,6 +29,8 @@ export {
   applyDrawGlState,
   applyMaterialGlState,
   applyMrtAttachmentBlendModes,
+  closeClipDistances,
+  openClipDistances,
   openGlWrites,
 } from "./webgl2-raster.ts";
 export { openGlSurface } from "./webgl2-surface.ts";
@@ -38,6 +40,7 @@ export { countPrimitives, resolveDrawIndexRangeCount } from "#/renderer/frame-st
 export {
   bindGlUserTextures,
   bindGlUserUniforms,
+  readGlPixelsOptionalRegion,
   regenerateTargetLevels,
   resolveGlRtReadFormat,
 } from "./textures/index.ts";

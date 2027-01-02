@@ -21,6 +21,8 @@ import type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-reso
 import {
   GL_NULL,
   applyDrawGlState,
+  closeClipDistances,
+  openClipDistances,
   bindGlShadowCameraUniforms,
   countPrimitives,
   openGlWrites,
@@ -37,7 +39,8 @@ export {
   runTimedGlPass,
 } from "./webgl2-quad.ts";
 export { collectCustomLightNodes } from "#/renderer/shadow/index.ts";
-export { collectEnabledPasses, readGlPixelsOptionalRegion } from "./webgl2-fbo.ts";
+export { readGlPixelsOptionalRegion } from "./textures/index.ts";
+export { collectEnabledPasses } from "./webgl2-fbo.ts";
 export {
   collectSceneDrawItems,
   countDrawItemInstances,
@@ -46,6 +49,7 @@ export {
 } from "#/renderer/scene-collect/index.ts";
 export { createGlViewportSnapSession } from "./webgl2-viewport-copy.ts";
 export {
+  activeSamples,
   createRendererRuntimeState,
   makeTrackedTextureOps,
   packSceneLights,
@@ -113,7 +117,7 @@ const GL_MODES = {
   "point-list": "POINTS",
 } as const;
 
-const executeBoundVaoDraw = (
+const drawBoundVao = (
   gl: WebGL2RenderingContext,
   spec: Readonly<{ item: SceneDrawItem; totalIndices: number; instanced: boolean }>,
 ): number => {
@@ -134,6 +138,16 @@ const executeBoundVaoDraw = (
     instanced: spec.instanced,
   });
   return countPrimitives(spec.item.topology, count) * spec.item.instanceCount;
+};
+
+const executeBoundVaoDraw = (
+  gl: WebGL2RenderingContext,
+  spec: Parameters<typeof drawBoundVao>[1],
+): number => {
+  openClipDistances(gl, spec.item.material);
+  const primitives = drawBoundVao(gl, spec);
+  closeClipDistances(gl, spec.item.material);
+  return primitives;
 };
 
 export const issueGlDraw = (

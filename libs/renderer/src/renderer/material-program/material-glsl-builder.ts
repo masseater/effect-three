@@ -9,6 +9,7 @@ import {
   resolveStageHook,
 } from "#/renderer/material-hooks/index.ts";
 
+import { glslClipDistances } from "./clip-distances.ts";
 import { glslTopDownHelpers, glslUserBindingHeader } from "./material-shader-slots.ts";
 import type {
   FragCompileContext,
@@ -22,9 +23,10 @@ export { glslFragAttrVaryingLocals, glslVaryingDecls } from "#/renderer/material
 
 const glslVertexHeader = (
   resources: VertCompileContext["resources"],
-  hasInstanceMatrix: boolean,
+  { hasInstanceMatrix, material }: PlacedVertexPlan["ctx"],
 ): readonly string[] => [
   "#version 300 es",
+  ...glslClipDistances(material).directives,
   "precision highp float;",
   "precision highp sampler2DArray;",
   "precision highp sampler2DShadow;",
@@ -42,6 +44,7 @@ const glslVertexHeader = (
   "uniform vec2 uDisplacement;",
   "uniform vec4 uPlacement;",
   "uniform vec4 uScreen;",
+  ...glslClipDistances(material).outputs,
   ...glslUserBindingHeader(resources, "vertex"),
   ...glslVaryingDecls(resources.varyings, true),
 ];
@@ -79,9 +82,16 @@ export const buildPlacedVertexGlsl = (plan: PlacedVertexPlan): string => {
   });
   return EffArray.join(
     [
-      ...glslVertexHeader(plan.scope(corpus), plan.ctx.hasInstanceMatrix),
+      ...glslVertexHeader(plan.scope(corpus), plan.ctx),
       ...finishGlslBody(
-        ["void main() {", ...lines, ...GLSL_VERTEX_OUTPUTS, ...varyingLines, "}"],
+        [
+          "void main() {",
+          ...lines,
+          ...GLSL_VERTEX_OUTPUTS,
+          ...glslClipDistances(plan.ctx.material).writes,
+          ...varyingLines,
+          "}",
+        ],
         plan.ctx.resources.userTextures,
       ),
     ],

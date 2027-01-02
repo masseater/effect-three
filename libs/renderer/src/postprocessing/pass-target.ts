@@ -64,7 +64,7 @@ export interface PassTargetSpec {
   readonly width: number;
   readonly height: number;
   readonly format: TextureFormat;
-  readonly samples: number;
+  readonly samples?: number;
   readonly hasDepth?: boolean;
 }
 
@@ -73,11 +73,11 @@ class PassRenderTargetCore implements RenderTargetHandle {
   public readonly format: TextureFormat;
   public readonly hasDepth: boolean;
   public readonly colorSpace = "no-color-space" as const;
-  public readonly samples: number;
   readonly #attachmentMap = new Map<string, MrtAttachmentSpec>();
   #width: number;
   #height: number;
   #depthTex: Option.Option<TextureDescriptor>;
+  #samples: number;
   #version = NOTHING;
   #disposed = false;
 
@@ -85,7 +85,7 @@ class PassRenderTargetCore implements RenderTargetHandle {
     this.id = id;
     this.format = dims.format;
     this.hasDepth = dims.hasDepth ?? true;
-    this.samples = clampDim(dims.samples);
+    this.#samples = clampDim(dims.samples ?? WHOLE);
     this.#width = clampDim(dims.width);
     this.#height = clampDim(dims.height);
     this.#attachmentMap.set("output", {
@@ -131,6 +131,18 @@ class PassRenderTargetCore implements RenderTargetHandle {
   }
   public get disposed(): boolean {
     return this.#disposed;
+  }
+
+  public get samples(): number {
+    return this.#samples;
+  }
+
+  public setSamples(samples: number): void {
+    const wanted = clampDim(samples);
+    if (wanted !== this.#samples) {
+      this.#samples = wanted;
+      this.#version += STEP;
+    }
   }
 
   public setSize(width: number, height: number): void {

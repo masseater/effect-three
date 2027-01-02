@@ -227,13 +227,13 @@ class RenderTargetCore implements RenderTargetHandle {
   public readonly id: string;
   public readonly format: TextureFormat;
   public readonly colorSpace: RenderTargetHandle["colorSpace"];
-  public readonly samples: number;
   public readonly shape: RenderTargetShape;
   public readonly mipmapsAutoUpdate: boolean;
   readonly #attachments: MrtAttachmentSpec[];
   readonly #sampling: TargetSamplerOpts;
   #extent: TargetExtent;
   #depthTex: Option.Option<TextureDescriptor>;
+  #samples: number;
   #version = NOTHING;
   #disposed = false;
 
@@ -244,7 +244,7 @@ class RenderTargetCore implements RenderTargetHandle {
     this.mipmapsAutoUpdate = options.mipmapsAutoUpdate ?? true;
     this.format = options.format ?? "rgba8unorm";
     this.colorSpace = options.colorSpace ?? "no-color-space";
-    this.samples = positiveInt(options.samples ?? WHOLE);
+    this.#samples = positiveInt(options.samples ?? WHOLE);
     this.#sampling = resolveTargetSamplerOpts(options);
     this.#attachments = buildInitialAttachments(
       options,
@@ -314,6 +314,18 @@ class RenderTargetCore implements RenderTargetHandle {
       filter: spec.filter ?? DEFAULT_FILTER,
       sampling: this.#sampling,
     });
+  }
+
+  public get samples(): number {
+    return this.#samples;
+  }
+
+  public setSamples(samples: number): void {
+    const next = positiveInt(samples);
+    if (next !== this.#samples) {
+      this.#samples = next;
+      this.#version += STEP;
+    }
   }
 
   public setSize(width: number, height: number, depth = this.#extent.depth): void {

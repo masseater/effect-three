@@ -12,7 +12,7 @@ import {
   deleteOffscreenTarget,
   placeGlRt,
 } from "./webgl2-alloc.ts";
-import type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-alloc.ts";
+import type { GlCustomRenderTarget, GlPostTargets, GlStoredRenderTarget } from "./webgl2-alloc.ts";
 import { buildFullscreenVao } from "./webgl2-fullscreen-vao.ts";
 import { createWhiteGlTex } from "./webgl2-programs.ts";
 import {
@@ -39,7 +39,7 @@ export class GlRtTargetStore {
   readonly #gl: WebGL2RenderingContext;
   readonly #texIdHooks: TexIdHooks;
   readonly #depthFormat: TextureFormat;
-  readonly #customRts = new Map<string, GlCustomRenderTarget>();
+  readonly #customRts = new Map<string, GlStoredRenderTarget>();
   readonly #rtTexById = new Map<string, WebGLTexture>();
   readonly #targetTextures = new WeakSet<WebGLTexture>();
   #postTargets: Option.Option<GlPostTargets> = Option.none();
@@ -170,7 +170,7 @@ export class GlRtTargetStore {
     this.#customRts.delete(id);
   }
 
-  #buildAndRegisterRt(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
+  #buildAndRegisterRt(rt: RenderTargetHandle): Option.Option<GlStoredRenderTarget> {
     this.#releaseRenderTarget(rt.id);
     const built = buildCustomGlRt(this.#gl, rt);
     if (Option.isSome(built)) {
@@ -187,7 +187,7 @@ export class GlRtTargetStore {
     return built;
   }
 
-  #ensureOwner(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
+  #ensureOwner(rt: RenderTargetHandle): Option.Option<GlStoredRenderTarget> {
     const existing = this.#customRts.get(rt.id);
     if (
       Predicate.isNotUndefined(existing) &&

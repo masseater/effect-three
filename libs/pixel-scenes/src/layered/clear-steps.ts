@@ -28,12 +28,12 @@ export interface ClearedStep {
 }
 
 /** @hime5 effect-three.pixel-match.cleared-view */
-const VIEW = { fov: 50, near: 0.1, far: 50, eye: { x: 1.1, y: 0.8, zz: 2.4 } } as const;
+export const VIEW = { fov: 50, near: 0.1, far: 50, eye: { x: 1.1, y: 0.8, zz: 2.4 } } as const;
 
 type Tint = Parameters<PortRenderer["setClearColor"]>[0];
 
 /** @hime5 effect-three.pixel-match.cleared-port-view */
-const PORT_VIEW = cameraLookAt(
+export const PORT_VIEW = cameraLookAt(
   perspectiveCamera({
     fovDegrees: VIEW.fov,
     aspect: 1,

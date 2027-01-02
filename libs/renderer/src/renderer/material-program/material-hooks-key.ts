@@ -83,6 +83,8 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.maskNode,
   material.hooks.maskShadowNode,
   material.hooks.castShadowPositionNode,
+  material.hooks.clipDistanceNode,
+  material.hooks.clipDistanceTailNode,
   material.hooks.castShadowNode,
   material.hooks.backdropNode,
   material.hooks.backdropAlphaNode,

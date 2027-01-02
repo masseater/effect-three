@@ -25,6 +25,7 @@ export {
 } from "./material-environment.ts";
 export type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 export {
+  activeSamples,
   createRendererRuntimeState,
   defaultBackendInfoForKind,
   runPassWithInspector,

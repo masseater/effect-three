@@ -5,11 +5,13 @@ import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
+import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate, flow } from "effect";
 import type { Context, Scope } from "effect";
 import {
   BoxGeometry,
+  DataUtils,
   FloatType,
+  HalfFloatType,
   LinearSRGBColorSpace,
   Mesh,
   RenderTarget,
@@ -58,6 +60,7 @@ export interface SurfaceCase {
   readonly hasFloor?: boolean;
   readonly isClassic?: boolean;
   readonly hasStencil?: boolean;
+  readonly isSmoothed?: boolean;
   readonly leastLit?: number;
   readonly scene?: Readonly<{
     upstream: (material: Material) => readonly Object3D[];
@@ -88,16 +91,21 @@ const VIEW = {
   floorPosition: { x: 0, y: -1.1, zz: 0 },
 } as const;
 
+/** @hime5 effect-three.pixel-match.screen-wants */
+interface ScreenWants {
+  readonly antialias: boolean;
+  readonly stencil: boolean;
+}
+
 const makeUpstream = (
   backend: PixelBackend,
-  stencil: boolean,
+  wants: ScreenWants,
 ): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.gen(function* start() {
       const renderer = new WebGPURenderer({
         forceWebGL: backend === "webgl2",
-        antialias: false,
-        stencil,
+        ...wants,
       });
       renderer.setSize(FRAME_SIZE, FRAME_SIZE, false);
       renderer.setClearColor(NOTHING, WHOLE);
@@ -148,23 +156,40 @@ const upstreamCamera = ({ camera: given }: SurfaceCase): PerspectiveCamera => {
   return viewCenter(VIEW);
 };
 
+const texelType = ({ samples }: WebGPURenderer): typeof FloatType | typeof HalfFloatType => {
+  if (samples > NOTHING) {
+    return HalfFloatType;
+  }
+  return FloatType;
+};
+
+const linearOf =
+  ({ type }: Pick<RenderTarget["texture"], "type">) =>
+  (texel: number): number => {
+    if (type === HalfFloatType) {
+      return DataUtils.fromHalfFloat(texel);
+    }
+    return texel;
+  };
+
 const readUpstreamTarget = Effect.fn(function* readUpstreamTarget(
   renderer: WebGPURenderer,
   view: Readonly<{ scene: Scene; camera: PerspectiveCamera }>,
 ): Effect.fn.Return<ArrayLike<number>> {
   const target = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
-    type: FloatType,
+    type: texelType(renderer),
+    samples: renderer.samples,
     colorSpace: LinearSRGBColorSpace,
     stencilBuffer: renderer.stencil,
   });
   renderer.setRenderTarget(target);
   renderer.render(view.scene, view.camera);
-  const linear = yield* Effect.promise(() =>
+  const texels = yield* Effect.promise(() =>
     renderer.readRenderTargetPixelsAsync(target, NOTHING, NOTHING, FRAME_SIZE, FRAME_SIZE),
   );
   renderer.setRenderTarget(Option.getOrNull(Option.none()));
   target.dispose();
-  return Array.from(linear, encodeSrgbByte);
+  return Array.from(texels, flow(linearOf(target.texture), encodeSrgbByte));
 });
 
 const renderUpstream = (
@@ -190,7 +215,7 @@ const renderUpstream = (
 const portLayer = (
   canvas: HTMLCanvasElement,
   backend: PixelBackend,
-  stencil: boolean,
+  wants: ScreenWants,
 ): ReturnType<typeof webGpuBackendLive> => {
   canvas.width = FRAME_SIZE;
   canvas.height = FRAME_SIZE;
@@ -200,7 +225,7 @@ const portLayer = (
     height: FRAME_SIZE,
     toneMapping: "none",
     preserveDrawingBuffer: true,
-    stencil,
+    ...wants,
   } as const;
   if (backend === "webgl2") {
     return webGl2BackendLive(options);
@@ -319,14 +344,14 @@ export interface FramePair {
 
 const acquirePort = Effect.fn(function* acquirePort(
   backend: PixelBackend,
-  hasStencil: boolean,
+  wants: ScreenWants,
 ): Effect.fn.Return<
   Readonly<{ canvas: HTMLCanvasElement; context: Context.Context<GpuRenderer> }>,
   never,
   Scope.Scope
 > {
   const canvas = yield* Effect.sync(() => document.createElement("canvas"));
-  const layer = portLayer(canvas, backend, hasStencil);
+  const layer = portLayer(canvas, backend, wants);
   const runtime = yield* Effect.acquireRelease(
     Effect.sync(() => ManagedRuntime.make(layer)),
     (made) => made.disposeEffect,
@@ -337,15 +362,20 @@ const acquirePort = Effect.fn(function* acquirePort(
 
 const wantsStencil = ({ hasStencil = false }: SurfaceCase): boolean => hasStencil;
 
+export const wantsSmoothing = ({ isSmoothed = false }: SurfaceCase): boolean => isSmoothed;
+
 export const renderAll = (
   backend: PixelBackend,
   surfaces: readonly SurfaceCase[],
 ): Effect.Effect<ReadonlyMap<string, FramePair>> =>
   Effect.scoped(
     Effect.gen(function* run() {
-      const stencil = EffArray.some<SurfaceCase>(wantsStencil)(surfaces);
-      const renderer = yield* makeUpstream(backend, stencil);
-      const { canvas, context } = yield* acquirePort(backend, stencil);
+      const wants = {
+        antialias: EffArray.some<SurfaceCase>(wantsSmoothing)(surfaces),
+        stencil: EffArray.some<SurfaceCase>(wantsStencil)(surfaces),
+      };
+      const renderer = yield* makeUpstream(backend, wants);
+      const { canvas, context } = yield* acquirePort(backend, wants);
       const frames = new Map<string, FramePair>();
       for (const surface of surfaces) {
         yield* runBefore(renderer, surface).pipe(Effect.provide(context));

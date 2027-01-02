@@ -118,7 +118,7 @@ const notifyBackendResize = (ops: BackendOps): void => {
 
 type CanvasSizingSlice = Pick<
   GpuRendererService,
-  "setSize" | "setPixelRatio" | "getDrawingBufferSize"
+  "setSize" | "setPixelRatio" | "getDrawingBufferSize" | "getSamples"
 >;
 
 /** @hime5 effect-three.renderer.service-shell.canvas-control-slice */
@@ -147,6 +147,7 @@ const makeCanvasSizing = (ops: BackendOps): CanvasSizingSlice => ({
       }
       notifyBackendResize(ops);
     }),
+  getSamples: Effect.sync(() => ops.state.samples),
   getDrawingBufferSize: Effect.sync(() => ops.state.drawingBufferSize()),
 });
 

@@ -1,6 +1,13 @@
 import { NOTHING, NO_ITEMS, STEP, WHOLE } from "@effect-three/numbers";
 import { mipLevelCount } from "@effect-three/shading/textures";
-import { Function as EffFunction, Option, Predicate } from "effect";
+import {
+  Array as EffArray,
+  Function as EffFunction,
+  Option,
+  Predicate,
+  pipe,
+  String as EffString,
+} from "effect";
 
 import { combineFlags } from "#/renderer/flag-bits.ts";
 import type {
@@ -27,6 +34,12 @@ export interface GpuRenderTargets {
   readonly depthTexture: WebGpuTextureLike;
 }
 
+/** @hime5 effect-three.renderer.webgpu-acquire.sampled-surface */
+interface SampledGpuSurface {
+  readonly colors: readonly WebGpuTextureLike[];
+  readonly depth: Option.Option<WebGpuTextureLike>;
+}
+
 /** @hime5 effect-three.renderer.webgpu-acquire.custom-rt */
 export interface GpuCustomRenderTarget {
   readonly id: string;
@@ -42,6 +55,9 @@ export interface GpuCustomRenderTarget {
   readonly depthLayer: number;
   readonly isVolume: boolean;
   readonly mipLevelCount: number;
+  readonly samples: number;
+  readonly sampled: Option.Option<SampledGpuSurface>;
+  readonly sampledAt: (target: RenderTargetHandle) => Option.Option<SampledGpuSurface>;
   readonly depthAt: (target: RenderTargetHandle) => Option.Option<WebGpuTextureLike>;
   readonly isDestroyed: () => boolean;
   readonly destroy: () => void;
@@ -173,6 +189,74 @@ const openLevelDepths = (
   };
 };
 
+/** @hime5 effect-three.renderer.webgpu-render-targets.most-samples */
+const MOST_SAMPLES = 4;
+
+/** @hime5 effect-three.renderer.webgpu-render-targets.unsettled-endings */
+const UNSETTLED_ENDINGS = ["32float", "uint", "sint", "snorm"] as const;
+
+const canSettle = (format: WebGpuTextureFormat): boolean =>
+  !pipe(
+    UNSETTLED_ENDINGS,
+    EffArray.some((ending) => EffString.endsWith(ending)(format)),
+  );
+
+const samplesOf = (
+  { samples, texture }: RenderTargetHandle,
+  colorFormats: readonly WebGpuTextureFormat[],
+): number => {
+  const settles = pipe(colorFormats, EffArray.every(canSettle));
+  if (samples < MOST_SAMPLES || texture.kind === "3d" || !settles) {
+    return WHOLE;
+  }
+  return MOST_SAMPLES;
+};
+
+const makeSampledSurface = (
+  device: WebGpuDeviceLike,
+  { width, height }: RenderTargetHandle,
+  formats: Pick<GpuCustomRenderTarget, "colorFormats" | "depthFormat">,
+): SampledGpuSurface => {
+  const make = (format: WebGpuTextureFormat): WebGpuTextureLike =>
+    device.createTexture({
+      size: { width, height, depthOrArrayLayers: 1 },
+      format,
+      sampleCount: MOST_SAMPLES,
+      usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_BINDING]),
+    });
+  return {
+    colors: EffArray.map(make)(formats.colorFormats),
+    depth: formats.depthFormat.pipe(Option.map(make)),
+  };
+};
+
+const openSampledSurfaces = (
+  device: WebGpuDeviceLike,
+  formats: Pick<GpuCustomRenderTarget, "colorFormats" | "depthFormat">,
+): Readonly<{ open: GpuCustomRenderTarget["sampledAt"]; destroy: () => void }> => {
+  const opened = new Map<string, SampledGpuSurface>();
+  return {
+    open: (target): Option.Option<SampledGpuSurface> => {
+      if (samplesOf(target, formats.colorFormats) === WHOLE) {
+        return Option.none();
+      }
+      const { layer, level } = targetPlace(target);
+      const key = `${String(layer)}:${String(level)}`;
+      return Option.some(
+        opened.getOrInsertComputed(key, () => makeSampledSurface(device, target, formats)),
+      );
+    },
+    destroy: (): void => {
+      for (const { colors, depth } of opened.values()) {
+        for (const tex of [...colors, ...Option.toArray(depth)]) {
+          tex.destroy();
+        }
+      }
+      opened.clear();
+    },
+  };
+};
+
 const buildTargetColors = (
   device: WebGpuDeviceLike,
   rt: RenderTargetHandle,
@@ -196,6 +280,7 @@ export const buildCustomGpuRt = (
   const { colorTextures } = colors;
   const depth = buildCustomRtDepth(device, rt);
   const levelDepths = openLevelDepths(device, depth);
+  const surfaces = openSampledSurfaces(device, { ...colors, ...depth });
   let destroyed = false;
   return {
     ...colors,
@@ -208,6 +293,9 @@ export const buildCustomGpuRt = (
     depthLayer: 0,
     isVolume: rt.texture.kind === "3d",
     depthAt: levelDepths.depthAt,
+    samples: samplesOf(rt, colors.colorFormats),
+    sampled: Option.none(),
+    sampledAt: surfaces.open,
     registeredIds: collectRtRegisteredIds(
       rt,
       colorTextures.length > NO_ITEMS,
@@ -223,6 +311,7 @@ export const buildCustomGpuRt = (
         tex.destroy();
       }
       levelDepths.destroy();
+      surfaces.destroy();
     },
   };
 };
@@ -238,8 +327,9 @@ export const placeGpuRt = (
   target: RenderTargetHandle,
   stored: GpuCustomRenderTarget,
 ): GpuCustomRenderTarget => {
+  const sampled = stored.sampledAt(target);
   if (Predicate.isUndefined(target.slice)) {
-    return stored;
+    return { ...stored, sampled };
   }
   const { width, height } = target;
   return {
@@ -249,6 +339,7 @@ export const placeGpuRt = (
     place: targetPlace(target),
     depthLayer: placedDepthLayer(target),
     depthTexture: stored.depthAt(target),
+    sampled,
   };
 };
 
@@ -266,6 +357,9 @@ export const makeDisposedRtStub = (rt: RenderTargetHandle): GpuCustomRenderTarge
   depthLayer: 0,
   isVolume: false,
   mipLevelCount: WHOLE,
+  samples: WHOLE,
+  sampled: Option.none(),
+  sampledAt: () => Option.none(),
   depthAt: () => Option.none(),
   isDestroyed: (): boolean => true,
   destroy: EffFunction.constVoid,

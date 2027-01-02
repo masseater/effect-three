@@ -294,6 +294,7 @@ export interface RenderTargetHandle {
   readonly depthTexture: Option.Option<TextureDescriptor>;
   readonly version: number;
   readonly disposed: boolean;
+  readonly setSamples: (samples: number) => void;
   readonly setSize: (width: number, height: number, depth?: number) => void;
   readonly getAttachment: (name: string) => Option.Option<TextureDescriptor>;
   readonly setAttachmentBlendMode: (name: string, mode: MrtAttachmentBlendMode) => void;
@@ -343,6 +344,7 @@ export interface RendererHostLike {
   ) => Effect.Effect<void>;
   readonly compileAsync: (shaderSource: string) => Effect.Effect<Fiber.Fiber<number>>;
   readonly getDrawingBufferSize: Effect.Effect<Readonly<{ width: number; height: number }>>;
+  readonly getSamples: Effect.Effect<number>;
   readonly getBackendInfo: Effect.Effect<BackendInfo>;
   readonly getToneMapping: Effect.Effect<ToneMappingKind>;
   readonly updateFrame: (delta?: number) => Effect.Effect<number>;

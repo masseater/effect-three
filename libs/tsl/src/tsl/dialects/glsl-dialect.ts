@@ -279,6 +279,8 @@ const VULKAN_BINDING_EMITTERS: Readonly<Record<TslBindingKind, (binding: TslBind
   texture: (binding) => `${vulkanTexPrefix(binding.bindingIndex)} texture2D ${binding.name};`,
   "texture-depth": (binding) =>
     `${vulkanTexPrefix(binding.bindingIndex)} texture2D ${binding.name};`,
+  "texture-depth-samples": (binding) =>
+    `${vulkanTexPrefix(binding.bindingIndex)} texture2DMS ${binding.name};`,
   "texture-array": (binding) =>
     `${vulkanTexPrefix(binding.bindingIndex)} texture2DArray ${binding.name};`,
   "texture-volume": (binding) =>
@@ -302,6 +304,7 @@ const ES300_BINDING_EMITTERS: Readonly<Record<TslBindingKind, (binding: TslBindi
   "texture-volume": (binding) => `uniform highp sampler3D ${binding.name};`,
   "texture-cube": (binding) => `uniform samplerCube ${binding.name};`,
   "texture-depth": (binding) => `uniform sampler2DShadow ${binding.name};`,
+  "texture-depth-samples": () => "",
   "storage-texture": () => "",
   sampler: () => "",
   "sampler-comparison": () => "",

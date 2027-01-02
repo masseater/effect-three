@@ -4,7 +4,12 @@ import { Effect, Option, Predicate, flow } from "effect";
 import type { PassTimingEntry, RenderInspector, ResourceLogEntry } from "#/renderer/contract.ts";
 import { createPrewarmController } from "#/renderer/prewarm.ts";
 import type { PrewarmController } from "#/renderer/prewarm.ts";
-import type { CanvasSurface, CanvasTargetHandle, LiveFog } from "#/renderer/scene-input/index.ts";
+import type {
+  CanvasSurface,
+  CanvasTargetHandle,
+  LiveFog,
+  RendererConfig,
+} from "#/renderer/scene-input/index.ts";
 import { createLiveFog } from "#/renderer/scene-input/index.ts";
 import { createCanvasTargetHandle, screenDepthFormat } from "#/renderer/targets/index.ts";
 import type {
@@ -31,8 +36,25 @@ export interface RuntimeStateInit {
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
   readonly stencil?: boolean | undefined;
+  readonly sampling?: Pick<RendererConfig, "antialias" | "samples">;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
 }
+
+/** @hime5 effect-three.renderer.runtime-state.smoothed-samples */
+const SMOOTHED_SAMPLES = 4;
+
+const screenSamples = ({
+  antialias = false,
+  samples = NOTHING,
+}: NonNullable<RuntimeStateInit["sampling"]> = {}): number => {
+  if (samples > NOTHING) {
+    return samples;
+  }
+  if (antialias) {
+    return SMOOTHED_SAMPLES;
+  }
+  return WHOLE;
+};
 
 /** @hime5 effect-three.renderer.runtime-state.box */
 export interface RendererRuntimeState {
@@ -45,6 +67,7 @@ export interface RendererRuntimeState {
   readonly clearing: Clearing;
   readonly ordering: DrawOrdering;
   readonly hasStencil: boolean;
+  readonly samples: number;
   readonly depthFormat: ReturnType<typeof screenDepthFormat>;
   readonly getWidth: () => number;
   readonly getHeight: () => number;
@@ -101,7 +124,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly ordering: DrawOrdering = createDrawOrdering();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;
-  public readonly depthFormat: RendererRuntimeState["depthFormat"];
+  public readonly samples: number;
   readonly #resourceLog: ResourceLogEntry[] = [];
   readonly #passTimings: PassTimingEntry[] = [];
   readonly #homeCanvasTarget: Option.Option<CanvasTargetHandle>;
@@ -123,7 +146,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public constructor(init: RuntimeStateInit) {
     this.backend = init.backend;
     this.hasStencil = init.stencil === true;
-    this.depthFormat = screenDepthFormat(this.hasStencil);
+    this.samples = screenSamples(init.sampling);
     this.#width = Math.max(WHOLE, Math.trunc(init.width));
     this.#height = Math.max(WHOLE, Math.trunc(init.height));
     this.#pixelRatio = Math.max(Number.EPSILON, init.pixelRatio);
@@ -146,6 +169,10 @@ class RuntimeStateCore implements RendererRuntimeState {
         pixelRatio: this.#pixelRatio,
       }),
     );
+  }
+
+  public get depthFormat(): RendererRuntimeState["depthFormat"] {
+    return screenDepthFormat(this.hasStencil);
   }
 
   public getWidth(): number {
@@ -425,3 +452,11 @@ export const runPassWithInspector = Effect.fn(function* runPassWithInspector<TVa
   notifyInspector(state, "finish");
   return result;
 });
+
+export const activeSamples = (
+  state: Pick<RendererRuntimeState, "getActiveRenderTarget" | "samples">,
+): number =>
+  Option.match(state.getActiveRenderTarget(), {
+    onNone: () => state.samples,
+    onSome: ({ samples }) => samples,
+  });

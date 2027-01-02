@@ -333,6 +333,7 @@ export type TslBindingKind =
   | "texture-volume"
   | "texture-cube"
   | "texture-depth"
+  | "texture-depth-samples"
   | "storage-texture"
   | "sampler"
   | "sampler-comparison";

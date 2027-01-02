@@ -1,12 +1,12 @@
 import { NO_ITEMS, WHOLE } from "@effect-three/numbers";
-import { tslAttribute, tslVec4 } from "@effect-three/tsl/tsl";
+import { tslAttribute, tslFloat, tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate } from "effect";
 
-import type { BufferGeometry, TslHookInput } from "#/renderer/contract.ts";
+import type { BufferGeometry, ClipPlanes, TslHookInput } from "#/renderer/contract.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
-import { clipNodeOf } from "./clip-node.ts";
+import { clipAlphaNodeOf, clipNodeOf, hardwareCutOf } from "./clip-node.ts";
 import { isMarkKind } from "./draw-shapes.ts";
 
 /** @hime5 effect-three.renderer.draw-traits.attribute-names */
@@ -27,6 +27,9 @@ const BOTH_COLORS: TslHookInput = tslAttribute(ATTRIBUTE_NAMES.color, "vec4").mu
 
 /** @hime5 effect-three.renderer.draw-traits.tangent */
 const TANGENT: TslHookInput = tslAttribute(ATTRIBUTE_NAMES.tangent, "vec4");
+
+/** @hime5 effect-three.renderer.draw-traits.coverage */
+const COVERAGE: TslHookInput = tslFloat(WHOLE);
 
 /** @hime5 effect-three.renderer.draw-traits.keys */
 const KEYS = new WeakMap<object, WeakMap<object, object>>();
@@ -105,3 +108,35 @@ export const dressDraw = (drawn: SceneDrawItem): SceneDrawItem => {
     material: withHooks(item.material, { vertexColorNode, tangentNode }),
   };
 };
+
+const cutByHardware = (item: SceneDrawItem, clipping: ClipPlanes): SceneDrawItem =>
+  Option.match(hardwareCutOf(clipping), {
+    onNone: () => item,
+    onSome: ({ left, clipDistanceNode, clipDistanceTailNode }) => {
+      const hooks = { clipNode: clipNodeOf(left), clipDistanceNode, clipDistanceTailNode };
+      return { ...item, clipping: left, material: withHooks(item.material, hooks) };
+    },
+  });
+
+const coverClip = (item: SceneDrawItem): SceneDrawItem => {
+  const coverageNode = Option.some(COVERAGE);
+  if (Predicate.isUndefined(item.clipping)) {
+    return { ...item, material: withHooks(item.material, { coverageNode }) };
+  }
+  const clipAlphaNode = clipAlphaNodeOf(item.clipping);
+  const hooks = { coverageNode, clipAlphaNode, clipNode: Option.none() };
+  return { ...item, material: withHooks(item.material, hooks) };
+};
+
+export const coveredDraw =
+  (cutsInHardware: boolean) =>
+  (item: SceneDrawItem): SceneDrawItem => {
+    let cut = item;
+    if (cutsInHardware && Predicate.isNotUndefined(item.clipping)) {
+      cut = cutByHardware(item, item.clipping);
+    }
+    if (!item.material.alphaToCoverage) {
+      return cut;
+    }
+    return coverClip(cut);
+  };
