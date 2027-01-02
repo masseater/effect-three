@@ -371,7 +371,6 @@ const mutableDraws = ({ node, ctx }: DrawSource): readonly SceneDrawItem[] => {
   );
 };
 
-/** @hime5 effect-three.renderer.scene-collect.visitor */
 interface NodeVisitor<TFound> {
   readonly own: (source: DrawSource) => readonly TFound[];
   readonly whole: (source: DrawSource) => Option.Option<readonly TFound[]>;

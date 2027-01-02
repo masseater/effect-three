@@ -7,6 +7,7 @@ export interface RecordingShelf {
   readonly of: (surface: Option.Option<object>, view: object) => DrawRecordings;
 }
 
+/** @hime5 effect-three.renderer.draw-recordings.records-of-view */
 type RecordsOfView = WeakMap<object, DrawRecord>;
 
 export const createRecordingShelf = (): RecordingShelf => {
