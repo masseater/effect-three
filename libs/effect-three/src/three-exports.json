@@ -1454,50 +1454,56 @@
     "missing": ["CSMShadowNode"]
   },
   "three/addons/curves/CurveExtras.js": {
-    "ported": {},
-    "missing": [
-      "CinquefoilKnot",
-      "DecoratedTorusKnot4a",
-      "DecoratedTorusKnot4b",
-      "DecoratedTorusKnot5a",
-      "DecoratedTorusKnot5c",
-      "FigureEightPolynomialKnot",
-      "GrannyKnot",
-      "HeartCurve",
-      "HelixCurve",
-      "KnotCurve",
-      "TorusKnot",
-      "TrefoilKnot",
-      "TrefoilPolynomialKnot",
-      "VivianiCurve"
-    ]
+    "ported": {
+      "CinquefoilKnot": "./curves#cinquefoilKnot",
+      "DecoratedTorusKnot4a": "./curves#decoratedTorusKnot4a",
+      "DecoratedTorusKnot4b": "./curves#decoratedTorusKnot4b",
+      "DecoratedTorusKnot5a": "./curves#decoratedTorusKnot5a",
+      "DecoratedTorusKnot5c": "./curves#decoratedTorusKnot5c",
+      "FigureEightPolynomialKnot": "./curves#figureEightPolynomialKnot",
+      "GrannyKnot": "./curves#grannyKnot",
+      "HeartCurve": "./curves#heartCurve",
+      "HelixCurve": "./curves#helixCurve",
+      "KnotCurve": "./curves#knotCurve",
+      "TorusKnot": "./curves#torusKnot",
+      "TrefoilKnot": "./curves#trefoilKnot",
+      "TrefoilPolynomialKnot": "./curves#trefoilPolynomialKnot",
+      "VivianiCurve": "./curves#vivianiCurve"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSCurve.js": {
-    "ported": {},
-    "missing": ["NURBSCurve"]
+    "ported": {
+      "NURBSCurve": "./curves#createNurbsCurve"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSSurface.js": {
-    "ported": {},
-    "missing": ["NURBSSurface"]
+    "ported": {
+      "NURBSSurface": "./curves#createNurbsSurface"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSUtils.js": {
-    "ported": {},
-    "missing": [
-      "calcBSplineDerivatives",
-      "calcBSplinePoint",
-      "calcBasisFunctionDerivatives",
-      "calcBasisFunctions",
-      "calcKoverI",
-      "calcNURBSDerivatives",
-      "calcRationalCurveDerivatives",
-      "calcSurfacePoint",
-      "calcVolumePoint",
-      "findSpan"
-    ]
+    "ported": {
+      "calcBSplineDerivatives": "./curves#calcBSplineDerivatives",
+      "calcBSplinePoint": "./curves#calcBSplinePoint",
+      "calcBasisFunctionDerivatives": "./curves#calcBasisFunctionDerivatives",
+      "calcBasisFunctions": "./curves#calcBasisFunctions",
+      "calcKoverI": "./curves#calcKoverI",
+      "calcNURBSDerivatives": "./curves#calcNURBSDerivatives",
+      "calcRationalCurveDerivatives": "./curves#calcRationalCurveDerivatives",
+      "calcSurfacePoint": "./curves#calcSurfacePoint",
+      "calcVolumePoint": "./curves#calcVolumePoint",
+      "findSpan": "./curves#findSpan"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSVolume.js": {
-    "ported": {},
-    "missing": ["NURBSVolume"]
+    "ported": {
+      "NURBSVolume": "./curves#createNurbsVolume"
+    },
+    "missing": []
   },
   "three/addons/effects/AnaglyphEffect.js": {
     "ported": {},
@@ -2080,12 +2086,16 @@
     "missing": ["Finishes", "GetWoodPreset", "WoodGenuses", "WoodNodeMaterial"]
   },
   "three/addons/math/Capsule.js": {
-    "ported": {},
-    "missing": ["Capsule"]
+    "ported": {
+      "Capsule": "./math#capsule"
+    },
+    "missing": []
   },
   "three/addons/math/ColorConverter.js": {
-    "ported": {},
-    "missing": ["ColorConverter"]
+    "ported": {
+      "ColorConverter": "./math#colorFromHsv"
+    },
+    "missing": []
   },
   "three/addons/math/ColorSpaces.js": {
     "ported": {},
@@ -2105,32 +2115,44 @@
     "missing": ["ConvexHull", "Face", "HalfEdge", "VertexList", "VertexNode"]
   },
   "three/addons/math/Halton.js": {
-    "ported": {},
-    "missing": ["halton", "haltonSequence"]
+    "ported": {
+      "halton": "./math#halton",
+      "haltonSequence": "./math#haltonSequence"
+    },
+    "missing": []
   },
   "three/addons/math/ImprovedNoise.js": {
-    "ported": {},
-    "missing": ["ImprovedNoise"]
+    "ported": {
+      "ImprovedNoise": "./math#improvedNoise"
+    },
+    "missing": []
   },
   "three/addons/math/Lut.js": {
-    "ported": {},
-    "missing": ["ColorMapKeywords", "Lut"]
+    "ported": {
+      "ColorMapKeywords": "./math#colorMapStops",
+      "Lut": "./math#createLut"
+    },
+    "missing": []
   },
   "three/addons/math/MeshSurfaceSampler.js": {
     "ported": {},
     "missing": ["MeshSurfaceSampler"]
   },
   "three/addons/math/OBB.js": {
-    "ported": {},
-    "missing": ["OBB"]
+    "ported": {
+      "OBB": "./math#obb"
+    },
+    "missing": []
   },
   "three/addons/math/Octree.js": {
     "ported": {},
     "missing": ["Octree"]
   },
   "three/addons/math/SimplexNoise.js": {
-    "ported": {},
-    "missing": ["SimplexNoise"]
+    "ported": {
+      "SimplexNoise": "./math#createSimplexNoise"
+    },
+    "missing": []
   },
   "three/addons/misc/ConvexObjectBreaker.js": {
     "ported": {},
@@ -2711,8 +2733,10 @@
     "missing": ["frameCorners"]
   },
   "three/addons/utils/ColorUtils.js": {
-    "ported": {},
-    "missing": ["setKelvin"]
+    "ported": {
+      "setKelvin": "./math#colorFromKelvin"
+    },
+    "missing": []
   },
   "three/addons/utils/GaussianSplatUtils.js": {
     "ported": {},
@@ -2736,8 +2760,12 @@
     "missing": ["compressNormals", "compressPositions", "compressUvs"]
   },
   "three/addons/utils/GeometryUtils.js": {
-    "ported": {},
-    "missing": ["gosper", "hilbert2D", "hilbert3D"]
+    "ported": {
+      "gosper": "./curves#gosper",
+      "hilbert2D": "./curves#hilbert2D",
+      "hilbert3D": "./curves#hilbert3D"
+    },
+    "missing": []
   },
   "three/addons/utils/GutterFillGenerator.js": {
     "ported": {},
@@ -2793,8 +2821,10 @@
     "missing": ["clone", "retarget", "retargetClip"]
   },
   "three/addons/utils/SortUtils.js": {
-    "ported": {},
-    "missing": ["radixSort"]
+    "ported": {
+      "radixSort": "./math#radixSort"
+    },
+    "missing": []
   },
   "three/addons/utils/UVsDebug.js": {
     "ported": {},

@@ -237,3 +237,29 @@ export {
   vec4Sub,
   vec4ToArray,
 } from "./vec4.ts";
+export { createSimplexNoise, halton, haltonSequence, improvedNoise } from "./noise/index.ts";
+export {
+  colorFromHsv,
+  colorFromKelvin,
+  colorMapStops,
+  colorToHsv,
+  createLut,
+} from "./palettes/index.ts";
+export {
+  capsule,
+  capsuleCenter,
+  capsuleIntersectsBox,
+  capsuleTranslate,
+  obb,
+  obbApplyMat4,
+  obbClampPoint,
+  obbContainsPoint,
+  obbFromBox3,
+  obbIntersectRay,
+  obbIntersectsBox3,
+  obbIntersectsObb,
+  obbIntersectsPlane,
+  obbIntersectsSphere,
+  obbSize,
+} from "./solids/index.ts";
+export { radixSort } from "./radix-sort.ts";
