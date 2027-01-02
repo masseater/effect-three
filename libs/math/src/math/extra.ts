@@ -210,8 +210,8 @@ export const mat3Transpose = (mat: Mat3): Mat3 => [
 
 const mat3Cofactors = (mat: Mat3): readonly [number, number, number] => [
   mat[EIGHT] * mat[FOUR] - mat[SEVEN] * mat[FIVE],
-  mat[SEVEN] * mat[TWO] - mat[EIGHT] * mat[ONE],
-  mat[FIVE] * mat[ONE] - mat[FOUR] * mat[TWO],
+  mat[FIVE] * mat[SIX] - mat[EIGHT] * mat[THREE],
+  mat[SEVEN] * mat[THREE] - mat[FOUR] * mat[SIX],
 ];
 
 export const mat3Invert = (mat: Mat3): Mat3 => {
@@ -224,10 +224,10 @@ export const mat3Invert = (mat: Mat3): Mat3 => {
   return [
     t11 * inv,
     (mat[TWO] * mat[SEVEN] - mat[EIGHT] * mat[ONE]) * inv,
-    (mat[SEVEN] * mat[ONE] - mat[TWO] * mat[FOUR]) * inv,
+    (mat[FIVE] * mat[ONE] - mat[TWO] * mat[FOUR]) * inv,
     t12 * inv,
     (mat[EIGHT] * mat[ZERO] - mat[TWO] * mat[SIX]) * inv,
-    (mat[TWO] * mat[THREE] - mat[SEVEN] * mat[ZERO]) * inv,
+    (mat[TWO] * mat[THREE] - mat[FIVE] * mat[ZERO]) * inv,
     t13 * inv,
     (mat[ONE] * mat[SIX] - mat[SEVEN] * mat[ZERO]) * inv,
     (mat[FOUR] * mat[ZERO] - mat[ONE] * mat[THREE]) * inv,

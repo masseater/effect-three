@@ -71,6 +71,8 @@ export const SURFACE_INPUTS = {
   directCount: { type: "int", wgsl: "i32(uMaterial.uLightCounts.x)", glsl: "int(uLightCounts.x)" },
   areaCount: { type: "int", wgsl: "i32(uMaterial.uLightCounts.y)", glsl: "int(uLightCounts.y)" },
   skyCount: { type: "int", wgsl: "i32(uMaterial.uLightCounts.z)", glsl: "int(uLightCounts.z)" },
+  model: { type: "mat4", wgsl: "uDraw.uModelMatrix", glsl: "uModelMatrix" },
+  normalMatrix: { type: "mat3", wgsl: "uDraw.uNormalMatrix", glsl: "uNormalMatrix" },
   worldPosition: { type: "vec3", wgsl: "vWorldPos", glsl: "vWorldPos" },
   worldNormal: { type: "vec3", wgsl: "vNormal", glsl: "vNormal" },
   localPosition: { type: "vec3", wgsl: "vLocalPos", glsl: "vLocalPos" },

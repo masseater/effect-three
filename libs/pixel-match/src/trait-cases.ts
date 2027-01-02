@@ -14,6 +14,7 @@ import {
   tintedCrowd,
 } from "./trait-shapes.ts";
 
+export { BEND_CASES } from "./bend-cases.ts";
 export { BLOCK_CASES } from "./block-cases.ts";
 export { FORMAT_CASES } from "./format-cases.ts";
 export { GRAPH_CASES } from "./graph-cases.ts";

@@ -464,6 +464,13 @@ export const WGSL_DRAW_UNIFORM_HEADER: readonly string[] = [
   "@group(0) @binding(0) var<uniform> uDraw: DrawUniforms;",
 ];
 
+export const wgslDrawHeader = (body: readonly string[]): readonly string[] => {
+  if (EffString.includes("uDraw.")(EffArray.join(body, "\n"))) {
+    return WGSL_DRAW_UNIFORM_HEADER;
+  }
+  return [];
+};
+
 /** @hime5 effect-three.renderer.material-wgsl.mat-struct */
 export const WGSL_MATERIAL_UNIFORM_STRUCT: readonly string[] = [
   "struct MaterialUniforms {",

@@ -9,7 +9,7 @@ import {
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";
 
@@ -25,6 +25,7 @@ import {
   vertexInput,
 } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
+import { surfaceTangents, vertexTangents } from "./tangent-aliases.ts";
 
 /** @hime5 effect-three.renderer.stage-aliases.min-depth */
 const MIN_DEPTH_RANGE = 0.0001;
@@ -61,6 +62,8 @@ const vertexAliases = (): AliasTable => {
     tsl_normalGeometry: () => normal,
     tsl_normalLocal: () => normal,
     ...placedAliases(namedNode("mat4", "modelMat").mul(tslVec4(position, ONE)), normal),
+    tsl_modelWorldMatrix: () => vertexInput("model"),
+    tsl_modelNormalMatrix: () => vertexInput("normalMatrix"),
     tsl_uv: () => vertexInput("mapUv"),
     tsl_vertexIndex: () => vertexInput("vertexIndex"),
     tsl_instanceIndex: () => vertexInput("instanceIndex"),
@@ -135,6 +138,8 @@ const surfaceAliases = (): AliasTable => {
     tsl_normalViewGeometry: () => rotateBy(view, smooth),
     tsl_normalGeometry: () => rawGeometry("normal"),
     tsl_normalLocal: () => rawGeometry("normal"),
+    tsl_modelWorldMatrix: () => surfaceInput("model"),
+    tsl_modelNormalMatrix: () => surfaceInput("normalMatrix"),
     tsl_uv: () => surfaceInput("mapUv"),
     ...cameraAliases(),
   };
@@ -150,19 +155,27 @@ const seenFront = ({ stage, side }: AliasScope): SurfaceNode => {
   return surfaceInput("frontFacing");
 };
 
-const facingAliases = ({ stage, side }: AliasScope): AliasTable => {
-  const turn = (): SurfaceNode => {
-    if (side === "back") {
-      return tslFloat(-ONE);
-    }
-    if (side === "double" && stage === "fragment") {
-      return tslSelect(surfaceInput("frontFacing"), tslFloat(ONE), -ONE);
-    }
-    return tslFloat(ONE);
-  };
+const sideSign = ({ stage, side }: AliasScope): SurfaceNode => {
+  if (side === "back") {
+    return tslFloat(-ONE);
+  }
+  if (side === "double" && stage === "fragment") {
+    return tslSelect(surfaceInput("frontFacing"), tslFloat(ONE), -ONE);
+  }
+  return tslFloat(ONE);
+};
+
+const facingAliases = (scope: AliasScope): AliasTable => {
+  const turn = (): SurfaceNode => sideSign(scope);
   return {
-    tsl_frontFacing: () => seenFront({ stage, side }),
+    tsl_frontFacing: () => seenFront(scope),
     tsl_sideDirection: turn,
+    tsl_facetDirection: (): SurfaceNode => {
+      if (Predicate.isNotUndefined(scope.material) && scope.material.flatShading) {
+        return turn();
+      }
+      return tslFloat(ONE);
+    },
   };
 };
 
@@ -188,11 +201,24 @@ interface AliasScope {
   readonly material?: MaterialDescriptor;
 }
 
-const aliasTable = ({ stage, side, material }: AliasScope): AliasTable => {
-  const ownView = Option.fromUndefinedOr(material).pipe(Option.flatMap(ownViewPosition));
+const tangentAliases = (scope: AliasScope): AliasTable => {
+  if (scope.stage === "vertex") {
+    const normal = (): SurfaceNode =>
+      rotateBy(vertexInput("view"), worldNormalOf(vertexInput("normal")));
+    return vertexTangents(normal, () => sideSign(scope));
+  }
+  return Option.match(Option.fromUndefinedOr(scope.material), {
+    onNone: () => ({}),
+    onSome: surfaceTangents,
+  });
+};
+
+const aliasTable = (scope: AliasScope): AliasTable => {
+  const ownView = Option.fromUndefinedOr(scope.material).pipe(Option.flatMap(ownViewPosition));
   return {
-    ...STAGE_ALIASES[stage](),
-    ...facingAliases({ stage, side }),
+    ...STAGE_ALIASES[scope.stage](),
+    ...facingAliases(scope),
+    ...tangentAliases(scope),
     ...Option.match(ownView, { onNone: () => ({}), onSome: ownViewAliases }),
   };
 };

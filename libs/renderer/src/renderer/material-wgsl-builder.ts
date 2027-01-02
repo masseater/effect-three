@@ -18,12 +18,16 @@ import {
   wgslVertexAttrLocals,
 } from "./material-tsl-aliases.ts";
 import { resolveStageHook } from "./material-tsl-hooks.ts";
-import { WGSL_DRAW_UNIFORM_HEADER, WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
+import {
+  WGSL_DRAW_UNIFORM_HEADER,
+  WGSL_MATERIAL_UNIFORM_STRUCT,
+  wgslDrawHeader,
+} from "./material-tsl-stmts.ts";
 import { wgslShadingBindingLines } from "./shading-features.ts";
 import { surfaceFragment } from "./surface-blocks.ts";
 import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
 
-export { WGSL_MATERIAL_UNIFORM_STRUCT } from "./material-tsl-stmts.ts";
+export { WGSL_MATERIAL_UNIFORM_STRUCT, wgslDrawHeader } from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-wgsl.vertex-builtins */
 const WGSL_VERTEX_BUILTINS: readonly string[] = [
@@ -201,5 +205,5 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
     ],
     ctx.resources.userTextures,
   );
-  return EffArray.join([...wgslFragmentHeader(ctx), ...body], "\n");
+  return EffArray.join([...wgslDrawHeader(body), ...wgslFragmentHeader(ctx), ...body], "\n");
 };

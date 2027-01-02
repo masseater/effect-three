@@ -1,25 +1,32 @@
 import type { sampleCubic } from "@effect-three/math/math";
 import type { createRenderTarget, defaultRendererConfig } from "@effect-three/renderer/renderer";
 import type { createAnimationMixer, numberKeyframeTrack } from "@effect-three/runtime/animation";
-import type { createDirectionalShadowCaster } from "@effect-three/shading/lights";
 import type { createCubeCamera } from "@effect-three/spatial/cameras";
 import type { createBufferAttribute } from "@effect-three/spatial/geometry";
+import type { tslNormalMap } from "@effect-three/tsl/tsl";
 import { layer as nodeFsLayer } from "@effect/platform-node-shared/NodeFileSystem";
 import { Effect, FileSystem, Record as EffRecord, Schema } from "effect";
 import type { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { animationClip, standardMaterial, texture2D, textureFormat } from "./index.ts";
+import type {
+  animationClip,
+  directionalLight,
+  standardMaterial,
+  texture2D,
+  textureFormat,
+} from "./index.ts";
 
 type Material = ReturnType<typeof standardMaterial>;
 type Attachment = ReturnType<typeof createRenderTarget>["attachments"][number];
 type Texture = ReturnType<typeof texture2D>;
-type ShadowFilter = ReturnType<typeof createDirectionalShadowCaster>["filter"];
+type ShadowFilter = NonNullable<ReturnType<typeof directionalLight>["shadow"]>["filter"];
 type ToneMapping = ReturnType<typeof defaultRendererConfig>["toneMapping"];
 type Clip = ReturnType<typeof animationClip>;
 type Track = ReturnType<typeof numberKeyframeTrack>;
 type Action = ReturnType<ReturnType<typeof createAnimationMixer>["clipAction"]>;
 type FormatOptions = NonNullable<Parameters<typeof textureFormat>[0]>;
+type NormalPacking = NonNullable<NonNullable<Parameters<typeof tslNormalMap>[1]>["packing"]>;
 type Loop = Parameters<Action["setLoop"]>[0];
 type Ending = NonNullable<Parameters<typeof sampleCubic>[0]["endingStart"]>;
 type Attribute = ReturnType<typeof createBufferAttribute>;
@@ -27,6 +34,11 @@ type System = Parameters<ReturnType<typeof createCubeCamera>["updateCoordinateSy
 
 /** @hime5 effect-three.test.three-constants.table */
 const THREE_CONSTANTS = {
+  "./tsl#tslNormalMap.packing": {
+    NoNormalPacking: "none",
+    NormalRGPacking: "rg",
+    NormalGAPacking: "ga",
+  } satisfies Record<string, NormalPacking>,
   "./materials#standardMaterial.blending": {
     NoBlending: "none",
     NormalBlending: "normal",

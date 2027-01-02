@@ -21,7 +21,11 @@ import {
   wgslVaryingStructFields,
 } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
-import { WGSL_MATERIAL_UNIFORM_STRUCT, buildPlacedVertexWgsl } from "./material-wgsl-builder.ts";
+import {
+  WGSL_MATERIAL_UNIFORM_STRUCT,
+  buildPlacedVertexWgsl,
+  wgslDrawHeader,
+} from "./material-wgsl-builder.ts";
 import { shadowFragLines } from "./shadow-cast.ts";
 import { withStageInputs } from "./stage-aliases.ts";
 import type { ExtraVertexAttribute } from "./vertex-layout.ts";
@@ -91,6 +95,7 @@ const buildShadowFragmentWgsl = (plan: ShadowShaderCompilePlan): string => {
   );
   return EffArray.join(
     [
+      ...wgslDrawHeader(body),
       ...WGSL_MATERIAL_UNIFORM_STRUCT,
       "@group(0) @binding(1) var<uniform> uMaterial: MaterialUniforms;",
       ...wgslUserBindingHeader(scopedRes, "fragment"),
@@ -116,6 +121,8 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
         "precision highp sampler2DArray;",
         "precision highp sampler2DShadow;",
         ...glslVaryingDecls(plan.resources.varyings, false),
+        "uniform mat4 uModelMatrix;",
+        "uniform mat3 uNormalMatrix;",
         "uniform vec3 uCameraPos;",
         "uniform float uAlphaTest;",
         "uniform float uNearPlane;",

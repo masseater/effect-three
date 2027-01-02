@@ -15,6 +15,7 @@ import {
   VIEW_CASES,
   CAPTURE_CASES,
   RASTER_CASES,
+  BEND_CASES,
   BLOCK_CASES,
   FORMAT_CASES,
 } from "./trait-cases.ts";
@@ -45,4 +46,5 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...RASTER_CASES,
   ...FORMAT_CASES,
   ...BLOCK_CASES,
+  ...BEND_CASES,
 ];

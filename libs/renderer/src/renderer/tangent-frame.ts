@@ -1,6 +1,6 @@
 import { ZERO } from "@effect-three/numbers";
 import { tslCross, tslExpr, tslVarying, tslVec3, tslVec4 } from "@effect-three/tsl/tsl";
-import { Option, Predicate } from "effect";
+import { Option } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";
 
@@ -23,29 +23,13 @@ const tangentVarying = (attribute: SurfaceNode): SurfaceNode => {
 
 const bitangentVarying = (attribute: SurfaceNode): SurfaceNode => {
   const along = placedTangent(attribute).normalize();
-  const across = tslCross(namedNode("vec3", "worldNormal"), along).mul(attribute.ww);
+  const normal = namedNode("vec3", "worldNormal");
+  const across = tslCross(normal, along).mul(attribute.ww);
   return tslExpr(tslVarying(tslVec3(across), "v_bitangent"));
 };
 
-const readsTangent = ({
-  kind,
-  normalMap,
-  normalMapType,
-  clearcoatNormalMap,
-  anisotropy,
-  hooks,
-}: MaterialDescriptor): boolean =>
-  (Predicate.isNotUndefined(normalMap) && normalMapType === "tangent-space") ||
-  (kind === "physical" &&
-    (Predicate.isNotUndefined(clearcoatNormalMap) ||
-      anisotropy > ZERO ||
-      Option.isSome(hooks.anisotropyNode)));
-
 const tangentAttribute = (material: MaterialDescriptor): Option.Option<SurfaceNode> =>
-  material.hooks.tangentNode.pipe(
-    Option.filter(() => readsTangent(material)),
-    Option.map(inlineColorHook),
-  );
+  material.hooks.tangentNode.pipe(Option.map(inlineColorHook));
 
 export const tangentVaryings = (material: MaterialDescriptor): readonly SurfaceNode[] =>
   Option.match(tangentAttribute(material), {
