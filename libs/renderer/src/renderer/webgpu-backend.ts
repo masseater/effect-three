@@ -53,6 +53,7 @@ import {
   invokeDrawHooks,
   runGpuFullscreenQuad,
   runGpuShadowPasses,
+  writeGpuCubeFace,
 } from "./webgpu-pass.ts";
 import type {
   CustomLightNodeEntry,
@@ -389,6 +390,10 @@ const buildGpuOpsCore = (
   renderFullscreenQuad: (target, material) =>
     Effect.sync(() => {
       runGpuFullscreenQuad(makePassHost(ctx), target, material);
+    }),
+  writeCubeFace: (target, face) =>
+    Effect.sync(() => {
+      writeGpuCubeFace(ctx, target, face);
     }),
   getBackendInfo: () => readGpuBackendInfo(ctx.device),
   waitForGpuIdle: Effect.suspend(() => {

@@ -18,6 +18,7 @@ export { GRAPH_CASES } from "./graph-cases.ts";
 export { HELPER_CASES } from "./helper-cases.ts";
 export { MARK_CASES } from "./mark-cases.ts";
 export { VIEW_CASES } from "./view-cases.ts";
+export { CAPTURE_CASES } from "./capture-cases.ts";
 
 /** @hime5 effect-three.pixel-match.trait-mirror */
 const MIRROR = { x: -1, y: 0.7, zz: 1 } as const;

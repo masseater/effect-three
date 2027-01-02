@@ -60,6 +60,7 @@ import {
   runGlFullscreenQuad,
   runGlShadowPasses,
   runTimedGlPass,
+  writeGlCubeFace,
 } from "./webgl2-post.ts";
 import type {
   CustomLightNodeEntry,
@@ -436,6 +437,10 @@ const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererServi
     renderFullscreenQuad: (target, material) =>
       Effect.sync(() => {
         runGlFullscreenQuad(helperCtx, target, material);
+      }),
+    writeCubeFace: (target, face) =>
+      Effect.sync(() => {
+        writeGlCubeFace(ctx, target, face);
       }),
     resolvePassTimings: Effect.sync(() => {
       resolvePendingGlTimers(helperCtx);

@@ -21,7 +21,7 @@ import { environmentTexture } from "./material-environment.ts";
 import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 import { createPmremFilters, CUBE_FACE_AXES, filterForLevel } from "./pmrem-filters.ts";
 import type { CubeFaceAxes, CubeFilter, PmremFilters } from "./pmrem-filters.ts";
-import type { PmremOptions, SceneRenderInput } from "./scene-types.ts";
+import type { CubeFaceWrite, PmremOptions, SceneRenderInput } from "./scene-types.ts";
 import { createRenderTarget, normalizeTextureInput } from "./targets.ts";
 
 /** @hime5 effect-three.renderer.pmrem.capture */
@@ -51,6 +51,10 @@ export interface PmremRenderHost {
   ) => Effect.Effect<void>;
   readonly readRenderTargetPixels: (target: RenderTargetHandle) => Effect.Effect<Uint8Array>;
   readonly initTexture: (texture: TextureInput) => Effect.Effect<void>;
+  readonly writeCubeFace: (
+    target: CubeRenderTargetHandle,
+    face: CubeFaceWrite,
+  ) => Effect.Effect<void>;
   readonly uploadTextureRegion: (
     texture: TextureInput,
     region: TextureRegionUpload,
@@ -298,7 +302,10 @@ const resolveCubeTarget = ({ target, size }: PmremOptions): CubeRenderTargetHand
   return made;
 };
 
-const keepTargets = <TVal>(host: PmremRenderHost, run: Effect.Effect<TVal>): Effect.Effect<TVal> =>
+export const keepTargets = <TVal>(
+  host: PmremRenderHost,
+  run: Effect.Effect<TVal>,
+): Effect.Effect<TVal> =>
   Effect.gen(function* keep() {
     const target = yield* host.getRenderTarget;
     const viewport = yield* host.getViewport;

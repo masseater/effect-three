@@ -1,12 +1,18 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIX, THREE, ZERO } from "@effect-three/core/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
-import { Option, Predicate } from "effect";
+import { Array as EffArray, Option, Predicate } from "effect";
 
-import type { RenderTargetHandle, TextureDescriptor, TextureInput } from "#/types.ts";
+import type {
+  CubeRenderTargetHandle,
+  RenderTargetHandle,
+  TextureDescriptor,
+  TextureInput,
+} from "#/types.ts";
 
 import { normalizeTextureInput } from "./backend-shared.ts";
 import type { UserTextureKind } from "./material-shader-chunks.ts";
 import type {
+  CubeFaceWrite,
   ViewportTextureKind,
   WebGpuDeviceLike,
   WebGpuPipelineLike,
@@ -41,15 +47,21 @@ export const canGpuBlitMipmaps = (format: WebGpuTextureFormat): boolean =>
   format === "rgba16float" ||
   format === "rg16float";
 
+/** @hime5 effect-three.renderer.webgpu-mip-blit.look */
+interface BlitLook {
+  readonly format: WebGpuTextureFormat;
+  readonly isTurned: boolean;
+}
+
 const getMipBlitPipeline = (
   device: WebGpuDeviceLike,
-  format: WebGpuTextureFormat,
+  { format, isTurned }: BlitLook,
 ): WebGpuPipelineLike =>
   MIP_BLIT_PIPELINES.getOrInsertComputed(
     device,
     () => new Map<string, WebGpuPipelineLike>(),
-  ).getOrInsertComputed(format, () => {
-    const { vertex, fragment } = wgslCopyShaders();
+  ).getOrInsertComputed(`${format}:${String(isTurned)}`, () => {
+    const { vertex, fragment } = wgslCopyShaders(isTurned);
     return device.createRenderPipeline({
       vertModule: device.createShaderModule({ code: vertex }),
       fragModule: device.createShaderModule({ code: fragment }),
@@ -72,50 +84,44 @@ const getMipBlitSampler = (device: WebGpuDeviceLike): object =>
     }),
   );
 
-const encodeBlitMipLevel = (
+type CommandEncoder = ReturnType<WebGpuDeviceLike["createCommandEncoder"]>;
+
+type TextureView = ReturnType<WebGpuTextureLike["createView"]>;
+
+const encodeBlit = (
   device: WebGpuDeviceLike,
-  enc: ReturnType<WebGpuDeviceLike["createCommandEncoder"]>,
-  spec: Readonly<{
-    tex: WebGpuTextureLike;
-    pipe: WebGpuPipelineLike;
-    sampler: object;
-    mip: number;
-    layer: number;
-  }>,
+  enc: CommandEncoder,
+  spec: Readonly<{ from: TextureView; to: TextureView; look: BlitLook }>,
 ): void => {
-  const srcView = spec.tex.createView({
-    dimension: "2d",
-    baseMipLevel: spec.mip - ONE,
-    mipLevelCount: ONE,
-    baseArrayLayer: spec.layer,
-    arrayLayerCount: ONE,
-  });
-  const dstView = spec.tex.createView({
-    dimension: "2d",
-    baseMipLevel: spec.mip,
-    mipLevelCount: ONE,
-    baseArrayLayer: spec.layer,
-    arrayLayerCount: ONE,
-  });
+  const pipe = getMipBlitPipeline(device, spec.look);
   const bg = device.createBindGroup({
-    layout: spec.pipe.getBindGroupLayout(ZERO),
+    layout: pipe.getBindGroupLayout(ZERO),
     entries: [
-      { binding: ZERO, resource: { kind: "texture-view", view: srcView } },
-      { binding: ONE, resource: { kind: "sampler", sampler: spec.sampler } },
+      { binding: ZERO, resource: { kind: "texture-view", view: spec.from } },
+      { binding: ONE, resource: { kind: "sampler", sampler: getMipBlitSampler(device) } },
     ],
   });
   const pass = enc.beginRenderPass({
-    colorView: dstView,
+    colorView: spec.to,
     clearColor: [ZERO, ZERO, ZERO, ZERO],
     depthView: {},
   });
-  pass.setPipeline(spec.pipe);
+  pass.setPipeline(pipe);
   pass.setBindGroup(ZERO, bg);
   if (Predicate.isNotUndefined(pass.draw)) {
     pass.draw(THREE, ONE, ZERO, ZERO);
   }
   pass.end();
 };
+
+const levelView = (tex: WebGpuTextureLike, level: number, layer: number): TextureView =>
+  tex.createView({
+    dimension: "2d",
+    baseMipLevel: level,
+    mipLevelCount: ONE,
+    baseArrayLayer: layer,
+    arrayLayerCount: ONE,
+  });
 
 export const encodeGpuMipChain = (
   device: WebGpuDeviceLike,
@@ -127,10 +133,13 @@ export const encodeGpuMipChain = (
     layer: number;
   }>,
 ): void => {
-  const pipe = getMipBlitPipeline(device, spec.format);
-  const sampler = getMipBlitSampler(device);
+  const { tex, layer, format } = spec;
   for (let mip = ONE; mip < spec.mipLevelCount; mip += ONE) {
-    encodeBlitMipLevel(device, enc, { tex: spec.tex, pipe, sampler, mip, layer: spec.layer });
+    encodeBlit(device, enc, {
+      from: levelView(tex, mip - ONE, layer),
+      to: levelView(tex, mip, layer),
+      look: { format, isTurned: false },
+    });
   }
 };
 
@@ -144,6 +153,45 @@ export const generateGpuBlitMipmaps = (
   }
   const enc = device.createCommandEncoder();
   encodeGpuMipChain(device, enc, { ...spec, tex });
+  device.queue.submit([enc.finish()]);
+};
+
+/** @hime5 effect-three.renderer.webgpu-mip-blit.cube-host */
+interface CubeFaceHost {
+  readonly device: WebGpuDeviceLike;
+  readonly tracker: Pick<UserTexLookupHost, "ensureRenderTarget" | "getTexture">;
+}
+
+const encodeCubeMips = (
+  device: WebGpuDeviceLike,
+  enc: CommandEncoder,
+  cube: Omit<Parameters<typeof encodeGpuMipChain>[2], "layer">,
+): void => {
+  for (const layer of EffArray.range(ZERO, SIX - ONE)) {
+    encodeGpuMipChain(device, enc, { ...cube, layer });
+  }
+};
+
+export const writeGpuCubeFace = (
+  { device, tracker }: CubeFaceHost,
+  { texture }: CubeRenderTargetHandle,
+  { source, face, level, isLast }: CubeFaceWrite,
+): void => {
+  const [drawn] = tracker.ensureRenderTarget(source).colorTextures;
+  if (Predicate.isUndefined(drawn)) {
+    return;
+  }
+  const { format, mipLevelCount } = texture;
+  const cube = tracker.getTexture(texture);
+  const enc = device.createCommandEncoder();
+  encodeBlit(device, enc, {
+    from: levelView(drawn, ZERO, ZERO),
+    to: levelView(cube, level, face),
+    look: { format, isTurned: true },
+  });
+  if (isLast && texture.mipmaps) {
+    encodeCubeMips(device, enc, { tex: cube, format, mipLevelCount });
+  }
   device.queue.submit([enc.finish()]);
 };
 

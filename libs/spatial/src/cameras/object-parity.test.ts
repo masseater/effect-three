@@ -23,6 +23,9 @@ import type { MutableObject3D, Object3DChildRef } from "#/types.ts";
 
 import { createPerspectiveCameraHandle } from "./index.ts";
 
+/** @hime5 effect-three.test.object-parity.lean */
+const LEAN = { x: 0.071, zz: 0.137 } as const;
+
 /** @hime5 effect-three.test.object-parity.plan */
 const OBJECT_PLAN = {
   tolerance: 2e-3,
@@ -229,11 +232,11 @@ const OPERATIONS: Readonly<Record<string, (pair: TreePair, operation: Operation)
     own
       .node(target)
       .quaternion.setFromAxisAngle(UPWARD, x)
-      .multiply(quatFromEuler({ x: y, y: depth, zz: ZERO, order: "XYZ" }));
+      .multiply(quatFromEuler({ x: y + LEAN.x, y: depth, zz: LEAN.zz, order: "XYZ" }));
     upstream
       .node(target)
       .quaternion.setFromAxisAngle(UPSTREAM_UPWARD, x)
-      .multiply(new Quaternion().setFromEuler(new Euler(y, depth, ZERO, "XYZ")));
+      .multiply(new Quaternion().setFromEuler(new Euler(y + LEAN.x, depth, LEAN.zz, "XYZ")));
   },
   resize: ({ own, upstream }, { target, size }) => {
     own.node(target).scale.setScalar(size);

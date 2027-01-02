@@ -2,6 +2,7 @@ export {
   cameraLookAt,
   createArrayCamera,
   createCamera,
+  createCubeCamera,
   createOrthographicCameraHandle,
   createPerspectiveCameraHandle,
   createStereoCamera,

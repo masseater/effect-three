@@ -46,12 +46,21 @@ interface CopyShaders {
   readonly fragment: string;
 }
 
-export const wgslCopyShaders = (): CopyShaders => ({
-  vertex: compileWgsl(copyVertex(fullscreenUv)),
+const turnedUv = (corner: SurfaceNode): SurfaceNode => corner.mul(HALF).add(HALF);
+
+const copyUv = (isTurned: boolean): typeof turnedUv => {
+  if (isTurned) {
+    return turnedUv;
+  }
+  return fullscreenUv;
+};
+
+export const wgslCopyShaders = (isTurned = false): CopyShaders => ({
+  vertex: compileWgsl(copyVertex(copyUv(isTurned))),
   fragment: compileWgsl(copyFragment()),
 });
 
 export const glslCopyShaders = (): CopyShaders => ({
-  vertex: compileGlsl300(copyVertex((corner) => corner.mul(HALF).add(HALF))),
+  vertex: compileGlsl300(copyVertex(turnedUv)),
   fragment: compileGlsl300(copyFragment()),
 });

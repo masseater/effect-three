@@ -25,6 +25,7 @@ import type { GlBoundSceneTarget, GlPassHelperContext } from "./webgl2-quad.ts";
 import type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-resources.ts";
 import { GL_NULL, applyDrawGlState, bindGlShadowCameraUniforms } from "./webgl2-state.ts";
 
+export { writeGlCubeFace } from "./webgl2-cube-face.ts";
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 export {

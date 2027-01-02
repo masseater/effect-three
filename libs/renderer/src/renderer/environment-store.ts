@@ -1,5 +1,5 @@
 import { ONE } from "@effect-three/core/numbers";
-import { Option, Predicate } from "effect";
+import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type { CubeTextureHandle } from "#/types.ts";
 
@@ -18,6 +18,7 @@ interface ConvertedCube {
 /** @hime5 effect-three.renderer.environment-store.store */
 export interface EnvironmentStore {
   readonly lookup: (map: EnvironmentMap, use: EnvironmentUse) => Option.Option<CubeTextureHandle>;
+  readonly expire: (texture: EnvironmentTexture) => void;
   readonly keep: (map: EnvironmentMap, use: EnvironmentUse, cube: CubeTextureHandle) => void;
 }
 
@@ -56,6 +57,14 @@ export const createEnvironmentStore = (): EnvironmentStore => {
         Option.filter(({ version }) => version === versionOf(texture)),
         Option.map(({ cube }) => cube),
       );
+    },
+    expire: (texture): void => {
+      for (const cubes of EffRecord.values(kept)) {
+        const stale = cubes.get(texture);
+        if (Predicate.isNotUndefined(stale)) {
+          cubes.set(texture, { ...stale, version: Number.NaN });
+        }
+      }
     },
     keep: (map, use, cube): void => {
       const texture = environmentTexture(map);
