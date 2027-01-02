@@ -5,6 +5,7 @@ export {
   boundingBoxOfNode,
   boundingBoxOfObject,
   createBone,
+  createBundleGroup,
   createClippingGroup,
   createFrustumArray,
   createGroup,

@@ -6,3 +6,8 @@ export { UNROLLED_CASES } from "./unrolled-cases.ts";
 export { DEPTH_CUBE_CASES } from "./depth-cube-cases.ts";
 export { WASHED_CASES } from "./washed-cases.ts";
 export { OUTPUT_CASES } from "./output-cases.ts";
+export { BUNDLE_CASES } from "./bundle-cases.ts";
+export { QUAD_CASES } from "./quad-cases.ts";
+export { PORT_VIEW, VIEW, boxed } from "./clear-steps.ts";
+export type { ClearedStep } from "./clear-steps.ts";
+export { flatCase } from "./flat-case.ts";

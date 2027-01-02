@@ -33,7 +33,7 @@ interface ClearHost {
 
 const choosePart = (given: boolean | Partial<ClearParts>): ClearParts => {
   if (Predicate.isBoolean(given)) {
-    return { color: given, depth: given, stencil: given };
+    return { color: given, depth: given, stencil: given, isPaused: !given };
   }
   return { ...EVERY_PART, ...given };
 };

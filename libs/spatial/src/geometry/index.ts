@@ -48,6 +48,7 @@ export {
   tetrahedronGeometry,
 } from "./polyhedra/index.ts";
 export { boxGeometry, planeGeometry, spriteGeometry } from "./primitives.ts";
+export { quadGeometry } from "./quad.ts";
 export { circleGeometry, ringGeometry, sphereGeometry, torusGeometry } from "./rounds.ts";
 export { capsuleGeometry, coneGeometry, cylinderGeometry } from "./solids.ts";
 export { latheGeometry, torusKnotGeometry, tubeGeometry } from "./sweeps.ts";

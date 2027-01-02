@@ -27,7 +27,7 @@ export interface Clearing {
   readonly setColor: (color: RgbColor, alpha: number) => void;
   readonly open: (
     target: Option.Option<RenderTargetHandle>,
-    given?: Readonly<{ clearColor?: RgbColor; clearAlpha?: number }>,
+    given?: Readonly<{ clearColor?: RgbColor; clearAlpha?: number; clearsAlways?: boolean }>,
   ) => SurfaceOpening;
 }
 
@@ -76,6 +76,13 @@ const colorScale = ({ premultiplies }: CanvasTraits, alpha: number): number => {
   return WHOLE;
 };
 
+const partsFor = (parts: ClearParts, clearsAlways = false): ClearParts => {
+  if (clearsAlways && parts.isPaused === true) {
+    return EVERY_PART;
+  }
+  return parts;
+};
+
 export const createClearing = (
   canvas: CanvasTraits,
   outputs: Pick<DrawnOutputs, "clearColors"> = createDrawnOutputs(),
@@ -112,13 +119,14 @@ export const createClearing = (
       const { red, green, blue } = given.clearColor ?? color;
       const clearAlpha = given.clearAlpha ?? alphaFor(given.clearColor);
       const scale = colorScale(canvas, clearAlpha);
+      const chosen = partsFor(parts, given.clearsAlways);
       const rgba = [red * scale, green * scale, blue * scale, clearAlpha] as const;
       return {
         rgba,
         colors: outputs.clearColors(target, rgba),
         depth,
         stencil,
-        parts: { ...parts, depth: isFresh(target) || parts.depth },
+        parts: { ...chosen, depth: isFresh(target) || chosen.depth },
       };
     },
   };

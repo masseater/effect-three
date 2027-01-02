@@ -53,7 +53,12 @@ import {
 } from "./scene-collect.ts";
 import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import { isViewArray, sightOf, sortDrawItems, splitSides } from "./scene-views.ts";
-import type { DrawOrder, PixelReadRegion, SceneRenderInput } from "./scene-views.ts";
+import type {
+  DrawOrder,
+  DrawRecordings,
+  PixelReadRegion,
+  SceneRenderInput,
+} from "./scene-views.ts";
 
 /** @hime5 effect-three.renderer.scene-utils.clamped-region */
 interface ClampedRegion {
@@ -71,6 +76,7 @@ export interface CollectDrawsOptions {
   readonly samples?: number;
   readonly cutsInHardware?: boolean;
   readonly order?: DrawOrder;
+  readonly recordings?: DrawRecordings;
 }
 
 /** @hime5 effect-three.renderer.scene-utils.visit-ctx */
@@ -286,6 +292,7 @@ const collectUnsortedDraws = (
       frustum: sightOf(input.camera, options.casters),
       groupOrder: 0,
       clipping: { unions: [], intersections: [] },
+      recordings: Option.fromUndefinedOr(options.recordings),
     });
   }
   const updated = updateWorldMatrices(input.scene);
@@ -301,6 +308,22 @@ const collectUnsortedDraws = (
     casters,
     groupOrder: 0,
   });
+};
+
+const apartByBundle = (items: readonly SceneDrawItem[]): readonly (readonly SceneDrawItem[])[] => {
+  const direct = {};
+  const lists = new Map<object, SceneDrawItem[]>([[direct, []]]);
+  for (const item of items) {
+    lists.getOrInsertComputed(item.bundle ?? direct, () => []).push(item);
+  }
+  return [...lists.values()];
+};
+
+const backdropDraws = ({ backdrop }: SceneRenderInput): readonly SceneDrawItem[] => {
+  if (Predicate.isUndefined(backdrop)) {
+    return [];
+  }
+  return [backdrop];
 };
 
 const isShown = ({ material }: SceneDrawItem): boolean => material.visible;
@@ -354,15 +377,21 @@ export const collectSceneDrawItems = (
   options: CollectDrawsOptions = {},
 ): readonly SceneDrawItem[] => {
   const { state } = normalizeCameraInput(input.camera);
-  const ordered = sortDrawItems(
-    EffArray.map(readyDraw)(collectShownDraws(input, options)),
-    state,
-    options.order,
+  const lists = pipe(
+    collectShownDraws(input, options),
+    EffArray.map(readyDraw),
+    apartByBundle,
+    EffArray.map((items) => sortDrawItems(items, state, options.order)),
   );
   if (Predicate.isNotUndefined(options.casters)) {
-    return ordered;
+    return EffArray.flatten(lists);
   }
-  const sorted = splitSides(withCoverage(ordered, options));
+  const sorted = [
+    ...backdropDraws(input),
+    ...EffArray.flatMap((items: readonly SceneDrawItem[]) =>
+      splitSides(withCoverage(items, options)),
+    )(lists),
+  ];
   if (options.linearOutput === true) {
     return EffArray.map(withLinearOutput)(sorted);
   }

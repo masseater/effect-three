@@ -361,24 +361,32 @@ const isSheet = (texture: EnvironmentTexture): texture is TextureInput => textur
 const isCube = (texture: EnvironmentTexture): texture is CubeTextureHandle =>
   texture.kind === "cube";
 
-const facesFromMap = (
-  session: PmremSession,
+const readingFilter = (
+  { copy, unroll }: PmremFilters,
   texture: EnvironmentTexture,
-  { spread, format }: Readonly<{ spread: number; format: FaceFormat }>,
-): Effect.Effect<FacePixels> => {
-  const { size, filters } = session;
-  const { copy, unroll } = filters;
+  spread: number,
+): Pick<CubeFilter, "aim" | "material"> => {
   if (isSheet(texture)) {
     unroll.read(texture);
     unroll.setSpread(spread);
-    return filterFaces(session, unroll, { size, format });
+    return unroll;
   }
   if (isCube(texture)) {
     copy.read(texture);
     copy.setMirror(!texture.isRenderTargetTexture);
   }
-  return filterFaces(session, copy, { size, format });
+  return copy;
 };
+
+const facesFromMap = (
+  session: PmremSession,
+  texture: EnvironmentTexture,
+  { spread, format }: Readonly<{ spread: number; format: FaceFormat }>,
+): Effect.Effect<FacePixels> =>
+  filterFaces(session, readingFilter(session.filters, texture, spread), {
+    size: session.size,
+    format,
+  });
 
 const prefilteredSize = (texture: EnvironmentTexture): number => {
   let extent = texture.width;
@@ -445,24 +453,41 @@ export const executeCubeFromMap = (
     }),
   );
 
-const unrollInto = Effect.fn(function* unrollInto(
-  { host, filters: { unroll }, size }: PmremSession,
+export const shadeFaces = Effect.fn(function* shadeFaces(
+  { host, size }: Pick<PmremSession, "host" | "size">,
   target: CubeRenderTargetHandle,
-  format: FaceFormat,
+  {
+    filter,
+    format,
+  }: Readonly<{ filter: Pick<CubeFilter, "aim" | "material">; format: FaceFormat }>,
 ) {
   const source = yield* acquireFaceTarget(size, { hasDepth: false, format });
   yield* Effect.forEach(
     CUBE_FACE_AXES,
     (axes, face) => {
-      unroll.aim(axes, FLIPPED);
+      filter.aim(axes, FLIPPED);
       const isLast = face === CUBE_FACES - STEP;
       return host
-        .renderFullscreenQuad(source, unroll.material)
+        .renderFullscreenQuad(source, filter.material)
         .pipe(Effect.andThen(host.writeCubeFace(target, { source, face, level: 0, isLast })));
     },
     { concurrency: 1, discard: true },
   );
 }, Effect.scoped);
+
+export const captureMap = (
+  host: PmremRenderHost,
+  target: CubeRenderTargetHandle,
+  map: EnvironmentMap,
+): Effect.Effect<void> =>
+  openSession(host, target.size).pipe(
+    Effect.flatMap((session) =>
+      shadeFaces(session, target, {
+        filter: readingFilter(session.filters, environmentTexture(map), CONVERT.spread),
+        format: CAPTURE.format,
+      }),
+    ),
+  );
 
 export const executeEquirectToCube = (
   host: PmremRenderHost,
@@ -478,6 +503,9 @@ export const executeEquirectToCube = (
       const session = yield* openSession(host, target.size);
       session.filters.unroll.read(texture);
       session.filters.unroll.setSpread(NOTHING);
-      yield* unrollInto(session, target, mirrorFormat(sheet));
+      yield* shadeFaces(session, target, {
+        filter: session.filters.unroll,
+        format: mirrorFormat(sheet),
+      });
     }),
   );

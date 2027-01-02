@@ -25,12 +25,14 @@ import {
   createDrawOrdering,
   createDrawnOutputs,
   createEnvironmentStore,
+  createRecordingShelf,
 } from "./environment-store.ts";
 import type {
   DrawOrdering,
   DrawnOutputs,
   Clearing,
   EnvironmentStore,
+  RecordingShelf,
 } from "./environment-store.ts";
 import { createShadowTargetStore } from "./shadow-store.ts";
 import type { ShadowTargetStore } from "./shadow-store.ts";
@@ -77,6 +79,7 @@ export interface RendererRuntimeState {
   readonly liveSpots: LiveSpots;
   readonly clearing: Clearing;
   readonly ordering: DrawOrdering;
+  readonly recordings: RecordingShelf;
   readonly outputs: DrawnOutputs;
   readonly hasStencil: boolean;
   readonly samples: number;
@@ -148,6 +151,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly liveSpots: LiveSpots = createLiveSpots();
   public readonly clearing: Clearing;
   public readonly ordering: DrawOrdering = createDrawOrdering();
+  public readonly recordings: RecordingShelf = createRecordingShelf();
   public readonly outputs: DrawnOutputs = createDrawnOutputs();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;

@@ -5,6 +5,8 @@ export type {
   CanvasTargetHandle,
   CasterRule,
   DrawRangeSlice,
+  DrawRecord,
+  DrawRecordings,
   MutableNodeProbe,
   MutableVisitContext,
   PixelReadRegion,

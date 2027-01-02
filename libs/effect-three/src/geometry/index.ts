@@ -26,6 +26,7 @@ export {
   parametricGeometry,
   parseGeometryJson,
   planeGeometry,
+  quadGeometry,
   polyhedronGeometry,
   ringGeometry,
   roundedBoxGeometry,

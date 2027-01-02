@@ -15,7 +15,7 @@ export { clampRangeByteLength } from "./byte-ranges.ts";
 export type { OutputPlan } from "./drawn-outputs.ts";
 export { PLAIN_OUTPUT } from "./drawn-outputs.ts";
 export type { EnvironmentStore, EnvironmentUse } from "./environment-store.ts";
-export { markPrefiltered } from "./environment-store.ts";
+export { isPrefiltered, markPrefiltered } from "./environment-store.ts";
 export type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 export {
   environmentFeatures,

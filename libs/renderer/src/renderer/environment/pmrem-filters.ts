@@ -103,7 +103,7 @@ const BIT_SWAPS: readonly Readonly<{ mask: number; shift: number }>[] = [
 /** @hime5 effect-three.renderer.pmrem-filters.integration-size */
 export const INTEGRATION_SIZE = 16;
 
-type Direction = ReturnType<typeof tslVec3>;
+export type Direction = ReturnType<typeof tslVec3>;
 
 type Scalar = ReturnType<typeof tslFloat>;
 
@@ -124,7 +124,7 @@ export interface PmremFilters {
     Readonly<{ setLobe: (roughness: number, sourceLod: number) => void }>;
 }
 
-type EnvMap = ReturnType<typeof tslCubeTexture>;
+export type EnvMap = ReturnType<typeof tslCubeTexture>;
 
 const axisUniform = (name: string): ReturnType<typeof tslUniform<Axis>> =>
   tslUniform<Axis>([NOTHING, NOTHING, NOTHING], "vec3", name);
@@ -162,7 +162,7 @@ const createFaceFilter = (
   };
 };
 
-const createCubeFilter = (
+export const createCubeFilter = (
   id: string,
   shade: (direction: Direction, envMap: EnvMap) => ReturnType<typeof tslVec4>,
 ): CubeFilter => {
@@ -230,7 +230,7 @@ const createUnrollFilter = (): PmremFilters["unroll"] => {
   };
 };
 
-const tangentFrame = (
+export const tangentFrame = (
   direction: Direction,
 ): Readonly<{ tangent: Direction; bitangent: Direction }> => {
   const up = tslSelect(

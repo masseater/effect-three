@@ -117,12 +117,13 @@ const upstreamSheet = (isBent: boolean): DataTexture => {
 };
 
 /** @hime5 effect-three.pixel-match.upstream-sources */
-const UPSTREAM_SOURCES: Readonly<Record<ReflectionSource, () => CubeTexture | DataTexture>> = {
-  cube: () => upstreamCube(false),
-  "bent-cube": () => upstreamCube(true),
-  sheet: () => upstreamSheet(false),
-  "bent-sheet": () => upstreamSheet(true),
-};
+export const UPSTREAM_SOURCES: Readonly<Record<ReflectionSource, () => CubeTexture | DataTexture>> =
+  {
+    cube: () => upstreamCube(false),
+    "bent-cube": () => upstreamCube(true),
+    sheet: () => upstreamSheet(false),
+    "bent-sheet": () => upstreamSheet(true),
+  };
 
 type PortMap = NonNullable<NonNullable<Parameters<typeof basicMaterial>[0]>["envMap"]>;
 
@@ -131,7 +132,7 @@ const portCube = (
 ): ReturnType<typeof createCubeTextureHandle> =>
   createCubeTextureHandle({ id: `reflect-${mapping}`, size: SIZE.face, faces: FACES, mapping });
 
-const portSheet = (
+export const portSheet = (
   mapping: Extract<ReturnType<typeof dataTexture>["mapping"], `equirectangular-${string}`>,
 ): ReturnType<typeof dataTexture> =>
   dataTexture({
@@ -145,7 +146,7 @@ const portSheet = (
   });
 
 /** @hime5 effect-three.pixel-match.port-sources */
-const PORT_SOURCES: Readonly<Record<ReflectionSource, PortMap>> = {
+export const PORT_SOURCES: Readonly<Record<ReflectionSource, PortMap>> = {
   cube: portCube("cube-reflection"),
   "bent-cube": portCube("cube-refraction"),
   sheet: portSheet("equirectangular-reflection"),

@@ -5,6 +5,7 @@ export {
   createCubeCamera,
   createOrthographicCameraHandle,
   createPerspectiveCameraHandle,
+  createQuadMesh,
   createStereoCamera,
   orthographicCamera,
   perspectiveCamera,

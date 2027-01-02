@@ -202,10 +202,14 @@ const submitShadowDepth = (
   depthTex: WebGpuTextureLike,
   spec: ShadowEntryRun,
 ): number => {
-  const { shadowCamera, casters, layerMask, face } = spec.entry;
+  const { shadowCamera, casters, layerMask, face, renderTarget } = spec.entry;
   const draws = collectSceneDrawItems(
     { ...spec.input, camera: shadowCamera },
-    { casters, layerMaskOverride: layerMask },
+    {
+      casters,
+      layerMaskOverride: layerMask,
+      recordings: host.state.recordings.of(Option.some(renderTarget), renderTarget),
+    },
   );
   const encoder = host.device.createCommandEncoder();
   const pass = beginShadowDepthPass(encoder, depthTex, face);
