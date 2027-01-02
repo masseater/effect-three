@@ -263,3 +263,5 @@ export {
   obbSize,
 } from "./solids/index.ts";
 export { radixSort } from "./radix-sort.ts";
+export { convexHullEdges, convexHullFace, createConvexHull } from "./hull/index.ts";
+export { box3IntersectsTriangle, createOctree } from "./octree/index.ts";

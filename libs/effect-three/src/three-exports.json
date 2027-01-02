@@ -2111,8 +2111,12 @@
     ]
   },
   "three/addons/math/ConvexHull.js": {
-    "ported": {},
-    "missing": ["ConvexHull", "Face", "HalfEdge", "VertexList", "VertexNode"]
+    "ported": {
+      "ConvexHull": "./math#createConvexHull",
+      "Face": "./math#convexHullFace",
+      "HalfEdge": "./math#convexHullEdges"
+    },
+    "missing": ["VertexList", "VertexNode"]
   },
   "three/addons/math/Halton.js": {
     "ported": {
@@ -2145,8 +2149,10 @@
     "missing": []
   },
   "three/addons/math/Octree.js": {
-    "ported": {},
-    "missing": ["Octree"]
+    "ported": {
+      "Octree": "./math#createOctree"
+    },
+    "missing": []
   },
   "three/addons/math/SimplexNoise.js": {
     "ported": {

@@ -1,3 +1,4 @@
+export type { Capsule } from "./capsule.ts";
 export { capsule, capsuleCenter, capsuleIntersectsBox, capsuleTranslate } from "./capsule.ts";
 export {
   obb,

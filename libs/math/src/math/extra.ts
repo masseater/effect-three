@@ -404,7 +404,7 @@ const baryDots = (
 export const triangleBarycoord = (point: Vec3, tri: Triangle): Option.Option<Vec3> => {
   const dots = baryDots(point, tri);
   const denom = dots.d00 * dots.d11 - dots.d01 * dots.d01;
-  if (Math.abs(denom) < RAY_EPS) {
+  if (denom === NOTHING) {
     return Option.none();
   }
   const inv = WHOLE / denom;
