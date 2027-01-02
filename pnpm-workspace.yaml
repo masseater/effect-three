@@ -11,7 +11,7 @@ catalogMode: prefer
 
 catalog:
   "@effect/platform-node-shared": 4.2.3
-  "@r_masseater/msch": 0.227.1
+  "@r_masseater/msch": 0.230.0
   "@tanstack/oracles": 0.0.11
   "@types/draco3dgltf": 1.4.3
   "@types/node": 26.6.12
