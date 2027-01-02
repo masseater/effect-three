@@ -1,6 +1,8 @@
 import { NEG_ONE, ONE } from "@effect-three/core/numbers";
 import { Option } from "effect";
 
+import type { ObjectCopySource } from "#/types.ts";
+
 import type { CameraViewOffset } from "./cameras.ts";
 import { orthoProjection } from "./cameras.ts";
 import type { CameraBaseOptions, MutableCameraBaseHandle } from "./mutable-camera-base.ts";
@@ -24,6 +26,7 @@ export interface MutableOrthographicCamera extends MutableCameraBaseHandle {
   readonly setViewOffset: (offset: CameraViewOffset) => MutableOrthographicCamera;
   readonly clearViewOffset: () => MutableOrthographicCamera;
   readonly updateProjectionMatrix: () => MutableOrthographicCamera;
+  readonly clone: (recursive?: boolean) => MutableOrthographicCamera;
 }
 
 class MutableOrthographicCameraImpl extends MutableCameraBase implements MutableOrthographicCamera {
@@ -34,7 +37,7 @@ class MutableOrthographicCameraImpl extends MutableCameraBase implements Mutable
   public bottom: number;
 
   public constructor(options: OrthographicCameraHandleOptions = {}) {
-    super("orthographic", options);
+    super(options);
     this.left = options.left ?? NEG_ONE;
     this.right = options.right ?? ONE;
     this.top = options.top ?? ONE;
@@ -43,17 +46,17 @@ class MutableOrthographicCameraImpl extends MutableCameraBase implements Mutable
     this.updateProjectionMatrix();
   }
 
-  public setViewOffset(offset: CameraViewOffset): MutableOrthographicCamera {
+  public setViewOffset(offset: CameraViewOffset): this {
     this.view = Option.some(offset);
     return this.updateProjectionMatrix();
   }
 
-  public clearViewOffset(): MutableOrthographicCamera {
+  public clearViewOffset(): this {
     this.view = Option.none();
     return this.updateProjectionMatrix();
   }
 
-  public updateProjectionMatrix(): MutableOrthographicCamera {
+  public updateProjectionMatrix(): this {
     const base = {
       left: this.left,
       right: this.right,
@@ -70,6 +73,21 @@ class MutableOrthographicCameraImpl extends MutableCameraBase implements Mutable
     }
     this.writeProjection(mat);
     return this;
+  }
+
+  public override copy(source: ObjectCopySource, recursive = true): this {
+    super.copy(source, recursive);
+    if (source instanceof MutableOrthographicCameraImpl) {
+      this.left = source.left;
+      this.right = source.right;
+      this.top = source.top;
+      this.bottom = source.bottom;
+    }
+    return this;
+  }
+
+  public override clone(recursive = true): MutableOrthographicCamera {
+    return new MutableOrthographicCameraImpl().copy(this, recursive);
   }
 }
 

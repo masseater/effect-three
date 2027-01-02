@@ -320,7 +320,7 @@ class ClipAction implements MixedAction {
     return timeScale;
   }
 
-  #announce({ isFinished, loopDelta, direction }: LoopState): void {
+  #announce({ isFinished, isLooped, loopDelta, direction }: LoopState): void {
     if (isFinished) {
       const { clampWhenFinished, paused, enabled } = this.#settings;
       this.configure({
@@ -328,7 +328,7 @@ class ClipAction implements MixedAction {
         enabled: enabled && clampWhenFinished,
       });
       this.#host.emit({ type: "finished", action: this, direction });
-    } else if (loopDelta !== ZERO) {
+    } else if (isLooped) {
       this.#host.emit({ type: "loop", action: this, loopDelta });
     }
   }

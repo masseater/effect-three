@@ -21,6 +21,7 @@ import {
   standardMaterial,
   texture2D,
   vec3,
+  createGridHelper,
 } from "./index.ts";
 import { decodeMeshoptBytes } from "./loaders/index.ts";
 import { compileFullscreenVertexWgsl } from "./postprocessing/index.ts";
@@ -107,6 +108,7 @@ const EXPECTED_SUBPATHS: readonly string[] = [
   '"./renderer"',
   '"./postprocessing"',
   '"./animation"',
+  '"./helpers"',
   '"./interaction"',
   '"./controls"',
   '"./loaders"',
@@ -128,6 +130,7 @@ const DOMAIN_EXPORTS: readonly unknown[] = [
   applyToneMapping,
   createPipeline,
   animationClip,
+  createGridHelper,
   createRay,
   createOrbitControls,
   parseObj,
@@ -350,7 +353,7 @@ describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () =
       ),
     ));
 
-  it("exposes all 18 subpaths backed by real callable functions against three@0.188.0", () =>
+  it("exposes all 19 subpaths backed by real callable functions against three@0.188.0", () =>
     NODE_RUNTIME.runPromise(
       readPackageLedger().pipe(
         Effect.tap((ledger) =>

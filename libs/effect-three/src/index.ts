@@ -5,6 +5,7 @@ export { createOrbitControls } from "./controls/index.ts";
 export { catmullRomCurve3Point } from "./curves/index.ts";
 export { exportGltfJson } from "./exporters/index.ts";
 export { boxGeometry } from "./geometry/index.ts";
+export { createGridHelper } from "./helpers/index.ts";
 export { createRay } from "./interaction/index.ts";
 export { directionalLight } from "./lights/index.ts";
 export { parseObj } from "./loaders/index.ts";

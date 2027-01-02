@@ -26,7 +26,7 @@ import { countBundleInstances, countBundleTriangles } from "./commands.ts";
 import {
   executePmremFromMap,
   executePmremFromScene,
-  makeEnvironmentPreparer,
+  makeScenePreparer,
 } from "./environment-pass.ts";
 import type { PmremRenderHost } from "./environment-pass.ts";
 import {
@@ -423,10 +423,10 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
   const telemetry = buildTelemetryControls(ops, statsRef);
   const streaming = buildStreamingControls(ops);
   const host = makePmremHost(ops, streaming);
-  const prepare = makeEnvironmentPreparer(ops, host);
+  const prepare = makeScenePreparer(ops, host);
   const draw = makeRenderSceneRunner(ops, statsRef);
-  const renderSceneFn: GpuRendererService["renderScene"] = (input) =>
-    prepare(input).pipe(Effect.andThen(draw(input)));
+  const renderSceneFn: GpuRendererService["renderScene"] = (given) =>
+    prepare(given).pipe(Effect.flatMap(draw));
   const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(ZERO);
   return {
     backend: ops.backend,

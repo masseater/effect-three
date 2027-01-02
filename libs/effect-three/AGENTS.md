@@ -2,8 +2,8 @@
 
 This workspace implements all 12 capability domains of `three@0.188.0` in Effect 4 with WebGPU and WebGL2 backends.
 
-- This facade re-exports all 18 subpaths from private internal `@effect-three/{core,math,spatial,tsl,shading,renderer,runtime,io}` workspaces and bundles them cleanly into `dist/*.{mjs,d.mts}` with zero leaked `@effect-three/*` imports.
-- Keep every domain self-contained behind its subpath export (`./math`, `./curves`, `./geometry`, `./scene`, `./cameras`, `./tsl`, `./materials`, `./lights`, `./textures`, `./renderer`, `./postprocessing`, `./animation`, `./interaction`, `./controls`, `./loaders`, `./exporters`, `./audio`).
+- This facade re-exports all 19 subpaths from private internal `@effect-three/{core,math,spatial,tsl,shading,renderer,runtime,io}` workspaces and bundles them cleanly into `dist/*.{mjs,d.mts}` with zero leaked `@effect-three/*` imports.
+- Keep every domain self-contained behind its subpath export (`./math`, `./curves`, `./geometry`, `./scene`, `./cameras`, `./tsl`, `./materials`, `./lights`, `./textures`, `./renderer`, `./postprocessing`, `./animation`, `./helpers`, `./interaction`, `./controls`, `./loaders`, `./exporters`, `./audio`).
 - Never import `three` or `@types/three` from runtime source files; use them only in `*.test.ts` parity tests and coverage verification.
 - Guard `navigator.gpu` with `"gpu" in navigator` and `navigator.xr` with `"xr" in navigator` in the same file.
 - Load optional codec peers (`draco3dgltf`, `ktx-parse`, `fflate`, `meshoptimizer`) dynamically inside the loaders/exporters that require them.

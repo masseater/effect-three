@@ -1,12 +1,12 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3 } from "@effect-three/math/math";
-import { Option, Predicate } from "effect";
+import { Array as EffArray, Option, pipe } from "effect";
 
 import type {
   CameraMatrixSource,
   MutableObject3D,
-  MutableVec3,
   Object3DChildRef,
+  ObjectCopySource,
   SceneNodeBaseOptions,
 } from "#/types.ts";
 
@@ -25,12 +25,14 @@ export type LodUpdateHook = (camera: CameraMatrixSource) => void;
 /** @hime5 effect-three.scene.mutable-lod.options */
 export interface LodOptions extends SceneNodeBaseOptions {
   readonly autoUpdate?: boolean;
+  readonly transition?: boolean;
   readonly onUpdate?: LodUpdateHook;
 }
 
 /** @hime5 effect-three.scene.mutable-lod.handle */
 export interface MutableLod extends MutableObject3D {
   autoUpdate: boolean;
+  transition: boolean;
   readonly levels: readonly LodLevel[];
   onUpdate: Option.Option<LodUpdateHook>;
   readonly addLevel: (
@@ -38,23 +40,27 @@ export interface MutableLod extends MutableObject3D {
     distance?: number,
     hysteresis?: number,
   ) => MutableLod;
+  readonly removeLevel: (distance: number) => boolean;
   readonly getCurrentLevel: () => number;
+  readonly getTransitionProgress: () => number;
   readonly getObjectForDistance: (distance: number) => Option.Option<Object3DChildRef>;
   readonly setOnUpdate: (hook: Option.Option<LodUpdateHook>) => MutableLod;
   readonly update: (camera: CameraMatrixSource) => MutableLod;
+  readonly clone: (recursive?: boolean) => MutableLod;
 }
 
 class MutableLodImpl extends MutableObject3DBase implements MutableLod {
   public autoUpdate: boolean;
+  public transition: boolean;
   public onUpdate: Option.Option<LodUpdateHook>;
   readonly #levels: LodLevel[] = [];
   #currentLevel = ZERO;
-  readonly #camPos: MutableVec3 = createVec3();
-  readonly #selfPos: MutableVec3 = createVec3();
+  #transitionProgress = ZERO;
 
   public constructor(options: LodOptions = {}) {
     super("lod", options);
     this.autoUpdate = options.autoUpdate ?? true;
+    this.transition = options.transition ?? false;
     this.onUpdate = Option.fromUndefinedOr(options.onUpdate);
   }
 
@@ -62,89 +68,118 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
     return this.#levels;
   }
 
-  public addLevel(object: Object3DChildRef, distance = ZERO, hysteresis = ZERO): MutableLod {
-    const absDist = Math.abs(distance);
-    let insertAt = ZERO;
-    while (insertAt < this.#levels.length) {
-      const existing = this.#levels[insertAt];
-      if (Predicate.isNotUndefined(existing) && absDist < existing.distance) {
-        break;
-      }
-      insertAt += ONE;
+  public addLevel(object: Object3DChildRef, distance = ZERO, hysteresis = ZERO): this {
+    const reach = Math.abs(distance);
+    const place = pipe(
+      this.#levels,
+      EffArray.findFirstIndex((level) => reach < level.distance),
+      Option.getOrElse(() => this.#levels.length),
+    );
+    this.#levels.splice(place, ZERO, { object, distance: reach, hysteresis });
+    return this.add(object);
+  }
+
+  public removeLevel(distance: number): boolean {
+    const place = pipe(
+      this.#levels,
+      EffArray.findFirstIndex((level) => level.distance === distance),
+    );
+    if (Option.isNone(place)) {
+      return false;
     }
-    this.#levels.splice(insertAt, ZERO, { object, distance: absDist, hysteresis });
-    this.add(object);
-    return this;
+    for (const { object } of this.#levels.splice(place.value, ONE)) {
+      this.remove(object);
+    }
+    return true;
   }
 
   public getCurrentLevel(): number {
     return this.#currentLevel;
   }
 
-  public getObjectForDistance(distance: number): Option.Option<Object3DChildRef> {
-    if (this.#levels.length === ZERO) {
-      return Option.none();
-    }
-    let idx = ONE;
-    while (idx < this.#levels.length) {
-      const level = this.#levels[idx];
-      if (Predicate.isNotUndefined(level) && distance < level.distance) {
-        break;
-      }
-      idx += ONE;
-    }
-    return Option.fromUndefinedOr(this.#levels[idx - ONE]).pipe(
-      Option.map((entry) => entry.object),
-    );
+  public getTransitionProgress(): number {
+    return this.#transitionProgress;
   }
 
-  public setOnUpdate(hook: Option.Option<LodUpdateHook>): MutableLod {
-    this.onUpdate = hook;
-    return this;
-  }
-
-  #levelThreshold(idx: number, level: LodLevel): number {
-    if (this.#currentLevel >= idx) {
+  #reachOf(level: LodLevel): number {
+    if (level.object.visible && !this.transition) {
       return level.distance - level.distance * level.hysteresis;
     }
     return level.distance;
   }
 
-  #selectLevelIndex(distance: number): number {
-    let selected = ZERO;
-    for (let idx = ONE; idx < this.#levels.length; idx += ONE) {
-      const level = this.#levels[idx];
-      if (Predicate.isUndefined(level) || distance < this.#levelThreshold(idx, level)) {
+  #levelAt(distance: number): number {
+    let chosen = ZERO;
+    for (const level of this.#levels.slice(ONE)) {
+      if (distance < this.#reachOf(level)) {
         break;
       }
-      selected = idx;
+      chosen += ONE;
     }
-    return selected;
+    return chosen;
   }
 
-  #applyLevelVisibility(activeIdx: number): void {
-    for (let idx = ZERO; idx < this.#levels.length; idx += ONE) {
-      const level = this.#levels[idx];
-      if (Predicate.isNotUndefined(level)) {
-        level.object.setVisible(idx === activeIdx);
-      }
-    }
-    this.#currentLevel = activeIdx;
+  public getObjectForDistance(distance: number): Option.Option<Object3DChildRef> {
+    return EffArray.get(this.#levels, this.#levelAt(distance)).pipe(
+      Option.map(({ object }) => object),
+    );
   }
 
-  public update(camera: CameraMatrixSource): MutableLod {
+  public setOnUpdate(hook: Option.Option<LodUpdateHook>): this {
+    this.onUpdate = hook;
+    return this;
+  }
+
+  #progressInto(next: Option.Option<LodLevel>, distance: number): number {
+    if (!this.transition || Option.isNone(next) || next.value.hysteresis <= ZERO) {
+      return ZERO;
+    }
+    const end = next.value.distance;
+    const start = end * (ONE - Math.min(next.value.hysteresis, ONE));
+    return Math.max(ZERO, (distance - start) / (end - start));
+  }
+
+  #show(distance: number): void {
+    const current = this.#levelAt(distance);
+    this.#currentLevel = current;
+    this.#transitionProgress = this.#progressInto(
+      EffArray.get(this.#levels, current + ONE),
+      distance,
+    );
+    for (const [index, { object }] of this.#levels.entries()) {
+      const isFadingIn = index === current + ONE && this.#transitionProgress > ZERO;
+      object.setVisible(index === current || isFadingIn);
+    }
+  }
+
+  public update(camera: CameraMatrixSource): this {
     if (Option.isSome(this.onUpdate)) {
       this.onUpdate.value(camera);
       return this;
     }
-    if (this.#levels.length <= ONE) {
-      return this;
+    if (this.#levels.length > ONE) {
+      const eye = createVec3().setFromMatrixPosition(camera.matrixWorld);
+      const here = createVec3().setFromMatrixPosition(this.matrixWorld);
+      this.#show(eye.distanceTo(here) / (camera.zoom ?? ONE));
     }
-    camera.getWorldPosition(this.#camPos);
-    this.getWorldPosition(this.#selfPos);
-    const distance = this.#camPos.distanceTo(this.#selfPos);
-    this.#applyLevelVisibility(this.#selectLevelIndex(distance));
     return this;
+  }
+
+  public override copy(source: ObjectCopySource): this {
+    super.copy(source, false);
+    if (source instanceof MutableLodImpl) {
+      for (const level of source.levels) {
+        this.addLevel(level.object.clone(), level.distance, level.hysteresis);
+      }
+      this.autoUpdate = source.autoUpdate;
+      this.transition = source.transition;
+      this.onUpdate = source.onUpdate;
+    }
+    return this;
+  }
+
+  public override clone(): MutableLod {
+    return new MutableLodImpl().copy(this);
   }
 }
 

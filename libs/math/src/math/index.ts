@@ -111,6 +111,7 @@ export { createBox2 } from "./mutable-box2.ts";
 export { createBox3 } from "./mutable-box3.ts";
 export { createColor } from "./mutable-color.ts";
 export { createEuler } from "./mutable-euler.ts";
+export { createLinkedRotation } from "./linked-rotation.ts";
 export { createFrustum } from "./mutable-frustum.ts";
 export { createLine3 } from "./mutable-line3.ts";
 export { createMat3 } from "./mutable-mat3.ts";

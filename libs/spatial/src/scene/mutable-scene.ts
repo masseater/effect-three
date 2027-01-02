@@ -2,7 +2,7 @@ import { ONE, ZERO } from "@effect-three/core/numbers";
 import type { quatFromEuler } from "@effect-three/math/math";
 import { Option } from "effect";
 
-import type { Color, MutableObject3D, SceneNodeBaseOptions } from "#/types.ts";
+import type { Color, MutableObject3D, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";
 
 import { MutableObject3DBase } from "./mutable-object.ts";
 
@@ -29,6 +29,7 @@ export interface MutableScene extends MutableObject3D {
   environmentRotation: EnvironmentRotation;
   fog: Option.Option<unknown>;
   fogNode: Option.Option<unknown>;
+  readonly clone: (recursive?: boolean) => MutableScene;
 }
 
 class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
@@ -47,6 +48,23 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
     this.environmentRotation = options.environmentRotation ?? NO_TURN;
     this.fog = Option.fromUndefinedOr(options.fog);
     this.fogNode = Option.fromUndefinedOr(options.fogNode);
+  }
+
+  public override copy(source: ObjectCopySource, recursive = true): this {
+    super.copy(source, recursive);
+    if (source instanceof MutableSceneImpl) {
+      this.background = source.background;
+      this.environment = source.environment;
+      this.environmentIntensity = source.environmentIntensity;
+      this.environmentRotation = source.environmentRotation;
+      this.fog = source.fog;
+      this.fogNode = source.fogNode;
+    }
+    return this;
+  }
+
+  public override clone(recursive = true): MutableScene {
+    return new MutableSceneImpl().copy(this, recursive);
   }
 }
 

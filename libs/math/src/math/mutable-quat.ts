@@ -23,6 +23,7 @@ import {
   quatSlerp,
 } from "./rotation.ts";
 import { clamp } from "./utils.ts";
+import { WatchedAngles } from "./watched-angles.ts";
 
 /** @hime5 effect-three.math.mutable-quat.handle */
 export interface MutableQuat {
@@ -55,19 +56,29 @@ export interface MutableQuat {
   readonly toArray: () => readonly [number, number, number, number];
   readonly toImmutable: () => Quat;
   readonly fromImmutable: (source: Quat) => MutableQuat;
+  readonly onChange: (listener: () => void) => MutableQuat;
 }
 
-class MutableQuatImpl implements MutableQuat {
-  public x: number;
-  public y: number;
-  public zz: number;
-  public ww: number;
+class MutableQuatImpl extends WatchedAngles implements MutableQuat {
+  #ww: number;
 
   public constructor(initial: Quat) {
-    this.x = initial.x;
-    this.y = initial.y;
-    this.zz = initial.zz;
-    this.ww = initial.ww;
+    super(initial);
+    this.#ww = initial.ww;
+  }
+
+  public get ww(): number {
+    return this.#ww;
+  }
+
+  public set ww(value: number) {
+    this.#ww = value;
+    this.emit();
+  }
+
+  public onChange(listener: () => void): MutableQuat {
+    this.listen(listener);
+    return this;
   }
 
   public identity(): MutableQuat {
@@ -80,10 +91,8 @@ class MutableQuatImpl implements MutableQuat {
 
   public setTuple(values: readonly [number, number, number, number]): MutableQuat {
     const [qx, qy, qz, qw] = values;
-    this.x = qx;
-    this.y = qy;
-    this.zz = qz;
-    this.ww = qw;
+    this.#ww = qw;
+    this.write({ x: qx, y: qy, zz: qz });
     return this;
   }
 

@@ -7,3 +7,5 @@ export {
 } from "./cameras.ts";
 export { createOrthographicCameraHandle } from "./mutable-ortho-camera.ts";
 export { createPerspectiveCameraHandle } from "./mutable-perspective-camera.ts";
+export { createCamera } from "./mutable-camera-base.ts";
+export { createStereoCamera } from "./stereo-camera.ts";

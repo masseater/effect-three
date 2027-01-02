@@ -94,6 +94,7 @@ const makeCameraFrustum = (
     depthMode: DepthMode;
     reversedDepth?: boolean;
     viewOffset?: CameraViewOffset;
+    filmSkew?: number;
   }>,
 ): Mat4 => {
   const near = options.near ?? DEFAULT_NEAR;
@@ -107,9 +108,10 @@ const makeCameraFrustum = (
     { left: -HALF * width, top, width, height },
     options.viewOffset,
   );
+  const left = rect.left + near * (options.filmSkew ?? ZERO);
   return mat4MakePerspective({
-    left: rect.left,
-    right: rect.left + rect.width,
+    left,
+    right: left + rect.width,
     top: rect.top,
     bottom: rect.top - rect.height,
     near,

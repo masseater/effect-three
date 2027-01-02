@@ -12,6 +12,7 @@
     "@effect-three/core": "workspace:*",
     "@effect-three/math": "workspace:*",
     "@effect-three/renderer": "workspace:*",
+    "@effect-three/runtime": "workspace:*",
     "@effect-three/shading": "workspace:*",
     "@effect-three/spatial": "workspace:*",
     "@effect-three/tsl": "workspace:*",

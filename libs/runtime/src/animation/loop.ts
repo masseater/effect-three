@@ -10,6 +10,7 @@ export interface LoopState {
   readonly endings: TrackEndings;
   readonly clipTime: number;
   readonly loopDelta: number;
+  readonly isLooped: boolean;
   readonly isFinished: boolean;
   readonly direction: number;
 }
@@ -62,6 +63,7 @@ const settle = (step: LoopStep, change: Readonly<Partial<LoopState>>): LoopState
     loopCount: step.loopCount,
     endings: step.endings,
     loopDelta: ZERO,
+    isLooped: false,
     isFinished: false,
     direction: ZERO,
     ...change,
@@ -150,6 +152,7 @@ const wrapLoops = (step: LoopStep, time: number): LoopState => {
     clipTime: mirror(step, loopCount, wrapped),
     loopCount,
     loopDelta,
+    isLooped: true,
     endings: endingsAt(step, { atStart: isLast && isBackward, atEnd: isLast && !isBackward }),
   });
 };

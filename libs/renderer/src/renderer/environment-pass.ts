@@ -10,6 +10,7 @@ import type { EnvironmentMap } from "./material-environment.ts";
 import { executeCubeFromMap, executePmremFromMap } from "./pmrem-pass.ts";
 import type { PmremRenderHost } from "./pmrem-pass.ts";
 import { resolveMutableMaterial } from "./scene-collect.ts";
+import { prepareSceneInput } from "./scene-graph-lights.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 
 export { executePmremFromMap, executePmremFromScene } from "./pmrem-pass.ts";
@@ -90,12 +91,12 @@ interface ConvertingBackend {
   readonly renderFullscreenQuad?: unknown;
 }
 
-export const makeEnvironmentPreparer = (
+export const makeScenePreparer = (
   { state, renderFullscreenQuad }: ConvertingBackend,
   host: PmremRenderHost,
-): ((input: SceneRenderInput) => Effect.Effect<void>) => {
+): ((given: SceneRenderInput) => Effect.Effect<SceneRenderInput>) => {
   if (Predicate.isUndefined(renderFullscreenQuad)) {
-    return () => Effect.void;
+    return (given) => Effect.sync(() => prepareSceneInput(given));
   }
   const { environments } = state;
   const prepare = (need: EnvironmentNeed): Effect.Effect<void> =>
@@ -111,6 +112,12 @@ export const makeEnvironmentPreparer = (
         ),
       );
     });
-  return (input) =>
-    Effect.forEach(collectNeeds(input), prepare, { concurrency: ONE, discard: true });
+  return (given) =>
+    Effect.suspend(() => {
+      const input = prepareSceneInput(given);
+      return Effect.forEach(collectNeeds(input), prepare, {
+        concurrency: ONE,
+        discard: true,
+      }).pipe(Effect.as(input));
+    });
 };

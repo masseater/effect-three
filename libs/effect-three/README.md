@@ -16,7 +16,7 @@ Optional codec peers (`draco3dgltf`, `ktx-parse`, `fflate`, `meshoptimizer`) are
 - **Explicit depth convention**: Projection helpers and shaders name `"webgpu-zero-to-one"` and `"webgl-neg-one-to-one"` explicitly instead of assuming a single NDC range.
 - **Typed TSL expression graph**: `Expr<T>` builds shader graphs compiled to both WGSL and GLSL ES 3.00.
 - **FrameClock modes**: `FrameClock` supports `"always"`, `"demand"`, and `"manual"` ticking so interactive loops and deterministic parity tests share one clock abstraction.
-- **Modular workspace architecture**: Developed across 8 private internal domain workspaces (`@effect-three/{core,math,spatial,tsl,shading,renderer,runtime,io}`) and published as one self-contained `@r_masseater/effect-three` package across 18 subpaths.
+- **Modular workspace architecture**: Developed across 8 private internal domain workspaces (`@effect-three/{core,math,spatial,tsl,shading,renderer,runtime,io}`) and published as one self-contained `@r_masseater/effect-three` package across 19 subpaths.
 
 ## Subpaths
 
@@ -33,6 +33,7 @@ Optional codec peers (`draco3dgltf`, `ktx-parse`, `fflate`, `meshoptimizer`) are
 - `@r_masseater/effect-three/renderer`
 - `@r_masseater/effect-three/postprocessing`
 - `@r_masseater/effect-three/animation`
+- `@r_masseater/effect-three/helpers`
 - `@r_masseater/effect-three/interaction`
 - `@r_masseater/effect-three/controls`
 - `@r_masseater/effect-three/loaders`
