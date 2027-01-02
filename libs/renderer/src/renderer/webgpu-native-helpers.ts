@@ -13,7 +13,9 @@ import type {
   WebGpuRenderPassSpec,
   WebGpuRenderPipelineSpec,
   WebGpuTextureLike,
+  WebGpuTextureViewDescriptor,
 } from "./scene-types.ts";
+import { hasStencilAspect } from "./webgpu-stencil.ts";
 
 /** @hime5 effect-three.renderer.webgpu-bridge.tables */
 export interface NativeHandleTables {
@@ -21,6 +23,7 @@ export interface NativeHandleTables {
   readonly buffers: WeakMap<WebGpuBufferLike, GPUBuffer>;
   readonly textures: WeakMap<WebGpuTextureLike, GPUTexture>;
   readonly views: WeakMap<object, GPUTextureView>;
+  readonly stencilViews: WeakSet<object>;
   readonly samplers: WeakMap<object, GPUSampler>;
   readonly layouts: WeakMap<object, GPUBindGroupLayout>;
   readonly renderPipelines: WeakMap<WebGpuPipelineLike, GPURenderPipeline>;
@@ -34,6 +37,7 @@ export const makeTables = (): NativeHandleTables => ({
   buffers: new WeakMap(),
   textures: new WeakMap(),
   views: new WeakMap(),
+  stencilViews: new WeakSet(),
   samplers: new WeakMap(),
   layouts: new WeakMap(),
   renderPipelines: new WeakMap(),
@@ -42,11 +46,17 @@ export const makeTables = (): NativeHandleTables => ({
   cmdBuffers: new WeakMap(),
 });
 
+const isDepthOnly = (descriptor?: WebGpuTextureViewDescriptor): boolean =>
+  Predicate.isNotUndefined(descriptor) && descriptor.aspect === "depth-only";
+
 export const wrapTexture = (tex: GPUTexture, tables: NativeHandleTables): WebGpuTextureLike => {
   const handle: WebGpuTextureLike = {
     createView: (descriptor): object => {
       const view = tex.createView(descriptor);
       tables.views.set(view, view);
+      if (hasStencilAspect(tex.format) && !isDepthOnly(descriptor)) {
+        tables.stencilViews.add(view);
+      }
       return view;
     },
     destroy: (): void => {
@@ -175,6 +185,12 @@ const wrapRenderPass = (
   setScissorRect: (...args): void => {
     pass.setScissorRect(args[ZERO], args[ONE], args[TWO], args[THREE]);
   },
+  setStencilReference: (reference): void => {
+    pass.setStencilReference(reference);
+  },
+  setBlendConstant: (...rgba): void => {
+    pass.setBlendConstant([...rgba]);
+  },
   draw: (...args): void => {
     pass.draw(args[ZERO], args[ONE], args[TWO], args[THREE]);
   },
@@ -229,6 +245,16 @@ const toNativeDepthAtt = (
   return { view, depthClearValue: ONE, depthLoadOp: "clear", depthStoreOp: "store" };
 };
 
+const toNativeStencilAtt = (
+  hasStencil: boolean,
+  stencilLoadOp: NonNullable<WebGpuRenderPassSpec["depthLoadOp"]>,
+): Pick<GPURenderPassDepthStencilAttachment, "stencilLoadOp" | "stencilStoreOp"> => {
+  if (!hasStencil) {
+    return {};
+  }
+  return { stencilLoadOp, stencilStoreOp: "store" };
+};
+
 const collectExplicitColorAtts = (
   list: NonNullable<WebGpuRenderPassSpec["colorAttachments"]>,
   loadOp: NonNullable<WebGpuRenderPassSpec["loadOp"]>,
@@ -275,7 +301,10 @@ export const beginNativeRenderPass = (
   if (Predicate.isUndefined(depthView)) {
     return wrapRenderPass(enc.beginRenderPass({ colorAttachments }), tables);
   }
-  const depthStencilAttachment = toNativeDepthAtt(depthView, spec.depthLoadOp ?? "clear");
+  const depthStencilAttachment = {
+    ...toNativeDepthAtt(depthView, spec.depthLoadOp ?? "clear"),
+    ...toNativeStencilAtt(tables.stencilViews.has(depthView), spec.depthLoadOp ?? "clear"),
+  };
   return wrapRenderPass(enc.beginRenderPass({ colorAttachments, depthStencilAttachment }), tables);
 };
 
@@ -354,7 +383,7 @@ export const buildNativeRenderPipelineDesc = (
   if (Predicate.isNotUndefined(spec.depthBiasSlopeScale)) {
     depthStencil.depthBiasSlopeScale = spec.depthBiasSlopeScale;
   }
-  return { ...base, depthStencil };
+  return { ...base, depthStencil: { ...depthStencil, ...spec.stencil } };
 };
 
 const isHtmlCanvasSource = (val: unknown): val is HTMLCanvasElement =>

@@ -2,6 +2,7 @@ import { Option, Predicate } from "effect";
 
 import { isAstNode } from "./material-tsl-hooks.ts";
 import type { TslAstParam, UserTextureKind } from "./material-tsl-hooks.ts";
+import { DEPTH_FORMATS } from "./texture-formats.ts";
 
 /** @hime5 effect-three.renderer.material-tsl-ast.child-keys */
 const AST_CHILD_KEYS: readonly string[] = [
@@ -47,20 +48,17 @@ interface DescriptorProvider {
 const isDescriptorProvider = (val: unknown): val is DescriptorProvider =>
   Predicate.isObject(val) && Predicate.isFunction(val["toDescriptor"]);
 
-const isDepthFormatStr = (fmt: string): boolean =>
-  fmt === "depth16unorm" || fmt === "depth24plus" || fmt === "depth32float";
-
 export const checkTextureValueIsDepth = (raw: unknown): boolean => {
   if (!Predicate.isObject(raw)) {
     return false;
   }
   if ("format" in raw && Predicate.isString(raw["format"])) {
-    return isDepthFormatStr(raw["format"]);
+    return DEPTH_FORMATS.has(raw["format"]);
   }
   if (isDescriptorProvider(raw)) {
     const desc = raw.toDescriptor();
     if (Predicate.isObject(desc) && "format" in desc && Predicate.isString(desc["format"])) {
-      return isDepthFormatStr(desc["format"]);
+      return DEPTH_FORMATS.has(desc["format"]);
     }
   }
   return false;

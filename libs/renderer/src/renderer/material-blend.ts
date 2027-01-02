@@ -88,8 +88,8 @@ export const resolveAttachmentBlend = (
   if (blendMode === "none") {
     return Option.none();
   }
-  if (blendMode === "normal") {
-    return Option.some(PRESETS.normal);
+  if (blendMode === "material") {
+    return resolveMaterialBlend(material);
   }
-  return resolveMaterialBlend(material);
+  return Option.some(PRESETS[blendMode]);
 };

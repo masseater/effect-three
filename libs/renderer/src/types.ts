@@ -50,14 +50,13 @@ export type TextureWrapMode = TextureDescriptor["wrapS"];
 export type TextureColorSpace = TextureDescriptor["colorSpace"];
 /** @hime5 effect-three.renderer.types.texture-data-array */
 export type TextureDataArray = Option.Option.Value<TextureDescriptor["data"]>;
-/** @hime5 effect-three.renderer.types.depth-compare-mode */
-export type DepthCompareMode = Option.Option.Value<TextureDescriptor["compareFunction"]>;
 export type RenderTargetDescriptor = ReturnType<typeof renderTarget>;
 export type MaterialDescriptor = ReturnType<typeof standardMaterial>;
 export type MaterialKind = MaterialDescriptor["kind"];
 export type BlendEquationMode = MaterialDescriptor["blendEquation"];
 export type BlendFactorMode = MaterialDescriptor["blendSrc"];
 export type DepthFuncMode = MaterialDescriptor["depthFunc"];
+export type StencilOpMode = MaterialDescriptor["stencilFail"];
 export type TslHookInput = Parameters<typeof normalizeTslHook>[0];
 export type LightingModel = ReturnType<typeof createLightingModel>;
 export type NodeMaterialHandle = ReturnType<typeof createNodeMaterial>;
@@ -205,7 +204,7 @@ export interface ViewportRect {
 }
 
 /** @hime5 effect-three.types.mrt-blend-mode */
-export type MrtAttachmentBlendMode = "material" | "none" | "normal";
+export type MrtAttachmentBlendMode = "material" | Exclude<MaterialDescriptor["blending"], "custom">;
 
 /** @hime5 effect-three.types.mrt-attachment-spec */
 export interface MrtAttachmentSpec {
@@ -224,6 +223,7 @@ export interface RenderTargetHandleOptions {
   readonly colorCount?: number;
   readonly hasDepth?: boolean;
   readonly depthBuffer?: boolean;
+  readonly stencilBuffer?: boolean;
   readonly depthTexture?: DepthTextureHandle | TextureDescriptor;
   readonly colorSpace?: TextureColorSpace;
   readonly wrapS?: TextureWrapMode;

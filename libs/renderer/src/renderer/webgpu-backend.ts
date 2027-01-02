@@ -441,6 +441,7 @@ const makeRuntimeStateForGpu = (config: RendererConfig): RendererRuntimeState =>
     pixelRatio: config.pixelRatio,
     toneMapping: config.toneMapping,
     toneMappingExposure: config.toneMappingExposure,
+    stencil: config.stencil,
   };
   if (Predicate.isNotUndefined(config.canvas)) {
     return createRendererRuntimeState({ ...base, canvas: config.canvas });
@@ -469,7 +470,8 @@ export const createWebGpuRendererService = (
     }
     const { device, wrapSwapTexture, format, nativeDevice, gpuContext } = acquiredOpt.value;
     let currentGpuCtx = gpuContext;
-    const tracker = createWebGpuTracker(device);
+    const state = makeRuntimeStateForGpu(config);
+    const tracker = createWebGpuTracker(device, state.depthFormat);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         tracker.dispose();
@@ -479,7 +481,7 @@ export const createWebGpuRendererService = (
       device,
       wrapSwapTexture,
       tracker,
-      state: makeRuntimeStateForGpu(config),
+      state,
       format,
       nativeDevice,
       homeGpuCtx: gpuContext,

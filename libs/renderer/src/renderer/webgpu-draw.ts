@@ -28,8 +28,9 @@ import type {
   WebGpuTextureLike,
   WebGpuTextureViewDescriptor,
 } from "./scene-types.ts";
-import { isDepthTextureFormat } from "./texture-formats.ts";
+import { DEPTH_FORMATS } from "./texture-formats.ts";
 import {
+  applyGpuRasterValues,
   areaTableEntries,
   dfgLutEntries,
   environmentEntries,
@@ -175,7 +176,7 @@ const resolveUserSampler = (
     return tracker.getBuiltinSampler("nearest");
   }
   if (Option.isSome(spec.descOpt)) {
-    if (isDepthTextureFormat(spec.descOpt.value.format)) {
+    if (DEPTH_FORMATS.has(spec.descOpt.value.format)) {
       return tracker.getBuiltinSampler("nearest");
     }
     return tracker.getSampler(spec.descOpt.value);
@@ -203,6 +204,20 @@ const fallbackKindForItem = (
   return kind;
 };
 
+/** @hime5 effect-three.renderer.webgpu-draw.compare-kinds */
+const COMPARE_KINDS = new Set<string>(["depth-compare", "cube-compare"]);
+
+const userView = ({
+  kind,
+  isDepthSampled = false,
+}: CachedGpuPipeline["userTextures"][number]): WebGpuTextureViewDescriptor => {
+  const dimension = viewDimForUserKind(kind);
+  if (isDepthSampled || COMPARE_KINDS.has(kind)) {
+    return { dimension, aspect: "depth-only" };
+  }
+  return { dimension };
+};
+
 const buildUserTexEntries = (
   tracker: WebGpuResourceTracker,
   item: CachedGpuPipeline["userTextures"][number],
@@ -210,7 +225,7 @@ const buildUserTexEntries = (
   const isDepthSampled = item.isDepthSampled === true;
   const fallbackKind = fallbackKindForItem(item.kind, isDepthSampled);
   const resolved = resolveUserTextureTarget(tracker, item.getTexture(), fallbackKind);
-  const view = resolved.texture.createView({ dimension: viewDimForUserKind(item.kind) });
+  const view = resolved.texture.createView(userView(item));
   const texEntry: WebGpuBindEntry = {
     binding: item.binding,
     resource: { kind: "texture-view", view },
@@ -380,6 +395,7 @@ export const bindMainDrawGroups = (
   );
   const matBuf = packMainMatBuf(host, spec.draw, albedo.hasAlbedoMap);
   pass.setPipeline(spec.pipe.pipeline);
+  applyGpuRasterValues(pass, spec.draw.item.material);
   if (spec.pipe.hasGroup0) {
     const entries = buildGroup0Entries(host, {
       pipe: spec.pipe,

@@ -132,7 +132,8 @@ const recordedNames = (ledger: Ledger): ExportTable => {
 
 const isOwnExport = Effect.fn(function* isOwnExport(target: string) {
   const path = yield* Path.Path;
-  const [subpath, wanted = ""] = Str.split("#")(target);
+  const [subpath, place = ""] = Str.split("#")(target);
+  const [wanted] = Str.split(".")(place);
   const names = yield* exportedNames(path.join(import.meta.dirname, subpath, "index.ts"));
   return EffArray.every(Str.split(",")(wanted), (name) => EffArray.contains(name)(names));
 });

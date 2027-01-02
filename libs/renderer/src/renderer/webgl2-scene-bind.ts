@@ -106,7 +106,7 @@ export const bindGlSceneFramebuffer = (
         width: size.width,
         height: size.height,
         colorFormat: Option.some("rgba8unorm"),
-        depthFormat: Option.some("depth24plus"),
+        depthFormat: Option.some(ctx.state.depthFormat),
         postTargets,
         blitSceneToCanvas: !opts.hasPost,
         mrtCount: ONE,

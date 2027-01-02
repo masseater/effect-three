@@ -2,7 +2,7 @@ import { ONE, SIX, ZERO } from "@effect-three/core/numbers";
 import { Option } from "effect";
 
 import type {
-  DepthCompareMode,
+  DepthFuncMode,
   RenderTargetDescriptor,
   TextureColorSpace,
   TextureDataArray,
@@ -34,7 +34,7 @@ export interface TextureOptions extends Partial<UvPlacement> {
   readonly mipmaps?: boolean;
   readonly anisotropy?: number;
   readonly data?: TextureDataArray;
-  readonly compareFunction?: DepthCompareMode;
+  readonly compareFunction?: DepthFuncMode;
   readonly flipY?: boolean;
   readonly premultiplyAlpha?: boolean;
   readonly channel?: number;

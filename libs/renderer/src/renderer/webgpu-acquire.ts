@@ -21,7 +21,7 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import { isDepthTextureFormat, resolveGpuTextureFormat } from "./texture-formats.ts";
+import { DEPTH_FORMATS, resolveGpuTextureFormat } from "./texture-formats.ts";
 import { isNativeGpuDevice, wrapNativeGpuDevice } from "./webgpu-native-bridge.ts";
 import { GPU_TEX_BINDING, GPU_TEX_COPY_SRC, GPU_TEX_RENDER_ATTACHMENT } from "./webgpu-pack.ts";
 
@@ -284,7 +284,12 @@ export const listenDeviceLost = (
 
 export const createColorAndDepthTextures = (
   device: WebGpuDeviceLike,
-  spec: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
+  spec: Readonly<{
+    width: number;
+    height: number;
+    format: WebGpuTextureFormat;
+    depthFormat: WebGpuTextureFormat;
+  }>,
 ): GpuRenderTargets => ({
   width: spec.width,
   height: spec.height,
@@ -296,7 +301,7 @@ export const createColorAndDepthTextures = (
   }),
   depthTexture: device.createTexture({
     size: { width: spec.width, height: spec.height, depthOrArrayLayers: ONE },
-    format: "depth24plus",
+    format: spec.depthFormat,
     usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
   }),
 });
@@ -312,7 +317,7 @@ const buildCustomRtDepth = (
     return { depthTexture: Option.none(), depthFormat: Option.none() };
   }
   let fmt: WebGpuTextureFormat = "depth24plus";
-  if (isDepthTextureFormat(rt.depthTexture.value.format)) {
+  if (DEPTH_FORMATS.has(rt.depthTexture.value.format)) {
     fmt = resolveGpuTextureFormat(rt.depthTexture.value.format);
   }
   return {

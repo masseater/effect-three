@@ -17,6 +17,7 @@ import {
 } from "./backend-shared.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
 import {
+  resolveGlDepthAttachment,
   resolveGlDepthFunc,
   resolveGlFilterMode,
   resolveGlTextureFormat,
@@ -91,27 +92,39 @@ const depthTextureTargets = (
   return { target: gl.TEXTURE_2D, faces: [gl.TEXTURE_2D] };
 };
 
+/** @hime5 effect-three.renderer.webgl2-fbo.offscreen-spec */
+interface OffscreenSpec {
+  readonly width: number;
+  readonly height: number;
+  readonly depthFormat: Option.Option<TextureFormat>;
+}
+
 const attachDepthRb = (
   gl: WebGL2RenderingContext,
-  spec: Readonly<{ width: number; height: number; withDepth: boolean }>,
+  spec: OffscreenSpec,
 ): Option.Option<WebGLRenderbuffer> => {
-  if (!spec.withDepth) {
-    return Option.none();
+  const made = spec.depthFormat.pipe(
+    Option.flatMap((format) =>
+      Option.fromNullOr(gl.createRenderbuffer()).pipe(
+        Option.map((buffer) => [format, buffer] as const),
+      ),
+    ),
+  );
+  if (Option.isSome(made)) {
+    const [format, buffer] = made.value;
+    const { internalFormat } = resolveGlTextureFormat(gl, format);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, internalFormat, spec.width, spec.height);
+    const slot = resolveGlDepthAttachment(gl, format);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, buffer);
   }
-  const rb = gl.createRenderbuffer();
-  if (Predicate.isNull(rb)) {
-    return Option.none();
-  }
-  gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, spec.width, spec.height);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
-  return Option.some(rb);
+  return made.pipe(Option.map(([, buffer]) => buffer));
 };
 
 const initOffscreenFbo = (
   gl: WebGL2RenderingContext,
   framebuffer: WebGLFramebuffer,
-  spec: Readonly<{ colorTexture: WebGLTexture; width: number; height: number; withDepth: boolean }>,
+  spec: OffscreenSpec & Readonly<{ colorTexture: WebGLTexture }>,
 ): Option.Option<WebGLRenderbuffer> => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.framebufferTexture2D(
@@ -128,7 +141,7 @@ const initOffscreenFbo = (
 
 const buildOffscreenTarget = (
   gl: WebGL2RenderingContext,
-  spec: Readonly<{ width: number; height: number; withDepth: boolean }>,
+  spec: OffscreenSpec,
 ): Option.Option<GlOffscreenTarget> => {
   const framebuffer = gl.createFramebuffer();
   const colorTexture = gl.createTexture();
@@ -167,14 +180,18 @@ export const deleteOffscreenTarget = (
 
 export const allocPostPair = (
   gl: WebGL2RenderingContext,
-  width: number,
-  height: number,
+  spec: Readonly<{ width: number; height: number; depthFormat: TextureFormat }>,
 ): Option.Option<GlPostTargets> => {
-  const scene = buildOffscreenTarget(gl, { width, height, withDepth: true });
+  const { width, height, depthFormat } = spec;
+  const scene = buildOffscreenTarget(gl, {
+    width,
+    height,
+    depthFormat: Option.some(depthFormat),
+  });
   if (Option.isNone(scene)) {
     return Option.none();
   }
-  const ping = buildOffscreenTarget(gl, { width, height, withDepth: false });
+  const ping = buildOffscreenTarget(gl, { width, height, depthFormat: Option.none() });
   if (Option.isNone(ping)) {
     deleteOffscreenTarget(gl, scene.value);
     return Option.none();
@@ -257,18 +274,21 @@ const attachRtDepthTex = (
   gl: WebGL2RenderingContext,
   rt: RenderTargetHandle,
 ): Option.Option<WebGLTexture> => {
-  if (Option.isNone(rt.depthTexture)) {
-    return Option.none();
+  const made = rt.depthTexture.pipe(
+    Option.flatMap((descriptor) =>
+      Option.fromNullOr(gl.createTexture()).pipe(
+        Option.map((texture) => [descriptor, texture] as const),
+      ),
+    ),
+  );
+  if (Option.isSome(made)) {
+    const [descriptor, texture] = made.value;
+    applyRtDepthParams(gl, texture, descriptor);
+    const first = allocateRtDepth(gl, rt, descriptor);
+    const slot = resolveGlDepthAttachment(gl, descriptor.format);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, slot, first, texture, ZERO);
   }
-  const dTex = gl.createTexture();
-  if (Predicate.isNull(dTex)) {
-    return Option.none();
-  }
-  const descriptor = rt.depthTexture.value;
-  applyRtDepthParams(gl, dTex, descriptor);
-  const first = allocateRtDepth(gl, rt, descriptor);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, first, dTex, ZERO);
-  return Option.some(dTex);
+  return made.pipe(Option.map(([, texture]) => texture));
 };
 
 const buildRtDepthIdEntries = (

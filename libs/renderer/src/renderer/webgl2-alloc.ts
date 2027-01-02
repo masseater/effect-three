@@ -75,13 +75,22 @@ const resolveGlBufUsage = (gl: WebGL2RenderingContext, attr?: BufferAttribute): 
   if (Predicate.isUndefined(attr)) {
     return gl.STATIC_DRAW;
   }
-  if (attr.dynamic === true || attr.usage === "dynamic-draw") {
+  const { dynamic = false, usage } = attr;
+  if (dynamic && usage === "static-draw") {
     return gl.DYNAMIC_DRAW;
   }
-  if (attr.usage === "stream-draw") {
-    return gl.STREAM_DRAW;
-  }
-  return gl.STATIC_DRAW;
+  const table: Readonly<Record<typeof usage, number>> = {
+    "static-draw": gl.STATIC_DRAW,
+    "dynamic-draw": gl.DYNAMIC_DRAW,
+    "stream-draw": gl.STREAM_DRAW,
+    "static-read": gl.STATIC_READ,
+    "dynamic-read": gl.DYNAMIC_READ,
+    "stream-read": gl.STREAM_READ,
+    "static-copy": gl.STATIC_COPY,
+    "dynamic-copy": gl.DYNAMIC_COPY,
+    "stream-copy": gl.STREAM_COPY,
+  };
+  return table[usage];
 };
 
 const readAttrVersion = (attr?: BufferAttribute): number => {

@@ -3,7 +3,7 @@ import { Option, Predicate } from "effect";
 
 import type {
   CanvasTextureSource,
-  DepthCompareMode,
+  DepthFuncMode,
   Mat3,
   MutableVec2,
   TextureColorSpace,
@@ -25,7 +25,7 @@ export interface TextureHandleOptions extends Omit<TextureOptions, "data" | "com
   readonly generateMipmaps?: boolean;
   readonly data?: TextureDataArray | undefined;
   readonly dataReady?: boolean;
-  readonly compareFunction?: DepthCompareMode | undefined;
+  readonly compareFunction?: DepthFuncMode | undefined;
   readonly source?: CanvasTextureSource | undefined;
 }
 
@@ -81,7 +81,7 @@ export interface StorageTextureHandle extends MutableTextureHandle {
 /** @hime5 effect-three.textures.handles.depth */
 export interface DepthTextureHandle extends MutableTextureHandle {
   readonly kind: "depth";
-  compareFunction: DepthCompareMode | undefined;
+  compareFunction: DepthFuncMode | undefined;
 }
 
 /** @hime5 effect-three.textures.handles.canvas */
@@ -114,7 +114,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public matrix: Mat3;
   public data: TextureDataArray | undefined;
   public dataReady = true;
-  public compareFunction: DepthCompareMode | undefined;
+  public compareFunction: DepthFuncMode | undefined;
   public source: CanvasTextureSource | undefined;
 
   #width: number;

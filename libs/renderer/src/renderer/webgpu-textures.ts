@@ -15,7 +15,7 @@ import type { WebGpuDeviceLike, WebGpuTextureLike } from "./scene-types.ts";
 import { isTextureHandle, normalizeTextureInput } from "./targets.ts";
 import {
   bytesPerPixelForFormat,
-  isDepthTextureFormat,
+  DEPTH_FORMATS,
   isFloatTextureFormat,
   resolveGpuTexelFormat,
   textureDataToRgbaBytes,
@@ -99,7 +99,7 @@ export const resolveGpuMipCount = (
   minMips?: number,
 ): number => {
   const maxMips = computeMipLevelCount(desc.width, desc.height);
-  if (maxMips <= ONE || desc.kind === "storage" || isDepthTextureFormat(desc.format)) {
+  if (maxMips <= ONE || desc.kind === "storage" || DEPTH_FORMATS.has(desc.format)) {
     return ONE;
   }
   if (isCompressedFormat(desc.format)) {
@@ -136,7 +136,7 @@ const textureUsageFlags = (
   if (desc.kind === "storage") {
     flags.push(GPU_TEX_STORAGE_BINDING, GPU_TEX_COPY_SRC);
   }
-  if (isDepthTextureFormat(desc.format) || desc.kind === "canvas" || isCaptured(input)) {
+  if (DEPTH_FORMATS.has(desc.format) || desc.kind === "canvas" || isCaptured(input)) {
     flags.push(GPU_TEX_RENDER_ATTACHMENT);
   } else if (desc.mipmaps && mipCount > ONE && canGpuBlitMipmaps(desc.format)) {
     flags.push(GPU_TEX_RENDER_ATTACHMENT);
@@ -454,7 +454,7 @@ export const uploadGpuTextureData = (
   if (
     !isDataReady(spec.input) ||
     spec.desc.kind === "storage" ||
-    isDepthTextureFormat(spec.desc.format)
+    DEPTH_FORMATS.has(spec.desc.format)
   ) {
     return;
   }

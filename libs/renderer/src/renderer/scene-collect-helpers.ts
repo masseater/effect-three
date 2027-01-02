@@ -39,7 +39,7 @@ import type {
   CameraInput,
   CameraState,
   CubeRenderTargetHandle,
-  DepthCompareMode,
+  DepthFuncMode,
   DirectionalShadowCasterHandle,
   DrawPrimitiveTopology,
   LightInput,
@@ -49,6 +49,7 @@ import type {
   MutableObject3D,
   RgbColor,
   SceneGraphInput,
+  TextureFilterMode,
   TextureFormat,
   TextureInput,
   TslHookInput,
@@ -67,20 +68,18 @@ export type WebGpuTextureFormat =
   | "bgra8unorm"
   | "bgra8unorm-srgb"
   | "r16float"
-  | "r32float"
-  | "depth24plus-stencil8";
+  | "r32float";
 
 /** @hime5 effect-three.renderer.scene-types.gpu-cull-mode */
 export type WebGpuCullMode = "none" | "front" | "back";
 
 /** @hime5 effect-three.renderer.scene-types.gpu-compare-fn */
-export type WebGpuCompareFunction = DepthCompareMode;
+export type WebGpuCompareFunction = DepthFuncMode;
 
 /** @hime5 effect-three.renderer.scene-types.gpu-index-format */
 export type WebGpuIndexFormat = "uint32";
 
-/** @hime5 effect-three.renderer.scene-types.gpu-filter-mode */
-export type WebGpuFilterMode = "nearest" | "linear";
+export type WebGpuFilterMode = Extract<TextureFilterMode, "nearest" | "linear">;
 
 /** @hime5 effect-three.renderer.scene-types.gpu-address-mode */
 export type WebGpuAddressMode = "clamp-to-edge" | "repeat" | "mirror-repeat";

@@ -4,7 +4,7 @@ import { Option, Predicate } from "effect";
 import type { TextureFormat } from "#/types.ts";
 
 import { COPY_SOURCE, glslCopyShaders } from "./screen-copy-shaders.ts";
-import { resolveGlTextureFormat } from "./texture-formats.ts";
+import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./texture-formats.ts";
 import { ViewportSnapshots, isMippedKind } from "./viewport-textures.ts";
 import type { ViewportTextureKind } from "./viewport-textures.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
@@ -92,13 +92,13 @@ const resolveCopyMinFilter = (
 const attachCopySlotFbo = (
   gl: WebGL2RenderingContext,
   kind: ViewportTextureKind,
-  handles: Readonly<{ framebuffer: WebGLFramebuffer; texture: WebGLTexture }>,
+  handles: Pick<GlViewportCopySlot, "framebuffer" | "texture" | "format">,
 ): void => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, handles.framebuffer);
   if (kind === "depth") {
     gl.framebufferTexture2D(
       gl.FRAMEBUFFER,
-      gl.DEPTH_ATTACHMENT,
+      resolveGlDepthAttachment(gl, handles.format),
       gl.TEXTURE_2D,
       handles.texture,
       ZERO,
@@ -149,7 +149,7 @@ export const allocGlViewportCopySlot = (
     fmt.type,
     GL_NULL,
   );
-  attachCopySlotFbo(gl, kind, { framebuffer, texture });
+  attachCopySlotFbo(gl, kind, { framebuffer, texture, format: spec.format });
   return Option.some({
     width: spec.width,
     height: spec.height,

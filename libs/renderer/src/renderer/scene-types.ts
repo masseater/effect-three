@@ -21,6 +21,7 @@ import type {
   TextureRegionUpload,
   ToneMappingKind,
   ViewportRect,
+  StencilOpMode,
 } from "#/types.ts";
 
 import type {
@@ -122,6 +123,22 @@ export interface WebGpuPipelineLike {
   readonly getBindGroupLayout: (index: number) => object;
 }
 
+/** @hime5 effect-three.renderer.scene-types.gpu-stencil-face */
+interface WebGpuStencilFace {
+  readonly compare?: WebGpuCompareFunction;
+  readonly failOp?: StencilOpMode;
+  readonly depthFailOp?: StencilOpMode;
+  readonly passOp?: StencilOpMode;
+}
+
+/** @hime5 effect-three.renderer.scene-types.gpu-stencil-state */
+export interface WebGpuStencilState {
+  readonly stencilFront: WebGpuStencilFace;
+  readonly stencilBack: WebGpuStencilFace;
+  readonly stencilReadMask: number;
+  readonly stencilWriteMask: number;
+}
+
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pipe-spec */
 export interface WebGpuRenderPipelineSpec {
   readonly vertModule: object;
@@ -136,6 +153,7 @@ export interface WebGpuRenderPipelineSpec {
   readonly depthFormat?: WebGpuTextureFormat;
   readonly depthBias?: number;
   readonly depthBiasSlopeScale?: number;
+  readonly stencil?: WebGpuStencilState;
   readonly hasDepth?: boolean;
 }
 
@@ -194,6 +212,8 @@ export interface WebGpuRenderPassLike {
     ...args: readonly [number, number, number, number, number, number]
   ) => void;
   readonly setScissorRect?: (...args: readonly [number, number, number, number]) => void;
+  readonly setStencilReference?: (reference: number) => void;
+  readonly setBlendConstant?: (...rgba: readonly [number, number, number, number]) => void;
   readonly draw?: (...args: readonly [number, number?, number?, number?]) => void;
   readonly drawIndexed: (...args: readonly [number, number?, number?, number?, number?]) => void;
   readonly end: () => void;
@@ -299,6 +319,7 @@ export interface RendererConfig {
   readonly toneMappingExposure: number;
   readonly preserveDrawingBuffer: boolean;
   readonly antialias?: boolean;
+  readonly stencil?: boolean;
   readonly forceWebGl?: boolean;
   readonly powerPreference?: "low-power" | "high-performance";
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;

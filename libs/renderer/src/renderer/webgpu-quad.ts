@@ -9,6 +9,7 @@ import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import { bindUserGroupIfPresent, buildGroup0Entries, invokeDrawHooks } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
 import {
+  applyGpuRasterValues,
   makeIdentityCameraState,
   packDrawUniforms,
   packLightUniforms,
@@ -111,6 +112,7 @@ const bindAndDrawQuad = (
   spec: Readonly<{ pipe: CachedGpuPipeline; material: MaterialDescriptor }>,
 ): void => {
   pass.setPipeline(spec.pipe.pipeline);
+  applyGpuRasterValues(pass, spec.material);
   if (spec.pipe.hasGroup0) {
     pass.setBindGroup(ZERO, buildQuadGroup0(host, spec.pipe, spec.material));
   }

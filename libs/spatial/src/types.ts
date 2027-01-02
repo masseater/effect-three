@@ -54,7 +54,16 @@ export type NumericTypedArray =
 export type AxisKey = "x" | "y" | "zz";
 
 /** @hime5 effect-three.types.buffer-usage */
-export type BufferUsage = "static-draw" | "dynamic-draw" | "stream-draw";
+export type BufferUsage =
+  | "static-draw"
+  | "dynamic-draw"
+  | "stream-draw"
+  | "static-read"
+  | "dynamic-read"
+  | "stream-read"
+  | "static-copy"
+  | "dynamic-copy"
+  | "stream-copy";
 
 /** @hime5 effect-three.types.attribute-step-mode */
 export type AttributeStepMode = "vertex" | "instance";

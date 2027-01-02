@@ -11,11 +11,7 @@ import type {
   WebGpuSamplerDescriptor,
   WebGpuTextureLike,
 } from "./scene-types.ts";
-import {
-  isDepthTextureFormat,
-  resolveGpuCompareFunc,
-  resolveGpuFilterParts,
-} from "./texture-formats.ts";
+import { DEPTH_FORMATS, resolveGpuFilterParts } from "./texture-formats.ts";
 import { GPU_TEX_BINDING, GPU_TEX_COPY_DST, GPU_TEX_RENDER_ATTACHMENT } from "./webgpu-pack.ts";
 
 /** @hime5 effect-three.renderer.webgpu-acquire.white-rgba */
@@ -39,7 +35,7 @@ const resolveSamplerFilters = (
   mipmapFilter: WebGpuFilterMode;
   maxAnisotropy: number;
 }> => {
-  if (isDepthTextureFormat(desc.format) && Option.isNone(desc.compareFunction)) {
+  if (DEPTH_FORMATS.has(desc.format) && Option.isNone(desc.compareFunction)) {
     return {
       minFilter: "nearest",
       magFilter: "nearest",
@@ -78,7 +74,7 @@ export const createGpuSamplerForDescriptor = (
   if (Option.isSome(desc.compareFunction)) {
     return device.createSampler({
       ...base,
-      compare: resolveGpuCompareFunc(desc.compareFunction.value),
+      compare: desc.compareFunction.value,
     });
   }
   return device.createSampler(base);

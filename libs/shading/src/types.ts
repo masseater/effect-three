@@ -77,7 +77,16 @@ export type DepthFuncMode =
   | "greater"
   | "not-equal";
 
-export type DepthCompareMode = Exclude<DepthFuncMode, "never" | "equal" | "not-equal">;
+/** @hime5 effect-three.types.stencil-op-mode */
+export type StencilOpMode =
+  | "keep"
+  | "zero"
+  | "replace"
+  | "invert"
+  | "increment-clamp"
+  | "decrement-clamp"
+  | "increment-wrap"
+  | "decrement-wrap";
 
 /** @hime5 effect-three.types.texture-wrap */
 export type TextureWrapMode = "repeat" | "clamp-to-edge" | "mirrored-repeat";
@@ -85,6 +94,8 @@ export type TextureWrapMode = "repeat" | "clamp-to-edge" | "mirrored-repeat";
 /** @hime5 effect-three.types.texture-filter */
 export type TextureFilterMode =
   | "nearest"
+  | "nearest-mipmap-nearest"
+  | "nearest-mipmap-linear"
   | "linear"
   | "linear-mipmap-linear"
   | "linear-mipmap-nearest";
@@ -106,6 +117,7 @@ export type TextureFormat =
   | "rg32float"
   | "depth16unorm"
   | "depth24plus"
+  | "depth24plus-stencil8"
   | "depth32float"
   | "r8unorm"
   | "rg16float"
@@ -155,7 +167,7 @@ export interface TextureDescriptor {
   readonly mipmaps: boolean;
   readonly anisotropy: number;
   readonly data: Option.Option<TextureDataArray>;
-  readonly compareFunction: Option.Option<DepthCompareMode>;
+  readonly compareFunction: Option.Option<DepthFuncMode>;
   readonly flipY: boolean;
   readonly premultiplyAlpha: boolean;
   readonly channel: number;
@@ -198,7 +210,11 @@ export type BlendFactorMode =
   | "one-minus-dst-alpha"
   | "dst-color"
   | "one-minus-dst-color"
-  | "src-alpha-saturate";
+  | "src-alpha-saturate"
+  | "constant-color"
+  | "one-minus-constant-color"
+  | "constant-alpha"
+  | "one-minus-constant-alpha";
 
 /** @hime5 effect-three.types.material-kind */
 export type MaterialKind =
