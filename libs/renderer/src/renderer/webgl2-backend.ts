@@ -1,5 +1,5 @@
 import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
-import { Effect, Option } from "effect";
+import { Array as EffArray, Effect, Option } from "effect";
 import type { Fiber, Scope } from "effect";
 
 import type { MrtAttachmentSpec } from "#/types.ts";
@@ -18,8 +18,14 @@ import {
   resolveClearRgbaTuple,
   syncCanvasPixelDimensions,
   resolveEnvironment,
+  sceneViews,
 } from "./backend-shared.ts";
-import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
+import type {
+  PackedLights,
+  RendererRuntimeState,
+  SceneDrawItem,
+  SceneView,
+} from "./backend-shared.ts";
 import { createHeadlessRendererService } from "./headless-backend.ts";
 import { combineFlags } from "./scene-types.ts";
 import type {
@@ -278,6 +284,38 @@ const makePassHelperCtx = (ctx: GlRenderContext): GlPassHelperContext => ({
   },
 });
 
+const aimGlViewport = (
+  gl: Pick<WebGL2RenderingContext, "viewport">,
+  viewport: SceneView["viewport"],
+  surface: Readonly<{ height: number }>,
+): void => {
+  if (Option.isSome(viewport)) {
+    const { x, y, width, height } = viewport.value;
+    gl.viewport(x, surface.height - height - y, width, height);
+  }
+};
+
+const drawGlViews = (
+  ctx: GlRenderContext,
+  draws: readonly SceneDrawItem[],
+  frame: GlSceneFrame,
+): number => {
+  const views = EffArray.map((view: SceneView) => ({
+    view,
+    own: { ...frame, camera: view.camera, viewProj: computeGlViewProj(view.camera) },
+  }))(sceneViews(ctx.state, frame.input.camera));
+  let total = ZERO;
+  for (const item of draws) {
+    for (const { view, own } of views) {
+      if (view.shows(item)) {
+        aimGlViewport(ctx.gl, view.viewport, frame.size);
+        total += drawSingleGlItem(ctx, item, own);
+      }
+    }
+  }
+  return total;
+};
+
 const drawGlScenePass = (
   ctx: GlRenderContext,
   draws: readonly SceneDrawItem[],
@@ -288,10 +326,7 @@ const drawGlScenePass = (
   ctx.gl.clearColor(clear[ZERO], clear[ONE], clear[TWO], clear[THREE]);
   ctx.gl.depthMask(true);
   ctx.gl.clear(combineFlags([ctx.gl.COLOR_BUFFER_BIT, ctx.gl.DEPTH_BUFFER_BIT]));
-  let total = ZERO;
-  for (const item of draws) {
-    total += drawSingleGlItem(ctx, item, frame);
-  }
+  const total = drawGlViews(ctx, draws, frame);
   ctx.gl.bindVertexArray(GL_NULL);
   return total;
 };

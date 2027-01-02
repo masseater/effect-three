@@ -1,3 +1,4 @@
+export { createFrustumArray, cullingFrustum, viewFrustum } from "./frustum-array.ts";
 export { createInstancedMeshHandle } from "./mutable-instanced-mesh.ts";
 export { createLayers } from "./mutable-layers.ts";
 export { createLod } from "./mutable-lod.ts";

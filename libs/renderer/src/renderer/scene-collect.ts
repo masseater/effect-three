@@ -423,10 +423,17 @@ const isDrawableMutableNode = (node: MutableNodeProbe): boolean =>
   node.isInstancedMesh === true ||
   node.isMultiDrawMesh === true;
 
+const isCulledAway = (node: MutableNodeProbe, { frustum }: MutableVisitContext): boolean =>
+  node.frustumCulled === true &&
+  Option.isSome(frustum) &&
+  Predicate.isFunction(node.intersectsFrustum) &&
+  node.intersectsFrustum(frustum.value) === false;
+
 const shouldEmitMutableNode = (node: MutableNodeProbe, ctx: MutableVisitContext): boolean =>
   layerTest(readNodeLayerMask(node), ctx.layersMask) &&
   followsCasterRule(ctx.casters, node) &&
-  isDrawableMutableNode(node);
+  isDrawableMutableNode(node) &&
+  !isCulledAway(node, ctx);
 
 const enterGroup = (node: MutableNodeProbe, ctx: MutableVisitContext): MutableVisitContext => {
   if (node.isGroup !== true || !layerTest(readNodeLayerMask(node), ctx.layersMask)) {

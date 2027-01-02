@@ -14,6 +14,7 @@ import { Array as EffArray, Option, Predicate, Schema, Struct } from "effect";
 import { createEventDispatcher } from "#/events/index.ts";
 import type {
   BeforeRenderHook,
+  FrustumTest,
   MutableLayers,
   MutableMat4,
   MutableObject3D,
@@ -361,6 +362,10 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
     this.updateWorldMatrix(true, false);
     const cells = this.matrixWorld.elements;
     return target.set(cells[EIGHT] ?? ZERO, cells[NINE] ?? ZERO, cells[TEN] ?? ZERO).normalize();
+  }
+
+  public intersectsFrustum(_frustum: FrustumTest): boolean {
+    return this.isObject3D;
   }
 
   public traverse(visit: (entry: Object3DChildRef) => void): void {

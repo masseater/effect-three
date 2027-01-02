@@ -506,11 +506,12 @@ export const applyGlViewportRect = (
 ): void => {
   if (Option.isSome(viewport)) {
     const vp = viewport.value;
-    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    const bottom = fallback.height - vp.height - vp.y;
+    gl.viewport(vp.x, bottom, vp.width, vp.height);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(
       Math.max(ZERO, Math.trunc(vp.x)),
-      Math.max(ZERO, Math.trunc(vp.y)),
+      Math.max(ZERO, Math.trunc(bottom)),
       Math.max(ONE, Math.trunc(vp.width)),
       Math.max(ONE, Math.trunc(vp.height)),
     );

@@ -35,7 +35,6 @@ import type {
   TextureInput,
 } from "#/types.ts";
 
-import { sortDrawItems, splitSides } from "./draw-order.ts";
 import {
   collectMutableSceneDraws,
   followsCasterRule,
@@ -51,6 +50,7 @@ import {
 } from "./scene-collect.ts";
 import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
+import { isViewArray, sightOf, sortDrawItems, splitSides } from "./scene-views.ts";
 import { normalizeMaterialInput, normalizeTextureInput } from "./targets.ts";
 
 export { NO_ENVIRONMENT, resolveEnvironment } from "./environment.ts";
@@ -90,7 +90,7 @@ export interface CollectDrawsOptions {
 /** @hime5 effect-three.renderer.scene-utils.visit-ctx */
 type VisitContext = Readonly<{
   materials: Readonly<Record<string, MaterialInput>>;
-  frustum: ReturnType<typeof frustumFromProjection>;
+  frustum: Option.Option<ReturnType<typeof frustumFromProjection>>;
   layersMask: number;
   casters: CasterRule;
   groupOrder: number;
@@ -181,9 +181,9 @@ const collectVisibleRanges = (
 
 const visibleBatchRanges = (
   node: BatchedMeshNode,
-  frustum: ReturnType<typeof frustumFromProjection>,
+  frustum: VisitContext["frustum"],
 ): readonly BatchedMeshNode["ranges"][number][] => {
-  if (!node.frustumCulled) {
+  if (!node.frustumCulled || Option.isNone(frustum)) {
     return collectVisibleRanges(node.ranges);
   }
   const scale = maxMatrixAxisScale(node.worldMatrix);
@@ -197,7 +197,7 @@ const visibleBatchRanges = (
       },
     });
   }
-  return cullBatchRanges(worldRanges, frustum);
+  return cullBatchRanges(worldRanges, frustum.value);
 };
 
 const batchedDrawItems = (
@@ -297,12 +297,16 @@ const collectUnsortedDraws = (
       layersMask: camInfo.layersMask,
       casters,
       sceneRoot: input.scene,
+      frustum: sightOf(input.camera, options.casters),
       groupOrder: ZERO,
     });
   }
   const updated = updateWorldMatrices(input.scene);
   const viewProj = mat4Multiply(camInfo.state.projectionMatrix, camInfo.state.viewMatrix);
-  const frustum = frustumFromProjection(viewProj, camInfo.state.depthMode);
+  let frustum: VisitContext["frustum"] = Option.none();
+  if (!isViewArray(input.camera)) {
+    frustum = Option.some(frustumFromProjection(viewProj, camInfo.state.depthMode));
+  }
   return visitSceneNode(updated, {
     materials: input.materials,
     frustum,

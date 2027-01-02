@@ -35,6 +35,8 @@ type PortEnvironment = NonNullable<
 
 type PortFog = NonNullable<Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["fog"]>;
 
+type PortCamera = Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["camera"];
+
 type PortScene = Pick<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
   "scene" | "materials"
@@ -61,6 +63,7 @@ export interface SurfaceCase {
     upstream: (material: Material) => readonly Object3D[];
     port: (material: PortMaterial) => PortScene;
   }>;
+  readonly camera?: Readonly<{ upstream: () => PerspectiveCamera; port: () => PortCamera }>;
   readonly fog?: Readonly<{ upstream: NonNullable<Scene["fog"]>; port: PortFog }>;
   readonly environment?: Readonly<{
     upstream: (renderer: WebGPURenderer, scene: Scene) => void;
@@ -131,7 +134,10 @@ const upstreamScene = (surface: SurfaceCase): Scene => {
   return scene;
 };
 
-const upstreamCamera = (): PerspectiveCamera => {
+const upstreamCamera = ({ camera: given }: SurfaceCase): PerspectiveCamera => {
+  if (Predicate.isNotUndefined(given)) {
+    return given.upstream();
+  }
   const camera = new PerspectiveCamera(VIEW.fov, ONE, VIEW.near, VIEW.far);
   camera.position.set(VIEW.eye.x, VIEW.eye.y, VIEW.eye.zz);
   camera.lookAt(ZERO, ZERO, ZERO);
@@ -166,7 +172,7 @@ const renderUpstream = (
   if (Predicate.isNotUndefined(surface.environment)) {
     surface.environment.upstream(renderer, scene);
   }
-  const camera = upstreamCamera();
+  const camera = upstreamCamera(surface);
   if (surface.isClassic === true) {
     return paintClassic(scene, camera);
   }
@@ -196,8 +202,11 @@ const makePort = (
   return { canvas, layer: webGpuBackendLive(options) };
 };
 
-const portCamera = (): ReturnType<typeof cameraLookAt> =>
-  cameraLookAt(
+const portCamera = ({ camera }: SurfaceCase): PortCamera => {
+  if (Predicate.isNotUndefined(camera)) {
+    return camera.port();
+  }
+  return cameraLookAt(
     perspectiveCamera({
       fovDegrees: VIEW.fov,
       aspect: ONE,
@@ -208,6 +217,7 @@ const portCamera = (): ReturnType<typeof cameraLookAt> =>
     }),
     { x: ZERO, y: ZERO, zz: ZERO },
   );
+};
 
 const portMeshes = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof sceneNode> => {
   const shared = { materialId: name, castShadow: hasFloor, receiveShadow: hasFloor };
@@ -261,7 +271,7 @@ const renderPort = (
       ...surroundings,
       ...portFog(surface),
       ...portScene(surface),
-      camera: portCamera(),
+      camera: portCamera(surface),
       lights: EffArray.map((light: LightPair) => light.port())(surface.lights),
       clearColor: { red: ZERO, green: ZERO, blue: ZERO },
     });

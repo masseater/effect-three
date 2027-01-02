@@ -23,6 +23,14 @@ export const DEFAULT_CAMERA_NEAR = 0.1;
 /** @hime5 effect-three.cameras.mutable-camera-base.default-far */
 export const DEFAULT_CAMERA_FAR = 2000;
 
+/** @hime5 effect-three.cameras.mutable-camera-base.viewport */
+export interface CameraViewport {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** @hime5 effect-three.cameras.mutable-camera-base.options */
 export interface CameraBaseOptions extends SceneNodeBaseOptions {
   readonly near?: number;
@@ -41,6 +49,7 @@ export interface MutableCameraBaseHandle extends MutableObject3D {
   depthMode: DepthMode;
   reversedDepth: boolean;
   view: Option.Option<CameraViewOffset>;
+  viewport: Option.Option<CameraViewport>;
   readonly projectionMatrix: MutableMat4;
   readonly projectionMatrixInverse: MutableMat4;
   readonly matrixWorldInverse: MutableMat4;
@@ -73,6 +82,7 @@ export class MutableCameraBase extends objectClass() implements MutableCameraBas
   public depthMode: DepthMode;
   public reversedDepth: boolean;
   public view: Option.Option<CameraViewOffset>;
+  public viewport: Option.Option<CameraViewport> = Option.none();
   public readonly projectionMatrix: MutableMat4 = createMat4();
   public readonly projectionMatrixInverse: MutableMat4 = createMat4();
   public readonly matrixWorldInverse: MutableMat4 = createMat4();

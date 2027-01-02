@@ -1,5 +1,6 @@
 export {
   cameraLookAt,
+  createArrayCamera,
   createCamera,
   createOrthographicCameraHandle,
   createPerspectiveCameraHandle,

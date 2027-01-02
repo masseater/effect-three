@@ -37,6 +37,7 @@ export type MutableMat4 = ReturnType<typeof createMat4>;
 export type MutableBox3 = ReturnType<typeof createBox3>;
 export type MutableSphere = ReturnType<typeof createSphere>;
 export type MutableFrustum = ReturnType<typeof createFrustum>;
+export type FrustumTest = Pick<MutableFrustum, "intersectsSphere">;
 
 /** @hime5 effect-three.types.numeric-typed-array */
 export type NumericTypedArray =
@@ -344,6 +345,7 @@ export interface Object3DChildRef {
   readonly remove: (...children: readonly Object3DChildRef[]) => Object3DChildRef;
   readonly removeFromParent: () => Object3DChildRef;
   readonly applyMatrix4: (mat: Mat4Like) => void;
+  readonly intersectsFrustum: (frustum: FrustumTest) => boolean;
   readonly dispatchEvent: (event: ObjectEvent) => void;
   readonly clone: (recursive?: boolean) => Object3DChildRef;
   readonly setVisible: (visible: boolean) => void;

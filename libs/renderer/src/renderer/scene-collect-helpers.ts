@@ -20,6 +20,7 @@ import {
 } from "@effect-three/core/numbers";
 import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import type { quatFromEuler } from "@effect-three/math/math";
+import type { cullingFrustum } from "@effect-three/spatial/scene";
 import {
   Array as EffArray,
   Number as EffNumber,
@@ -295,6 +296,8 @@ export const followsCasterRule = (
   node.castShadow === true ||
   (rule === "casting-or-receiving" && node.receiveShadow === true);
 
+type FrustumTest = ReturnType<typeof cullingFrustum>;
+
 /** @hime5 effect-three.renderer.scene-collect.mutable-visit-ctx */
 export interface MutableVisitContext {
   readonly materials: Readonly<Record<string, MaterialInput>>;
@@ -302,6 +305,7 @@ export interface MutableVisitContext {
   readonly layersMask: number;
   readonly casters: CasterRule;
   readonly sceneRoot: unknown;
+  readonly frustum: Option.Option<FrustumTest>;
   readonly groupOrder: number;
 }
 
@@ -329,6 +333,8 @@ export interface MutableNodeProbe {
   readonly isMultiDrawMesh?: unknown;
   readonly isLod?: unknown;
   readonly update?: (camera: Exclude<CameraInput, CameraState>) => unknown;
+  readonly frustumCulled?: unknown;
+  readonly intersectsFrustum?: (frustum: FrustumTest) => unknown;
   readonly getBeforeRender?: () => unknown;
   readonly resolveRanges?: (camera: Exclude<CameraInput, CameraState>) => unknown;
 }
