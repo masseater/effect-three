@@ -2,13 +2,14 @@
   "name": "@effect-three/spatial",
   "version": "0.0.0",
   "private": true,
-  "description": "BufferGeometry, primitives, modifiers, immutable scene graph nodes, and cameras for @r_masseater/effect-three.",
+  "description": "Event dispatching, BufferGeometry, primitives, modifiers, immutable scene graph nodes, and cameras for @r_masseater/effect-three.",
   "type": "module",
   "sideEffects": false,
   "imports": {
     "#/*": "./src/*"
   },
   "exports": {
+    "./events": "./src/events/index.ts",
     "./geometry": "./src/geometry/index.ts",
     "./scene": "./src/scene/index.ts",
     "./cameras": "./src/cameras/index.ts"

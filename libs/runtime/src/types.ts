@@ -17,7 +17,7 @@ export type Plane = ReturnType<typeof plane>;
 export type BufferGeometry = ReturnType<typeof boxGeometry>;
 
 /** @hime5 effect-three.runtime.types.interpolation-mode */
-export type InterpolationMode = "discrete" | "linear" | "cubic-spline";
+export type InterpolationMode = "discrete" | "linear" | "smooth" | "bezier" | "cubic-spline";
 
 /** @hime5 effect-three.runtime.types.track-kind */
 export type KeyframeTrackKind = "number" | "vector" | "quaternion" | "color" | "boolean" | "string";
@@ -31,45 +31,25 @@ export interface KeyframeTrackDescriptor {
   readonly stringValues: readonly string[];
   readonly valueSize: number;
   readonly interpolation: InterpolationMode;
+  readonly inTangents: readonly number[];
+  readonly outTangents: readonly number[];
 }
+
+/** @hime5 effect-three.runtime.types.blend-mode */
+export type AnimationBlendMode = "normal" | "additive";
 
 /** @hime5 effect-three.runtime.types.animation-clip */
 export interface AnimationClipDescriptor {
   readonly name: string;
   readonly duration: number;
   readonly tracks: readonly KeyframeTrackDescriptor[];
+  readonly blendMode: AnimationBlendMode;
+  readonly uuid: string;
+  readonly userData: Readonly<Record<string, unknown>>;
 }
 
 /** @hime5 effect-three.runtime.types.loop-mode */
 export type AnimationLoopMode = "once" | "repeat" | "pingpong";
-
-/** @hime5 effect-three.runtime.types.blend-mode */
-export type AnimationBlendMode = "normal" | "additive";
-
-/** @hime5 effect-three.runtime.types.animation-action */
-export interface AnimationActionState {
-  readonly id: string;
-  readonly clip: AnimationClipDescriptor;
-  readonly time: number;
-  readonly rawPhase: number;
-  readonly loopCount: number;
-  readonly timeScale: number;
-  readonly weight: number;
-  readonly loopMode: AnimationLoopMode;
-  readonly repetitions: number;
-  readonly clampWhenFinished: boolean;
-  readonly blendMode: AnimationBlendMode;
-  readonly enabled: boolean;
-  readonly paused: boolean;
-  readonly finished: boolean;
-}
-
-/** @hime5 effect-three.runtime.types.animation-mixer */
-export interface AnimationMixerState {
-  readonly time: number;
-  readonly timeScale: number;
-  readonly actions: readonly AnimationActionState[];
-}
 
 /** @hime5 effect-three.runtime.types.ray */
 export interface RayDescriptor {

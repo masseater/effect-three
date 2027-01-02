@@ -6,6 +6,9 @@ import type { EulerOrder, Quat, Vec3 } from "#/types.ts";
 import { quatBasis } from "./mat.ts";
 import { vec3, vec3Cross, vec3Dot, vec3Normalize } from "./vec3.ts";
 
+/** @hime5 effect-three.math.rotation.nearly-aligned */
+const NEARLY_ALIGNED = 0.9995;
+
 /** @hime5 effect-three.math.rotation.antiparallel-eps */
 const ANTIPARALLEL_EPS = 1e-8;
 
@@ -183,46 +186,28 @@ const alignQuatPair = (start: Quat, end: Quat): Readonly<{ target: Quat; cosHalf
   return { target: end, cosHalf: dotVal };
 };
 
-const slerpBlend = (
+const mixQuats = (
   start: Quat,
-  target: Quat,
-  mix: Readonly<{ cosHalf: number; alpha: number }>,
-): Quat => {
-  const { cosHalf, alpha } = mix;
-  const sqrSin = ONE - cosHalf * cosHalf;
-  if (sqrSin <= Number.EPSILON) {
-    const scale = ONE - alpha;
-    return quatNormalize({
-      x: scale * start.x + alpha * target.x,
-      y: scale * start.y + alpha * target.y,
-      zz: scale * start.zz + alpha * target.zz,
-      ww: scale * start.ww + alpha * target.ww,
-    });
-  }
-  const sinHalf = Math.sqrt(sqrSin);
-  const halfTheta = Math.atan2(sinHalf, cosHalf);
-  const ratioA = Math.sin((ONE - alpha) * halfTheta) / sinHalf;
-  const ratioB = Math.sin(alpha * halfTheta) / sinHalf;
-  return {
-    x: start.x * ratioA + target.x * ratioB,
-    y: start.y * ratioA + target.y * ratioB,
-    zz: start.zz * ratioA + target.zz * ratioB,
-    ww: start.ww * ratioA + target.ww * ratioB,
-  };
-};
+  end: Quat,
+  weights: Readonly<{ start: number; end: number }>,
+): Quat => ({
+  x: start.x * weights.start + end.x * weights.end,
+  y: start.y * weights.start + end.y * weights.end,
+  zz: start.zz * weights.start + end.zz * weights.end,
+  ww: start.ww * weights.start + end.ww * weights.end,
+});
 
 export const quatSlerp = (start: Quat, end: Quat, alpha: number): Quat => {
-  if (alpha === ZERO) {
-    return start;
-  }
-  if (alpha === ONE) {
-    return end;
-  }
   const { target, cosHalf } = alignQuatPair(start, end);
-  if (cosHalf >= ONE) {
-    return start;
+  if (cosHalf >= NEARLY_ALIGNED) {
+    return quatNormalize(mixQuats(start, target, { start: ONE - alpha, end: alpha }));
   }
-  return slerpBlend(start, target, { cosHalf, alpha });
+  const angle = Math.acos(cosHalf);
+  const sine = Math.sin(angle);
+  return mixQuats(start, target, {
+    start: Math.sin((ONE - alpha) * angle) / sine,
+    end: Math.sin(alpha * angle) / sine,
+  });
 };
 
 export const vec3ApplyQuat = (vector: Vec3, rotation: Quat): Vec3 => {

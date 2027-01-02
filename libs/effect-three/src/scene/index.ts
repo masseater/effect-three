@@ -1,3 +1,4 @@
+export { createEventDispatcher } from "@effect-three/spatial/events";
 export {
   batchedMeshNode,
   boneNode,

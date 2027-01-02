@@ -66,10 +66,15 @@ export {
   vec3ApplyMat3,
 } from "./extra.ts";
 export {
+  sampleBezier,
   sampleCubic,
+  sampleCubicSpline,
   sampleDiscrete,
+  sampleInterpolated,
   sampleLinear,
+  sampleQuaternionCubicSpline,
   sampleQuaternionLinear,
+  slerpComponents,
 } from "./interpolants.ts";
 export {
   mat3FromRowMajor,
