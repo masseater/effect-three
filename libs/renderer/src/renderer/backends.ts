@@ -107,6 +107,9 @@ const attachOptionalFlags = (
   options: Readonly<Partial<RendererConfig>>,
 ): RendererConfig => {
   let out = attachSampling(base, options);
+  if (Predicate.isNotUndefined(options.alpha)) {
+    out = { ...out, alpha: options.alpha };
+  }
   if (Predicate.isNotUndefined(options.stencil)) {
     out = { ...out, stencil: options.stencil };
   }

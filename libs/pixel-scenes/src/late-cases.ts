@@ -7,6 +7,7 @@ import {
   SMOOTHED_CASES,
   UNROLLED_CASES,
   VOLUME_CASES,
+  WASHED_CASES,
 } from "./layered/index.ts";
 import { LOADED_CASES } from "./loaded/index.ts";
 import { CLIP_CASES } from "./objects/index.ts";
@@ -32,4 +33,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...CLIP_CASES,
   ...CHOSEN_ORDER_CASES,
   ...SMOOTHED_CASES,
+  ...WASHED_CASES,
 ];

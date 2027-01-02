@@ -37,6 +37,7 @@ export interface RuntimeStateInit {
   readonly toneMappingExposure: number;
   readonly stencil?: boolean | undefined;
   readonly sampling?: Pick<RendererConfig, "antialias" | "samples">;
+  readonly alpha?: boolean | undefined;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
 }
 
@@ -113,6 +114,17 @@ const pageTime: Effect.Effect<number> = Effect.sync(() => {
 
 const readPageTime = flow(() => pageTime, Effect.runSync);
 
+const wholeSize = ({
+  width,
+  height,
+}: Pick<RuntimeStateInit, "width" | "height">): Pick<RuntimeStateInit, "width" | "height"> => ({
+  width: Math.max(WHOLE, Math.trunc(width)),
+  height: Math.max(WHOLE, Math.trunc(height)),
+});
+
+const clearingFor = ({ alpha = true, backend }: RuntimeStateInit): Clearing =>
+  createClearing({ isTransparent: alpha, premultiplies: alpha || backend === "webgl2" });
+
 class RuntimeStateCore implements RendererRuntimeState {
   public readonly backend: BackendKind;
   public readonly prewarm: PrewarmController = createPrewarmController();
@@ -120,7 +132,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly environments: EnvironmentStore = createEnvironmentStore();
   public readonly liveFog: LiveFog = createLiveFog();
   public readonly liveSpots: LiveSpots = createLiveSpots();
-  public readonly clearing: Clearing = createClearing();
+  public readonly clearing: Clearing;
   public readonly ordering: DrawOrdering = createDrawOrdering();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;
@@ -147,8 +159,8 @@ class RuntimeStateCore implements RendererRuntimeState {
     this.backend = init.backend;
     this.hasStencil = init.stencil === true;
     this.samples = screenSamples(init.sampling);
-    this.#width = Math.max(WHOLE, Math.trunc(init.width));
-    this.#height = Math.max(WHOLE, Math.trunc(init.height));
+    this.clearing = clearingFor(init);
+    ({ width: this.#width, height: this.#height } = wholeSize(init));
     this.#pixelRatio = Math.max(Number.EPSILON, init.pixelRatio);
     this.#toneMapping = init.toneMapping;
     this.#toneMappingExposure = Math.max(NOTHING, init.toneMappingExposure);

@@ -5,10 +5,11 @@ import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate, flow } from "effect";
+import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
 import type { Context, Scope } from "effect";
 import {
   BoxGeometry,
+  Color,
   DataUtils,
   FloatType,
   HalfFloatType,
@@ -22,7 +23,7 @@ import {
 import type { Light, Material, Object3D, PerspectiveCamera } from "three/webgpu";
 
 import { paintClassic, viewCenter } from "./classic-painter.ts";
-import { FRAME_SIZE, encodeSrgbByte, readCanvas } from "./pixels.ts";
+import { FRAME_SIZE, encodeTexels, readCanvas } from "./pixels.ts";
 
 type PortLight = NonNullable<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["lights"]
@@ -51,6 +52,15 @@ export interface LightPair {
   readonly port: () => PortLight;
 }
 
+/** @hime5 effect-three.pixel-match.screen-wash */
+interface ScreenWash {
+  readonly color: Readonly<{ red: number; green: number; blue: number }>;
+  readonly alpha?: number;
+}
+
+/** @hime5 effect-three.pixel-match.black-wash */
+const BLACK_WASH: Required<ScreenWash> = { color: { red: 0, green: 0, blue: 0 }, alpha: 1 };
+
 /** @hime5 effect-three.pixel-match.surface-case */
 export interface SurfaceCase {
   readonly name: string;
@@ -62,6 +72,7 @@ export interface SurfaceCase {
   readonly hasStencil?: boolean;
   readonly isSmoothed?: boolean;
   readonly leastLit?: number;
+  readonly wash?: ScreenWash;
   readonly scene?: Readonly<{
     upstream: (material: Material) => readonly Object3D[];
     port: (material: PortMaterial) => PortScene;
@@ -189,8 +200,17 @@ const readUpstreamTarget = Effect.fn(function* readUpstreamTarget(
   );
   renderer.setRenderTarget(Option.getOrNull(Option.none()));
   target.dispose();
-  return Array.from(texels, flow(linearOf(target.texture), encodeSrgbByte));
+  return encodeTexels(Array.from(texels, linearOf(target.texture)));
 });
+
+const washUpstream = (
+  renderer: WebGPURenderer,
+  { wash = BLACK_WASH }: SurfaceCase,
+): Effect.Effect<void> =>
+  Effect.sync(() => {
+    const { red, green, blue } = wash.color;
+    renderer.setClearColor(new Color(red, green, blue), wash.alpha);
+  });
 
 const renderUpstream = (
   renderer: WebGPURenderer,
@@ -297,13 +317,15 @@ const renderPort = Effect.fn(function* renderPort(
 ) {
   const renderer = yield* GpuRenderer;
   const surroundings = yield* portSurroundings(surface);
+  const { wash = BLACK_WASH } = surface;
   yield* renderer.renderScene({
     ...surroundings,
     ...portFog(surface),
     ...portScene(surface),
     camera: portCamera(surface),
     lights: EffArray.map((light: LightPair) => light.port())(surface.lights),
-    clearColor: { red: 0, green: 0, blue: 0 },
+    clearColor: wash.color,
+    clearAlpha: wash.alpha ?? WHOLE,
   });
   if (backend === "webgl2") {
     return yield* readCanvas(canvas);
@@ -316,7 +338,7 @@ const renderPort = Effect.fn(function* renderPort(
   });
 }, Effect.orDie);
 
-const runBefore = (
+const runOwnSteps = (
   renderer: WebGPURenderer,
   surface: SurfaceCase,
 ): Effect.Effect<void, never, GpuRenderer> => {
@@ -335,6 +357,12 @@ const runBefore = (
     before.port,
   );
 };
+
+const runBefore = (
+  renderer: WebGPURenderer,
+  surface: SurfaceCase,
+): Effect.Effect<void, never, GpuRenderer> =>
+  Effect.andThen(washUpstream(renderer, surface), runOwnSteps(renderer, surface));
 
 /** @hime5 effect-three.pixel-match.frames */
 export interface FramePair {
