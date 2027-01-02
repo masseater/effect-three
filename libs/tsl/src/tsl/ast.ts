@@ -198,6 +198,7 @@ export type TslAst =
     }
   | {
       readonly op: "texture-compare";
+      readonly isStored?: boolean;
       readonly name: string;
       readonly isCube?: boolean;
       readonly uv: TslAst;
@@ -226,6 +227,7 @@ export type TslAst =
     }
   | {
       readonly op: "texture-cube";
+      readonly isStored?: boolean;
       readonly name: string;
       readonly dir: TslAst;
       readonly lod?: TslAst;
@@ -353,6 +355,9 @@ export interface TslStageIo {
   readonly location: number;
 }
 
+/** @hime5 effect-three.tsl.ast.fragment-write */
+export type TslFragmentWrite = "color" | "depth";
+
 /** @hime5 effect-three.tsl.ast.program */
 export interface TslProgram {
   readonly stage: TslStage;
@@ -361,6 +366,7 @@ export interface TslProgram {
   readonly helpers: readonly TslFnDef[];
   readonly statements: readonly TslStatement[];
   readonly output: TslAst;
+  readonly writes?: TslFragmentWrite;
   readonly workgroupSize: readonly [number, number, number];
   readonly attributes?: readonly TslStageIo[];
   readonly varyings?: readonly TslStageIo[];

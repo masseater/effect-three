@@ -35,9 +35,11 @@ export const cutFrame = (
   return { ...texel, format: "rgba16float", linearBuf };
 };
 
-export type CubeTexture = CubeRenderTargetHandle["texture"];
+export type CubeTarget = Pick<CubeRenderTargetHandle, "depthTexture" | "texture">;
 
-const turnRows = ({ linearBuf, width, height }: HeadlessCpuBuffers): Float32Array => {
+type CpuImage = Pick<HeadlessCpuBuffers, "height" | "linearBuf" | "width">;
+
+const turnRows = ({ linearBuf, width, height }: CpuImage): Float32Array => {
   const stride = width * VEC4_SIZE;
   const turned = new Float32Array(linearBuf.length);
   for (let row = 0; row < height; row += STEP) {
@@ -49,7 +51,7 @@ const turnRows = ({ linearBuf, width, height }: HeadlessCpuBuffers): Float32Arra
 
 export const withCubeFace = (
   known: Option.Option<HeadlessSampleableTex>,
-  drawn: HeadlessCpuBuffers,
+  drawn: CpuImage,
   face: number,
 ): HeadlessSampleableTex => {
   const cubeFaces = known.pipe(
@@ -59,4 +61,16 @@ export const withCubeFace = (
   cubeFaces[face] = turnRows(drawn);
   const { width, height } = drawn;
   return { width, height, depth: 6, format: "rgba32float", cubeFaces };
+};
+
+export const withCubeDepthFace = (
+  known: Option.Option<HeadlessSampleableTex>,
+  { depthBuf, width, height }: HeadlessCpuBuffers,
+  face: number,
+): HeadlessSampleableTex => {
+  const linearBuf = new Float32Array(depthBuf.length * VEC4_SIZE);
+  for (const [index, depth] of depthBuf.entries()) {
+    linearBuf.fill(depth, index * VEC4_SIZE, (index + STEP) * VEC4_SIZE);
+  }
+  return withCubeFace(known, { linearBuf, width, height }, face);
 };

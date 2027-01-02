@@ -119,6 +119,17 @@ const sampleTex2DUv = (
     layer: spec.layer,
   });
 
+const readCompared = (
+  ctx: PixelEvalCtx,
+  { name, isCube }: Extract<TslAstParam, { readonly op: "texture-compare" }>,
+  place: readonly number[],
+): readonly number[] => {
+  if (isCube === true) {
+    return sampleHeadlessCube(ctx.textures.get(name), place);
+  }
+  return sampleTex2DUv(ctx, name, { uv: place, layer: 0 });
+};
+
 const evalTexMiscOp = (
   ast: TslAstParam,
   ctx: PixelEvalCtx,
@@ -131,8 +142,7 @@ const evalTexMiscOp = (
     return Option.some(sampleHeadlessTexSize(ctx.textures.get(ast.name)));
   }
   if (ast.op === "texture-compare") {
-    const stored =
-      sampleTex2DUv(ctx, ast.name, { uv: evalChild(ast.uv), layer: 0 })[X_OFFSET] ?? NOTHING;
+    const [stored = NOTHING] = readCompared(ctx, ast, evalChild(ast.uv));
     return Option.some(compareSampledDepth(evalChild(ast.ref)[X_OFFSET] ?? NOTHING, stored));
   }
   return Option.none();

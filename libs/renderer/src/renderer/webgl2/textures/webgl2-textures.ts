@@ -173,6 +173,9 @@ interface GlUploadOptions {
 const hasPixels = ({ desc, faces }: SliceSource): boolean =>
   isPictureKind(desc) || givenLevelCount({ desc, faces }) > NOTHING;
 
+const isLeftEmpty = (source: SliceSource): boolean =>
+  isFilledByOthers(source.desc) || (DEPTH_FORMATS.has(source.desc.format) && !hasPixels(source));
+
 const canFillMips = (source: SliceSource, extensions?: GlExtensions): boolean =>
   source.desc.mipmaps &&
   !hasGivenLevels(source) &&
@@ -183,10 +186,10 @@ const fillTexture = (
   input: TextureInput,
   { made, options }: Readonly<{ made: GlTextureSource; options: GlUploadOptions }>,
 ): void => {
-  if (isFilledByOthers(input)) {
+  const { source } = made;
+  if (isLeftEmpty(source)) {
     return;
   }
-  const { source } = made;
   const images = placedImages(input);
   const hasImages = EffArray.isReadonlyArrayNonEmpty(images);
   if (hasImages) {

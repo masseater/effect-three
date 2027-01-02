@@ -251,6 +251,7 @@ export const shaderProgram = (
     statements?: readonly TslStatement[];
     attributes?: readonly TslStageIo[];
     varyings?: readonly TslStageIo[];
+    writes?: NonNullable<TslProgram["writes"]>;
   }> = {},
 ): TslProgram => ({
   stage,
@@ -259,6 +260,7 @@ export const shaderProgram = (
   helpers: options.helpers ?? [],
   statements: options.statements ?? [],
   output: output.ast,
+  writes: options.writes ?? "color",
   workgroupSize: [WHOLE, WHOLE, WHOLE],
   attributes: options.attributes ?? [],
   varyings: options.varyings ?? [],

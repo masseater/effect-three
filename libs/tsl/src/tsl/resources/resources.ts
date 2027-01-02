@@ -32,7 +32,7 @@ import { attachExprDeps, recordStatement } from "#/tsl/scope-state.ts";
 import {
   cubeDirection,
   defaultCubeDirection,
-  isMirroredCube,
+  faceLayoutOf,
   isTslTexWrapper,
   tslTextureUv,
 } from "./cube-direction.ts";
@@ -285,10 +285,10 @@ export const tslTexture = (tex: unknown, uv?: TslInput, lod?: TslInput): TslText
 
 export const tslCubeTexture = (tex: unknown, dir?: TslInput, lod?: TslInput): TslTextureHandle => {
   const textureName = resolveTextureName(tex, "t_cube");
-  const isMirrored = isMirroredCube(tex);
+  const { isMirrored, isStored } = faceLayoutOf(tex);
   const towards = dir ?? defaultCubeDirection(tex);
   const dirAst = cubeDirection(coerceAst(towards, "vec3"), isMirrored);
-  let ast: TslAst = { op: "texture-cube", name: textureName, dir: dirAst, isMirrored };
+  let ast: TslAst = { op: "texture-cube", name: textureName, dir: dirAst, isMirrored, isStored };
   if (Predicate.isNotUndefined(lod)) {
     ast = { ...ast, lod: coerceAst(lod, "float") };
   }

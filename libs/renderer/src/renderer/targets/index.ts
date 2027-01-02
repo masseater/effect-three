@@ -17,7 +17,7 @@ export {
 } from "./cpu-buffers.ts";
 export type { HeadlessCpuBuffers } from "./cpu-buffers.ts";
 export { detectEmulatedRenderer } from "./emulated-renderer.ts";
-export { sliceRenderTarget, targetOwner, targetPlace } from "./target-slices.ts";
+export { faceDepth, sliceRenderTarget, targetOwner, targetPlace } from "./target-slices.ts";
 export {
   createRenderTarget,
   isTextureHandle,

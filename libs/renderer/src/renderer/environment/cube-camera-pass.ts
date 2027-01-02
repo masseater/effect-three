@@ -6,7 +6,7 @@ import type { Scope } from "effect";
 import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
 import type { EnvironmentStore } from "#/renderer/frame-state/index.ts";
 import type { SceneRenderInput } from "#/renderer/scene-input/index.ts";
-import { createRenderTarget } from "#/renderer/targets/index.ts";
+import { createRenderTarget, faceDepth } from "#/renderer/targets/index.ts";
 import type { RenderTargetHandle } from "#/types.ts";
 
 import { keepTargets } from "./pmrem-pass.ts";
@@ -22,13 +22,14 @@ interface CubeScene {
 }
 
 type FaceShape = Readonly<
-  Pick<CubeRenderTargetHandle, "format" | "hasDepth" | "id" | "samples" | "size">
+  Pick<CubeRenderTargetHandle, "depthTexture" | "format" | "hasDepth" | "id" | "samples" | "size">
 >;
 
 const acquireFace = (
-  { id, size, format, samples, hasDepth }: FaceShape,
+  shape: FaceShape,
   level: number,
 ): Effect.Effect<RenderTargetHandle, never, Scope.Scope> => {
+  const { id, size, format, samples } = shape;
   const width = Math.max(WHOLE, Math.floor(size / SQUARED ** level));
   return Effect.acquireRelease(
     Effect.sync(() =>
@@ -38,7 +39,7 @@ const acquireFace = (
         height: width,
         format,
         samples,
-        hasDepth,
+        ...faceDepth(shape),
       }),
     ),
     (face) =>
@@ -67,6 +68,7 @@ export const executeCubeCamera = (
     Effect.gen(function* capture() {
       aimFaces(camera);
       const { renderTarget: target, activeMipmapLevel: level } = camera;
+      target.setSize(target.size);
       const source = yield* acquireFace(target, level);
       yield* host.setRenderTarget(source);
       for (const [face, view] of camera.faces.entries()) {

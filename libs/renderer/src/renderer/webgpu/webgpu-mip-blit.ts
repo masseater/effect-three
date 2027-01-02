@@ -48,9 +48,10 @@ export type {
 /** @hime5 effect-three.renderer.webgpu-mip-blit.tex-lookup-host */
 interface UserTexLookupHost {
   readonly getViewportTexture: (kind: ViewportTextureKind) => Option.Option<WebGpuTextureLike>;
-  readonly ensureRenderTarget: (
-    rt: RenderTargetHandle,
-  ) => Readonly<{ colorTextures: readonly WebGpuTextureLike[] }>;
+  readonly ensureRenderTarget: (rt: RenderTargetHandle) => Readonly<{
+    colorTextures: readonly WebGpuTextureLike[];
+    depthTexture: Option.Option<WebGpuTextureLike>;
+  }>;
   readonly getTexture: (input: TextureInput) => WebGpuTextureLike;
   readonly getFallbackTexture: (kind: UserTextureKind) => WebGpuTextureLike;
 }
@@ -59,7 +60,7 @@ interface UserTexLookupHost {
 const MIP_BLIT_PIPELINES = new WeakMap<WebGpuDeviceLike, Map<string, WebGpuPipelineLike>>();
 
 /** @hime5 effect-three.renderer.webgpu-pack.blit-samplers */
-const MIP_BLIT_SAMPLERS = new WeakMap<WebGpuDeviceLike, object>();
+const MIP_BLIT_SAMPLERS = new WeakMap<WebGpuDeviceLike, Map<string, object>>();
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.blit-formats */
 export const BLIT_FORMATS: ReadonlySet<WebGpuTextureFormat> = new Set<WebGpuTextureFormat>([
@@ -77,38 +78,75 @@ export const BLIT_FORMATS: ReadonlySet<WebGpuTextureFormat> = new Set<WebGpuText
 interface BlitLook {
   readonly format: WebGpuTextureFormat;
   readonly turn: CopyTurn;
+  readonly part?: NonNullable<Parameters<typeof wgslCopyShaders>[1]>;
 }
 
-const getMipBlitPipeline = (
-  device: WebGpuDeviceLike,
-  { format, turn }: BlitLook,
-): WebGpuPipelineLike =>
+const writtenSurface = ({
+  format,
+  part,
+}: BlitLook): Pick<
+  Parameters<WebGpuDeviceLike["createRenderPipeline"]>[0],
+  "depthFormat" | "depthWriteEnabled" | "hasDepth" | "targets"
+> => {
+  if (part === "depth") {
+    return { targets: [], depthWriteEnabled: true, hasDepth: true, depthFormat: format };
+  }
+  return { targets: [{ format }], depthWriteEnabled: false, hasDepth: false };
+};
+
+const getMipBlitPipeline = (device: WebGpuDeviceLike, look: BlitLook): WebGpuPipelineLike =>
   MIP_BLIT_PIPELINES.getOrInsertComputed(
     device,
     () => new Map<string, WebGpuPipelineLike>(),
-  ).getOrInsertComputed(`${format}:${turn}`, () => {
-    const { vertex, fragment } = wgslCopyShaders(turn);
+  ).getOrInsertComputed(`${look.format}:${look.turn}:${look.part ?? ""}`, () => {
+    const { vertex, fragment } = wgslCopyShaders(look.turn, look.part);
     return device.createRenderPipeline({
       vertModule: device.createShaderModule({ code: vertex }),
       fragModule: device.createShaderModule({ code: fragment }),
       vertexBuffers: [],
-      targets: [{ format }],
       cullMode: "none",
-      depthWriteEnabled: false,
       depthCompare: "always",
-      hasDepth: false,
+      ...writtenSurface(look),
     });
   });
 
-const getMipBlitSampler = (device: WebGpuDeviceLike): object =>
-  MIP_BLIT_SAMPLERS.getOrInsertComputed(device, () =>
+type SamplerSpec = NonNullable<Parameters<WebGpuDeviceLike["createSampler"]>[0]>;
+
+const filterOf = (part: NonNullable<BlitLook["part"]>): NonNullable<SamplerSpec["magFilter"]> => {
+  if (part === "depth") {
+    return "nearest";
+  }
+  return "linear";
+};
+
+const getMipBlitSampler = (
+  device: WebGpuDeviceLike,
+  { part = "color" }: Pick<BlitLook, "part">,
+): object =>
+  MIP_BLIT_SAMPLERS.getOrInsertComputed(
+    device,
+    () => new Map<string, object>(),
+  ).getOrInsertComputed(part, () =>
     device.createSampler({
       addressModeU: "clamp-to-edge",
       addressModeV: "clamp-to-edge",
-      magFilter: "linear",
-      minFilter: "linear",
+      magFilter: filterOf(part),
+      minFilter: filterOf(part),
     }),
   );
+
+const passSurface = (
+  to: TextureView,
+  { part }: BlitLook,
+): Pick<
+  Parameters<CommandEncoder["beginRenderPass"]>[0],
+  "colorView" | "depthOnly" | "depthView"
+> => {
+  if (part === "depth") {
+    return { colorView: to, depthView: to, depthOnly: true };
+  }
+  return { colorView: to, depthView: {} };
+};
 
 type CommandEncoder = ReturnType<WebGpuDeviceLike["createCommandEncoder"]>;
 
@@ -124,13 +162,12 @@ const encodeBlit = (
     layout: pipe.getBindGroupLayout(NOTHING),
     entries: [
       { binding: 0, resource: { kind: "texture-view", view: spec.from } },
-      { binding: 1, resource: { kind: "sampler", sampler: getMipBlitSampler(device) } },
+      { binding: 1, resource: { kind: "sampler", sampler: getMipBlitSampler(device, spec.look) } },
     ],
   });
   const pass = enc.beginRenderPass({
-    colorView: spec.to,
+    ...passSurface(spec.to, spec.look),
     clearColor: [NOTHING, NOTHING, NOTHING, NOTHING],
-    depthView: {},
   });
   pass.setPipeline(pipe);
   pass.setBindGroup(NOTHING, bg);
@@ -227,23 +264,59 @@ const encodeFace = (
   });
 };
 
-export const writeGpuCubeFace = (
+/** @hime5 effect-three.renderer.webgpu-mip-blit.face-copy */
+interface FaceCopy {
+  readonly cube: CubeRenderTargetHandle;
+  readonly write: CubeFaceWrite;
+}
+
+const encodeFaceDepth = (
   { device, tracker }: CubeFaceHost,
-  { texture }: CubeRenderTargetHandle,
-  { source, face, level, isLast, isDirect = false }: CubeFaceWrite,
+  enc: CommandEncoder,
+  {
+    cube: { depthTexture: kept },
+    write,
+  }: Readonly<{ cube: CubeRenderTargetHandle; write: CubeFaceWrite }>,
 ): void => {
+  const { depthTexture: drawn } = tracker.ensureRenderTarget(write.source);
+  if (Option.isNone(kept) || Option.isNone(drawn) || write.level > NOTHING) {
+    return;
+  }
+  const { layer, turn } = storedFace(write.face, write.isDirect ?? false);
+  encodeBlit(device, enc, {
+    from: drawn.value.createView({ dimension: "2d", aspect: "depth-only" }),
+    to: levelView(tracker.getTexture(kept.value), NOTHING, layer),
+    look: { format: resolveGpuTextureFormat(kept.value.format), turn, part: "depth" },
+  });
+};
+
+const encodeFaceColor = (
+  { device, tracker }: CubeFaceHost,
+  enc: CommandEncoder,
+  { cube: { texture }, write }: FaceCopy,
+): void => {
+  const { source, face, level, isLast, isDirect = false } = write;
   const [drawn] = tracker.ensureRenderTarget(source).colorTextures;
   if (Predicate.isUndefined(drawn)) {
     return;
   }
   const format = resolveGpuTextureFormat(texture.format);
-  const cube = tracker.getTexture(texture);
-  const enc = device.createCommandEncoder();
-  encodeFace(device, enc, { drawn, cube, level, format, ...storedFace(face, isDirect) });
+  const tex = tracker.getTexture(texture);
+  encodeFace(device, enc, { drawn, cube: tex, level, format, ...storedFace(face, isDirect) });
   if (isLast && texture.mipmaps) {
-    encodeCubeMips(device, enc, { tex: cube, format, mipLevelCount: texture.mipLevelCount });
+    encodeCubeMips(device, enc, { tex, format, mipLevelCount: texture.mipLevelCount });
   }
-  device.queue.submit([enc.finish()]);
+};
+
+export const writeGpuCubeFace = (
+  host: CubeFaceHost,
+  cube: CubeRenderTargetHandle,
+  write: CubeFaceWrite,
+): void => {
+  const enc = host.device.createCommandEncoder();
+  encodeFaceColor(host, enc, { cube, write });
+  encodeFaceDepth(host, enc, { cube, write });
+  host.device.queue.submit([enc.finish()]);
 };
 
 const isRenderTargetHandleLike = Predicate.compose(
