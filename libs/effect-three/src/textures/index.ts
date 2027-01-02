@@ -7,6 +7,7 @@ export {
   createCompressedCubeTexture,
   createCompressedTexture,
   createCheckerTexture,
+  createCubeDepthTexture,
   createCubeRenderTarget,
   createCubeTextureHandle,
   createDataArrayTexture,

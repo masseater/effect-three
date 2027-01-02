@@ -1,6 +1,6 @@
 import { CUBE_FACES, WHOLE } from "@effect-three/numbers";
 import { freshName } from "@effect-three/tsl/tsl";
-import { Predicate } from "effect";
+import { Option, Predicate } from "effect";
 
 import type { RenderTargetDescriptor, TextureFormat } from "#/types.ts";
 
@@ -24,6 +24,7 @@ export interface CubeRenderTargetHandle {
   readonly id: string;
   readonly isCube: true;
   readonly texture: CubeTextureHandle;
+  depthTexture: Option.Option<CubeTextureHandle>;
   size: number;
   readonly width: number;
   readonly height: number;
@@ -52,6 +53,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   public readonly id: string;
   public readonly isCube = true as const;
   public readonly texture: CubeTextureHandle;
+  public depthTexture: Option.Option<CubeTextureHandle> = Option.none();
   public readonly depth = CUBE_FACES;
   public hasDepth: boolean;
   public mipmapsAutoUpdate: boolean;
@@ -114,12 +116,18 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   public setSize(size: number): void {
     const next = clampPositiveInt(size);
     this.#size = next;
-    this.texture.setSize(next, next, CUBE_FACES);
+    for (const held of [this.texture, ...Option.toArray(this.depthTexture)]) {
+      if (held.width !== next) {
+        held.setSize(next, next, CUBE_FACES);
+      }
+    }
   }
 
   public dispose(): void {
     this.#disposed = true;
-    this.texture.dispose();
+    for (const held of [this.texture, ...Option.toArray(this.depthTexture)]) {
+      held.dispose();
+    }
   }
 
   public toDescriptor(): RenderTargetDescriptor {

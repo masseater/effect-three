@@ -384,9 +384,9 @@ const makeCopyOps = (
   Parameters<typeof makeBackendService>[0],
   "copyFramebufferToTexture" | "writeCubeFace"
 > => ({
-  writeCubeFace: ({ texture }, write) =>
+  writeCubeFace: (target, write) =>
     Effect.sync(() => {
-      pool.storeCubeFace(texture, write);
+      pool.storeCubeFace(target, write);
     }),
   copyFramebufferToTexture: (texture, region) =>
     Effect.sync(() => {

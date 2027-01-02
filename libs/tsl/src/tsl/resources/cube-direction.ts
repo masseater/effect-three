@@ -42,11 +42,19 @@ const cubeOwner = (tex: unknown): unknown => {
   return tex;
 };
 
-export const isMirroredCube = (tex: unknown): boolean => {
+/** @hime5 effect-three.tsl.cube-direction.face-layout */
+interface FaceLayout {
+  readonly isMirrored: boolean;
+  readonly isStored: boolean;
+}
+
+export const faceLayoutOf = (tex: unknown): FaceLayout => {
   const owner = cubeOwner(tex);
-  return (
-    Predicate.isObject(owner) && owner["kind"] === "cube" && owner["isRenderTargetTexture"] !== true
-  );
+  if (!Predicate.isObject(owner)) {
+    return { isMirrored: false, isStored: false };
+  }
+  const isStored = owner["kind"] === "cube";
+  return { isMirrored: isStored && owner["isRenderTargetTexture"] !== true, isStored };
 };
 
 export const defaultCubeDirection = (tex: unknown): Vec3Expr => {

@@ -1,6 +1,6 @@
 import { NOTHING, TWICE, WHOLE } from "@effect-three/numbers";
-import { Predicate } from "effect";
-import type { Option } from "effect";
+import { depthTexture } from "@effect-three/shading/textures";
+import { Option, Predicate } from "effect";
 
 import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
 import type {
@@ -116,12 +116,27 @@ class SlicedTarget implements RenderTargetHandle {
 /** @hime5 effect-three.renderer.target-slices.opened-faces */
 const OPENED_FACES = new WeakMap<CubeRenderTargetHandle, Map<string, RenderTargetHandle>>();
 
+export const faceDepth = ({
+  depthTexture: kept,
+  hasDepth,
+}: Pick<CubeRenderTargetHandle, "depthTexture" | "hasDepth">): Pick<
+  NonNullable<Parameters<typeof createRenderTarget>[0]>,
+  "depthTexture" | "hasDepth"
+> => {
+  if (Option.isNone(kept)) {
+    return { hasDepth };
+  }
+  const { format, width, height } = kept.value;
+  return { depthTexture: depthTexture({ format, width, height }) };
+};
+
 const openCubeFace = ({ cube, layer, level }: RenderTargetCubeFace): RenderTargetHandle => {
-  const { format, samples, hasDepth } = cube;
+  const { format, samples } = cube;
   const extent = levelExtent(cube.size, level);
+  cube.setSize(cube.size);
   const faces = OPENED_FACES.getOrInsertComputed(cube, () => new Map<string, RenderTargetHandle>());
   const face = faces.getOrInsertComputed(`${String(layer)}:${String(level)}`, () =>
-    createRenderTarget({ width: extent, height: extent, format, samples, hasDepth }),
+    createRenderTarget({ width: extent, height: extent, format, samples, ...faceDepth(cube) }),
   );
   face.setSize(extent, extent);
   return new SlicedTarget(face, { cubeFace: { cube, layer, level } });

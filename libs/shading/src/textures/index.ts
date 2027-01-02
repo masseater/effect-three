@@ -1,5 +1,9 @@
 export { createCompressedArrayTexture, createDataArrayTexture } from "./array-handle.ts";
-export { createCompressedCubeTexture, createCubeTextureHandle } from "./cube-handles.ts";
+export {
+  createCompressedCubeTexture,
+  createCubeDepthTexture,
+  createCubeTextureHandle,
+} from "./cube-handles.ts";
 export { createCubeRenderTarget } from "./cube-target.ts";
 export {
   arrayRenderTarget,

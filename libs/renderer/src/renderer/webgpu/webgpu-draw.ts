@@ -196,10 +196,13 @@ const fallbackKindForItem = (
   kind: GpuUserTextureKind,
   isDepthSampled: boolean,
 ): GpuUserTextureKind => {
-  if (isDepthSampled) {
-    return "depth-compare";
+  if (!isDepthSampled) {
+    return kind;
   }
-  return kind;
+  if (kind === "cube") {
+    return "cube-compare";
+  }
+  return "depth-compare";
 };
 
 /** @hime5 effect-three.renderer.webgpu-draw.compare-kinds */

@@ -105,6 +105,17 @@ export const createCubeTextureHandle = (
   options: CubeTextureHandleOptions = {},
 ): CubeTextureHandle => new CubeTextureCore(options);
 
+export const createCubeDepthTexture = (options: CubeTextureHandleOptions = {}): CubeTextureHandle =>
+  new CubeTextureCore({
+    format: "depth24plus",
+    colorSpace: "no-color-space",
+    minFilter: "nearest",
+    magFilter: "nearest",
+    mipmaps: false,
+    isRenderTargetTexture: true,
+    ...options,
+  });
+
 export const createCompressedCubeTexture = (
   options: CubeTextureHandleOptions = {},
 ): CubeTextureHandle =>

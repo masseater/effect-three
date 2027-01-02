@@ -163,7 +163,7 @@ class TslMaterialAnalyzer {
       getter,
       storageFormat,
       depthSampled:
-        spec.kind === "2d" &&
+        (spec.kind === "2d" || spec.kind === "cube") &&
         (spec.name === "tsl_viewport_depth_texture" || checkTextureValueIsDepth(getter())),
     });
     this.#markStageTexture(spec.name, spec.stage);

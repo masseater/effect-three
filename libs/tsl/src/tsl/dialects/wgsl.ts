@@ -256,6 +256,12 @@ const emitWgslVertexHeader = (program: TslProgram, sets: WgslBuiltinSets): strin
   return `@vertex fn ${program.entryName}(${params}) -> VertexOutput {`;
 };
 
+/** @hime5 effect-three.tsl.wgsl.fragment-writes */
+const FRAGMENT_WRITES: Readonly<Record<NonNullable<TslProgram["writes"]>, string>> = {
+  color: "@location(0) vec4<f32>",
+  depth: "@builtin(frag_depth) f32",
+};
+
 const emitWgslFragmentHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {
   const params: string[] = [];
   if (sets.all.has("screenCoordinate")) {
@@ -268,7 +274,8 @@ const emitWgslFragmentHeader = (program: TslProgram, sets: WgslBuiltinSets): str
   for (const item of program.varyings ?? []) {
     params.push(`@location(${item.location}) ${item.name}: ${wgslType(item.type)}`);
   }
-  return `@fragment fn ${program.entryName}(${EffArray.join(params, ", ")}) -> @location(0) vec4<f32> {`;
+  const { entryName, writes = "color" } = program;
+  return `@fragment fn ${entryName}(${EffArray.join(params, ", ")}) -> ${FRAGMENT_WRITES[writes]} {`;
 };
 
 const emitWgslComputeHeader = (program: TslProgram, sets: WgslBuiltinSets): string => {

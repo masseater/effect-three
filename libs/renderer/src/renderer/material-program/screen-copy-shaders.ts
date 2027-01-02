@@ -32,13 +32,19 @@ const copyVertex = (uv: (corner: SurfaceNode) => SurfaceNode): ShaderProgram => 
   });
 };
 
-const copyFragment = (): ShaderProgram =>
+/** @hime5 effect-three.renderer.screen-copy-shaders.copied */
+const COPIED = { color: "texture", depth: "texture-depth" } as const;
+
+type CopiedPart = keyof typeof COPIED;
+
+const copyFragment = (part: CopiedPart = "color"): ShaderProgram =>
   shaderProgram("fragment", textureSampleNode(COPY_SOURCE, varyingNode("vec2", "vUv")), {
     bindings: [
-      { name: COPY_SOURCE, kind: "texture", type: "vec4", bindingIndex: 0 },
+      { name: COPY_SOURCE, kind: COPIED[part], type: "vec4", bindingIndex: 0 },
       { name: `${COPY_SOURCE}_sampler`, kind: "sampler", type: "void", bindingIndex: 1 },
     ],
     varyings: COPY_VARYINGS,
+    writes: part,
   });
 
 /** @hime5 effect-three.renderer.screen-copy-shaders.stages */
@@ -57,9 +63,12 @@ const TURNED_UV = { kept: fullscreenUv, turned: turnedUv, mirrored: mirroredUv }
 
 export type CopyTurn = keyof typeof TURNED_UV;
 
-export const wgslCopyShaders = (turn: CopyTurn = "kept"): CopyShaders => ({
+export const wgslCopyShaders = (
+  turn: CopyTurn = "kept",
+  part: CopiedPart = "color",
+): CopyShaders => ({
   vertex: compileWgsl(copyVertex(TURNED_UV[turn])),
-  fragment: compileWgsl(copyFragment()),
+  fragment: compileWgsl(copyFragment(part)),
 });
 
 export const glslCopyShaders = (): CopyShaders => ({

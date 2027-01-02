@@ -325,13 +325,15 @@ export const buildDepthExpr = (receiver: Expr<TslTypeTag>, layer: TslInput): Exp
 
 export const buildCompareExpr = (receiver: Expr<TslTypeTag>, refDepth: TslInput): Expr<"float"> => {
   hoistExprDependencies(receiver);
+  const { ast } = receiver;
   return sampledFrom(
     exprOf("float", {
       op: "texture-compare",
-      name: textureNameOf(receiver.ast),
-      uv: textureUvOf(receiver.ast),
+      name: textureNameOf(ast),
+      uv: textureUvOf(ast),
       ref: coerceAst(refDepth, "float"),
-      isCube: receiver.ast.op === "texture-cube",
+      isCube: ast.op === "texture-cube",
+      isStored: ast.op === "texture-cube" && ast.isStored === true,
     }),
     [receiver, refDepth],
   );

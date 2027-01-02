@@ -5,6 +5,8 @@ import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
 import type { CubeFaceWrite } from "#/renderer/scene-input/index.ts";
 
 import { GL_NULL } from "./gl-null.ts";
+import { resolveGlDepthAttachment } from "./textures/index.ts";
+import type { GlCustomRenderTarget } from "./webgl2-fbo.ts";
 import type { WebGl2ResourceTracker } from "./webgl2-resources.ts";
 
 /** @hime5 effect-three.renderer.webgl2-cube-face.host */
@@ -39,7 +41,39 @@ const copyFace = (
   gl.bindFramebuffer(gl.FRAMEBUFFER, GL_NULL);
 };
 
-export const writeGlCubeFace = (
+const blitDepth = (
+  gl: WebGL2RenderingContext,
+  drawn: GlCustomRenderTarget,
+  place: Readonly<{ slot: number; side: number; cube: WebGLTexture }>,
+): void => {
+  const receiver = gl.createFramebuffer();
+  const extent = [NOTHING, NOTHING, drawn.width, drawn.height] as const;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn.framebuffer);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, receiver);
+  gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, place.slot, place.side, place.cube, NOTHING);
+  gl.blitFramebuffer(...extent, ...extent, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, GL_NULL);
+  gl.deleteFramebuffer(receiver);
+};
+
+const copyDepth = (
+  { gl, tracker }: CubeFaceHost,
+  { depthTexture }: CubeRenderTargetHandle,
+  { source, face, level }: CubeFaceWrite,
+): void => {
+  const drawn = tracker.ensureRenderTarget(source);
+  if (Option.isNone(depthTexture) || Option.isNone(drawn) || level > NOTHING) {
+    return;
+  }
+  const cube = tracker.getTexture(depthTexture.value);
+  if (Option.isSome(cube)) {
+    const slot = resolveGlDepthAttachment(gl, depthTexture.value.format);
+    const side = gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+    blitDepth(gl, drawn.value, { slot, side, cube: cube.value });
+  }
+};
+
+const copyColor = (
   host: CubeFaceHost,
   { texture }: CubeRenderTargetHandle,
   write: CubeFaceWrite,
@@ -55,4 +89,13 @@ export const writeGlCubeFace = (
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
   }
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, GL_NULL);
+};
+
+export const writeGlCubeFace = (
+  host: CubeFaceHost,
+  target: CubeRenderTargetHandle,
+  write: CubeFaceWrite,
+): void => {
+  copyColor(host, target, write);
+  copyDepth(host, target, write);
 };

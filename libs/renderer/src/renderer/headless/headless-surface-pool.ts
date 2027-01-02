@@ -37,10 +37,10 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { cutFrame, withCubeFace } from "./headless-raster.ts";
+import { cutFrame, withCubeDepthFace, withCubeFace } from "./headless-raster.ts";
 import type {
   CubeFaceWrite,
-  CubeTexture,
+  CubeTarget,
   FrameCopyTexture,
   HeadlessTslFragmentEval,
   PixelReadRegion,
@@ -70,7 +70,7 @@ export interface HeadlessPoolApi {
     bufs: HeadlessBuffers,
     region: PixelReadRegion,
   ) => void;
-  readonly storeCubeFace: (texture: CubeTexture, write: CubeFaceWrite) => void;
+  readonly storeCubeFace: (target: CubeTarget, write: CubeFaceWrite) => void;
   readonly storeTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly recordViewportSnapshot: (bufs: HeadlessBuffers) => void;
   readonly resolveSampleable: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
@@ -255,10 +255,15 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
     this.#rtTexById.set(input.id, cutFrame(input, bufs, region));
   }
 
-  public storeCubeFace({ id }: CubeTexture, write: CubeFaceWrite): void {
-    if (write.level === NOTHING) {
-      const known = this.#resolveById(id);
-      this.#rtTexById.set(id, withCubeFace(known, this.getTarget(write.source), write.face));
+  public storeCubeFace({ texture: { id }, depthTexture }: CubeTarget, write: CubeFaceWrite): void {
+    if (write.level !== NOTHING) {
+      return;
+    }
+    const drawn = this.getTarget(write.source);
+    this.#rtTexById.set(id, withCubeFace(this.#resolveById(id), drawn, write.face));
+    if (Option.isSome(depthTexture)) {
+      const kept = depthTexture.value.id;
+      this.#rtTexById.set(kept, withCubeDepthFace(this.#resolveById(kept), drawn, write.face));
     }
   }
 

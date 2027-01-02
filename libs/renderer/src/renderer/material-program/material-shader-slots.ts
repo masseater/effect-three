@@ -142,22 +142,29 @@ const wgslTextureDeclType = (tex: UserTextureBinding): string => {
     return `texture_storage_2d<${tex.storageFormat ?? "rgba16float"}, write>`;
   }
   if (tex.isDepthSampled === true) {
+    if (kind === "cube") {
+      return WGSL_TEXTURE_TYPES["cube-compare"];
+    }
     return WGSL_TEXTURE_TYPES["depth-compare"];
   }
   return Option.getOrElse(wgslReadType(tex), () => WGSL_TEXTURE_TYPES[kind]);
 };
 
+const wgslDepthSamples = (name: string, place: string): readonly string[] => [
+  `fn _sampleDepth_${name}(uv: ${place}) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${name}, ${name}_sampler, uv, 0)); }`,
+  `fn _sampleDepthLod_${name}(uv: ${place}, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${name}, ${name}_sampler, uv, i32(lod))); }`,
+];
+
 const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
   if (tex.isDepthSampled === true) {
+    if (tex.kind === "cube") {
+      return wgslDepthSamples(tex.name, "vec3<f32>");
+    }
     const load = `fn _loadDepth_${tex.name}(texel: vec2<i32>, lod: i32) -> vec4<f32> { return vec4<f32>(textureLoad(${tex.name}, texel, lod)); }`;
     if (tex.needsSampler === false) {
       return [load];
     }
-    return [
-      `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0)); }`,
-      `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod))); }`,
-      load,
-    ];
+    return [...wgslDepthSamples(tex.name, "vec2<f32>"), load];
   }
   if (tex.name !== "tsl_viewport_texture") {
     return [];

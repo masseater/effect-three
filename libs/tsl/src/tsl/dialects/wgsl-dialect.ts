@@ -162,7 +162,7 @@ const formatWgslTextureCompare = (
   render: (node: TslAst) => string,
 ): string => {
   let coord = render(ast.uv);
-  if (ast.isCube === true) {
+  if (ast.isCube === true && ast.isStored !== true) {
     coord = `(${coord} * vec3<f32>(1.0, -1.0, 1.0))`;
   }
   return `textureSampleCompareLevel(${ast.name}, ${ast.name}_sampler, ${coord}, ${render(ast.ref)})`;
