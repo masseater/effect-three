@@ -1,4 +1,5 @@
 import {
+  HALF,
   EIGHT,
   FIVE,
   FOUR,
@@ -30,6 +31,8 @@ export interface MutableSphere {
   readonly clone: () => MutableSphere;
   readonly isEmpty: () => boolean;
   readonly makeEmpty: () => MutableSphere;
+  readonly expandByPoint: (point: Vec3) => MutableSphere;
+  readonly union: (other: Sphere) => MutableSphere;
   readonly applyMatrix4: (mat: Mat4Source) => MutableSphere;
   readonly equals: (other: Sphere) => boolean;
   readonly toImmutable: () => Sphere;
@@ -76,6 +79,36 @@ class MutableSphereImpl implements MutableSphere {
     this.center.set(ZERO, ZERO, ZERO);
     this.radius = NEG_ONE;
     return this;
+  }
+
+  public expandByPoint(point: Vec3): MutableSphere {
+    if (this.isEmpty()) {
+      return this.set(point, ZERO);
+    }
+    const away = createVec3().subVectors(point, this.center);
+    const reach = away.length();
+    if (reach > this.radius) {
+      const grown = (reach - this.radius) * HALF;
+      this.center.addScaledVector(away, grown / reach);
+      this.radius += grown;
+    }
+    return this;
+  }
+
+  public union(other: Sphere): MutableSphere {
+    if (other.radius < ZERO) {
+      return this;
+    }
+    if (this.isEmpty()) {
+      return this.copy(other);
+    }
+    if (this.center.equals(other.center)) {
+      this.radius = Math.max(this.radius, other.radius);
+      return this;
+    }
+    const edge = createVec3().subVectors(other.center, this.center).setLength(other.radius);
+    const near = createVec3().subVectors(other.center, edge);
+    return this.expandByPoint(edge.add(other.center)).expandByPoint(near);
   }
 
   public applyMatrix4(mat: Mat4Source): MutableSphere {

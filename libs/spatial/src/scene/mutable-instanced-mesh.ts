@@ -5,17 +5,20 @@ import { Option } from "effect";
 import { createInstancedBufferAttribute } from "#/geometry/index.ts";
 import type {
   BufferGeometryInput,
+  FrustumTest,
   Mat4Like,
   MutableBufferAttribute,
   MutableBufferGeometry,
   MutableMat4,
   MutableObject3D,
+  MutableSphere,
   ObjectCopySource,
   SceneNodeBaseOptions,
 } from "#/types.ts";
 
 import { copyMaterialSlot, resolveSceneGeometry } from "./mutable-mesh.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
+import { instancesSphere, placedSphere } from "./object-sphere.ts";
 
 /** @hime5 effect-three.scene.mutable-instanced-mesh.options */
 export interface InstancedMeshOptions extends SceneNodeBaseOptions {
@@ -45,6 +48,7 @@ export interface MutableInstancedMesh extends MutableObject3D {
   count: number;
   readonly instanceMatrix: MutableBufferAttribute;
   instanceColor: MutableBufferAttribute | undefined;
+  readonly computeBoundingSphere: () => MutableSphere;
   readonly setMatrixAt: (index: number, mat: Mat4Like) => MutableInstancedMesh;
   readonly getMatrixAt: (index: number, target: Mat4ElementsTarget) => MutableMat4 | Float32Array;
   readonly setColorAt: (index: number, color: InstanceTint) => MutableInstancedMesh;
@@ -141,6 +145,19 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
       green: colors[offset + ONE] ?? ONE,
       blue: colors[offset + TWO] ?? ONE,
     };
+  }
+
+  public computeBoundingSphere(): MutableSphere {
+    const ball = instancesSphere(this.geometry, this.count, (index, place) =>
+      this.getMatrixAt(index, place),
+    );
+    this.boundingSphere = Option.some(ball);
+    return ball;
+  }
+
+  public override intersectsFrustum(frustum: FrustumTest): boolean {
+    const ball = Option.getOrElse(this.boundingSphere, () => this.computeBoundingSphere());
+    return frustum.intersectsSphere(placedSphere(ball, this.matrixWorld));
   }
 
   public override copy(source: ObjectCopySource, recursive = true): this {

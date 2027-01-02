@@ -1,5 +1,5 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
-import { Effect, Option, Predicate } from "effect";
+import { Array as EffArray, Effect, Option, Predicate } from "effect";
 import type { Fiber, Scope } from "effect";
 
 import {
@@ -8,11 +8,16 @@ import {
   createRendererRuntimeState,
   makeBackendService,
   makeTrackedTextureOps,
-  normalizeCameraInput,
   packSceneLights,
   resolveClearRgbaTuple,
+  sceneViews,
 } from "./backend-shared.ts";
-import type { PackedLights, RendererRuntimeState, SceneDrawItem } from "./backend-shared.ts";
+import type {
+  PackedLights,
+  RendererRuntimeState,
+  SceneDrawItem,
+  SceneView,
+} from "./backend-shared.ts";
 import { resolveEnvironment } from "./environment.ts";
 import { createHeadlessRendererService } from "./headless-backend.ts";
 import type {
@@ -127,6 +132,16 @@ const resolveMainInstBuf = (
   return Option.none();
 };
 
+const aimGpuViewport = (
+  pass: Pick<ReturnType<GpuScenePassSession["getPass"]>, "setViewport">,
+  viewport: SceneView["viewport"],
+): void => {
+  if (Option.isSome(viewport) && Predicate.isNotUndefined(pass.setViewport)) {
+    const { x, y, width, height } = viewport.value;
+    pass.setViewport(x, y, width, height, ZERO, ONE);
+  }
+};
+
 const emitCompiledGpuDraw = (
   session: GpuScenePassSession,
   spec: Readonly<{
@@ -134,6 +149,7 @@ const emitCompiledGpuDraw = (
     draw: SceneDrawEncodeSpec;
     geomBufs: ReturnType<WebGpuResourceTracker["getGeometryBuffers"]>;
     instBuf: Option.Option<WebGpuBufferLike>;
+    viewport: SceneView["viewport"];
   }>,
 ): number => {
   session.ensureSnapshotFor(spec.pipe.userTextures);
@@ -142,6 +158,7 @@ const emitCompiledGpuDraw = (
     sourceObject: spec.draw.item.sourceObject,
   });
   const pass = session.getPass();
+  aimGpuViewport(pass, spec.viewport);
   bindMainDrawGroups(session.host, pass, { pipe: spec.pipe, draw: spec.draw });
   bindMeshVertexBuffers(pass, spec.geomBufs, spec.instBuf);
   const tris = emitGpuIndexedOrMultiDraw(pass, spec.draw.item, spec.geomBufs.getIndexCount());
@@ -154,6 +171,7 @@ const encodeGpuDraw = (
   session: GpuScenePassSession,
   spec: Readonly<{
     draw: SceneDrawEncodeSpec;
+    viewport: SceneView["viewport"];
     customLightNodes: readonly CustomLightNodeEntry[];
     shadowNodes: readonly CustomLightNodeEntry[];
   }>,
@@ -181,7 +199,32 @@ const encodeGpuDraw = (
     draw: spec.draw,
     geomBufs,
     instBuf,
+    viewport: spec.viewport,
   });
+};
+
+const encodeItemViews = (
+  ctx: GpuRenderContext,
+  session: GpuScenePassSession,
+  spec: Readonly<{
+    firstSlot: number;
+    views: readonly Readonly<{ view: SceneView; viewProj: SceneDrawEncodeSpec["viewProj"] }>[];
+    draw: Omit<SceneDrawEncodeSpec, "camera" | "slot" | "viewProj">;
+    customLightNodes: readonly CustomLightNodeEntry[];
+    shadowNodes: readonly CustomLightNodeEntry[];
+  }>,
+): number => {
+  const { firstSlot, views, draw, ...nodes } = spec;
+  let triangles = ZERO;
+  for (const [index, { view, viewProj }] of views.entries()) {
+    if (view.shows(draw.item)) {
+      const { camera, viewport } = view;
+      const slot = firstSlot + index;
+      const placed = { ...draw, camera, viewProj, slot };
+      triangles += encodeGpuDraw(ctx, session, { ...nodes, viewport, draw: placed });
+    }
+  }
+  return triangles;
 };
 
 const encodeAllGpuDraws = (
@@ -190,37 +233,31 @@ const encodeAllGpuDraws = (
   spec: Readonly<{
     draws: readonly SceneDrawItem[];
     input: SceneRenderInput;
-    camera: ReturnType<typeof normalizeCameraInput>["state"];
     lights: PackedLights;
     shadowNodes: readonly CustomLightNodeEntry[];
   }>,
 ): number => {
-  const viewProj = computeGpuViewProj(spec.camera);
-  const shared = {
-    size: currentGpuSize(ctx),
-    lightBuf: ctx.tracker.writeUniform("light", packLightUniforms(spec.lights)),
-  };
-  const around = { input: spec.input, store: ctx.state.environments };
-  const customLightNodes = collectCustomLightNodes(spec.input.lights);
+  const { input, lights, shadowNodes } = spec;
+  const views = EffArray.map((view: SceneView) => ({
+    view,
+    viewProj: computeGpuViewProj(view.camera),
+  }))(sceneViews(ctx.state, input.camera));
+  const size = currentGpuSize(ctx);
+  const lightBuf = ctx.tracker.writeUniform("light", packLightUniforms(lights));
+  const customLightNodes = collectCustomLightNodes(input.lights);
   let triangles = ZERO;
-  for (let slot = ZERO; slot < spec.draws.length; slot += ONE) {
-    const item = spec.draws[slot];
-    if (Predicate.isNotUndefined(item)) {
-      triangles += encodeGpuDraw(ctx, session, {
-        customLightNodes,
-        shadowNodes: spec.shadowNodes,
-        draw: {
-          slot,
-          item,
-          input: spec.input,
-          camera: spec.camera,
-          viewProj,
-          lights: spec.lights,
-          ...shared,
-          environment: resolveEnvironment(item.material, around),
-        },
-      });
-    }
+  for (const [index, item] of spec.draws.entries()) {
+    const environment = resolveEnvironment(item.material, {
+      input,
+      store: ctx.state.environments,
+    });
+    triangles += encodeItemViews(ctx, session, {
+      firstSlot: index * views.length,
+      views,
+      draw: { item, input, lights, lightBuf, size, environment },
+      customLightNodes,
+      shadowNodes,
+    });
   }
   return triangles;
 };
@@ -240,7 +277,6 @@ const encodeAndSubmitScene = (
   spec: Readonly<{
     draws: readonly SceneDrawItem[];
     input: SceneRenderInput;
-    camera: ReturnType<typeof normalizeCameraInput>["state"];
     lights: PackedLights;
   }>,
 ): number => {
@@ -267,8 +303,7 @@ const executeGpuFrame = (
     linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
   });
   const lights = packSceneLights(input.lights);
-  const camera = normalizeCameraInput(input.camera, input.cameraLayers).state;
-  const triangles = encodeAndSubmitScene(ctx, { draws, input, camera, lights });
+  const triangles = encodeAndSubmitScene(ctx, { draws, input, lights });
   return { drawCalls: draws.length, triangles, instances: countDrawItemInstances(draws) };
 };
 

@@ -32,10 +32,22 @@ interface ScreenFrame {
   readonly outputs: Map<ToneMappingKind, NodeMaterialHandle>;
 }
 
-const makeFrame = (size: ScreenSize): ScreenFrame => ({
-  target: createRenderTarget({ id: "screen-frame", ...size, format: "rgba16float" }),
-  outputs: new Map(),
-});
+/** @hime5 effect-three.renderer.screen-frame.targets */
+const SCREEN_TARGETS = new WeakSet<RenderTargetHandle>();
+
+export const drawsToScreen = (
+  state: Pick<RendererRuntimeState, "getActiveRenderTarget">,
+): boolean =>
+  Option.match(state.getActiveRenderTarget(), {
+    onNone: () => true,
+    onSome: (target) => SCREEN_TARGETS.has(target),
+  });
+
+const makeFrame = (size: ScreenSize): ScreenFrame => {
+  const target = createRenderTarget({ id: "screen-frame", ...size, format: "rgba16float" });
+  SCREEN_TARGETS.add(target);
+  return { target, outputs: new Map() };
+};
 
 const makeOutput = (
   target: RenderTargetHandle,

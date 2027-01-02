@@ -12,6 +12,8 @@ import { readCpuTypedTexel, selectCubeFaceUv } from "./canvas-targets.ts";
 import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 import { resolveTextureLabel } from "./scene-lights.ts";
 
+export { sceneViews } from "./scene-views.ts";
+export type { SceneView } from "./scene-views.ts";
 export {
   blitCanvasToTarget,
   clearCpuBuffers,

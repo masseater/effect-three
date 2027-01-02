@@ -4,6 +4,7 @@ import { Array as EffArray, Predicate } from "effect";
 import { createBufferGeometryHandle } from "#/geometry/index.ts";
 import type {
   BufferGeometryInput,
+  FrustumTest,
   MutableBufferGeometry,
   MutableObject3D,
   ObjectCopySource,
@@ -12,6 +13,7 @@ import type {
 } from "#/types.ts";
 
 import { MutableObject3DBase } from "./mutable-object.ts";
+import { geometrySphere, placedSphere } from "./object-sphere.ts";
 
 /** @hime5 effect-three.scene.mutable-mesh.handle */
 export interface MutableMesh extends MutableObject3D {
@@ -54,6 +56,10 @@ export class MutableMeshImpl extends MutableObject3DBase implements MutableMesh 
     super(spec.kind, spec.options);
     this.geometry = resolveSceneGeometry(spec.geometry);
     this.material = spec.material;
+  }
+
+  public override intersectsFrustum(frustum: FrustumTest): boolean {
+    return frustum.intersectsSphere(placedSphere(geometrySphere(this.geometry), this.matrixWorld));
   }
 
   public override copy(source: ObjectCopySource, recursive = true): this {

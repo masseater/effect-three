@@ -1,19 +1,18 @@
 import { ZERO } from "@effect-three/core/numbers";
-import { createFrustum, createMat4 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
 import type {
   BufferGeometryInput,
   CameraMatrixSource,
+  FrustumTest,
   MultiDrawRange,
   MutableBufferGeometry,
-  MutableFrustum,
-  MutableMat4,
   MutableObject3D,
   ObjectCopySource,
   SceneNodeBaseOptions,
 } from "#/types.ts";
 
+import { cullingFrustum } from "./frustum-array.ts";
 import { copyMaterialSlot, resolveSceneGeometry } from "./mutable-mesh.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
 
@@ -43,7 +42,7 @@ export interface MutableMultiDrawMesh extends MutableObject3D {
   readonly clone: (recursive?: boolean) => MutableMultiDrawMesh;
 }
 
-const isRangeVisibleInFrustum = (range: MultiDrawRange, frustum: MutableFrustum): boolean => {
+const isRangeVisibleInFrustum = (range: MultiDrawRange, frustum: FrustumTest): boolean => {
   if (range.visible === false) {
     return false;
   }
@@ -60,8 +59,6 @@ class MutableMultiDrawMeshImpl extends MutableObject3DBase implements MutableMul
   public ranges: readonly MultiDrawRange[];
   public selectRanges: Option.Option<MultiDrawRangeSelector>;
   #activeRanges: readonly MultiDrawRange[] = [];
-  readonly #viewProj: MutableMat4 = createMat4();
-  readonly #frustum: MutableFrustum = createFrustum();
 
   public constructor(
     geometry: BufferGeometryInput,
@@ -91,18 +88,13 @@ class MutableMultiDrawMeshImpl extends MutableObject3DBase implements MutableMul
   }
 
   #cullRangesByCamera(camera: CameraMatrixSource): readonly MultiDrawRange[] {
-    this.#viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.#frustum.setFromProjectionMatrix(
-      this.#viewProj,
-      camera.depthMode ?? "webgpu-zero-to-one",
-      camera.reversedDepth ?? false,
-    );
+    const frustum = cullingFrustum(camera);
     const visible: MultiDrawRange[] = [];
     for (const range of this.ranges) {
       if (visible.length >= this.maxDraws) {
         break;
       }
-      if (isRangeVisibleInFrustum(range, this.#frustum)) {
+      if (isRangeVisibleInFrustum(range, frustum)) {
         visible.push(range);
       }
     }

@@ -7,7 +7,7 @@ import type { SurfaceCase } from "./scenes.ts";
 import { SLOT_CASES } from "./slot-cases.ts";
 import { SURFACE_CASES } from "./surface-cases.ts";
 import { DRAW_CASES, ORDER_CASES, TARGET_CASES } from "./target-cases.ts";
-import { GRAPH_CASES, HELPER_CASES, MARK_CASES, TRAIT_CASES } from "./trait-cases.ts";
+import { GRAPH_CASES, HELPER_CASES, MARK_CASES, TRAIT_CASES, VIEW_CASES } from "./trait-cases.ts";
 
 /** @hime5 effect-three.pixel-match.all-cases */
 export const ALL_CASES: readonly SurfaceCase[] = [
@@ -30,4 +30,5 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...TRAIT_CASES,
   ...GRAPH_CASES,
   ...HELPER_CASES,
+  ...VIEW_CASES,
 ];
