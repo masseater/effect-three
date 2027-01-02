@@ -1364,12 +1364,17 @@
     ]
   },
   "three/addons/animation/AnimationClipCreator.js": {
-    "ported": {},
-    "missing": ["AnimationClipCreator"]
+    "ported": {
+      "AnimationClipCreator": "./animation#rotationClip"
+    },
+    "missing": []
   },
   "three/addons/animation/CCDIKSolver.js": {
-    "ported": {},
-    "missing": ["CCDIKHelper", "CCDIKSolver"]
+    "ported": {
+      "CCDIKHelper": "./helpers#createIkHelper",
+      "CCDIKSolver": "./animation#createIkSolver"
+    },
+    "missing": []
   },
   "three/addons/capabilities/WebGL.js": {
     "ported": {},
@@ -1672,8 +1677,10 @@
     "missing": ["PrefixSum"]
   },
   "three/addons/helpers/AnimationPathHelper.js": {
-    "ported": {},
-    "missing": ["AnimationPathHelper"]
+    "ported": {
+      "AnimationPathHelper": "./helpers#createAnimationPathHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/LightProbeGridHelper.js": {
     "ported": {},
@@ -1692,20 +1699,28 @@
     "missing": ["LightProbeHelper"]
   },
   "three/addons/helpers/OctreeHelper.js": {
-    "ported": {},
-    "missing": ["OctreeHelper"]
+    "ported": {
+      "OctreeHelper": "./helpers#createOctreeHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/PositionalAudioHelper.js": {
-    "ported": {},
-    "missing": ["PositionalAudioHelper"]
+    "ported": {
+      "PositionalAudioHelper": "./helpers#createSoundConeHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/RapierHelper.js": {
-    "ported": {},
-    "missing": ["RapierHelper"]
+    "ported": {
+      "RapierHelper": "./helpers#createPhysicsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/RectAreaLightHelper.js": {
-    "ported": {},
-    "missing": ["RectAreaLightHelper"]
+    "ported": {
+      "RectAreaLightHelper": "./helpers#createRectAreaLightHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/TextureHelper.js": {
     "ported": {},
@@ -1716,12 +1731,16 @@
     "missing": ["TextureHelper"]
   },
   "three/addons/helpers/VertexNormalsHelper.js": {
-    "ported": {},
-    "missing": ["VertexNormalsHelper"]
+    "ported": {
+      "VertexNormalsHelper": "./helpers#createVertexNormalsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/VertexTangentsHelper.js": {
-    "ported": {},
-    "missing": ["VertexTangentsHelper"]
+    "ported": {
+      "VertexTangentsHelper": "./helpers#createVertexTangentsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/ViewHelper.js": {
     "ported": {},
@@ -2854,8 +2873,11 @@
     "missing": ["ShadowMapViewer"]
   },
   "three/addons/utils/SkeletonUtils.js": {
-    "ported": {},
-    "missing": ["clone", "retarget", "retargetClip"]
+    "ported": {
+      "retarget": "./animation#retargetPose",
+      "retargetClip": "./animation#retargetClip"
+    },
+    "missing": ["clone"]
   },
   "three/addons/utils/SortUtils.js": {
     "ported": {

@@ -38,3 +38,12 @@ export {
   stringKeyframeTrack,
   vectorKeyframeTrack,
 } from "./tracks.ts";
+export { createIkSolver, retargetClip, retargetPose } from "./limbs/index.ts";
+export {
+  materialColorClip,
+  pulsationClip,
+  rotationClip,
+  scaleAxisClip,
+  shakeClip,
+  visibilityClip,
+} from "./ready-clips/index.ts";

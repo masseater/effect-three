@@ -3,8 +3,10 @@ import { NOTHING, STEP, TWICE, WHOLE } from "@effect-three/numbers";
 import { createLineSegments, objectClass } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option } from "effect";
 
-import { chosenTint, helperGeometry, plainLine } from "./parts.ts";
-import type { HelperColor, LineHandle, NodeHandle, Point, WatchedLight } from "./parts.ts";
+import { chosenTint, helperGeometry, plainLine } from "#/scene-guides/parts.ts";
+import type { HelperColor, LineHandle, NodeHandle, Point } from "#/scene-guides/parts.ts";
+
+import type { WatchedLight } from "./watched-light.ts";
 
 /** @hime5 effect-three.helpers.spot-light.cone */
 const CONE = { sides: 32, endless: 1000 } as const;
