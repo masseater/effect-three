@@ -1,4 +1,4 @@
-import { MIDPOINT, NOTHING, WHOLE } from "@effect-three/numbers";
+import { FLIPPED, MIDPOINT, NOTHING, WHOLE } from "@effect-three/numbers";
 import {
   assignStmt,
   compileGlsl300,
@@ -49,15 +49,16 @@ interface CopyShaders {
 
 const turnedUv = (corner: SurfaceNode): SurfaceNode => corner.mul(MIDPOINT).add(MIDPOINT);
 
-const copyUv = (isTurned: boolean): typeof turnedUv => {
-  if (isTurned) {
-    return turnedUv;
-  }
-  return fullscreenUv;
-};
+const mirroredUv = (corner: SurfaceNode): SurfaceNode =>
+  fullscreenUv(corner.mul(tslVec2(FLIPPED, WHOLE)));
 
-export const wgslCopyShaders = (isTurned = false): CopyShaders => ({
-  vertex: compileWgsl(copyVertex(copyUv(isTurned))),
+/** @hime5 effect-three.renderer.screen-copy-shaders.turns */
+const TURNED_UV = { kept: fullscreenUv, turned: turnedUv, mirrored: mirroredUv } as const;
+
+export type CopyTurn = keyof typeof TURNED_UV;
+
+export const wgslCopyShaders = (turn: CopyTurn = "kept"): CopyShaders => ({
+  vertex: compileWgsl(copyVertex(TURNED_UV[turn])),
   fragment: compileWgsl(copyFragment()),
 });
 

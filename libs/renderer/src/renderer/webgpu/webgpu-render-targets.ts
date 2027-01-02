@@ -1,5 +1,6 @@
-import { NO_ITEMS } from "@effect-three/numbers";
-import { Function as EffFunction, Option } from "effect";
+import { NOTHING, NO_ITEMS, STEP, WHOLE } from "@effect-three/numbers";
+import { mipLevelCount } from "@effect-three/shading/textures";
+import { Function as EffFunction, Option, Predicate } from "effect";
 
 import { combineFlags } from "#/renderer/flag-bits.ts";
 import type {
@@ -7,9 +8,10 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
-import { DEPTH_FORMATS, resolveGpuTextureFormat } from "#/renderer/targets/index.ts";
-import type { RenderTargetHandle } from "#/types.ts";
+import { DEPTH_FORMATS, resolveGpuTextureFormat, targetPlace } from "#/renderer/targets/index.ts";
+import type { RenderTargetHandle, RenderTargetPlace, TextureDescriptor } from "#/types.ts";
 
+import { BLIT_FORMATS } from "./webgpu-mip-blit.ts";
 import {
   GPU_TEX_BINDING,
   GPU_TEX_COPY_SRC,
@@ -36,6 +38,11 @@ export interface GpuCustomRenderTarget {
   readonly depthTexture: Option.Option<WebGpuTextureLike>;
   readonly depthFormat: Option.Option<WebGpuTextureFormat>;
   readonly registeredIds: readonly string[];
+  readonly place: RenderTargetPlace;
+  readonly depthLayer: number;
+  readonly isVolume: boolean;
+  readonly mipLevelCount: number;
+  readonly depthAt: (target: RenderTargetHandle) => Option.Option<WebGpuTextureLike>;
   readonly isDestroyed: () => boolean;
   readonly destroy: () => void;
 }
@@ -63,6 +70,30 @@ export const createColorAndDepthTextures = (
     usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
   }),
 });
+
+const levelsOf = ({ texture }: RenderTargetHandle): number => {
+  if (texture.mipmaps && BLIT_FORMATS.has(resolveGpuTextureFormat(texture.format))) {
+    return mipLevelCount(texture.width, texture.height);
+  }
+  return WHOLE;
+};
+
+const createTargetColor = (
+  device: WebGpuDeviceLike,
+  desc: TextureDescriptor,
+  mipLevels: number,
+): WebGpuTextureLike => {
+  const spec = {
+    size: { width: desc.width, height: desc.height, depthOrArrayLayers: desc.depth },
+    format: resolveGpuTextureFormat(desc.format),
+    mipLevelCount: mipLevels,
+    usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
+  };
+  if (desc.kind === "3d") {
+    return device.createTexture({ ...spec, dimension: "3d" });
+  }
+  return device.createTexture(spec);
+};
 
 const buildCustomRtDepth = (
   device: WebGpuDeviceLike,
@@ -115,34 +146,68 @@ const collectRtRegisteredIds = (
   return keys;
 };
 
+const openLevelDepths = (
+  device: WebGpuDeviceLike,
+  { depthTexture, depthFormat }: ReturnType<typeof buildCustomRtDepth>,
+): Readonly<{ depthAt: GpuCustomRenderTarget["depthAt"]; destroy: () => void }> => {
+  const levels = new Map<number, WebGpuTextureLike>();
+  return {
+    depthAt: (target): Option.Option<WebGpuTextureLike> => {
+      const { level } = targetPlace(target);
+      if (level === NOTHING) {
+        return depthTexture;
+      }
+      const size = { width: target.width, height: target.height, depthOrArrayLayers: 1 };
+      const usage = combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]);
+      return depthFormat.pipe(
+        Option.map((format) =>
+          levels.getOrInsertComputed(level, () => device.createTexture({ size, format, usage })),
+        ),
+      );
+    },
+    destroy: (): void => {
+      for (const tex of [...Option.toArray(depthTexture), ...levels.values()]) {
+        tex.destroy();
+      }
+    },
+  };
+};
+
+const buildTargetColors = (
+  device: WebGpuDeviceLike,
+  rt: RenderTargetHandle,
+): Pick<GpuCustomRenderTarget, "colorFormats" | "colorTextures" | "mipLevelCount"> => {
+  const colorTextures: WebGpuTextureLike[] = [];
+  const colorFormats: WebGpuTextureFormat[] = [];
+  const mipLevels = levelsOf(rt);
+  for (const att of rt.attachments) {
+    colorFormats.push(resolveGpuTextureFormat(att.format));
+    const desc = Option.getOrElse(rt.getAttachment(att.name), () => rt.texture);
+    colorTextures.push(createTargetColor(device, desc, mipLevels));
+  }
+  return { colorTextures, colorFormats, mipLevelCount: mipLevels };
+};
+
 export const buildCustomGpuRt = (
   device: WebGpuDeviceLike,
   rt: RenderTargetHandle,
 ): GpuCustomRenderTarget => {
-  const colorTextures: WebGpuTextureLike[] = [];
-  const colorFormats: WebGpuTextureFormat[] = [];
-  for (const att of rt.attachments) {
-    const fmt = resolveGpuTextureFormat(att.format);
-    colorFormats.push(fmt);
-    colorTextures.push(
-      device.createTexture({
-        size: { width: rt.width, height: rt.height, depthOrArrayLayers: 1 },
-        format: fmt,
-        usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC, GPU_TEX_BINDING]),
-      }),
-    );
-  }
+  const colors = buildTargetColors(device, rt);
+  const { colorTextures } = colors;
   const depth = buildCustomRtDepth(device, rt);
+  const levelDepths = openLevelDepths(device, depth);
   let destroyed = false;
   return {
+    ...colors,
+    ...depth,
     id: rt.id,
     version: rt.version,
     width: rt.width,
     height: rt.height,
-    colorTextures,
-    colorFormats,
-    depthTexture: depth.depthTexture,
-    depthFormat: depth.depthFormat,
+    place: targetPlace(rt),
+    depthLayer: 0,
+    isVolume: rt.texture.kind === "3d",
+    depthAt: levelDepths.depthAt,
     registeredIds: collectRtRegisteredIds(
       rt,
       colorTextures.length > NO_ITEMS,
@@ -157,10 +222,33 @@ export const buildCustomGpuRt = (
       for (const tex of colorTextures) {
         tex.destroy();
       }
-      if (Option.isSome(depth.depthTexture)) {
-        depth.depthTexture.value.destroy();
-      }
+      levelDepths.destroy();
     },
+  };
+};
+
+const placedDepthLayer = ({ depthTexture, slice }: RenderTargetHandle): number => {
+  if (Predicate.isUndefined(slice) || slice.level > NOTHING || Option.isNone(depthTexture)) {
+    return NOTHING;
+  }
+  return Math.min(slice.layer, depthTexture.value.depth - STEP);
+};
+
+export const placeGpuRt = (
+  target: RenderTargetHandle,
+  stored: GpuCustomRenderTarget,
+): GpuCustomRenderTarget => {
+  if (Predicate.isUndefined(target.slice)) {
+    return stored;
+  }
+  const { width, height } = target;
+  return {
+    ...stored,
+    width,
+    height,
+    place: targetPlace(target),
+    depthLayer: placedDepthLayer(target),
+    depthTexture: stored.depthAt(target),
   };
 };
 
@@ -174,6 +262,11 @@ export const makeDisposedRtStub = (rt: RenderTargetHandle): GpuCustomRenderTarge
   depthTexture: Option.none(),
   depthFormat: Option.none(),
   registeredIds: [],
+  place: targetPlace(rt),
+  depthLayer: 0,
+  isVolume: false,
+  mipLevelCount: WHOLE,
+  depthAt: () => Option.none(),
   isDestroyed: (): boolean => true,
   destroy: EffFunction.constVoid,
 });

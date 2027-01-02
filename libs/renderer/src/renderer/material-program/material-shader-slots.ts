@@ -80,6 +80,7 @@ const WGSL_UNPACK_SUFFIX_MAP: Readonly<Record<string, string>> = {
 const GLSL_TEX_TYPE_MAP: Readonly<Record<string, string>> = {
   "2d": "sampler2D",
   "2d-array": "highp sampler2DArray",
+  "3d": "highp sampler3D",
   cube: "samplerCube",
   "depth-compare": "highp sampler2DShadow",
   "cube-compare": "highp samplerCubeShadow",
@@ -129,6 +130,7 @@ const WGSL_TEXTURE_TYPES: Readonly<Record<Exclude<UserTextureBinding["kind"], "s
   {
     "2d": "texture_2d<f32>",
     "2d-array": "texture_2d_array<f32>",
+    "3d": "texture_3d<f32>",
     cube: "texture_cube<f32>",
     "cube-compare": "texture_depth_cube",
     "depth-compare": "texture_depth_2d",

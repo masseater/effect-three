@@ -16,6 +16,7 @@ import { Number as EffNumber, Option, Predicate } from "effect";
 import {
   sampleHeadless2D,
   sampleHeadlessCube,
+  sampleHeadlessVolume,
   sampleHeadlessTexLoad,
 } from "#/renderer/frame-state/index.ts";
 import type { HeadlessSampleableTex } from "#/renderer/frame-state/index.ts";
@@ -148,6 +149,9 @@ const evalTexSampleOp = (
   if (ast.op === "texture-array") {
     const layer = Math.trunc(evalChild(ast.layer)[X_OFFSET] ?? NOTHING);
     return Option.some(sampleTex2DUv(ctx, ast.name, { uv: evalChild(ast.uv), layer }));
+  }
+  if (ast.op === "texture-volume") {
+    return Option.some(sampleHeadlessVolume(ctx.textures.get(ast.name), evalChild(ast.uv), ast));
   }
   return Option.none();
 };

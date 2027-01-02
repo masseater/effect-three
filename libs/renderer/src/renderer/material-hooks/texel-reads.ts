@@ -133,6 +133,13 @@ const SHAPES: Readonly<Record<string, ReadShape>> = {
     sampler: "sampler2DArray",
     glslCoord: "vec3",
   },
+  "3d": {
+    ...FLAT,
+    wgsl: "texture_3d",
+    coord: "vec3<f32>",
+    sampler: "sampler3D",
+    glslCoord: "vec3",
+  },
   cube: {
     ...FLAT,
     wgsl: "texture_cube",

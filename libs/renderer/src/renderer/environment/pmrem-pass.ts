@@ -444,3 +444,40 @@ export const executeCubeFromMap = (
       });
     }),
   );
+
+const unrollInto = Effect.fn(function* unrollInto(
+  { host, filters: { unroll }, size }: PmremSession,
+  target: CubeRenderTargetHandle,
+  format: FaceFormat,
+) {
+  const source = yield* acquireFaceTarget(size, { hasDepth: false, format });
+  yield* Effect.forEach(
+    CUBE_FACE_AXES,
+    (axes, face) => {
+      unroll.aim(axes, FLIPPED);
+      const isLast = face === CUBE_FACES - STEP;
+      return host
+        .renderFullscreenQuad(source, unroll.material)
+        .pipe(Effect.andThen(host.writeCubeFace(target, { source, face, level: 0, isLast })));
+    },
+    { concurrency: 1, discard: true },
+  );
+}, Effect.scoped);
+
+export const executeEquirectToCube = (
+  host: PmremRenderHost,
+  target: CubeRenderTargetHandle,
+  texture: TextureInput,
+): Effect.Effect<void> =>
+  keepTargets(
+    host,
+    Effect.gen(function* run() {
+      const sheet = normalizeTextureInput(texture);
+      target.texture.minFilter = sheet.minFilter;
+      target.texture.magFilter = sheet.magFilter;
+      const session = yield* openSession(host, target.size);
+      session.filters.unroll.read(texture);
+      session.filters.unroll.setSpread(NOTHING);
+      yield* unrollInto(session, target, mirrorFormat(sheet));
+    }),
+  );

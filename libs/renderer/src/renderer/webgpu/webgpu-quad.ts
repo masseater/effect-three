@@ -17,7 +17,7 @@ import {
   packMaterialUniforms,
 } from "./webgpu-pack.ts";
 import type { CachedGpuPipeline, GpuPipelineRequest } from "./webgpu-resources.ts";
-import { beginTargetRenderPass } from "./webgpu-viewport-copy.ts";
+import { beginTargetRenderPass, finishGpuTarget } from "./webgpu-viewport-copy.ts";
 import type { WebGpuRenderPassLike } from "./webgpu-viewport-copy.ts";
 
 export type { GpuPipelineRequest } from "./webgpu-pipelines.ts";
@@ -142,6 +142,7 @@ const encodeQuadDraw = (
   });
   bindAndDrawQuad(host, pass, { pipe, material: spec.material });
   host.device.queue.submit([encoder.finish()]);
+  finishGpuTarget(host, Option.fromNullishOr(spec.target));
 };
 
 export const runGpuFullscreenQuad = (

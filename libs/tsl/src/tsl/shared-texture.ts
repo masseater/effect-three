@@ -15,6 +15,7 @@ type TslTextureAst = Extract<
       | "texture-compare"
       | "texture-size"
       | "texture-array"
+      | "texture-volume"
       | "texture-cube";
   }
 >;
@@ -50,17 +51,46 @@ export interface ShaderTextureDialect {
     ast: Extract<TslAst, { readonly op: "texture-array" }>,
     render: (node: TslAst) => string,
   ) => string;
+  readonly formatTextureVolume: (
+    ast: Extract<TslAst, { readonly op: "texture-volume" }>,
+    render: (node: TslAst) => string,
+  ) => string;
   readonly formatTextureCube: (
     ast: Extract<TslAst, { readonly op: "texture-cube" }>,
     render: (node: TslAst) => string,
   ) => string;
 }
 
+type LayeredTextureAst = Extract<
+  TslTextureAst,
+  { readonly op: "texture-array" | "texture-volume" | "texture-cube" }
+>;
+
+const isLayeredTexture = (ast: TslAst): ast is LayeredTextureAst =>
+  ast.op === "texture-array" || ast.op === "texture-volume" || ast.op === "texture-cube";
+
+const emitLayeredTexture = (
+  ast: LayeredTextureAst,
+  dialect: ShaderTextureDialect,
+  render: (node: TslAst) => string,
+): string => {
+  if (ast.op === "texture-array") {
+    return dialect.formatTextureArray(ast, render);
+  }
+  if (ast.op === "texture-volume") {
+    return dialect.formatTextureVolume(ast, render);
+  }
+  return dialect.formatTextureCube(ast, render);
+};
+
 export const emitShaderTexture = (
   ast: TslTextureAst,
   dialect: ShaderTextureDialect,
   render: (node: TslAst) => string,
 ): string => {
+  if (isLayeredTexture(ast)) {
+    return emitLayeredTexture(ast, dialect, render);
+  }
   switch (ast.op) {
     case "texture-level": {
       return dialect.formatTextureLevel(ast, render);
@@ -79,12 +109,6 @@ export const emitShaderTexture = (
     }
     case "texture-size": {
       return dialect.formatTextureSize(ast, render);
-    }
-    case "texture-array": {
-      return dialect.formatTextureArray(ast, render);
-    }
-    case "texture-cube": {
-      return dialect.formatTextureCube(ast, render);
     }
     default: {
       return "vec4(0.0)";
@@ -124,7 +148,20 @@ const optionalAstList = (items: readonly (TslAst | undefined)[]): readonly TslAs
   return out;
 };
 
+const layeredChildNodes = (ast: LayeredTextureAst): readonly TslAst[] => {
+  if (ast.op === "texture-array") {
+    return optionalAstList([ast.uv, ast.layer, ast.lod]);
+  }
+  if (ast.op === "texture-volume") {
+    return optionalAstList([ast.uv, ast.lod]);
+  }
+  return optionalAstList([ast.dir, ast.lod]);
+};
+
 const textureChildNodes = (ast: TslTextureAst): readonly TslAst[] => {
+  if (isLayeredTexture(ast)) {
+    return layeredChildNodes(ast);
+  }
   switch (ast.op) {
     case "texture-gather": {
       return [ast.uv];
@@ -143,12 +180,6 @@ const textureChildNodes = (ast: TslTextureAst): readonly TslAst[] => {
     }
     case "texture-size": {
       return optionalAstList([ast.lod]);
-    }
-    case "texture-array": {
-      return optionalAstList([ast.uv, ast.layer, ast.lod]);
-    }
-    case "texture-cube": {
-      return optionalAstList([ast.dir, ast.lod]);
     }
     default: {
       return [];
@@ -219,8 +250,7 @@ const isTextureChildOp = (ast: TslAst): ast is TslTextureAst =>
   ast.op === "texture-load" ||
   ast.op === "texture-compare" ||
   ast.op === "texture-size" ||
-  ast.op === "texture-array" ||
-  ast.op === "texture-cube";
+  isLayeredTexture(ast);
 
 const isOpChildAst = (ast: TslAst): ast is TslOpChildAst =>
   ast.op === "binary" || ast.op === "unary" || ast.op === "ternary" || ast.op === "select";

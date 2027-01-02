@@ -31,7 +31,13 @@ import {
   computePassToDispatch,
   normalizeTextureInput,
 } from "#/renderer/targets/index.ts";
-import type { TextureDescriptor, TextureFormat, TextureInput, TextureKind } from "#/types.ts";
+import type {
+  RenderTargetPlace,
+  TextureDescriptor,
+  TextureFormat,
+  TextureInput,
+  TextureKind,
+} from "#/types.ts";
 
 import {
   GPU_BUF_COPY_DST,
@@ -367,11 +373,12 @@ const copyColorToStaging = (
     width: number;
     height: number;
     bytesPerRow: number;
+    place: RenderTargetPlace;
   }>,
 ): void => {
   const encoder = device.createCommandEncoder();
   encoder.copyTextureToBuffer(
-    { texture, origin: [spec.x, spec.y, NOTHING] },
+    { texture, origin: [spec.x, spec.y, spec.place.layer], mipLevel: spec.place.level },
     { buffer: spec.staging, bytesPerRow: spec.bytesPerRow, rowsPerImage: spec.height },
     { width: spec.width, height: spec.height, depthOrArrayLayers: 1 },
   );
@@ -396,6 +403,7 @@ export const readGpuTexturePixels = (
     width: number;
     height: number;
     format?: TextureFormat;
+    place?: RenderTargetPlace;
   }>,
   region?: PixelReadRegion,
 ): Effect.Effect<Uint8Array> =>
@@ -411,7 +419,8 @@ export const readGpuTexturePixels = (
             buf.destroy();
           }),
       );
-      copyColorToStaging(spec.device, spec.texture, { ...clamped, staging, bytesPerRow });
+      const { place = { layer: 0, level: 0 } } = spec;
+      copyColorToStaging(spec.device, spec.texture, { ...clamped, staging, bytesPerRow, place });
       yield* Effect.promise(() => staging.mapAsync(GPU_MAP_MODE_READ));
       const out = unpackPaddedRows(new Uint8Array(staging.getMappedRange()), {
         width: clamped.width,

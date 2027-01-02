@@ -11,6 +11,7 @@ import type {
   createExternalTexture,
   createVideoFrameTexture,
   createFramebufferTexture,
+  createCubeRenderTarget,
   createCubeTextureHandle,
   createDataArrayTexture,
   createDataTextureHandle,
@@ -32,6 +33,8 @@ export type Mat3 = ReturnType<typeof mat3Identity>;
 export type Mat4 = ReturnType<typeof mat4Identity>;
 
 export type RgbColor = ReturnType<typeof color>;
+
+export type CubeRenderTargetHandle = ReturnType<typeof createCubeRenderTarget>;
 
 export type TextureDescriptor = ReturnType<typeof texture2D>;
 
@@ -244,9 +247,31 @@ export interface RenderTargetHandleOptions {
   readonly minFilter?: TextureFilterMode;
   readonly magFilter?: TextureFilterMode;
   readonly mipmaps?: boolean;
+  readonly mipmapsAutoUpdate?: boolean;
+  readonly shape?: RenderTargetShape;
+  readonly depth?: number;
   readonly anisotropy?: number;
   readonly samples?: number;
   readonly attachments?: readonly MrtAttachmentSpec[];
+}
+
+/** @hime5 effect-three.types.render-target-shape */
+export type RenderTargetShape = "flat" | "array" | "volume";
+
+/** @hime5 effect-three.types.render-target-place */
+export interface RenderTargetPlace {
+  readonly layer: number;
+  readonly level: number;
+}
+
+/** @hime5 effect-three.types.render-target-cube-face */
+export interface RenderTargetCubeFace extends RenderTargetPlace {
+  readonly cube: CubeRenderTargetHandle;
+}
+
+/** @hime5 effect-three.types.render-target-slice */
+export interface RenderTargetSlice extends RenderTargetPlace {
+  readonly owner: RenderTargetHandle;
 }
 
 /** @hime5 effect-three.types.render-target-handle */
@@ -260,11 +285,16 @@ export interface RenderTargetHandle {
   readonly colorSpace: TextureColorSpace;
   readonly samples: number;
   readonly attachments: readonly MrtAttachmentSpec[];
+  readonly shape?: RenderTargetShape;
+  readonly depth?: number;
+  readonly mipmapsAutoUpdate?: boolean;
+  readonly slice?: RenderTargetSlice | undefined;
+  readonly cubeFace?: RenderTargetCubeFace | undefined;
   readonly texture: TextureDescriptor;
   readonly depthTexture: Option.Option<TextureDescriptor>;
   readonly version: number;
   readonly disposed: boolean;
-  readonly setSize: (width: number, height: number) => void;
+  readonly setSize: (width: number, height: number, depth?: number) => void;
   readonly getAttachment: (name: string) => Option.Option<TextureDescriptor>;
   readonly setAttachmentBlendMode: (name: string, mode: MrtAttachmentBlendMode) => void;
   readonly addAttachment: (spec: MrtAttachmentSpec) => void;

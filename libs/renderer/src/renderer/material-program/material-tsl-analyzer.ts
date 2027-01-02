@@ -70,6 +70,7 @@ const TEX_KIND_RANK: Readonly<Record<UserTextureKind, number>> = {
   "2d": 0,
   cube: 1,
   "2d-array": 2,
+  "3d": 2,
   "depth-compare": 3,
   "cube-compare": 3,
   storage: 4,

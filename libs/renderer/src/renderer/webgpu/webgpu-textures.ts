@@ -24,6 +24,7 @@ import { combineFlags } from "#/renderer/flag-bits.ts";
 import type {
   WebGpuDeviceLike,
   WebGpuTextureFormat,
+  WebGpuTextureDescriptor,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
 import {
@@ -353,7 +354,9 @@ export const uploadGpuTextureData = (
   uploadSlices(device, tex, spec);
 };
 
-const resolveGpuTexDimension = (kind: TextureDescriptor["kind"]): "2d" | "3d" => {
+const resolveGpuTexDimension = (
+  kind: TextureDescriptor["kind"],
+): NonNullable<WebGpuTextureDescriptor["dimension"]> => {
   if (kind === "3d") {
     return "3d";
   }

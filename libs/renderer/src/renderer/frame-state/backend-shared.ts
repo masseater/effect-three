@@ -1,4 +1,12 @@
-import { BYTE_MAX, NOTHING, STEP, WHOLE, X_OFFSET, Y_OFFSET } from "@effect-three/numbers";
+import {
+  BYTE_MAX,
+  NOTHING,
+  STEP,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import {
   decodeTexel,
   encodeTexels,
@@ -285,11 +293,11 @@ const sampleHeadlessTexelAt = (
     const depth = tex.depthBuf[pxIdx] ?? WHOLE;
     return [depth, depth, depth, WHOLE];
   }
+  const layerOff = clampSampleIndex(coords.layer, tex.depth) * tex.width * tex.height;
   if (Predicate.isNotUndefined(tex.linearBuf)) {
-    return readLinearSample(tex.linearBuf, pxIdx);
+    return readLinearSample(tex.linearBuf, layerOff + pxIdx);
   }
   if (Predicate.isNotUndefined(tex.rawData)) {
-    const layerOff = clampSampleIndex(coords.layer, tex.depth) * tex.width * tex.height;
     return decodeTexel(tex.format, tex.rawData, layerOff + pxIdx);
   }
   return [NOTHING, NOTHING, NOTHING, WHOLE];
@@ -305,6 +313,30 @@ export const sampleHeadless2D = (
   const ix = Math.floor(EffNumber.clamp(uv.uVal, { minimum: 0, maximum: 1 }) * tex.width);
   const iy = Math.floor(EffNumber.clamp(uv.vVal, { minimum: 0, maximum: 1 }) * tex.height);
   return sampleHeadlessTexelAt(tex, { ix, iy, layer: uv.layer });
+};
+
+const depthOf = (tex: HeadlessSampleableTex | undefined): number => {
+  if (Predicate.isUndefined(tex)) {
+    return WHOLE;
+  }
+  return tex.depth;
+};
+
+export const sampleHeadlessVolume = (
+  tex: HeadlessSampleableTex | undefined,
+  place: readonly number[],
+  { isTexel = false }: Readonly<{ isTexel?: boolean }>,
+): readonly [number, number, number, number] => {
+  const uVal = place[X_OFFSET] ?? NOTHING;
+  const vVal = place[Y_OFFSET] ?? NOTHING;
+  const along = place[Z_OFFSET] ?? NOTHING;
+  if (isTexel && Predicate.isNotUndefined(tex)) {
+    const texel = { ix: Math.trunc(uVal), iy: Math.trunc(vVal), layer: Math.trunc(along) };
+    return sampleHeadlessTexelAt(tex, texel);
+  }
+  const depth = depthOf(tex);
+  const layer = clampSampleIndex(Math.floor(along * depth), depth);
+  return sampleHeadless2D(tex, { uVal, vVal, layer });
 };
 
 export const sampleHeadlessCube = (

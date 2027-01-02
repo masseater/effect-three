@@ -8,6 +8,7 @@ export {
 export {
   clearCpuBuffers,
   createCpuBuffers,
+  sliceCpuBuffers,
   extractSubRectFloat32,
   extractSubRectUint8,
   flushCpuLinearToBytes,
@@ -15,21 +16,23 @@ export {
 } from "./cpu-buffers.ts";
 export type { HeadlessCpuBuffers } from "./cpu-buffers.ts";
 export { detectEmulatedRenderer } from "./emulated-renderer.ts";
+export { sliceRenderTarget, targetOwner, targetPlace } from "./target-slices.ts";
 export {
-  buildHeadlessStoredTex,
-  compareSampledDepth,
   createRenderTarget,
-  extractSampleableFromRawTex,
   isTextureHandle,
   normalizeLightInput,
   normalizeMaterialInput,
   normalizeTextureInput,
   quadMaterialFor,
   registerRenderTargetDisposeListener,
+} from "./targets.ts";
+export { buildHeadlessStoredTex, extractSampleableFromRawTex } from "./headless-texels.ts";
+export {
+  compareSampledDepth,
   resolveHeadlessQuadBounds,
   sampleHeadlessTexSize,
-} from "./targets.ts";
-export type { HeadlessStoredTex } from "./targets.ts";
+} from "./headless-quad.ts";
+export type { HeadlessStoredTex } from "./headless-texels.ts";
 export {
   DEPTH_FORMATS,
   bytesPerPixelForFormat,

@@ -72,6 +72,8 @@ export {
   tslSample,
   tslStorageTexture,
   tslTexture,
+  tslTexture3D,
+  tslTexture3DLoad,
   tslTextureLoad,
   tslTextureSize,
   tslTextureStore,

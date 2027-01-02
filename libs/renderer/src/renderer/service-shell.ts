@@ -26,9 +26,11 @@ import type {
 } from "./contract.ts";
 import {
   executeCubeCamera,
+  executeEquirectToCube,
   executePmremFromMap,
   executePmremFromScene,
   makeScenePreparer,
+  storeCubeFace,
 } from "./environment/index.ts";
 import type { PmremRenderHost } from "./environment/index.ts";
 import { defaultBackendInfoForKind, runPassWithInspector } from "./frame-state/index.ts";
@@ -296,7 +298,10 @@ const makeFullscreenQuadRunner =
     if (Predicate.isNotNull(target)) {
       spec = { name: "fullscreen-quad", dims: { width: target.width, height: target.height } };
     }
-    return runPassWithInspector(ops.state, spec, ops.renderFullscreenQuad(target, material));
+    const stored = storeCubeFace(ops, Option.fromNullOr(target));
+    return runPassWithInspector(ops.state, spec, ops.renderFullscreenQuad(target, material)).pipe(
+      Effect.andThen(stored),
+    );
   };
 
 type BaseTargetSlice = Pick<
@@ -357,7 +362,11 @@ const buildTargetControls = (
 ): BaseTargetSlice &
   Pick<
     GpuRendererService,
-    "pmremFromScene" | "pmremFromCubemap" | "pmremFromEquirectangular" | "updateCubeCamera"
+    | "cubeFromEquirectangular"
+    | "pmremFromScene"
+    | "pmremFromCubemap"
+    | "pmremFromEquirectangular"
+    | "updateCubeCamera"
   > => {
   const base = buildBaseTargetControls(ops);
   return {
@@ -368,6 +377,14 @@ const buildTargetControls = (
         renderScene,
         environments: ops.state.environments,
       }),
+    cubeFromEquirectangular: (target, texture) =>
+      executeEquirectToCube(host, target, texture).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            ops.state.environments.expire(target.texture);
+          }),
+        ),
+      ),
     pmremFromCubemap: (cubemap, options) => executePmremFromMap(host, cubemap, options),
     pmremFromEquirectangular: (texture, options) => executePmremFromMap(host, texture, options),
     pmremFromScene: (
@@ -437,6 +454,7 @@ const makeRenderSceneRunner =
   ): GpuRendererService["renderScene"] =>
   (input) =>
     runPassWithInspector(ops.state, { name: "scene" }, draw(input)).pipe(
+      Effect.tap(() => storeCubeFace(ops, ops.state.getActiveRenderTarget())),
       Effect.flatMap((res) =>
         Ref.updateAndGet(statsRef, (prev) => {
           if (ops.state.getFrameAutoUpdate()) {

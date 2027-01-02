@@ -6,12 +6,14 @@ import {
   TRIANGLE_CORNERS,
   WHOLE,
   X_OFFSET,
+  Y_OFFSET,
 } from "@effect-three/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
 import { wgslCopyShaders } from "#/renderer/material-program/index.ts";
+import type { CopyTurn } from "#/renderer/material-program/index.ts";
 import type {
   CubeFaceWrite,
   WebGpuDeviceLike,
@@ -74,18 +76,18 @@ export const BLIT_FORMATS: ReadonlySet<WebGpuTextureFormat> = new Set<WebGpuText
 /** @hime5 effect-three.renderer.webgpu-mip-blit.look */
 interface BlitLook {
   readonly format: WebGpuTextureFormat;
-  readonly isTurned: boolean;
+  readonly turn: CopyTurn;
 }
 
 const getMipBlitPipeline = (
   device: WebGpuDeviceLike,
-  { format, isTurned }: BlitLook,
+  { format, turn }: BlitLook,
 ): WebGpuPipelineLike =>
   MIP_BLIT_PIPELINES.getOrInsertComputed(
     device,
     () => new Map<string, WebGpuPipelineLike>(),
-  ).getOrInsertComputed(`${format}:${String(isTurned)}`, () => {
-    const { vertex, fragment } = wgslCopyShaders(isTurned);
+  ).getOrInsertComputed(`${format}:${turn}`, () => {
+    const { vertex, fragment } = wgslCopyShaders(turn);
     return device.createRenderPipeline({
       vertModule: device.createShaderModule({ code: vertex }),
       fragModule: device.createShaderModule({ code: fragment }),
@@ -138,7 +140,7 @@ const encodeBlit = (
   pass.end();
 };
 
-const levelView = (tex: WebGpuTextureLike, level: number, layer: number): TextureView =>
+export const levelView = (tex: WebGpuTextureLike, level: number, layer: number): TextureView =>
   tex.createView({
     dimension: "2d",
     baseMipLevel: level,
@@ -162,7 +164,7 @@ export const encodeGpuMipChain = (
     encodeBlit(device, enc, {
       from: levelView(tex, mip - STEP, layer),
       to: levelView(tex, mip, layer),
-      look: { format, isTurned: false },
+      look: { format, turn: "kept" },
     });
   }
 };
@@ -196,10 +198,39 @@ const encodeCubeMips = (
   }
 };
 
+/** @hime5 effect-three.renderer.webgpu-mip-blit.opposite-sides */
+const OPPOSITE_SIDES = new Map<number, number>([
+  [X_OFFSET, Y_OFFSET],
+  [Y_OFFSET, X_OFFSET],
+]);
+
+const storedFace = (
+  face: number,
+  isDirect: boolean,
+): Readonly<{ layer: number; turn: CopyTurn }> => {
+  if (!isDirect) {
+    return { layer: face, turn: "turned" };
+  }
+  return { layer: OPPOSITE_SIDES.get(face) ?? face, turn: "mirrored" };
+};
+
+const encodeFace = (
+  device: WebGpuDeviceLike,
+  enc: CommandEncoder,
+  spec: BlitLook &
+    Readonly<{ drawn: WebGpuTextureLike; cube: WebGpuTextureLike; level: number; layer: number }>,
+): void => {
+  encodeBlit(device, enc, {
+    from: levelView(spec.drawn, NOTHING, NOTHING),
+    to: levelView(spec.cube, spec.level, spec.layer),
+    look: spec,
+  });
+};
+
 export const writeGpuCubeFace = (
   { device, tracker }: CubeFaceHost,
   { texture }: CubeRenderTargetHandle,
-  { source, face, level, isLast }: CubeFaceWrite,
+  { source, face, level, isLast, isDirect = false }: CubeFaceWrite,
 ): void => {
   const [drawn] = tracker.ensureRenderTarget(source).colorTextures;
   if (Predicate.isUndefined(drawn)) {
@@ -208,11 +239,7 @@ export const writeGpuCubeFace = (
   const format = resolveGpuTextureFormat(texture.format);
   const cube = tracker.getTexture(texture);
   const enc = device.createCommandEncoder();
-  encodeBlit(device, enc, {
-    from: levelView(drawn, NOTHING, NOTHING),
-    to: levelView(cube, level, face),
-    look: { format, isTurned: true },
-  });
+  encodeFace(device, enc, { drawn, cube, level, format, ...storedFace(face, isDirect) });
   if (isLast && texture.mipmaps) {
     encodeCubeMips(device, enc, { tex: cube, format, mipLevelCount: texture.mipLevelCount });
   }

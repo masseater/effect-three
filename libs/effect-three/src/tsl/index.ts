@@ -142,6 +142,8 @@ export {
   tslCosh,
   tslCross,
   tslCubeTexture,
+  tslTexture3D,
+  tslTexture3DLoad,
   tslDegrees,
   tslDepthToViewZ,
   tslDFdx,

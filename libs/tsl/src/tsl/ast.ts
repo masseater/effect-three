@@ -218,6 +218,13 @@ export type TslAst =
       readonly lod?: TslAst;
     }
   | {
+      readonly op: "texture-volume";
+      readonly name: string;
+      readonly uv: TslAst;
+      readonly lod?: TslAst;
+      readonly isTexel?: boolean;
+    }
+  | {
       readonly op: "texture-cube";
       readonly name: string;
       readonly dir: TslAst;
@@ -321,6 +328,7 @@ export type TslBindingKind =
   | "storage"
   | "texture"
   | "texture-array"
+  | "texture-volume"
   | "texture-cube"
   | "texture-depth"
   | "storage-texture"

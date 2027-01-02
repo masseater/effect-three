@@ -95,6 +95,9 @@ const targetForUserTexKind = (
   if (kind === "2d-array") {
     return gl.TEXTURE_2D_ARRAY;
   }
+  if (kind === "3d") {
+    return gl.TEXTURE_3D;
+  }
   if (kind === "cube" || kind === "cube-compare") {
     return gl.TEXTURE_CUBE_MAP;
   }

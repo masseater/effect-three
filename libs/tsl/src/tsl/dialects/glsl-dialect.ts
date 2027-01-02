@@ -159,6 +159,24 @@ const formatGlslTextureArray = (
   return `texture(${ref}, ${coord})`;
 };
 
+const formatGlslTextureVolume = (
+  ast: Extract<TslAst, { readonly op: "texture-volume" }>,
+  render: (node: TslAst) => string,
+  target: GlslTarget,
+): string => {
+  const ref = samplerRef(ast.name, "sampler3D", target);
+  const place = render(ast.uv);
+  if (ast.isTexel === true) {
+    const flat = texelRef(ast.name, `ivec2((${place}).xy)`, target);
+    return `texelFetch(${ref}, ivec3(${flat}, int((${place}).z)), ${formatGlslIntLod(ast.lod, render)})`;
+  }
+  const coord = `vec3(${uvRef(ast.name, `(${place}).xy`, target)}, (${place}).z)`;
+  if (Predicate.isNotUndefined(ast.lod)) {
+    return `textureLod(${ref}, ${coord}, ${render(ast.lod)})`;
+  }
+  return `texture(${ref}, ${coord})`;
+};
+
 const formatGlslTextureCube = (
   ast: Extract<TslAst, { readonly op: "texture-cube" }>,
   render: (node: TslAst) => string,
@@ -196,6 +214,7 @@ const makeGlslDialect = (target: GlslTarget): ShaderExprDialect => ({
   formatTextureCompare: (ast, render) => formatGlslTextureCompare(ast, render, target),
   formatTextureSize: (ast, render) => formatGlslTextureSize(ast, render, target),
   formatTextureArray: (ast, render) => formatGlslTextureArray(ast, render, target),
+  formatTextureVolume: (ast, render) => formatGlslTextureVolume(ast, render, target),
   formatTextureCube: (ast, render) => formatGlslTextureCube(ast, render, target),
   formatSelect: (condCode, trueCode, falseCode) =>
     `((${condCode}) ? (${trueCode}) : (${falseCode}))`,
@@ -262,6 +281,8 @@ const VULKAN_BINDING_EMITTERS: Readonly<Record<TslBindingKind, (binding: TslBind
     `${vulkanTexPrefix(binding.bindingIndex)} texture2D ${binding.name};`,
   "texture-array": (binding) =>
     `${vulkanTexPrefix(binding.bindingIndex)} texture2DArray ${binding.name};`,
+  "texture-volume": (binding) =>
+    `${vulkanTexPrefix(binding.bindingIndex)} texture3D ${binding.name};`,
   "texture-cube": (binding) =>
     `${vulkanTexPrefix(binding.bindingIndex)} textureCube ${binding.name};`,
   sampler: (binding) => `${vulkanTexPrefix(binding.bindingIndex)} sampler ${binding.name};`,
@@ -278,6 +299,7 @@ const ES300_BINDING_EMITTERS: Readonly<Record<TslBindingKind, (binding: TslBindi
   storage: () => "",
   texture: (binding) => `uniform sampler2D ${binding.name};`,
   "texture-array": (binding) => `uniform sampler2DArray ${binding.name};`,
+  "texture-volume": (binding) => `uniform highp sampler3D ${binding.name};`,
   "texture-cube": (binding) => `uniform samplerCube ${binding.name};`,
   "texture-depth": (binding) => `uniform sampler2DShadow ${binding.name};`,
   "storage-texture": () => "",

@@ -165,6 +165,7 @@ export interface WebGpuBindGroupSpec {
 export interface WebGpuColorAttachmentSpec {
   readonly view: object;
   readonly clearColor: readonly [number, number, number, number];
+  readonly depthSlice?: number;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-load-op */
@@ -216,7 +217,11 @@ export interface WebGpuCommandEncoderLike {
   readonly beginRenderPass: (descriptor: WebGpuRenderPassSpec) => WebGpuRenderPassLike;
   readonly beginComputePass: () => WebGpuComputePassLike;
   readonly copyTextureToBuffer: (
-    source: Readonly<{ texture: WebGpuTextureLike; origin: readonly [number, number, number] }>,
+    source: Readonly<{
+      texture: WebGpuTextureLike;
+      origin: readonly [number, number, number];
+      mipLevel?: number;
+    }>,
     destination: Readonly<{ buffer: WebGpuBufferLike; bytesPerRow: number; rowsPerImage: number }>,
     copySize: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
   ) => void;
@@ -383,6 +388,7 @@ export interface CubeFaceWrite {
   readonly face: number;
   readonly level: number;
   readonly isLast: boolean;
+  readonly isDirect?: boolean;
 }
 
 /** @hime5 effect-three.renderer.backends.service */
@@ -436,6 +442,10 @@ export interface GpuRendererService {
     texture: TextureInput,
     options?: PmremOptions,
   ) => Effect.Effect<CubeRenderTargetHandle>;
+  readonly cubeFromEquirectangular: (
+    target: CubeRenderTargetHandle,
+    texture: TextureInput,
+  ) => Effect.Effect<void>;
   readonly updateCubeCamera: (
     camera: ReturnType<typeof createCubeCamera<CubeRenderTargetHandle>>,
     input: Omit<SceneRenderInput, "camera">,

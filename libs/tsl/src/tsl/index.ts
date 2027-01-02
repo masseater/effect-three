@@ -254,6 +254,8 @@ export {
   tslCameraViewMatrix,
   tslCameraWorldMatrix,
   tslCubeTexture,
+  tslTexture3D,
+  tslTexture3DLoad,
   tslDfgLut,
   tslDiffuseColor,
   tslFaceDirection,

@@ -115,6 +115,16 @@ export const createCpuBuffers = (width: number, height: number): HeadlessCpuBuff
   };
 };
 
+export const sliceCpuBuffers = (
+  { width, height }: HeadlessCpuBuffers,
+  layers: Float32Array,
+  layer: number,
+): HeadlessCpuBuffers => {
+  const length = width * height * RGBA_CHANNELS;
+  const start = layer * length;
+  return { ...createCpuBuffers(width, height), linearBuf: layers.subarray(start, start + length) };
+};
+
 export const clearCpuBuffers = (
   buffers: HeadlessCpuBuffers,
   rgba: readonly [number, number, number, number],

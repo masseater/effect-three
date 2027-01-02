@@ -46,6 +46,7 @@ import {
   countDrawItemInstances,
   createWebGpuTracker,
   emitGpuIndexedOrMultiDraw,
+  finishGpuTarget,
   invokeDrawHooks,
   runGpuFullscreenQuad,
   runGpuShadowPasses,
@@ -291,6 +292,7 @@ const encodeAndSubmitScene = (
   const triangles = encodeAllGpuDraws(ctx, session, { ...spec, shadowNodes });
   session.finish();
   ctx.device.queue.submit([encoder.finish()]);
+  finishGpuTarget(host, activeTarget);
   return triangles;
 };
 
@@ -329,8 +331,9 @@ const readGpuRtPixels = (
   if (Predicate.isNotUndefined(firstAtt)) {
     fmt = firstAtt.format;
   }
+  const { width, height, place } = rtGpu;
   return readGpuTexturePixels(
-    { device: ctx.device, texture: tex, width: rtGpu.width, height: rtGpu.height, format: fmt },
+    { device: ctx.device, texture: tex, width, height, format: fmt, place },
     region,
   );
 };

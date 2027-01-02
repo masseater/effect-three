@@ -1,11 +1,13 @@
-import { LONE_ITEM, NOTHING, NO_ITEMS, X_OFFSET } from "@effect-three/numbers";
-import { Option, Predicate } from "effect";
+import { LONE_ITEM, NOTHING, NO_ITEMS, STEP, WHOLE, X_OFFSET } from "@effect-three/numbers";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import { frameCopyRegion } from "#/renderer/scene-collect/index.ts";
 import type {
   FrameCopyTexture,
   PixelReadRegion,
+  WebGpuColorAttachmentSpec,
   WebGpuCommandEncoderLike,
+  WebGpuDeviceLike,
   WebGpuLoadOp,
   WebGpuRenderPassLike,
   WebGpuTextureFormat,
@@ -13,14 +15,58 @@ import type {
 } from "#/renderer/scene-input/index.ts";
 import type { ViewportTextureKind } from "#/renderer/viewport-textures.ts";
 import { ViewportSnapshots, frameCopyKind } from "#/renderer/viewport-textures.ts";
-import type { RenderTargetHandle } from "#/types.ts";
+import type { RenderTargetHandle, RenderTargetPlace } from "#/types.ts";
 
-import { applyGpuViewportIfSet, buildColorAttachmentViews } from "./webgpu-draw.ts";
+import { applyGpuViewportIfSet } from "./webgpu-draw.ts";
 import type { GpuPassHelperHost } from "./webgpu-draw.ts";
-import { encodeGpuMipChain } from "./webgpu-mip-blit.ts";
+import { encodeGpuMipChain, generateGpuBlitMipmaps, levelView } from "./webgpu-mip-blit.ts";
 import { viewportMipCount } from "./webgpu-rt-store.ts";
+import type { GpuCustomRenderTarget } from "./webgpu-rt-store.ts";
 
 export type { WebGpuRenderPassLike } from "#/renderer/scene-input/index.ts";
+
+const buildColorAttachmentViews = (
+  { colorTextures, place, isVolume }: GpuCustomRenderTarget,
+  clearColor: readonly [number, number, number, number],
+): readonly WebGpuColorAttachmentSpec[] => {
+  const { layer, level } = place;
+  if (isVolume) {
+    return EffArray.map((tex: WebGpuTextureLike) => ({
+      view: tex.createView({ dimension: "3d", baseMipLevel: level, mipLevelCount: 1 }),
+      clearColor,
+      depthSlice: layer,
+    }))(colorTextures);
+  }
+  return EffArray.map((tex: WebGpuTextureLike) => ({
+    view: levelView(tex, level, layer),
+    clearColor,
+  }))(colorTextures);
+};
+
+const refreshGpuTargetLevels = (
+  device: WebGpuDeviceLike,
+  { depth = WHOLE, mipmapsAutoUpdate = true }: RenderTargetHandle,
+  drawn: GpuCustomRenderTarget,
+): void => {
+  if (!mipmapsAutoUpdate || drawn.mipLevelCount === WHOLE) {
+    return;
+  }
+  for (const [index, tex] of drawn.colorTextures.entries()) {
+    const format = drawn.colorFormats[index] ?? "rgba8unorm";
+    for (const layer of EffArray.range(NOTHING, depth - STEP)) {
+      generateGpuBlitMipmaps(device, tex, { format, mipLevelCount: drawn.mipLevelCount, layer });
+    }
+  }
+};
+
+export const finishGpuTarget = (
+  { device, tracker }: GpuPassHelperHost,
+  target: Option.Option<RenderTargetHandle>,
+): void => {
+  if (Option.isSome(target)) {
+    refreshGpuTargetLevels(device, target.value, tracker.ensureRenderTarget(target.value));
+  }
+};
 
 const optionalLoadOps = (
   spec: Readonly<{ loadOp?: WebGpuLoadOp; depthLoadOp?: WebGpuLoadOp }>,
@@ -46,10 +92,10 @@ const beginCustomRtPass = (
   }>,
 ): WebGpuRenderPassLike => {
   const rtGpu = host.tracker.ensureRenderTarget(spec.rt);
-  const attachments = buildColorAttachmentViews(rtGpu.colorTextures, spec.clearColor);
+  const attachments = buildColorAttachmentViews(rtGpu, spec.clearColor);
   const depthView = Option.match(rtGpu.depthTexture, {
     onNone: (): object => ({}),
-    onSome: (tex): object => tex.createView({ dimension: "2d" }),
+    onSome: (tex): object => levelView(tex, NOTHING, rtGpu.depthLayer),
   });
   const colorView = Option.getOrElse(Option.fromUndefinedOr(attachments[X_OFFSET]), () => ({
     view: depthView,
@@ -121,6 +167,8 @@ interface GpuViewportCopySource {
   readonly colorFormat: WebGpuTextureFormat;
   readonly depthTex: Option.Option<WebGpuTextureLike>;
   readonly depthFormat: WebGpuTextureFormat;
+  readonly colorPlace: RenderTargetPlace;
+  readonly depthLayer: number;
 }
 
 const resolveGpuViewportCopySource = (
@@ -137,6 +185,8 @@ const resolveGpuViewportCopySource = (
       colorFormat: rtGpu.colorFormats[X_OFFSET] ?? host.format,
       depthTex: rtGpu.depthTexture,
       depthFormat: Option.getOrElse(rtGpu.depthFormat, (): WebGpuTextureFormat => "depth24plus"),
+      colorPlace: rtGpu.place,
+      depthLayer: rtGpu.depthLayer,
     };
   }
   const size = host.currentSize();
@@ -148,17 +198,23 @@ const resolveGpuViewportCopySource = (
     colorFormat: host.format,
     depthTex: Option.some(targets.depthTexture),
     depthFormat: host.state.depthFormat,
+    colorPlace: { layer: 0, level: 0 },
+    depthLayer: 0,
   };
 };
 
-const copiedSurface = (
-  kind: ViewportTextureKind,
-  src: GpuViewportCopySource,
-): Readonly<{ texture: Option.Option<WebGpuTextureLike>; format: WebGpuTextureFormat }> => {
+/** @hime5 effect-three.renderer.webgpu-quad.copied-surface */
+interface CopiedSurface extends RenderTargetPlace {
+  readonly texture: Option.Option<WebGpuTextureLike>;
+  readonly format: WebGpuTextureFormat;
+}
+
+const copiedSurface = (kind: ViewportTextureKind, src: GpuViewportCopySource): CopiedSurface => {
   if (kind === "depth") {
-    return { texture: src.depthTex, format: src.depthFormat };
+    const { depthTex, depthFormat, depthLayer } = src;
+    return { texture: depthTex, format: depthFormat, layer: depthLayer, level: NOTHING };
   }
-  return { texture: src.colorTex, format: src.colorFormat };
+  return { texture: src.colorTex, format: src.colorFormat, ...src.colorPlace };
 };
 
 const fillScreenCopy = (
@@ -167,14 +223,19 @@ const fillScreenCopy = (
   spec: Readonly<{
     kind: ViewportTextureKind;
     from: WebGpuTextureLike;
+    place: RenderTargetPlace;
     size: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>;
   }>,
 ): WebGpuTextureLike => {
   const { width, height, format } = spec.size;
+  const { layer, level } = spec.place;
   const tex = host.tracker.ensureViewportCopyTexture(spec.kind, spec.size);
-  const extent = { width, height, depthOrArrayLayers: 1 };
   if (Predicate.isNotUndefined(encoder.copyTextureToTexture)) {
-    encoder.copyTextureToTexture({ texture: spec.from }, { texture: tex }, extent);
+    encoder.copyTextureToTexture(
+      { texture: spec.from, origin: [NOTHING, NOTHING, layer], mipLevel: level },
+      { texture: tex },
+      { width, height, depthOrArrayLayers: 1 },
+    );
   }
   const mipLevelCount = viewportMipCount(spec.kind, spec.size);
   if (mipLevelCount > LONE_ITEM) {
@@ -189,9 +250,11 @@ const copySingleViewportSurface = (
   spec: Readonly<{ kind: ViewportTextureKind; src: GpuViewportCopySource }>,
 ): Option.Option<WebGpuTextureLike> => {
   const { kind, src } = spec;
-  const { texture, format } = copiedSurface(kind, src);
+  const { texture, format, ...place } = copiedSurface(kind, src);
   const size = { width: src.width, height: src.height, format };
-  return texture.pipe(Option.map((from) => fillScreenCopy(encoder, host, { kind, from, size })));
+  return texture.pipe(
+    Option.map((from) => fillScreenCopy(encoder, host, { kind, from, size, place })),
+  );
 };
 
 const copyGpuViewportTextures = (
@@ -293,6 +356,7 @@ const encodeFrameCopy = (
   host: GpuPassHelperHost,
   spec: Readonly<{
     from: WebGpuTextureLike;
+    place: RenderTargetPlace;
     format: WebGpuTextureFormat;
     slot: ReturnType<GpuPassHelperHost["tracker"]["ensureFrameCopy"]>;
     region: ReturnType<typeof frameCopyRegion>;
@@ -302,7 +366,8 @@ const encodeFrameCopy = (
   const { x, y, width, height } = region;
   const { texture: tex, mipLevelCount } = slot;
   if (Predicate.isNotUndefined(encoder.copyTextureToTexture)) {
-    const source = { texture: from, origin: [x, y, NOTHING] } as const;
+    const { layer, level } = spec.place;
+    const source = { texture: from, origin: [x, y, layer], mipLevel: level } as const;
     encoder.copyTextureToTexture(
       source,
       { texture: tex },
@@ -321,7 +386,7 @@ export const copyGpuFrameToTexture = (
 ): void => {
   const target = host.state.getActiveRenderTarget();
   const source = resolveGpuViewportCopySource(host, target, Option.none());
-  const { texture, format } = copiedSurface(frameCopyKind(into), source);
+  const { texture, format, ...place } = copiedSurface(frameCopyKind(into), source);
   if (Option.isNone(texture)) {
     return;
   }
@@ -329,6 +394,7 @@ export const copyGpuFrameToTexture = (
   const encoder = host.device.createCommandEncoder();
   encodeFrameCopy(encoder, host, {
     from: texture.value,
+    place,
     format,
     slot,
     region: frameCopyRegion(region, source, slot),

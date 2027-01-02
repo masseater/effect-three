@@ -130,6 +130,23 @@ const formatWgslTextureArray = (
   return `textureSample(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)}, ${layer})`;
 };
 
+const formatWgslTextureVolume = (
+  ast: Extract<TslAst, { readonly op: "texture-volume" }>,
+  render: (node: TslAst) => string,
+): string => {
+  let lod = "0";
+  if (Predicate.isNotUndefined(ast.lod)) {
+    lod = render(ast.lod);
+  }
+  if (ast.isTexel === true) {
+    return `textureLoad(${ast.name}, vec3<i32>(${render(ast.uv)}), i32(${lod}))`;
+  }
+  if (Predicate.isNotUndefined(ast.lod)) {
+    return `textureSampleLevel(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)}, ${lod})`;
+  }
+  return `textureSample(${ast.name}, ${ast.name}_sampler, ${render(ast.uv)})`;
+};
+
 const formatWgslTextureCube = (
   ast: Extract<TslAst, { readonly op: "texture-cube" }>,
   render: (node: TslAst) => string,
@@ -165,6 +182,7 @@ export const WGSL_DIALECT: ShaderExprDialect = {
   formatTextureCompare: formatWgslTextureCompare,
   formatTextureSize: formatWgslTextureSize,
   formatTextureArray: formatWgslTextureArray,
+  formatTextureVolume: formatWgslTextureVolume,
   formatTextureCube: formatWgslTextureCube,
   formatSelect: (condCode, trueCode, falseCode) => `select(${falseCode}, ${trueCode}, ${condCode})`,
   formatVarying: (name) => name,
@@ -204,6 +222,7 @@ const WGSL_BINDING_EMITTERS: Readonly<
     `${prefix} var<storage, read_write> ${binding.name}: array<${wgslStorageElement(binding)}>;`,
   texture: (prefix, binding) => `${prefix} var ${binding.name}: texture_2d<f32>;`,
   "texture-array": (prefix, binding) => `${prefix} var ${binding.name}: texture_2d_array<f32>;`,
+  "texture-volume": (prefix, binding) => `${prefix} var ${binding.name}: texture_3d<f32>;`,
   "texture-cube": (prefix, binding) => `${prefix} var ${binding.name}: texture_cube<f32>;`,
   "texture-depth": (prefix, binding) => `${prefix} var ${binding.name}: texture_depth_2d;`,
   "storage-texture": (prefix, binding) =>

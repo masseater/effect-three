@@ -1,4 +1,5 @@
 import { COPIED_CASES, COPIED_DEPTH_CASES, EXTERNAL_CASES, LIVE_CASES } from "./borrowed/index.ts";
+import { DRAWN_CASES, UNROLLED_CASES, VOLUME_CASES } from "./layered/index.ts";
 import { LOADED_CASES } from "./loaded/index.ts";
 import { POST_CASES } from "./post/index.ts";
 import type { SurfaceCase } from "./scenes.ts";
@@ -10,6 +11,9 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...COPIED_DEPTH_CASES,
   ...EXTERNAL_CASES,
   ...LIVE_CASES,
+  ...VOLUME_CASES,
+  ...DRAWN_CASES,
+  ...UNROLLED_CASES,
   ...POST_CASES,
   ...LOADED_CASES,
   ...VERTEX_CASES,
