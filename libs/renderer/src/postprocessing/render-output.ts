@@ -16,7 +16,8 @@ import {
   tslVec4,
 } from "@effect-three/tsl/tsl";
 
-import type { TextureColorSpace, ToneMappingKind } from "#/types.ts";
+import { toneCurve } from "#/output-color/index.ts";
+import type { BuiltInTone, TextureColorSpace, ToneMappingKind } from "#/types.ts";
 
 import { resolveVec4TslExpr } from "./texture-input.ts";
 import type { TslVec4Expr } from "./texture-input.ts";
@@ -27,7 +28,7 @@ type Vec3Expr = ReturnType<typeof tslVec3>;
 type ToneCurve = (rgb: Vec3Expr, exposure: ReturnType<typeof tslToneMappingExposure>) => Vec3Expr;
 
 /** @hime5 effect-three.post.render-output.tone-curves */
-const TONE_CURVES: Readonly<Record<ToneMappingKind, ToneCurve>> = {
+const TONE_CURVES: Readonly<Record<BuiltInTone, ToneCurve>> = {
   none: (rgb) => rgb,
   linear: tslLinearToneMapping,
   reinhard: tslReinhardToneMapping,
@@ -54,7 +55,7 @@ const encodeColor = (rgb: Vec3Expr, space: TextureColorSpace): Vec3Expr => {
 export const tslRenderOutput = (color: unknown, options: RenderOutputOptions = {}): TslVec4Expr => {
   const source = resolveVec4TslExpr(color);
   const straight = tslUnpremultiplyAlpha(tslVec4(source.xyz, source.ww.clamp(NOTHING, WHOLE)));
-  const mapped = TONE_CURVES[options.toneMapping ?? "none"](
+  const mapped = toneCurve(options.toneMapping ?? "none", TONE_CURVES)(
     tslVec3(straight.xyz),
     tslToneMappingExposure(),
   );

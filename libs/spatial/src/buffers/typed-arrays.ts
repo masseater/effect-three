@@ -29,3 +29,6 @@ export const makeArray = (
   format: ArrayFormat,
   source: ArrayLike<number> | ArrayBuffer,
 ): NumericTypedArray => ARRAY_MAKERS[format](source);
+
+export const makeEmptyArray = (source: NumericTypedArray, length: number): NumericTypedArray =>
+  makeArray(arrayFormatOf(source), new ArrayBuffer(length * source.BYTES_PER_ELEMENT));

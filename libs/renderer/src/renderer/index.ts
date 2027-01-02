@@ -3,6 +3,7 @@ export {
   agxToneMapping,
   applyToneMapping,
   cineonToneMapping,
+  customToneMapping,
   linearToneMapping,
   neutralToneMapping,
   reinhardToneMapping,
@@ -43,3 +44,4 @@ export {
   createRenderTarget,
   sliceRenderTarget,
 } from "./targets/index.ts";
+export { webGlFormat } from "./webgl2/index.ts";

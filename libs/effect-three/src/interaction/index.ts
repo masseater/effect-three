@@ -2,6 +2,7 @@ export {
   buildGeometryBvh,
   countGeometryFaces,
   createRay,
+  createXrController,
   ndcFromPointer,
   pointerNormalizedStream,
   rayAt,
@@ -18,4 +19,5 @@ export {
   raycastLine,
   raycastMesh,
   raycastPoints,
+  selectInBox,
 } from "@effect-three/runtime/interaction";

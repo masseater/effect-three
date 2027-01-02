@@ -28,7 +28,6 @@ export {
   toNonIndexed,
   translateGeometry,
 } from "./attributes.ts";
-export { edgeSplitGeometry } from "./edge-split.ts";
 export { edgesGeometry, wireframeGeometry } from "./edges.ts";
 export { extrudeGeometry } from "./extrude.ts";
 export { computeLineDistances } from "./line-distances.ts";
@@ -52,5 +51,48 @@ export { quadGeometry } from "./quad.ts";
 export { circleGeometry, ringGeometry, sphereGeometry, torusGeometry } from "./rounds.ts";
 export { capsuleGeometry, coneGeometry, cylinderGeometry } from "./solids.ts";
 export { latheGeometry, torusKnotGeometry, tubeGeometry } from "./sweeps.ts";
-export { parametricGeometry, roundedBoxGeometry } from "./swept.ts";
-export { tessellateGeometry } from "./tessellate.ts";
+
+export {
+  boxLineGeometry,
+  convexGeometry,
+  decalGeometry,
+  kleinSurface,
+  loftGeometry,
+  mobius3dSurface,
+  mobiusSurface,
+  parametricGeometry,
+  planeSurface,
+  roundedBoxGeometry,
+  teapotGeometry,
+} from "./shapes/index.ts";
+export {
+  computeMikkTangents,
+  computeMorphedAttributes,
+  deepCloneAttribute,
+  deinterleaveAttribute,
+  deinterleaveGeometry,
+  edgeSplitGeometry,
+  estimateBytesUsed,
+  interleaveAttributes,
+  mergeAttributes,
+  mergeGroups,
+  mergeVertices,
+  remapAttribute,
+  tessellateGeometry,
+  toCreasedNormals,
+  triangleFanToTriangles,
+  triangleStripToTriangles,
+} from "./rework/index.ts";
+export { lineGeometry, lineSegmentsGeometry, wireframeLineGeometry } from "./wide-lines/index.ts";
+export { compressNormals, compressPositions, compressUvs } from "./packing/index.ts";
+export {
+  colorFromHarmonics,
+  createPackedHarmonics,
+  harmonicsBand,
+  harmonicsFromColor,
+  sigmoid,
+  splatColorBytes,
+  splatCovariance,
+  splatGeometry,
+  splatHarmonicsDegree,
+} from "./splats/index.ts";

@@ -113,11 +113,6 @@ const gpuSource = (device: WebGpuDeviceLike, { desc, input }: TextureSourceSpec)
   return whiteSource(source);
 };
 
-const wantsMipChain = (desc: TextureDescriptor): boolean =>
-  desc.mipmaps ||
-  desc.kind === "array" ||
-  (desc.minFilter !== "linear" && desc.minFilter !== "nearest");
-
 const generatedMipCount = (
   desc: TextureDescriptor,
   input: TextureInput,
@@ -130,7 +125,7 @@ const generatedMipCount = (
   if (isTextureHandle(input) && input.kind === "cube") {
     return EffNumber.clamp(Math.trunc(input.mipLevelCount), { minimum: 1, maximum });
   }
-  if (minMips > WHOLE || wantsMipChain(desc)) {
+  if (minMips > WHOLE || desc.mipmaps) {
     return maximum;
   }
   return WHOLE;

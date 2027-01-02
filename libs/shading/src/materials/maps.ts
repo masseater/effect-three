@@ -34,9 +34,12 @@ export interface MaterialMaps {
   readonly matcap: MaterialTexture | undefined;
 }
 
+/** @hime5 effect-three.materials.maps.normal-map-space */
+type NormalMapSpace = "tangent-space" | "object-space";
+
 /** @hime5 effect-three.materials.maps.levels */
 export interface MaterialMapLevels {
-  readonly normalMapType: "tangent-space" | "object-space";
+  readonly normalMapType: NormalMapSpace;
   readonly normalScale: Vec2;
   readonly clearcoatNormalScale: Vec2;
   readonly bumpScale: number;

@@ -73,7 +73,7 @@ interface BlockRecipe {
 }
 
 /** @hime5 effect-three.pixel-match.format-blocks */
-const BLOCKS: readonly BlockRecipe[] = [
+export const BLOCKS: readonly BlockRecipe[] = [
   { port: "bc1-rgb-unorm", format: RGB_S3TC_DXT1_Format, bytes: 8 },
   { port: "bc1-rgba-unorm", format: RGBA_S3TC_DXT1_Format, bytes: 8 },
   { port: "bc1-rgba-unorm", format: RGBA_S3TC_DXT1_Format, bytes: 8, srgb: true },

@@ -1,4 +1,12 @@
 export {
+  createIkHelper,
+  createAnimationPathHelper,
+  createOctreeHelper,
+  createPhysicsHelper,
+  createRectAreaLightHelper,
+  createSoundConeHelper,
+  createVertexNormalsHelper,
+  createVertexTangentsHelper,
   createArrowHelper,
   createAxesHelper,
   createBox3Helper,
@@ -13,3 +21,4 @@ export {
   createSkeletonHelper,
   createSpotLightHelper,
 } from "@effect-three/runtime/helpers";
+export { createCanvasElement, createMessageLog, threeRevision } from "@effect-three/runtime/page";

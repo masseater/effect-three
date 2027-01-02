@@ -25,7 +25,11 @@ import type {
 } from "#/tsl/fluent/index.ts";
 import { tslExpr } from "#/tsl/fluent/index.ts";
 import { registerAstResource } from "#/tsl/resource-registry.ts";
-import type { TslResourceMeta, TslTextureResourceKind } from "#/tsl/resource-registry.ts";
+import type {
+  TslResourceMeta,
+  TslTextureResourceKind,
+  VaryingInterpolation,
+} from "#/tsl/resource-registry.ts";
 import { attachExprDeps, recordStatement } from "#/tsl/scope-state.ts";
 
 import {
@@ -207,14 +211,35 @@ export const tslVertexColor = (index = NOTHING): TslExpr<"vec4"> => {
   return tslAttribute("color", "vec4");
 };
 
+const placeVarying = <TTag extends TslTypeTag>(
+  expr: Expr<TTag>,
+  name: string,
+  interpolation: Option.Option<VaryingInterpolation>,
+): TslVaryingHandle<TTag> => {
+  const base = tslExpr(varyingNode(expr.type, name));
+  const { type, ast: source } = expr;
+  registerAstResource(base.ast, { kind: "varying", name, type, source, interpolation });
+  return Object.assign(base, {
+    name,
+    source,
+    setInterpolation: (
+      kind: VaryingInterpolation["kind"],
+      sampling?: VaryingInterpolation["sampling"],
+    ) =>
+      placeVarying(
+        expr,
+        `${name}_${kind}_${sampling ?? "normal"}`,
+        Option.some({ kind, sampling }),
+      ),
+  });
+};
+
 export const tslVarying = <TTag extends TslTypeTag>(
   expr: Expr<TTag>,
   explicitName?: string,
 ): TslVaryingHandle<TTag> => {
   const name = resolveNamed("v_tsl", explicitName);
-  const base = tslExpr(varyingNode(expr.type, name));
-  registerAstResource(base.ast, { kind: "varying", name, type: expr.type, source: expr.ast });
-  return Object.assign(base, { name, source: expr.ast });
+  return placeVarying(expr, name, Option.none());
 };
 
 const isStorageTexHandle = Predicate.compose(

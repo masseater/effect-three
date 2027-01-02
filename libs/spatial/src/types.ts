@@ -132,6 +132,8 @@ export interface SceneNodeBaseOptions {
 export interface ObjectEvent {
   readonly type: string;
   readonly child?: Object3DChildRef;
+  readonly data?: unknown;
+  readonly handedness?: string | undefined;
 }
 
 /** @hime5 effect-three.types.object-listener */
@@ -153,6 +155,7 @@ export interface Object3DChildRef {
   readonly isLight: boolean;
   readonly visible: boolean;
   readonly matrixWorld: Readonly<{ elements: Float32Array }>;
+  readonly children: readonly Object3DChildRef[];
   readonly getName: () => string;
   readonly getParent: () => Option.Option<Object3DChildRef>;
   readonly setParent: (parent: Option.Option<Object3DChildRef>) => void;

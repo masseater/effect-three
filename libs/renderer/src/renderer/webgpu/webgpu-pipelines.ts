@@ -14,6 +14,7 @@ import {
   compileMaterialShaders,
   computeMaterialHooksKey,
   outputPlanKey,
+  toneKey,
 } from "#/renderer/material-program/index.ts";
 import type {
   CompiledMaterialShaders,
@@ -281,7 +282,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
   return EffArray.join(
     [
       shadingVariantKey(material),
-      req.toneMapping,
+      toneKey(req.toneMapping),
       req.colorFormat,
       material.side,
       material.blending,

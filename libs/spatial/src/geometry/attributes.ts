@@ -24,6 +24,7 @@ import {
 } from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
+import { makeEmptyArray } from "#/buffers/index.ts";
 import type {
   BufferAttribute,
   BufferGeometry,
@@ -43,42 +44,6 @@ import {
   withBounds,
   writeVec3,
 } from "./mesh-helpers.ts";
-
-const allocIntArray = (
-  source: NumericTypedArray,
-  length: number,
-): Option.Option<NumericTypedArray> => {
-  if (source instanceof Uint32Array) {
-    return Option.some(new Uint32Array(length));
-  }
-  if (source instanceof Uint16Array) {
-    return Option.some(new Uint16Array(length));
-  }
-  if (source instanceof Int32Array) {
-    return Option.some(new Int32Array(length));
-  }
-  if (source instanceof Int16Array) {
-    return Option.some(new Int16Array(length));
-  }
-  return Option.none();
-};
-
-const allocSameArray = (source: NumericTypedArray, length: number): NumericTypedArray => {
-  if (source instanceof Float64Array) {
-    return new Float64Array(length);
-  }
-  const intArr = allocIntArray(source, length);
-  if (Option.isSome(intArr)) {
-    return intArr.value;
-  }
-  if (source instanceof Uint8Array) {
-    return new Uint8Array(length);
-  }
-  if (source instanceof Int8Array) {
-    return new Int8Array(length);
-  }
-  return new Float32Array(length);
-};
 
 const accumulateVec3 = (target: Float32Array, vert: number, value: Vec3): Float32Array => {
   const off = vert * VEC3_SIZE;
@@ -288,7 +253,7 @@ export const applyMatrix4ToGeometry = (geometry: BufferGeometry, mat: Mat4): Buf
 };
 
 const expandIndexedAttribute = (attr: BufferAttribute, idx: BufferAttribute): BufferAttribute => {
-  const out = allocSameArray(attr.array, idx.count * attr.itemSize);
+  const out = makeEmptyArray(attr.array, idx.count * attr.itemSize);
   for (let step = 0; step < idx.count; step += STEP) {
     const srcVert = idx.array[step] ?? NOTHING;
     for (let comp = 0; comp < attr.itemSize; comp += STEP) {
@@ -321,7 +286,7 @@ const mergeSingleAttribute = (
   spec: Readonly<{ name: string; firstAttr: BufferAttribute }>,
   totalVertices: number,
 ): BufferAttribute => {
-  const merged = allocSameArray(spec.firstAttr.array, totalVertices * spec.firstAttr.itemSize);
+  const merged = makeEmptyArray(spec.firstAttr.array, totalVertices * spec.firstAttr.itemSize);
   let cursor = 0;
   for (const item of normalized) {
     const attr = EffRecord.get(item.attributes, spec.name);

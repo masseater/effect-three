@@ -5,7 +5,7 @@ import type { CoordinateSystemKind, MaterialDescriptor } from "#/types.ts";
 
 import {
   buildPlacedVertexGlsl,
-  glslFragAttrVaryingLocals,
+  glslFragVaryingLocals,
   glslVaryingDecls,
 } from "./material-glsl-builder.ts";
 import {
@@ -133,7 +133,7 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
         "uniform mat4 uCameraWorldMatrix;",
         ...glslUserBindingHeader(scopedRes, "fragment"),
         "void main() {",
-        ...glslFragAttrVaryingLocals(plan.resources.varyings),
+        ...glslFragVaryingLocals(plan.resources.varyings),
         ...withStageInputs("fragment", "glsl", lines),
         "}",
       ],

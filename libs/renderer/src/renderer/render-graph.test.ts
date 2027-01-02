@@ -146,10 +146,10 @@ const isValidQuad = (material: QuadMatArg): boolean => {
 
 const verifyRenderOutputVariants = (): boolean => {
   const color = tslVec4(tslUv(), PROBE.half, PROBE.one);
-  for (const toneMapping of TONE_MODES) {
+  for (const [slot, toneMapping] of TONE_MODES.entries()) {
     for (const outputColorSpace of COLOR_SPACES) {
       const outputNode = tslRenderOutput(color, { toneMapping, outputColorSpace });
-      const id = `output-${toneMapping}-${outputColorSpace}`;
+      const id = `output-${slot}-${outputColorSpace}`;
       if (!isValidQuad(createNodeMaterial({ id, outputNode, toneMapped: false }))) {
         return false;
       }

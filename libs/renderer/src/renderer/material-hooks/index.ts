@@ -12,21 +12,13 @@ export {
   resolveStageHook,
 } from "./material-tsl-hooks.ts";
 export type { HookStage, ObjectUpdateCallback } from "./material-tsl-hooks.ts";
-export type {
-  ShaderDialect,
-  TslAstParam,
-  TslStatementLike,
-  VaryingSourceKind,
-} from "./material-tsl-stmts.ts";
+export type { ShaderDialect, TslAstParam, TslStatementLike } from "./material-tsl-stmts.ts";
 export {
   WGSL_DRAW_UNIFORM_HEADER,
   WGSL_MATERIAL_UNIFORM_STRUCT,
   finishGlslBody,
   finishWgslBody,
   glslExtraVertInputs,
-  glslFragAttrVaryingLocals,
-  glslVaryingDecls,
-  glslVertVaryingAssignLines,
   isAstNode,
   wgslDrawHeader,
 } from "./material-tsl-stmts.ts";
@@ -41,3 +33,10 @@ export {
   wgslReadType,
 } from "./texel-reads.ts";
 export type { TexelRead } from "./texel-reads.ts";
+export type { VaryingBlend, VaryingSourceKind } from "./varying-lines.ts";
+export {
+  glslFragVaryingLocals,
+  glslVaryingDecls,
+  glslVertVaryingAssignLines,
+  wgslBlend,
+} from "./varying-lines.ts";

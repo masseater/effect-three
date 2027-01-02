@@ -58,7 +58,8 @@ const makeLive = (source: BackdropSource): LiveBackdrop => {
   const intensity = tslUniform(WHOLE, "float");
   const blurriness = tslUniform<number>(NOTHING, "float");
   const turn = tslUniform(mat4Identity(), "mat4");
-  const turned = tslVec3(turn.mul(tslVec4(tslNormalLocal(), NOTHING)).xyz);
+  const outward = tslVec4(tslNormalLocal(), NOTHING);
+  const turned = tslVec3(turn.mul(outward).xyz);
   const material = createMeshBasicNodeMaterial({
     id: "backdrop",
     side: "back",

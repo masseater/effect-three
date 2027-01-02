@@ -19,6 +19,7 @@ export {
   createMeshStandardNodeMaterial,
   createNodeMaterial,
   depthMaterial,
+  distanceMaterial,
   evaluatePbrBrdf,
   fresnelSchlick,
   fresnelSchlickRoughness,

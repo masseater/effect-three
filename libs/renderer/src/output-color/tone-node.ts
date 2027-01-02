@@ -10,14 +10,16 @@ import {
   tslVec3,
 } from "@effect-three/tsl/tsl";
 
-import type { ToneMappingKind } from "#/types.ts";
+import type { BuiltInTone, ToneMappingKind } from "#/types.ts";
+
+import { toneCurve } from "./tone-curve.ts";
 
 type ToneNode = typeof tslLinearToneMapping;
 
 type ToneInput = Parameters<ToneNode>[0];
 
 /** @hime5 effect-three.renderer.tone-node.by-kind */
-const TONE_NODES: Readonly<Record<ToneMappingKind, ToneNode>> = {
+const TONE_NODES: Readonly<Record<BuiltInTone, ToneNode>> = {
   none: (color) => tslVec3(color),
   linear: tslLinearToneMapping,
   reinhard: tslReinhardToneMapping,
@@ -32,4 +34,4 @@ export const toneMappedNode = (
   color: ToneInput,
   exposure: ToneInput,
 ): ReturnType<typeof tslSaturate> =>
-  tslSrgbTransferOetf(tslSaturate(TONE_NODES[kind](color, exposure)).toVar("toneColor"));
+  tslSrgbTransferOetf(tslSaturate(toneCurve(kind, TONE_NODES)(color, exposure)).toVar("toneColor"));

@@ -7,6 +7,8 @@ export {
   createPerspectiveCameraHandle,
   createQuadMesh,
   createStereoCamera,
+  frameCorners,
+  framedFov,
   orthographicCamera,
   perspectiveCamera,
   perspectiveProjection,

@@ -36,6 +36,7 @@ export {
   createShadowNodeMaterial,
   createSpriteNodeMaterial,
 } from "./handles.ts";
+export { distanceMaterial } from "./distance.ts";
 export { createLightingModel } from "./lighting-model.ts";
 export {
   anisotropicGgxD,
