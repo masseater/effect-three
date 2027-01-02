@@ -25,7 +25,7 @@ const makeUpstream = (): ShaderMaterial => {
   });
 };
 
-/** @hime5 effect-three.pixel-match.distance-cases.list */
+/** @hime5 effect-three.pixel-match.distance-cases.distances */
 export const DISTANCE_CASES: readonly SurfaceCase[] = [
   {
     name: "distance from a point",

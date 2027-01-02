@@ -9,7 +9,6 @@ import { createMessageLog } from "./index.ts";
 /** @hime5 effect-three.test.message-log.plan */
 const PLAN = { runs: 200, messages: 12 } as const;
 
-/** @hime5 effect-three.test.message-log.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [PLAN.messages];
 
 type Own = ReturnType<typeof createMessageLog>;

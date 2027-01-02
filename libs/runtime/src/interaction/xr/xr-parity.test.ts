@@ -19,7 +19,6 @@ const PLAN = {
   digits: 4,
 } as const;
 
-/** @hime5 effect-three.test.xr.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [PLAN.steps];
 
 /** @hime5 effect-three.test.xr.spaces */
@@ -199,6 +198,7 @@ const readSpace = (space: ReadableSpace): readonly unknown[] => [
   space.position.y.toFixed(PLAN.digits),
 ];
 
+/** @hime5 effect-three.runtime.xr.parity.moving-space */
 type MovingSpace = Omit<ReturnType<Own["getTargetRaySpace"]>, keyof ReadableSpace> & ReadableSpace;
 
 const readMotion = (space: Readonly<MovingSpace>): readonly unknown[] => [

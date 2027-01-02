@@ -21,16 +21,24 @@ import {
   torusKnotGeometry,
   tubeGeometry,
 } from "@effect-three/spatial/geometry";
-import { Array as EffArray, Effect, Option, Record as EffRecord, Schema, pipe } from "effect";
+import {
+  Array as EffArray,
+  Effect,
+  Option,
+  Record as EffRecord,
+  Schema,
+  Struct,
+  pipe,
+} from "effect";
 
 import { readSpaceCurve } from "./curve-json.ts";
 import type { Shape } from "./curve-json.ts";
 import { jsonIssue, readByType, readerOf } from "./json-reader.ts";
 import type { JsonReader } from "./json-reader.ts";
+import { ObjectFieldsSchema } from "./object-fields.ts";
 
 type Descriptor = ReturnType<typeof boxGeometry>;
 
-/** @hime5 effect-three.io.object-json.geometry.handle */
 export type Geometry = ReturnType<typeof createBufferGeometryHandle>;
 
 /** @hime5 effect-three.io.object-json.geometry.shapes */
@@ -245,11 +253,9 @@ const readStored: JsonReader<Geometry> = (source) =>
   );
 
 /** @hime5 effect-three.io.object-json.geometry.heading */
-const GeometryHeadingSchema = Schema.Struct({
-  uuid: Schema.String,
-  name: Schema.optionalKey(Schema.String),
-  userData: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.optionalKey),
-});
+const GeometryHeadingSchema = ObjectFieldsSchema.mapFields(
+  Struct.pick(["uuid", "name", "userData"]),
+);
 
 const asHandle =
   (read: JsonReader<Descriptor>): JsonReader<Geometry> =>

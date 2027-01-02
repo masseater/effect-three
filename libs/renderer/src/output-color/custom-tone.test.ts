@@ -9,7 +9,6 @@ import { applyToneMapping, customToneMapping } from "./index.ts";
 /** @hime5 effect-three.test.custom-tone.curve */
 const CURVE = { knee: 0.35, tint: 0.6, runs: 100, tolerance: 1e-9, dark: 0 } as const;
 
-/** @hime5 effect-three.test.custom-tone.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [CURVE.runs];
 
 /** @hime5 effect-three.test.custom-tone.light */

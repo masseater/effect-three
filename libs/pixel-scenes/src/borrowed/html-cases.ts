@@ -118,7 +118,7 @@ const PORT_PICTURE = createCanvasTexture({
   mipmaps: false,
 });
 
-/** @hime5 effect-three.pixel-match.html-cases.list */
+/** @hime5 effect-three.pixel-match.html-cases.pasted-pages */
 export const HTML_CASES: readonly SurfaceCase[] = [
   {
     name: "an element of the page",

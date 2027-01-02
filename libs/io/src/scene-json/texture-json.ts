@@ -20,18 +20,19 @@ type TextureOptions = NonNullable<Parameters<typeof createDataTextureHandle>[0]>
 
 type FacePicture = Parameters<CubeTexture["setFaceSource"]>[1];
 
+/** @hime5 effect-three.io.scene-json.texture.picture-reader */
 export type PictureReader = (url: string) => Effect.Effect<FacePicture, Error>;
 
-/** @hime5 effect-three.io.scene-json.texture.pair */
-const PairSlot = Schema.optionalKey(ScalePair);
+/** @hime5 effect-three.io.scene-json.texture.uv-vector */
+const UvVectorSlot = Schema.optionalKey(ScalePair);
 
 /** @hime5 effect-three.io.scene-json.texture.look */
 const TextureLookSchema = Schema.Struct({
   mapping: Schema.optionalKey(MappingCode),
   channel: Schema.optionalKey(Schema.Finite),
-  repeat: PairSlot,
-  offset: PairSlot,
-  center: PairSlot,
+  repeat: UvVectorSlot,
+  offset: UvVectorSlot,
+  center: UvVectorSlot,
   rotation: Schema.optionalKey(Schema.Finite),
   colorSpace: Schema.optionalKey(ColorSpaceName),
   minFilter: Schema.optionalKey(FilterCode),

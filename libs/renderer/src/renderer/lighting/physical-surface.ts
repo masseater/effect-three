@@ -203,10 +203,13 @@ const physicalCoat = (spec: ShadingBodySpec, state: SurfaceState): PhysicalCoat 
   };
 };
 
+/** @hime5 effect-three.renderer.lighting.gated-amount */
+type GatedAmount = "retroreflectivity" | "diffuseRoughness";
+
 const enabledValue = (
   isEnabled: boolean,
   material: ShadingBodySpec["material"],
-  name: "retroreflectivity" | "diffuseRoughness",
+  name: GatedAmount,
 ): SurfaceNode => {
   if (!isEnabled) {
     return surfaceInput(name);

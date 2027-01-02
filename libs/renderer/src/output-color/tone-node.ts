@@ -12,7 +12,7 @@ import {
 
 import type { BuiltInTone, ToneMappingKind } from "#/types.ts";
 
-import { toneCurve } from "./custom-tone.ts";
+import { toneCurve } from "./tone-curve.ts";
 
 type ToneNode = typeof tslLinearToneMapping;
 

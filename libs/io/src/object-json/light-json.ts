@@ -28,7 +28,6 @@ import { readerOf } from "./json-reader.ts";
 import type { JsonReader } from "./json-reader.ts";
 import { nodeFields } from "./object-fields.ts";
 
-/** @hime5 effect-three.io.object-json.light.handle */
 export type Light = ReturnType<typeof createAmbientLight>;
 
 /** @hime5 effect-three.io.object-json.light.amount */
@@ -83,6 +82,7 @@ const LightSchema = Schema.Struct({
   shadow: Schema.optionalKey(ShadowSchema),
 }).pipe(Schema.encodeKeys({ shCoefficients: "sh" }));
 
+/** @hime5 effect-three.io.object-json.light.fields */
 type LightFields = Partial<typeof LightSchema.Encoded> & Readonly<{ target?: string }>;
 
 /** @hime5 effect-three.io.object-json.light.known-light */

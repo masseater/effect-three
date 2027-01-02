@@ -40,7 +40,7 @@ const CUSTOM_TONE: SurfaceCase = nodeSurface({
   port: tslRenderOutput(tslVec4(PORT.unit, WHOLE), { toneMapping: PORT_CURVE }).xyz,
 });
 
-/** @hime5 effect-three.pixel-match.tone-cases.list */
+/** @hime5 effect-three.pixel-match.tone-cases.user-curves */
 export const TONE_CASES: readonly SurfaceCase[] = [
   {
     ...CUSTOM_TONE,

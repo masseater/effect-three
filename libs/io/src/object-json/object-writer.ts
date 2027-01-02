@@ -219,16 +219,18 @@ const clipsJson = Effect.fn(function* clipsJson(
   return {};
 });
 
-export const objectToJson = Effect.fn(function* objectToJson(
+export const objectToJson: (
   node: SceneNode,
-  options: ObjectJsonOptions = {},
-) {
-  const shelves = createShelves(options.writePicture);
-  const written = yield* nodeJson(node, shelves);
-  const clips = yield* clipsJson(options, shelves);
-  return {
-    metadata: { version: 4.7, type: "Object", generator: "Object3D.toJSON" },
-    ...shelves.toJson(),
-    object: { ...written, ...clips },
-  };
-});
+  options?: ObjectJsonOptions,
+) => Effect.Effect<ReturnType<ShelfStore["toJson"]>, IoFormatError> = Effect.fn(
+  function* objectToJson(node: SceneNode, options: ObjectJsonOptions = {}) {
+    const shelves = createShelves(options.writePicture);
+    const written = yield* nodeJson(node, shelves);
+    const clips = yield* clipsJson(options, shelves);
+    return {
+      metadata: { version: 4.7, type: "Object", generator: "Object3D.toJSON" },
+      ...shelves.toJson(),
+      object: { ...written, ...clips },
+    };
+  },
+);

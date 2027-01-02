@@ -20,6 +20,7 @@ type Picture = NonNullable<PictureTexture["source"]>;
 
 type Texels = NonNullable<DataTexture["data"]>;
 
+/** @hime5 effect-three.io.scene-json.image.writer */
 export type PictureWriter = (picture: Picture) => Option.Option<string>;
 
 /** @hime5 effect-three.io.scene-json.image.texel-array */

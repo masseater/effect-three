@@ -3,7 +3,6 @@ import { Option, Predicate, Record as EffRecord, Schema, Struct } from "effect";
 
 import { SpacePoint, TurnList } from "#/scene-json/index.ts";
 
-/** @hime5 effect-three.io.object-json.object-fields.node */
 export type SceneNode = ReturnType<typeof createObject3D>;
 
 /** @hime5 effect-three.io.object-json.object-fields.switch */

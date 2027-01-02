@@ -44,7 +44,7 @@ const RECIPES: readonly NodeCase[] = [
   },
 ];
 
-/** @hime5 effect-three.pixel-match.blend-cases.list */
+/** @hime5 effect-three.pixel-match.blend-cases.interpolations */
 export const BLEND_CASES: readonly SurfaceCase[] = EffArray.map((recipe: NodeCase) =>
   nodeSurface(recipe),
 )(RECIPES);

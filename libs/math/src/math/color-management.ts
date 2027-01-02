@@ -8,7 +8,6 @@ import type { Color } from "./color.ts";
 /** @hime5 effect-three.math.color-management.transfer */
 export type ColorTransfer = "linear" | "srgb";
 
-/** @hime5 effect-three.math.color-management.channels */
 interface PerChannel<TEntry> {
   readonly red: TEntry;
   readonly green: TEntry;

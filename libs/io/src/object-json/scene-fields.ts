@@ -12,7 +12,6 @@ import { readerOf } from "./json-reader.ts";
 import type { JsonReader } from "./json-reader.ts";
 import type { ShelfStore } from "./shelves.ts";
 
-/** @hime5 effect-three.io.object-json.scene.root */
 export type SceneRoot = ReturnType<typeof createSceneHandle>;
 
 type Fog = ReturnType<typeof fog>;

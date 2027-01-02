@@ -52,12 +52,15 @@ const FILTERS = {
   "linear-mipmap-linear": LinearMipmapLinearFilter,
 } as const;
 
+/** @hime5 effect-three.pixel-match.drawn-magnification */
+type Magnification = "linear" | "nearest";
+
 /** @hime5 effect-three.pixel-match.drawn-recipe */
 interface DrawnRecipe {
   readonly name: string;
   readonly places: readonly DrawnPlace[];
   readonly minFilter: keyof typeof FILTERS;
-  readonly magFilter: "linear" | "nearest";
+  readonly magFilter: Magnification;
   readonly mipmaps: boolean;
   readonly mipmapsAutoUpdate: boolean;
 }

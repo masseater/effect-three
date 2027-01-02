@@ -174,29 +174,30 @@ const ownAlphaBlend = (
   ),
 });
 
-export const materialToJson = Effect.fn(function* materialToJson(material: Material) {
-  const maps = usedMapIds(material);
-  const written = yield* encodeLook({
-    ...material,
-    ...writtenTraits(material),
-    ...ownAlphaBlend(material),
-    attenuationDistance: Option.getOrNull(finiteReach(material.attenuationDistance)),
-    shadowSide: material.shadowSide ?? Option.getOrNull(Option.none()),
-    specular: material.specularColor,
-  }).pipe(Effect.mapError(unreadable));
-  const look: MaterialJson = { ...written, ...maps };
-  const isWritten = isWrittenKey(material.kind, EffRecord.keys(maps));
-  return {
-    metadata: { version: 4.7, type: "Material", generator: "Material.toJSON" },
-    uuid: material.id,
-    type: KNOWN_TYPES[material.kind].type,
-    ...pipe(
-      look,
-      EffRecord.filter((_value, key) => isWritten(key)),
-    ),
-    ...extrasOf(material),
-  };
-});
+export const materialToJson: (material: Material) => Effect.Effect<MaterialJson, IoFormatError> =
+  Effect.fn(function* materialToJson(material: Material) {
+    const maps = usedMapIds(material);
+    const written = yield* encodeLook({
+      ...material,
+      ...writtenTraits(material),
+      ...ownAlphaBlend(material),
+      attenuationDistance: Option.getOrNull(finiteReach(material.attenuationDistance)),
+      shadowSide: material.shadowSide ?? Option.getOrNull(Option.none()),
+      specular: material.specularColor,
+    }).pipe(Effect.mapError(unreadable));
+    const look: MaterialJson = { ...written, ...maps };
+    const isWritten = isWrittenKey(material.kind, EffRecord.keys(maps));
+    return {
+      metadata: { version: 4.7, type: "Material", generator: "Material.toJSON" },
+      uuid: material.id,
+      type: KNOWN_TYPES[material.kind].type,
+      ...pipe(
+        look,
+        EffRecord.filter((_value, key) => isWritten(key)),
+      ),
+      ...extrasOf(material),
+    };
+  });
 
 const findTextures = (
   maps: typeof MaterialMapsSchema.Type,
@@ -272,7 +273,10 @@ const knownType = (type: string): Effect.Effect<KnownType, IoFormatError> =>
     ),
   );
 
-export const materialFromJson = Effect.fn(function* materialFromJson(
+export const materialFromJson: (
+  source: unknown,
+  textures?: NamedTextures,
+) => Effect.Effect<Material, IoFormatError> = Effect.fn(function* materialFromJson(
   source: unknown,
   textures: NamedTextures = {},
 ) {

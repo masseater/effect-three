@@ -6,7 +6,6 @@ type Material = ReturnType<typeof standardMaterial>;
 
 type Texture = ReturnType<typeof dataTexture>;
 
-/** @hime5 effect-three.io.scene-json.codes.table */
 type Codes<TMode extends string, TCode> = Readonly<Record<TMode, TCode>>;
 
 const meaningOf =
@@ -172,7 +171,6 @@ const COLOR_SPACE_MEANING = {
 /** @hime5 effect-three.io.scene-json.codes.color-space-modes */
 const COLOR_SPACES = Schema.Literals(EffRecord.keys(COLOR_SPACE_NAMES));
 
-/** @hime5 effect-three.io.scene-json.codes.color-space */
 export const ColorSpaceName = Schema.String.pipe(
   Schema.decodeTo(COLOR_SPACES, COLOR_SPACE_MEANING),
 );

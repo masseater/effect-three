@@ -127,7 +127,18 @@ class TreeReader {
   }
 }
 
-export const objectFromJson = Effect.fn(
+type Clip = Effect.Success<ReturnType<typeof parseClipJson>>;
+
+/** @hime5 effect-three.io.object-json.object-reader.loaded */
+export interface ReadScene {
+  readonly object: SceneNode;
+  readonly animations: readonly Clip[];
+}
+
+export const objectFromJson: (
+  source: unknown,
+  readPicture: PictureReader,
+) => Effect.Effect<ReadScene, IoFormatError> = Effect.fn(
   function* objectFromJson(source: unknown, readPicture: PictureReader) {
     const { object: root, animations: clips = [] } = yield* readPart(
       RootSchema,

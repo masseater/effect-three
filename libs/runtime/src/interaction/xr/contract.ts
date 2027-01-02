@@ -7,7 +7,7 @@ export type SpaceGroup = ReturnType<typeof createGroup>;
 type Velocity = ReturnType<typeof createVec3>;
 
 /** @hime5 effect-three.runtime.xr.vector */
-type PoseVector = Readonly<Record<"x" | "y" | "z", number>>;
+type PoseVector = Pick<DOMPointReadOnly, "x" | "y" | "z">;
 
 /** @hime5 effect-three.runtime.xr.pose */
 export interface DevicePose {

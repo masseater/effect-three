@@ -31,10 +31,9 @@ import { BLOCKS } from "#/nodes/index.ts";
 
 type PortFormat = Parameters<typeof webGlFormat>[1];
 
-type Converter = WebGLUtils["convert"];
+type Convertible = Parameters<WebGLUtils["convert"]>[0];
 
-type Convertible = Parameters<Converter>[0];
-
+/** @hime5 effect-three.pixel-match.gl-formats.plain-format */
 type PlainFormat = readonly [PortFormat, Convertible, Convertible];
 
 /** @hime5 effect-three.pixel-match.gl-formats.plain */
@@ -74,7 +73,7 @@ interface BothRows {
 const describeRow = (name: string, ...values: readonly (number | null)[]): string =>
   pipe(values, EffArray.map(String), EffArray.prepend(name), EffArray.join(" "));
 
-const plainRows = (gl: WebGL2RenderingContext, convert: Converter): BothRows => ({
+const plainRows = (gl: WebGL2RenderingContext, utils: WebGLUtils): BothRows => ({
   port: EffArray.map(([name]: PlainFormat) =>
     Option.match(webGlFormat(gl, name), {
       onNone: () => name,
@@ -82,11 +81,11 @@ const plainRows = (gl: WebGL2RenderingContext, convert: Converter): BothRows => 
     }),
   )(PLAIN),
   upstream: EffArray.map(([name, format, type]: PlainFormat) =>
-    describeRow(name, convert(format), convert(type)),
+    describeRow(name, utils.convert(format), utils.convert(type)),
   )(PLAIN),
 });
 
-const blockRows = (gl: WebGL2RenderingContext, convert: Converter): BothRows => {
+const blockRows = (gl: WebGL2RenderingContext, utils: WebGLUtils): BothRows => {
   const pairs = EffArray.cartesian(BLOCKS, SPACES);
   return {
     port: EffArray.map(([block, [space]]: Readonly<(typeof pairs)[number]>) =>
@@ -96,7 +95,7 @@ const blockRows = (gl: WebGL2RenderingContext, convert: Converter): BothRows => 
       }),
     )(pairs),
     upstream: EffArray.map(([block, [space, upstream]]: Readonly<(typeof pairs)[number]>) =>
-      describeRow(`${block.port} ${space}`, convert(block.format, upstream)),
+      describeRow(`${block.port} ${space}`, utils.convert(block.format, upstream)),
     )(pairs),
   };
 };
@@ -108,9 +107,8 @@ export const recordGlFormats: Effect.Effect<BothRows> = Effect.sync(() => {
     return { port: ["no context"], upstream: [] };
   }
   const utils = new WebGLUtils(gl, renderer.extensions);
-  const convert: Converter = (format, colorSpace) => utils.convert(format, colorSpace);
-  const plain = plainRows(gl, convert);
-  const block = blockRows(gl, convert);
+  const plain = plainRows(gl, utils);
+  const block = blockRows(gl, utils);
   renderer.dispose();
   return {
     port: [...plain.port, ...block.port],

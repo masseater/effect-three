@@ -57,6 +57,7 @@ const BoxSchema = Schema.Struct({
   bottom: Schema.Finite,
 });
 
+/** @hime5 effect-three.io.object-json.camera.view-offset */
 type ViewOffset = Option.Option.Value<LensCamera["view"]>;
 
 const windowOf = (view: typeof WindowSchema.Type | undefined): Option.Option<ViewOffset> =>

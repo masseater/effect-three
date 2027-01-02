@@ -11,7 +11,7 @@ import {
   quadraticBezierCurve3,
   splineCurve,
 } from "@effect-three/math/curves";
-import { Effect, Schema } from "effect";
+import { Effect, Record as EffRecord, Schema } from "effect";
 
 import { PlanePoint, SpacePoint } from "#/scene-json/index.ts";
 
@@ -24,7 +24,6 @@ type SpaceCurve = ReturnType<typeof lineCurve3>;
 
 type Path = ReturnType<typeof createPath>;
 
-/** @hime5 effect-three.io.object-json.curve.shape */
 export type Shape = ReturnType<typeof createShape>;
 
 const readCurve = readerOf("curve json");
@@ -56,11 +55,20 @@ const ellipseFrom = (ellipse: typeof EllipseSchema.Type): FlatCurve =>
 /** @hime5 effect-three.io.object-json.curve.plane-points */
 const PlanePointsSchema = Schema.Struct({ points: Schema.Array(PlanePoint) });
 
+type CurveType = NonNullable<NonNullable<Parameters<typeof catmullRomCurve3>[1]>["curveType"]>;
+
+/** @hime5 effect-three.io.object-json.curve.known-types */
+const CURVE_TYPES: Readonly<Record<CurveType, boolean>> = {
+  centripetal: true,
+  chordal: true,
+  catmullrom: true,
+};
+
 /** @hime5 effect-three.io.object-json.curve.rounded */
 const RoundedSchema = Schema.Struct({
   points: Schema.Array(SpacePoint),
   closed: Schema.Boolean,
-  curveType: Schema.Literals(["centripetal", "chordal", "catmullrom"]),
+  curveType: Schema.Literals(EffRecord.keys(CURVE_TYPES)),
   tension: Schema.Finite,
 });
 
