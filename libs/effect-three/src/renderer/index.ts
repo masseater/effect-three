@@ -40,4 +40,5 @@ export {
   reinhardToneMapping,
   webGl2BackendLive,
   webGpuBackendLive,
+  webGlFormat,
 } from "@effect-three/renderer/renderer";

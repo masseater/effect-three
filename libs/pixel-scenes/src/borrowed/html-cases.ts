@@ -67,14 +67,21 @@ const readQuad = (renderer: WebGPURenderer, quad: QuadMesh): Effect.Effect<Array
     return renderer.readRenderTargetPixelsAsync(target, NOTHING, NOTHING, PAGE.width, PAGE.height);
   });
 
+/** @hime5 effect-three.pixel-match.html-cases.open-renderer */
+const openRenderer = Effect.promise(() => new WebGPURenderer().init()).pipe(
+  Effect.tap((renderer) =>
+    Effect.sync(() => {
+      renderer.setSize(PAGE.width, PAGE.height);
+    }),
+  ),
+);
+
 /** @hime5 effect-three.pixel-match.html-cases.upstream-picture */
 const UPSTREAM_PICTURE = await Effect.runPromise(
   Effect.gen(function* photograph() {
-    const renderer = new WebGPURenderer();
     const page = yield* makePage;
     const quad = makeQuad(page);
-    yield* Effect.promise(() => renderer.init());
-    renderer.setSize(PAGE.width, PAGE.height);
+    const renderer = yield* openRenderer;
     document.body.append(renderer.domElement);
     quad.render(renderer);
     yield* nextPaint(renderer.domElement);

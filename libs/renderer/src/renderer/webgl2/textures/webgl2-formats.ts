@@ -197,6 +197,13 @@ export const resolveGlTexelFormat = (
   return Option.some(info);
 };
 
+export const webGlFormat = (
+  gl: WebGL2RenderingContext,
+  format: TextureFormat,
+  colorSpace: TexelLayout["colorSpace"] = "no-color-space",
+): Option.Option<Pick<GlTextureFormatInfo, "internalFormat" | "format" | "type">> =>
+  resolveGlTexelFormat(gl, { format, colorSpace, kind: "data" });
+
 /** @hime5 effect-three.renderer.webgl2-formats.stencil-formats */
 const STENCIL_FORMATS = new Set<TextureFormat>(["depth24plus-stencil8", "depth32float-stencil8"]);
 

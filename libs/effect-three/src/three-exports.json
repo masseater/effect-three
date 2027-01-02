@@ -336,6 +336,7 @@
       "SRGBColorSpace": "./textures#dataTexture.colorSpace=srgb",
       "SRGBTransfer": "./math#createColorManagement.getTransfer=srgb",
       "Scene": "./scene#sceneNode",
+      "ShaderLib": "./renderer#compileMaterialShaders",
       "ShaderMaterial": "./materials#shaderMaterial",
       "ShadowMaterial": "./materials#shadowMaterial",
       "Shape": "./curves#createShape",
@@ -385,6 +386,7 @@
       "Uint32BufferAttribute": "./geometry#createUint32BufferAttribute",
       "Uint8BufferAttribute": "./geometry#createUint8BufferAttribute",
       "Uint8ClampedBufferAttribute": "./geometry#createUint8ClampedBufferAttribute",
+      "Uniform": "./tsl#tslUniform",
       "UnsignedByteType": "./textures#textureFormat.type=unsigned-byte",
       "UnsignedInt101111Type": "./textures#textureFormat.type=unsigned-int-101111",
       "UnsignedInt248Type": "./textures#textureFormat.type=unsigned-int-248",
@@ -406,6 +408,7 @@
       "WebGLCubeRenderTarget": "./textures#createCubeRenderTarget",
       "WebGLRenderTarget": "./renderer#createRenderTarget",
       "WebGLRenderer": "./renderer#webGl2BackendLive",
+      "WebGLUtils": "./renderer#webGlFormat",
       "WebGPUCoordinateSystem": "./cameras#createCubeCamera.updateCoordinateSystem=webgpu",
       "WebXRController": "./interaction#createXrController",
       "WireframeGeometry": "./geometry#wireframeGeometry",
@@ -435,17 +438,14 @@
       "MOUSE",
       "RenderObjectRefreshType",
       "ShaderChunk",
-      "ShaderLib",
       "Source",
       "TOUCH",
       "TextureSource",
       "TimestampQuery",
       "TrianglesDrawMode",
-      "Uniform",
       "UniformsGroup",
       "UniformsLib",
-      "UniformsUtils",
-      "WebGLUtils"
+      "UniformsUtils"
     ]
   },
   "three/webgpu": {
