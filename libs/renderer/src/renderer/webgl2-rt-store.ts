@@ -35,6 +35,7 @@ interface TexIdHooks {
 export class GlRtTargetStore {
   readonly #gl: WebGL2RenderingContext;
   readonly #texIdHooks: TexIdHooks;
+  readonly #depthFormat: TextureFormat;
   readonly #customRts = new Map<string, GlCustomRenderTarget>();
   readonly #rtTexById = new Map<string, WebGLTexture>();
   readonly #targetTextures = new WeakSet<WebGLTexture>();
@@ -47,9 +48,14 @@ export class GlRtTargetStore {
     Option.none();
   #instBuf: Option.Option<WebGLBuffer> = Option.none();
 
-  public constructor(gl: WebGL2RenderingContext, texIdHooks: TexIdHooks) {
+  public constructor(
+    gl: WebGL2RenderingContext,
+    texIdHooks: TexIdHooks,
+    depthFormat: TextureFormat,
+  ) {
     this.#gl = gl;
     this.#texIdHooks = texIdHooks;
+    this.#depthFormat = depthFormat;
   }
 
   public getInstanceMatrixBuffer(): Option.Option<WebGLBuffer> {
@@ -131,7 +137,7 @@ export class GlRtTargetStore {
     ) {
       return this.#postTargets;
     }
-    const next = allocPostPair(this.#gl, width, height);
+    const next = allocPostPair(this.#gl, { width, height, depthFormat: this.#depthFormat });
     if (Option.isSome(next)) {
       if (Option.isSome(this.#postTargets)) {
         deleteOffscreenTarget(this.#gl, this.#postTargets.value.scene);

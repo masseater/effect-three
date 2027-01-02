@@ -23,7 +23,12 @@ import {
 } from "./webgl2-quad.ts";
 import type { GlBoundSceneTarget, GlPassHelperContext } from "./webgl2-quad.ts";
 import type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-resources.ts";
-import { GL_NULL, applyDrawGlState, bindGlShadowCameraUniforms } from "./webgl2-state.ts";
+import {
+  GL_NULL,
+  bindGlShadowCameraUniforms,
+  applyDrawGlState,
+  openGlWrites,
+} from "./webgl2-state.ts";
 
 export { writeGlCubeFace } from "./webgl2-cube-face.ts";
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
@@ -251,7 +256,7 @@ const encodeShadowDepthFbo = (
     ctx.gl.disable(ctx.gl.SCISSOR_TEST);
     ctx.gl.viewport(ZERO, ZERO, spec.width, spec.height);
     attachShadowFace(ctx, entry);
-    ctx.gl.depthMask(true);
+    openGlWrites(ctx.gl);
     ctx.gl.clear(ctx.gl.DEPTH_BUFFER_BIT);
     for (const item of collectSceneDrawItems(
       { ...spec.input, camera: entry.shadowCamera },

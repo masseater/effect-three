@@ -43,8 +43,13 @@ export const drawsToScreen = (
     onSome: (target) => SCREEN_TARGETS.has(target),
   });
 
-const makeFrame = (size: ScreenSize): ScreenFrame => {
-  const target = createRenderTarget({ id: "screen-frame", ...size, format: "rgba16float" });
+const makeFrame = (size: ScreenSize, stencilBuffer: boolean): ScreenFrame => {
+  const target = createRenderTarget({
+    id: "screen-frame",
+    ...size,
+    format: "rgba16float",
+    stencilBuffer,
+  });
   SCREEN_TARGETS.add(target);
   return { target, outputs: new Map() };
 };
@@ -69,14 +74,14 @@ const hasEnabledPass = EffArray.some<Readonly<{ enabled: boolean }>>(({ enabled 
 const hasPostPasses = ({ postPipeline }: SceneRenderInput): boolean =>
   Predicate.isNotUndefined(postPipeline) && hasEnabledPass(postPipeline.passes);
 
-const makeFrameStore = (): ((size: ScreenSize) => ScreenFrame) => {
+const makeFrameStore = (hasStencil: boolean): ((size: ScreenSize) => ScreenFrame) => {
   let kept: Option.Option<ScreenFrame> = Option.none();
   return (size) => {
     if (Option.isSome(kept)) {
       kept.value.target.setSize(size.width, size.height);
       return kept.value;
     }
-    const made = makeFrame(size);
+    const made = makeFrame(size, hasStencil);
     kept = Option.some(made);
     return made;
   };
@@ -105,7 +110,7 @@ export const makeScreenRenderer = <TCounts>(
   if (Predicate.isUndefined(screenSize) || Predicate.isUndefined(renderFullscreenQuad)) {
     return host.renderScene;
   }
-  const frameFor = makeFrameStore();
+  const frameFor = makeFrameStore(state.hasStencil);
   return (input) =>
     Effect.suspend(() => {
       if (Option.isSome(state.getActiveRenderTarget()) || hasPostPasses(input)) {

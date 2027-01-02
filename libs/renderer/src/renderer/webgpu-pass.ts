@@ -271,5 +271,6 @@ export const buildScenePipelineReq = (
     hasInstanceMatrix: spec.hasInstanceMatrix,
     isMirrored: isMirrored(spec.item),
     hasDepth: true,
+    depthFormat: host.state.depthFormat,
     ...sceneNodesFor(spec),
   });

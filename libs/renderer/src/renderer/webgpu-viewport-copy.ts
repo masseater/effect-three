@@ -144,7 +144,7 @@ const resolveGpuViewportCopySource = (
     colorTex: swapColorTex.pipe(Option.orElse(() => Option.some(host.activeColorTexture(size)))),
     colorFormat: host.format,
     depthTex: Option.some(targets.depthTexture),
-    depthFormat: "depth24plus",
+    depthFormat: host.state.depthFormat,
   };
 };
 

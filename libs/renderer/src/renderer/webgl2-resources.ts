@@ -63,6 +63,7 @@ export type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-prog
 export interface WebGl2TrackerOptions {
   readonly extensions?: GlExtensions;
   readonly prewarm?: PrewarmController;
+  readonly depthFormat?: TextureFormat;
 }
 
 /** @hime5 effect-three.renderer.webgl2-res.tracker */
@@ -110,22 +111,24 @@ class GlResourcePool implements WebGl2ResourceTracker {
   readonly #texById = new Map<string, WebGLTexture>();
   readonly #rtStore: GlRtTargetStore;
 
-  public constructor(gl: WebGL2RenderingContext, opts?: WebGl2TrackerOptions) {
+  public constructor(gl: WebGL2RenderingContext, opts: WebGl2TrackerOptions = {}) {
     this.#gl = gl;
-    this.#rtStore = new GlRtTargetStore(gl, {
-      register: (id, tex): void => {
-        this.#texById.set(id, tex);
+    this.#rtStore = new GlRtTargetStore(
+      gl,
+      {
+        register: (id, tex): void => {
+          this.#texById.set(id, tex);
+        },
+        removeIfMatch: (id, tex): void => {
+          if (this.#texById.get(id) === tex) {
+            this.#texById.delete(id);
+          }
+        },
       },
-      removeIfMatch: (id, tex): void => {
-        if (this.#texById.get(id) === tex) {
-          this.#texById.delete(id);
-        }
-      },
-    });
-    if (Predicate.isNotUndefined(opts)) {
-      this.#extensions = opts.extensions;
-      this.#prewarm = opts.prewarm;
-    }
+      opts.depthFormat ?? "depth24plus",
+    );
+    this.#extensions = opts.extensions;
+    this.#prewarm = opts.prewarm;
   }
 
   #storeProg(
@@ -441,5 +444,5 @@ class GlResourcePool implements WebGl2ResourceTracker {
 
 export const createWebGl2Tracker = (
   gl: WebGL2RenderingContext,
-  opts?: WebGl2TrackerOptions,
+  opts: WebGl2TrackerOptions = {},
 ): WebGl2ResourceTracker => new GlResourcePool(gl, opts);

@@ -124,7 +124,7 @@ class GpuResourcePool implements WebGpuResourceTracker {
   readonly #instBufs = new Map<string, SizedGpuBuf>();
   readonly #rtStore: WebGpuRtStore;
 
-  public constructor(device: WebGpuDeviceLike) {
+  public constructor(device: WebGpuDeviceLike, depthFormat: WebGpuTextureFormat) {
     this.#device = device;
     this.computePipelines = {
       get: (key: string): WebGpuPipelineLike | undefined => this.#computePipes.get(key),
@@ -133,6 +133,7 @@ class GpuResourcePool implements WebGpuResourceTracker {
       },
     };
     this.#rtStore = createWebGpuRtStore(device, {
+      depthFormat,
       onBindTexId: (key, tex) => {
         this.#texById.set(key, tex);
       },
@@ -427,8 +428,10 @@ class GpuResourcePool implements WebGpuResourceTracker {
   }
 }
 
-export const createWebGpuTracker = (device: WebGpuDeviceLike): WebGpuResourceTracker =>
-  new GpuResourcePool(device);
+export const createWebGpuTracker = (
+  device: WebGpuDeviceLike,
+  depthFormat: WebGpuTextureFormat = "depth24plus",
+): WebGpuResourceTracker => new GpuResourcePool(device, depthFormat);
 export type {
   CachedGpuPipeline,
   GpuPipelineRequest,

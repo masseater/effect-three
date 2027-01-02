@@ -21,14 +21,14 @@ import type { GlBoundSceneTarget, GlViewportSnapSession } from "./webgl2-scene-b
 import {
   GL_NULL,
   applyGlViewportRect,
-  applyMaterialGlState,
-  applyMrtAttachmentBlendModes,
   bindGlResolutionUniform,
   bindGlUserTextures,
   bindGlUserUniforms,
   resolveGlRtReadFormat,
   bindGlTables,
   bindGlEnvironment,
+  applyMaterialGlState,
+  applyMrtAttachmentBlendModes,
 } from "./webgl2-state.ts";
 
 export { collectEnabledPasses, readGlPixelsOptionalRegion } from "./webgl2-fbo.ts";

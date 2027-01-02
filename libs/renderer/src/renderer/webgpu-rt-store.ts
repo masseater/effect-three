@@ -92,6 +92,7 @@ export const destroyAll = (items: Iterable<Readonly<{ destroy: () => void }>>): 
 
 /** @hime5 effect-three.renderer.webgpu-rt-store.hooks */
 export interface WebGpuRtStoreHooks {
+  readonly depthFormat: WebGpuTextureFormat;
   readonly onBindTexId: (key: string, tex: WebGpuTextureLike) => void;
   readonly onUnbindTexId: (key: string, tex: WebGpuTextureLike) => void;
   readonly onHookDispose: (rt: RenderTargetHandle, onDispose: () => void) => void;
@@ -244,7 +245,12 @@ class GpuRtStoreImpl implements WebGpuRtStore {
       this.#targets.value.colorTexture.destroy();
       this.#targets.value.depthTexture.destroy();
     }
-    const created = createColorAndDepthTextures(this.#device, { width, height, format });
+    const created = createColorAndDepthTextures(this.#device, {
+      width,
+      height,
+      format,
+      depthFormat: this.#hooks.depthFormat,
+    });
     this.#targets = Option.some(created);
     return created;
   }

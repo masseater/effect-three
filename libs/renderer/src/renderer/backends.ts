@@ -88,6 +88,9 @@ const attachOptionalFlags = (
   if (Predicate.isNotUndefined(options.antialias)) {
     out = { ...out, antialias: options.antialias };
   }
+  if (Predicate.isNotUndefined(options.stencil)) {
+    out = { ...out, stencil: options.stencil };
+  }
   if (Predicate.isNotUndefined(options.forceWebGl)) {
     out = { ...out, forceWebGl: options.forceWebGl };
   }

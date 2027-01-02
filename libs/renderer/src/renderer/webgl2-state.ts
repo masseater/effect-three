@@ -11,25 +11,9 @@ import {
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
 import { Option, Predicate } from "effect";
 
-import type {
-  CameraState,
-  Mat4,
-  MaterialDescriptor,
-  MrtAttachmentSpec,
-  TextureDescriptor,
-} from "#/types.ts";
+import type { CameraState, Mat4, MaterialDescriptor, TextureDescriptor } from "#/types.ts";
 
-import { resolveAttachmentBlend, resolveMaterialBlend } from "./material-blend.ts";
-import type { MaterialBlend } from "./material-blend.ts";
-import { isMirrored } from "./scene-utils.ts";
 import type { EnvironmentUniforms, PackedLights, SceneDrawItem } from "./scene-utils.ts";
-import {
-  resolveGlBlendEquation,
-  resolveGlBlendFactor,
-  resolveGlDepthFunc,
-} from "./texture-formats.ts";
-import type { DrawPrimitiveTopology } from "./vertex-layout.ts";
-import type { GlDrawBuffersIndexedExt } from "./webgl2-acquire.ts";
 import {
   dfgLutTexture,
   packLayerUniforms,
@@ -39,6 +23,12 @@ import {
 } from "./webgpu-pack.ts";
 import type { ScreenMeasure } from "./webgpu-pack.ts";
 
+export {
+  applyDrawGlState,
+  applyMaterialGlState,
+  applyMrtAttachmentBlendModes,
+  openGlWrites,
+} from "./webgl2-raster.ts";
 export { measureScreen } from "./webgpu-pack.ts";
 
 export {
@@ -89,129 +79,6 @@ interface GlDrawUniformInput {
   readonly screen: ScreenMeasure;
   readonly center?: SceneDrawItem["center"];
 }
-
-const applySideState = (
-  gl: WebGL2RenderingContext,
-  side: MaterialDescriptor["side"],
-  topology: DrawPrimitiveTopology,
-): void => {
-  if (topology !== "triangle-list" || side === "double") {
-    gl.disable(gl.CULL_FACE);
-    return;
-  }
-  gl.enable(gl.CULL_FACE);
-  if (side === "back") {
-    gl.cullFace(gl.FRONT);
-    return;
-  }
-  gl.cullFace(gl.BACK);
-};
-
-const glBlendArgs = (
-  gl: WebGL2RenderingContext,
-  { color, alpha }: MaterialBlend,
-): Readonly<{
-  equations: readonly [number, number];
-  factors: readonly [number, number, number, number];
-}> => {
-  const [src, dst, equation = "add"] = color;
-  const [srcAlpha, dstAlpha, equationAlpha = "add"] = alpha;
-  return {
-    equations: [resolveGlBlendEquation(gl, equation), resolveGlBlendEquation(gl, equationAlpha)],
-    factors: [
-      resolveGlBlendFactor(gl, src),
-      resolveGlBlendFactor(gl, dst),
-      resolveGlBlendFactor(gl, srcAlpha),
-      resolveGlBlendFactor(gl, dstAlpha),
-    ],
-  };
-};
-
-const applyDepthAndOffsetState = (
-  gl: WebGL2RenderingContext,
-  material: MaterialDescriptor,
-): void => {
-  if (material.depthTest) {
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(resolveGlDepthFunc(gl, material.depthFunc));
-  } else {
-    gl.disable(gl.DEPTH_TEST);
-  }
-  gl.depthMask(material.depthWrite);
-  if (material.polygonOffset) {
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(material.polygonOffsetFactor, material.polygonOffsetUnits);
-  } else {
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-  }
-};
-
-export const applyMaterialGlState = (
-  gl: WebGL2RenderingContext,
-  material: MaterialDescriptor,
-  topology: DrawPrimitiveTopology = "triangle-list",
-): void => {
-  applyDepthAndOffsetState(gl, material);
-  applySideState(gl, material.side, topology);
-  const blend = resolveMaterialBlend(material);
-  if (Option.isNone(blend)) {
-    gl.disable(gl.BLEND);
-    return;
-  }
-  gl.enable(gl.BLEND);
-  const { equations, factors } = glBlendArgs(gl, blend.value);
-  gl.blendEquationSeparate(...equations);
-  gl.blendFuncSeparate(...factors);
-};
-
-const applyWinding = (gl: WebGL2RenderingContext, item: SceneDrawItem): void => {
-  if (isMirrored(item)) {
-    gl.frontFace(gl.CW);
-    return;
-  }
-  gl.frontFace(gl.CCW);
-};
-
-export const applyDrawGlState = (
-  gl: WebGL2RenderingContext,
-  item: SceneDrawItem,
-  material = item.material,
-): void => {
-  applyWinding(gl, item);
-  applyMaterialGlState(gl, material, item.topology);
-};
-
-const applySingleIndexedBlend = (
-  gl: WebGL2RenderingContext,
-  ext: GlDrawBuffersIndexedExt,
-  spec: Readonly<{ idx: number; att: MrtAttachmentSpec; material: MaterialDescriptor }>,
-): void => {
-  const blend = resolveAttachmentBlend(spec.att, spec.material);
-  if (Option.isNone(blend)) {
-    ext.disableiOES(gl.BLEND, spec.idx);
-    return;
-  }
-  ext.enableiOES(gl.BLEND, spec.idx);
-  const { equations, factors } = glBlendArgs(gl, blend.value);
-  ext.blendEquationSeparateiOES(spec.idx, ...equations);
-  ext.blendFuncSeparateiOES(spec.idx, ...factors);
-};
-
-export const applyMrtAttachmentBlendModes = (
-  gl: WebGL2RenderingContext,
-  extOpt: Option.Option<GlDrawBuffersIndexedExt>,
-  spec: Readonly<{ material: MaterialDescriptor; attachments: readonly MrtAttachmentSpec[] }>,
-): void => {
-  if (Option.isNone(extOpt) || spec.attachments.length === ZERO) {
-    return;
-  }
-  for (let idx = ZERO; idx < spec.attachments.length; idx += ONE) {
-    const att = spec.attachments[idx];
-    if (Predicate.isNotUndefined(att)) {
-      applySingleIndexedBlend(gl, extOpt.value, { idx, att, material: spec.material });
-    }
-  }
-};
 
 const withUniformLoc = (
   gl: WebGL2RenderingContext,

@@ -58,6 +58,7 @@ export interface SurfaceCase {
   readonly lights: readonly LightPair[];
   readonly hasFloor?: boolean;
   readonly isClassic?: boolean;
+  readonly hasStencil?: boolean;
   readonly leastLit?: number;
   readonly scene?: Readonly<{
     upstream: (material: Material) => readonly Object3D[];
@@ -88,10 +89,17 @@ const VIEW = {
   floorPosition: { x: 0, y: -1.1, zz: 0 },
 } as const;
 
-const makeUpstream = (backend: PixelBackend): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
+const makeUpstream = (
+  backend: PixelBackend,
+  stencil: boolean,
+): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
   Effect.acquireRelease(
     Effect.gen(function* start() {
-      const renderer = new WebGPURenderer({ forceWebGL: backend === "webgl2", antialias: false });
+      const renderer = new WebGPURenderer({
+        forceWebGL: backend === "webgl2",
+        antialias: false,
+        stencil,
+      });
       renderer.setSize(FRAME_SIZE, FRAME_SIZE, false);
       renderer.setClearColor(ZERO, ONE);
       yield* Effect.promise(() => renderer.init());
@@ -152,6 +160,7 @@ const readUpstreamTarget = (
     const target = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
       type: FloatType,
       colorSpace: LinearSRGBColorSpace,
+      stencilBuffer: renderer.stencil,
     });
     renderer.setRenderTarget(target);
     renderer.render(view.scene, view.camera);
@@ -185,6 +194,7 @@ const renderUpstream = (
 
 const makePort = (
   backend: PixelBackend,
+  stencil: boolean,
 ): Readonly<{ canvas: HTMLCanvasElement; layer: ReturnType<typeof webGpuBackendLive> }> => {
   const canvas = document.createElement("canvas");
   canvas.width = FRAME_SIZE;
@@ -195,6 +205,7 @@ const makePort = (
     height: FRAME_SIZE,
     toneMapping: "none",
     preserveDrawingBuffer: true,
+    stencil,
   } as const;
   if (backend === "webgl2") {
     return { canvas, layer: webGl2BackendLive(options) };
@@ -314,13 +325,14 @@ export interface FramePair {
 
 const acquirePort = (
   backend: PixelBackend,
+  hasStencil: boolean,
 ): Effect.Effect<
   Readonly<{ canvas: HTMLCanvasElement; context: Context.Context<GpuRenderer> }>,
   never,
   Scope.Scope
 > =>
   Effect.gen(function* acquire() {
-    const { canvas, layer } = makePort(backend);
+    const { canvas, layer } = makePort(backend, hasStencil);
     const runtime = yield* Effect.acquireRelease(
       Effect.sync(() => ManagedRuntime.make(layer)),
       (made) => made.disposeEffect,
@@ -329,14 +341,17 @@ const acquirePort = (
     return { canvas, context };
   });
 
+const wantsStencil = ({ hasStencil = false }: SurfaceCase): boolean => hasStencil;
+
 export const renderAll = (
   backend: PixelBackend,
   surfaces: readonly SurfaceCase[],
 ): Effect.Effect<ReadonlyMap<string, FramePair>> =>
   Effect.scoped(
     Effect.gen(function* run() {
-      const renderer = yield* makeUpstream(backend);
-      const { canvas, context } = yield* acquirePort(backend);
+      const stencil = EffArray.some<SurfaceCase>(wantsStencil)(surfaces);
+      const renderer = yield* makeUpstream(backend, stencil);
+      const { canvas, context } = yield* acquirePort(backend, stencil);
       const frames = new Map<string, FramePair>();
       for (const surface of surfaces) {
         yield* runBefore(renderer, surface).pipe(Effect.provide(context));

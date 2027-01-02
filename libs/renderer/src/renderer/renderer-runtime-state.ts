@@ -21,6 +21,7 @@ import type { PrewarmController } from "./prewarm.ts";
 import type { CanvasSurface, CanvasTargetHandle } from "./scene-types.ts";
 import { createShadowTargetStore } from "./shadow-store.ts";
 import type { ShadowTargetStore } from "./shadow-store.ts";
+import { screenDepthFormat } from "./texture-formats.ts";
 
 /** @hime5 effect-three.renderer.runtime-state.init */
 export interface RuntimeStateInit {
@@ -30,6 +31,7 @@ export interface RuntimeStateInit {
   readonly pixelRatio: number;
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
+  readonly stencil?: boolean | undefined;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
 }
 
@@ -39,6 +41,8 @@ export interface RendererRuntimeState {
   readonly prewarm: PrewarmController;
   readonly shadowTargets: ShadowTargetStore;
   readonly environments: EnvironmentStore;
+  readonly hasStencil: boolean;
+  readonly depthFormat: ReturnType<typeof screenDepthFormat>;
   readonly getWidth: () => number;
   readonly getHeight: () => number;
   readonly getPixelRatio: () => number;
@@ -88,6 +92,8 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly prewarm: PrewarmController = createPrewarmController();
   public readonly shadowTargets: ShadowTargetStore = createShadowTargetStore();
   public readonly environments: EnvironmentStore = createEnvironmentStore();
+  public readonly hasStencil: boolean;
+  public readonly depthFormat: RendererRuntimeState["depthFormat"];
   readonly #resourceLog: ResourceLogEntry[] = [];
   readonly #passTimings: PassTimingEntry[] = [];
   readonly #homeCanvasTarget: Option.Option<CanvasTargetHandle>;
@@ -110,6 +116,8 @@ class RuntimeStateCore implements RendererRuntimeState {
 
   public constructor(init: RuntimeStateInit) {
     this.backend = init.backend;
+    this.hasStencil = init.stencil === true;
+    this.depthFormat = screenDepthFormat(this.hasStencil);
     this.#width = Math.max(ONE, Math.trunc(init.width));
     this.#height = Math.max(ONE, Math.trunc(init.height));
     this.#pixelRatio = Math.max(Number.EPSILON, init.pixelRatio);

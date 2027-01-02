@@ -51,6 +51,7 @@ import type {
 } from "./scene-utils.ts";
 import { resolveUserTextureTarget } from "./webgpu-mip-blit.ts";
 
+export { applyGpuRasterValues } from "./webgpu-stencil.ts";
 export { dfgLutTexture } from "@effect-three/shading/materials";
 export {
   canGpuBlitMipmaps,
@@ -340,25 +341,43 @@ export const makeIdentityCameraState = (): CameraState => ({
   far: ONE,
 });
 
+/** @hime5 effect-three.renderer.webgpu-pack.factorless */
+const FACTORLESS_EQUATIONS = new Set<string>(["min", "max"]);
+
 const gpuBlendComponent = ([
   src,
   dst,
   equation = "add",
-]: MaterialBlend["color"]): WebGpuBlendState["color"] => ({
-  srcFactor: resolveGpuBlendFactor(src),
-  dstFactor: resolveGpuBlendFactor(dst),
-  operation: resolveGpuBlendOperation(equation),
-});
+]: MaterialBlend["color"]): WebGpuBlendState["color"] => {
+  const operation = resolveGpuBlendOperation(equation);
+  if (FACTORLESS_EQUATIONS.has(equation)) {
+    return { srcFactor: "one", dstFactor: "one", operation };
+  }
+  return {
+    srcFactor: resolveGpuBlendFactor(src),
+    dstFactor: resolveGpuBlendFactor(dst),
+    operation,
+  };
+};
+
+/** @hime5 effect-three.renderer.webgpu-pack.write-masks */
+const WRITE_MASKS = { true: 15, false: 0 } as const;
 
 const gpuColorTarget = (
   format: WebGpuTextureFormat,
   blend: Option.Option<MaterialBlend>,
+  { colorWrite }: MaterialDescriptor,
 ): WebGpuColorTargetState => {
+  const writeMask = WRITE_MASKS[`${colorWrite}`];
   if (Option.isNone(blend)) {
-    return { format };
+    return { format, writeMask };
   }
   const { color, alpha } = blend.value;
-  return { format, blend: { color: gpuBlendComponent(color), alpha: gpuBlendComponent(alpha) } };
+  return {
+    format,
+    writeMask,
+    blend: { color: gpuBlendComponent(color), alpha: gpuBlendComponent(alpha) },
+  };
 };
 
 export const buildGpuColorTargets = (
@@ -367,11 +386,12 @@ export const buildGpuColorTargets = (
   attachments: readonly MrtAttachmentSpec[] | undefined,
 ): readonly WebGpuColorTargetState[] => {
   if (Predicate.isUndefined(attachments) || attachments.length === ZERO) {
-    return [gpuColorTarget(primaryFormat, resolveMaterialBlend(material))];
+    return [gpuColorTarget(primaryFormat, resolveMaterialBlend(material), material)];
   }
-  return EffArray.map((att: MrtAttachmentSpec) =>
-    gpuColorTarget(resolveGpuTextureFormat(att.format), resolveAttachmentBlend(att, material)),
-  )(attachments);
+  return EffArray.map((att: MrtAttachmentSpec) => {
+    const blend = resolveAttachmentBlend(att, material);
+    return gpuColorTarget(resolveGpuTextureFormat(att.format), blend, material);
+  })(attachments);
 };
 
 export const environmentEntries = (

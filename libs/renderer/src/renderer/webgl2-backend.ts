@@ -74,12 +74,13 @@ import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-res
 import {
   GL_NULL,
   applyGlViewportRect,
-  applyDrawGlState,
-  applyMrtAttachmentBlendModes,
   bindGlLightUniforms,
   bindGlMaterialUniforms,
   measureScreen,
   computeGlViewProj,
+  applyDrawGlState,
+  applyMrtAttachmentBlendModes,
+  openGlWrites,
 } from "./webgl2-state.ts";
 
 /** @hime5 effect-three.renderer.webgl2.draw-ctx */
@@ -325,8 +326,10 @@ const drawGlScenePass = (
   const clear = resolveClearRgbaTuple(ctx.state, frame.input);
   applyGlViewportRect(ctx.gl, ctx.state.getActiveViewport(), frame.size);
   ctx.gl.clearColor(clear[ZERO], clear[ONE], clear[TWO], clear[THREE]);
-  ctx.gl.depthMask(true);
-  ctx.gl.clear(combineFlags([ctx.gl.COLOR_BUFFER_BIT, ctx.gl.DEPTH_BUFFER_BIT]));
+  openGlWrites(ctx.gl);
+  ctx.gl.clear(
+    combineFlags([ctx.gl.COLOR_BUFFER_BIT, ctx.gl.DEPTH_BUFFER_BIT, ctx.gl.STENCIL_BUFFER_BIT]),
+  );
   const total = drawGlViews(ctx, draws, frame);
   ctx.gl.bindVertexArray(GL_NULL);
   return total;
@@ -479,9 +482,14 @@ export const createWebGl2RendererService = (
       pixelRatio: config.pixelRatio,
       toneMapping: config.toneMapping,
       toneMappingExposure: config.toneMappingExposure,
+      stencil: config.stencil,
       canvas: canvasOpt.value,
     });
-    const tracker = createWebGl2Tracker(gl, { extensions, prewarm: state.prewarm });
+    const tracker = createWebGl2Tracker(gl, {
+      extensions,
+      prewarm: state.prewarm,
+      depthFormat: state.depthFormat,
+    });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         tracker.dispose();

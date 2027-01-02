@@ -16,7 +16,6 @@ import type {
 import type {
   WebGpuBlendFactor,
   WebGpuBlendOperation,
-  WebGpuCompareFunction,
   WebGpuFilterMode,
   WebGpuTextureFormat,
 } from "./scene-types.ts";
@@ -68,6 +67,7 @@ const FORMAT_BYTES_PER_PIXEL: Readonly<Record<TextureFormat, number>> = {
   rgba32float: SIXTEEN,
   depth16unorm: TWO,
   depth24plus: FOUR,
+  "depth24plus-stencil8": FOUR,
   depth32float: FOUR,
   "bc7-rgba-unorm": FOUR,
   "astc-4x4-unorm": FOUR,
@@ -76,8 +76,20 @@ const FORMAT_BYTES_PER_PIXEL: Readonly<Record<TextureFormat, number>> = {
 export const bytesPerPixelForFormat = (format: TextureFormat): number =>
   FORMAT_BYTES_PER_PIXEL[format];
 
-export const isDepthTextureFormat = (format: TextureFormat): boolean =>
-  format === "depth16unorm" || format === "depth24plus" || format === "depth32float";
+/** @hime5 effect-three.renderer.texture-formats.depth-formats */
+export const DEPTH_FORMATS = new Set<string>([
+  "depth16unorm",
+  "depth24plus",
+  "depth24plus-stencil8",
+  "depth32float",
+]);
+
+export const screenDepthFormat = (hasStencil = false): "depth24plus" | "depth24plus-stencil8" => {
+  if (hasStencil) {
+    return "depth24plus-stencil8";
+  }
+  return "depth24plus";
+};
 
 export const isFloatTextureFormat = (format: TextureFormat): boolean =>
   format === "rgba16float" ||
@@ -134,6 +146,16 @@ const resolveGlDepthFormat = (
       bytesPerPixel: FOUR,
       isDepth: true,
       isFloat: true,
+    };
+  }
+  if (format === "depth24plus-stencil8") {
+    return {
+      internalFormat: gl.DEPTH24_STENCIL8,
+      format: gl.DEPTH_STENCIL,
+      type: gl.UNSIGNED_INT_24_8,
+      bytesPerPixel: FOUR,
+      isDepth: true,
+      isFloat: false,
     };
   }
   return {
@@ -194,7 +216,7 @@ export const resolveGlTextureFormat = (
   gl: WebGL2RenderingContext,
   format: TextureFormat,
 ): GlTextureFormatInfo => {
-  if (isDepthTextureFormat(format)) {
+  if (DEPTH_FORMATS.has(format)) {
     return resolveGlDepthFormat(gl, format);
   }
   if (isFloatTextureFormat(format)) {
@@ -230,6 +252,16 @@ export const resolveGlTextureFormat = (
   };
 };
 
+export const resolveGlDepthAttachment = (
+  gl: WebGL2RenderingContext,
+  format: TextureFormat,
+): number => {
+  if (format === "depth24plus-stencil8") {
+    return gl.DEPTH_STENCIL_ATTACHMENT;
+  }
+  return gl.DEPTH_ATTACHMENT;
+};
+
 export const resolveGlTexelFormat = (
   gl: WebGL2RenderingContext,
   layout: TexelLayout,
@@ -245,29 +277,32 @@ export const resolveGlFilterMode = (
   gl: WebGL2RenderingContext,
   mode: TextureFilterMode,
 ): number => {
-  if (mode === "nearest") {
-    return gl.NEAREST;
-  }
-  if (mode === "linear-mipmap-linear") {
-    return gl.LINEAR_MIPMAP_LINEAR;
-  }
-  if (mode === "linear-mipmap-nearest") {
-    return gl.LINEAR_MIPMAP_NEAREST;
-  }
-  return gl.LINEAR;
+  const table: Readonly<Record<TextureFilterMode, number>> = {
+    nearest: gl.NEAREST,
+    "nearest-mipmap-nearest": gl.NEAREST_MIPMAP_NEAREST,
+    "nearest-mipmap-linear": gl.NEAREST_MIPMAP_LINEAR,
+    linear: gl.LINEAR,
+    "linear-mipmap-nearest": gl.LINEAR_MIPMAP_NEAREST,
+    "linear-mipmap-linear": gl.LINEAR_MIPMAP_LINEAR,
+  };
+  return table[mode];
+};
+
+/** @hime5 effect-three.renderer.texture-formats.gpu-filters */
+const GPU_FILTERS: Readonly<
+  Record<TextureFilterMode, Readonly<{ filter: WebGpuFilterMode; mipmap: WebGpuFilterMode }>>
+> = {
+  nearest: { filter: "nearest", mipmap: "nearest" },
+  "nearest-mipmap-nearest": { filter: "nearest", mipmap: "nearest" },
+  "nearest-mipmap-linear": { filter: "nearest", mipmap: "linear" },
+  linear: { filter: "linear", mipmap: "nearest" },
+  "linear-mipmap-nearest": { filter: "linear", mipmap: "nearest" },
+  "linear-mipmap-linear": { filter: "linear", mipmap: "linear" },
 };
 
 export const resolveGpuFilterParts = (
   mode: TextureFilterMode,
-): Readonly<{ filter: WebGpuFilterMode; mipmap: WebGpuFilterMode }> => {
-  if (mode === "nearest") {
-    return { filter: "nearest", mipmap: "nearest" };
-  }
-  if (mode === "linear-mipmap-linear") {
-    return { filter: "linear", mipmap: "linear" };
-  }
-  return { filter: "linear", mipmap: "nearest" };
-};
+): (typeof GPU_FILTERS)[TextureFilterMode] => GPU_FILTERS[mode];
 
 export const resolveGlDepthFunc = (gl: WebGL2RenderingContext, mode: DepthFuncMode): number => {
   const table: Readonly<Record<DepthFuncMode, number>> = {
@@ -281,19 +316,6 @@ export const resolveGlDepthFunc = (gl: WebGL2RenderingContext, mode: DepthFuncMo
     "not-equal": gl.NOTEQUAL,
   };
   return table[mode];
-};
-
-export const resolveGpuCompareFunc = (mode: DepthFuncMode): WebGpuCompareFunction => {
-  if (mode === "never") {
-    return "less";
-  }
-  if (mode === "equal") {
-    return "less-equal";
-  }
-  if (mode === "not-equal") {
-    return "always";
-  }
-  return mode;
 };
 
 export const resolveGlBlendEquation = (
@@ -328,6 +350,10 @@ export const resolveGlBlendFactor = (
     "dst-color": gl.DST_COLOR,
     "one-minus-dst-color": gl.ONE_MINUS_DST_COLOR,
     "src-alpha-saturate": gl.SRC_ALPHA_SATURATE,
+    "constant-color": gl.CONSTANT_COLOR,
+    "one-minus-constant-color": gl.ONE_MINUS_CONSTANT_COLOR,
+    "constant-alpha": gl.CONSTANT_ALPHA,
+    "one-minus-constant-alpha": gl.ONE_MINUS_CONSTANT_ALPHA,
   };
   return table[factor];
 };
@@ -345,6 +371,10 @@ const GPU_BLEND_FACTORS: Readonly<Record<BlendFactorMode, WebGpuBlendFactor>> = 
   "dst-color": "dst",
   "one-minus-dst-color": "one-minus-dst",
   "src-alpha-saturate": "src-alpha-saturated",
+  "constant-color": "constant",
+  "one-minus-constant-color": "one-minus-constant",
+  "constant-alpha": "constant",
+  "one-minus-constant-alpha": "one-minus-constant",
 };
 
 export const resolveGpuBlendFactor = (factor: BlendFactorMode): WebGpuBlendFactor =>
@@ -359,11 +389,8 @@ export const resolveGlFiltersForDesc = (
   if (isFloat32 && !allowFloatLinear) {
     return [gl.NEAREST, gl.NEAREST];
   }
-  let mag = resolveGlFilterMode(gl, desc.magFilter);
-  if (mag === gl.LINEAR_MIPMAP_LINEAR || mag === gl.LINEAR_MIPMAP_NEAREST) {
-    mag = gl.LINEAR;
-  }
-  return [resolveGlFilterMode(gl, desc.minFilter), mag];
+  const { filter } = resolveGpuFilterParts(desc.magFilter);
+  return [resolveGlFilterMode(gl, desc.minFilter), resolveGlFilterMode(gl, filter)];
 };
 
 export const resolveGlWrapMode = (gl: WebGL2RenderingContext, mode: TextureWrapMode): number => {
@@ -380,7 +407,7 @@ export const prepareGlUploadData = (
   format: TextureFormat,
   raw: TextureDataArray,
 ): ArrayBufferView => {
-  if (isFloatTextureFormat(format) || isDepthTextureFormat(format)) {
+  if (isFloatTextureFormat(format) || DEPTH_FORMATS.has(format)) {
     return raw;
   }
   if ((format === "rg8unorm" || format === "r8unorm") && raw instanceof Uint8Array) {
@@ -473,7 +500,7 @@ export const canGenerateGlMipmapForFormat = (
   format: TextureFormat,
   caps?: Readonly<{ colorBufferFloat: boolean; textureFloatLinear: boolean }>,
 ): boolean => {
-  if (isDepthTextureFormat(format)) {
+  if (DEPTH_FORMATS.has(format)) {
     return false;
   }
   if (!isFloatTextureFormat(format)) {

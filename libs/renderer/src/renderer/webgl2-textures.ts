@@ -7,7 +7,7 @@ import type { TextureDataArray, TextureDescriptor, TextureInput } from "#/types.
 import { isTextureHandle, normalizeTextureInput } from "./targets.ts";
 import {
   canGenerateGlMipmapForFormat,
-  isDepthTextureFormat,
+  DEPTH_FORMATS,
   prepareGlUploadData,
   resolveGlDepthFunc,
   resolveGlFiltersForDesc,
@@ -69,7 +69,7 @@ const hasCubeFaceData = (input: TextureInput): boolean => {
 };
 
 const resolveMipLevels = (desc: TextureDescriptor): number => {
-  if (isDepthTextureFormat(desc.format) || desc.kind === "canvas") {
+  if (DEPTH_FORMATS.has(desc.format) || desc.kind === "canvas") {
     return ONE;
   }
   return mipLevelCount(
@@ -258,7 +258,7 @@ const resolveStandard2DBytes = (
   ready: boolean,
   dims: Readonly<{ width: number; height: number }>,
 ): ArrayBufferView | null => {
-  if (!ready || isDepthTextureFormat(desc.format)) {
+  if (!ready || DEPTH_FORMATS.has(desc.format)) {
     return GL_NULL;
   }
   const data = prepareUploadBytes(desc);

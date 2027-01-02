@@ -21,6 +21,8 @@ import type {
   TextureWrapMode,
 } from "#/types.ts";
 
+import { screenDepthFormat } from "./texture-formats.ts";
+
 /** @hime5 effect-three.renderer.targets.default-filter */
 const DEFAULT_FILTER: TextureFilterMode = "linear";
 
@@ -154,7 +156,8 @@ const resolveInitialDepth = (
   if (Predicate.isNotUndefined(options.depthTexture)) {
     return Option.some(normalizeTextureInput(options.depthTexture));
   }
-  const hasDepth = options.hasDepth ?? options.depthBuffer ?? true;
+  const hasDepth =
+    options.stencilBuffer === true || (options.hasDepth ?? options.depthBuffer ?? true);
   if (!hasDepth) {
     return Option.none();
   }
@@ -163,7 +166,7 @@ const resolveInitialDepth = (
       id: `${dims.id}-depth`,
       width: dims.width,
       height: dims.height,
-      format: "depth24plus",
+      format: screenDepthFormat(options.stencilBuffer),
     }),
   );
 };

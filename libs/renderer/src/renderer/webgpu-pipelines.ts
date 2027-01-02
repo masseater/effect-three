@@ -37,10 +37,10 @@ import {
   shadingVariantKey,
 } from "./shadow-light-hooks.ts";
 import type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
-import { resolveGpuCompareFunc } from "./texture-formats.ts";
 import { extraGpuVertexBuffers } from "./vertex-layout.ts";
 import type { VertexLayoutSchema } from "./vertex-layout.ts";
 import { GPU_VERTEX_STRIDE_BYTES, buildGpuColorTargets } from "./webgpu-pack.ts";
+import { gpuStencilState } from "./webgpu-stencil.ts";
 
 /** @hime5 effect-three.renderer.webgpu-pipe.layout-offs */
 const PIPE_OFFS = { normOff: 12, uvOff: 24, instStride: 64, off32: 32, off48: 48 } as const;
@@ -133,7 +133,7 @@ const gpuDepthCompare = (material: MaterialDescriptor): WebGpuCompareFunction =>
   if (!material.depthTest) {
     return "always";
   }
-  return resolveGpuCompareFunc(material.depthFunc);
+  return material.depthFunc;
 };
 
 const buildMeshVertexBuffers = (
@@ -201,6 +201,10 @@ const attachOptionalDepthFields = (
   if (Predicate.isNotUndefined(spec.depthFormat)) {
     out = { ...out, depthFormat: spec.depthFormat };
   }
+  const stencil = gpuStencilState(spec.material, spec.depthFormat);
+  if (Option.isSome(stencil)) {
+    out = { ...out, stencil: stencil.value };
+  }
   if (isFilled(spec) && spec.material.polygonOffset) {
     return {
       ...out,
@@ -236,6 +240,21 @@ const serializeMrt = (attachments?: readonly MrtAttachmentSpec[]): string => {
   return EffArray.join(parts, ",");
 };
 
+const rasterKey = (material: MaterialDescriptor): string =>
+  EffArray.join(
+    [
+      String(material.colorWrite),
+      String(material.stencilWrite),
+      material.stencilFunc,
+      String(material.stencilFuncMask),
+      String(material.stencilWriteMask),
+      material.stencilFail,
+      material.stencilZFail,
+      material.stencilZPass,
+    ],
+    ",",
+  );
+
 export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
   const { material } = req;
   return EffArray.join(
@@ -251,6 +270,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       material.blendEquationAlpha,
       material.blendSrcAlpha,
       material.blendDstAlpha,
+      rasterKey(material),
       String(material.depthTest),
       String(material.depthWrite),
       material.depthFunc,
