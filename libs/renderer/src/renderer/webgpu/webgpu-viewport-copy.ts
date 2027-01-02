@@ -1,6 +1,8 @@
 import { LONE_ITEM, NOTHING, NO_ITEMS, STEP, WHOLE, X_OFFSET } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate } from "effect";
 
+import { resumeSurface } from "#/renderer/frame-state/index.ts";
+import type { SurfaceOpening } from "#/renderer/frame-state/index.ts";
 import { frameCopyRegion } from "#/renderer/scene-collect/index.ts";
 import type {
   FrameCopyTexture,
@@ -10,6 +12,7 @@ import type {
   WebGpuDeviceLike,
   WebGpuLoadOp,
   WebGpuRenderPassLike,
+  WebGpuRenderPassSpec,
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
@@ -68,46 +71,51 @@ export const finishGpuTarget = (
   }
 };
 
-const optionalLoadOps = (
-  spec: Readonly<{ loadOp?: WebGpuLoadOp; depthLoadOp?: WebGpuLoadOp }>,
-): Readonly<{ loadOp?: WebGpuLoadOp; depthLoadOp?: WebGpuLoadOp }> => {
-  let out: Readonly<{ loadOp?: WebGpuLoadOp; depthLoadOp?: WebGpuLoadOp }> = {};
-  if (Predicate.isNotUndefined(spec.loadOp)) {
-    out = { ...out, loadOp: spec.loadOp };
+const loadOf = (isCleared: boolean): WebGpuLoadOp => {
+  if (isCleared) {
+    return "clear";
   }
-  if (Predicate.isNotUndefined(spec.depthLoadOp)) {
-    out = { ...out, depthLoadOp: spec.depthLoadOp };
-  }
-  return out;
+  return "load";
 };
+
+const openingOps = ({
+  rgba,
+  depth,
+  stencil,
+  parts,
+}: SurfaceOpening): Omit<WebGpuRenderPassSpec, "colorView" | "depthView"> => ({
+  clearColor: rgba,
+  clearDepth: depth,
+  clearStencil: stencil,
+  loadOp: loadOf(parts.color),
+  depthLoadOp: loadOf(parts.depth),
+  stencilLoadOp: loadOf(parts.stencil),
+});
 
 const beginCustomRtPass = (
   encoder: WebGpuCommandEncoderLike,
   host: GpuPassHelperHost,
   spec: Readonly<{
     rt: RenderTargetHandle;
-    clearColor: readonly [number, number, number, number];
-    loadOp?: WebGpuLoadOp;
-    depthLoadOp?: WebGpuLoadOp;
+    opening: SurfaceOpening;
   }>,
 ): WebGpuRenderPassLike => {
   const rtGpu = host.tracker.ensureRenderTarget(spec.rt);
-  const attachments = buildColorAttachmentViews(rtGpu, spec.clearColor);
+  const attachments = buildColorAttachmentViews(rtGpu, spec.opening.rgba);
   const depthView = Option.match(rtGpu.depthTexture, {
     onNone: (): object => ({}),
     onSome: (tex): object => levelView(tex, NOTHING, rtGpu.depthLayer),
   });
   const colorView = Option.getOrElse(Option.fromUndefinedOr(attachments[X_OFFSET]), () => ({
     view: depthView,
-    clearColor: spec.clearColor,
+    clearColor: spec.opening.rgba,
   })).view;
   const pass = encoder.beginRenderPass({
+    ...openingOps(spec.opening),
     colorView,
-    clearColor: spec.clearColor,
     depthView,
     colorAttachments: attachments,
     depthOnly: attachments.length === NO_ITEMS,
-    ...optionalLoadOps(spec),
   });
   applyGpuViewportIfSet(pass, host.state.getActiveViewport());
   return pass;
@@ -131,18 +139,15 @@ export const beginTargetRenderPass = (
   host: GpuPassHelperHost,
   spec: Readonly<{
     target: Option.Option<RenderTargetHandle>;
-    clearColor: readonly [number, number, number, number];
+    opening: SurfaceOpening;
     attachDefaultDepth: boolean;
-    loadOp?: WebGpuLoadOp;
-    depthLoadOp?: WebGpuLoadOp;
     swapColorTex?: Option.Option<WebGpuTextureLike>;
   }>,
 ): WebGpuRenderPassLike => {
   if (Option.isSome(spec.target)) {
     return beginCustomRtPass(encoder, host, {
       rt: spec.target.value,
-      clearColor: spec.clearColor,
-      ...optionalLoadOps(spec),
+      opening: spec.opening,
     });
   }
   const size = host.currentSize();
@@ -150,10 +155,9 @@ export const beginTargetRenderPass = (
     host.activeColorTexture(size),
   );
   const pass = encoder.beginRenderPass({
+    ...openingOps(spec.opening),
     colorView: colorTex.createView({ dimension: "2d" }),
-    clearColor: spec.clearColor,
     depthView: resolveDefaultPassDepthView(host, size, spec.attachDefaultDepth),
-    ...optionalLoadOps(spec),
   });
   applyGpuViewportIfSet(pass, host.state.getActiveViewport());
   return pass;
@@ -286,7 +290,7 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
   public readonly host: GpuPassHelperHost;
   readonly #encoder: WebGpuCommandEncoderLike;
   readonly #target: Option.Option<RenderTargetHandle>;
-  readonly #clearColor: readonly [number, number, number, number];
+  readonly #opening: SurfaceOpening;
   readonly #swapColorTex: Option.Option<WebGpuTextureLike>;
   #pass: WebGpuRenderPassLike;
   readonly #snapshots = new ViewportSnapshots();
@@ -296,18 +300,18 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
     host: GpuPassHelperHost,
     spec: Readonly<{
       target: Option.Option<RenderTargetHandle>;
-      clearColor: readonly [number, number, number, number];
+      opening: SurfaceOpening;
       swapColorTex: Option.Option<WebGpuTextureLike>;
     }>,
   ) {
     this.#encoder = encoder;
     this.host = host;
     this.#target = spec.target;
-    this.#clearColor = spec.clearColor;
+    this.#opening = spec.opening;
     this.#swapColorTex = spec.swapColorTex;
     this.#pass = beginTargetRenderPass(encoder, host, {
       target: spec.target,
-      clearColor: spec.clearColor,
+      opening: spec.opening,
       attachDefaultDepth: true,
       swapColorTex: spec.swapColorTex,
     });
@@ -333,10 +337,8 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
     this.#copy(kinds);
     this.#pass = beginTargetRenderPass(this.#encoder, this.host, {
       target: this.#target,
-      clearColor: this.#clearColor,
+      opening: resumeSurface(this.#opening),
       attachDefaultDepth: true,
-      loadOp: "load",
-      depthLoadOp: "load",
       swapColorTex: this.#swapColorTex,
     });
   }
@@ -407,12 +409,12 @@ export const beginGpuSceneSession = (
   host: GpuPassHelperHost,
   spec: Readonly<{
     target: Option.Option<RenderTargetHandle>;
-    clearColor: readonly [number, number, number, number];
+    opening: SurfaceOpening;
     swapColorTex?: Option.Option<WebGpuTextureLike>;
   }>,
 ): GpuScenePassSession =>
   new GpuScenePassSessionImpl(encoder, host, {
     target: spec.target,
-    clearColor: spec.clearColor,
+    opening: spec.opening,
     swapColorTex: spec.swapColorTex ?? Option.none(),
   });

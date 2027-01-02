@@ -245,22 +245,29 @@ const toNativeColorAtt = (
 
 const toNativeDepthAtt = (
   view: GPUTextureView,
-  depthLoadOp: NonNullable<WebGpuRenderPassSpec["depthLoadOp"]>,
-): GPURenderPassDepthStencilAttachment => {
-  if (depthLoadOp === "load") {
-    return { view, depthLoadOp: "load", depthStoreOp: "store" };
-  }
-  return { view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" };
-};
+  { depthLoadOp = "clear", clearDepth = WHOLE }: WebGpuRenderPassSpec,
+): GPURenderPassDepthStencilAttachment => ({
+  view,
+  depthClearValue: clearDepth,
+  depthLoadOp,
+  depthStoreOp: "store",
+});
 
 const toNativeStencilAtt = (
   hasStencil: boolean,
-  stencilLoadOp: NonNullable<WebGpuRenderPassSpec["depthLoadOp"]>,
-): Pick<GPURenderPassDepthStencilAttachment, "stencilLoadOp" | "stencilStoreOp"> => {
+  {
+    depthLoadOp = "clear",
+    stencilLoadOp = depthLoadOp,
+    clearStencil = NOTHING,
+  }: WebGpuRenderPassSpec,
+): Pick<
+  GPURenderPassDepthStencilAttachment,
+  "stencilClearValue" | "stencilLoadOp" | "stencilStoreOp"
+> => {
   if (!hasStencil) {
     return {};
   }
-  return { stencilLoadOp, stencilStoreOp: "store" };
+  return { stencilClearValue: clearStencil, stencilLoadOp, stencilStoreOp: "store" };
 };
 
 const collectExplicitColorAtts = (
@@ -316,8 +323,8 @@ export const beginNativeRenderPass = (
     return wrapRenderPass(enc.beginRenderPass({ colorAttachments }), tables);
   }
   const depthStencilAttachment = {
-    ...toNativeDepthAtt(depthView, spec.depthLoadOp ?? "clear"),
-    ...toNativeStencilAtt(tables.stencilViews.has(depthView), spec.depthLoadOp ?? "clear"),
+    ...toNativeDepthAtt(depthView, spec),
+    ...toNativeStencilAtt(tables.stencilViews.has(depthView), spec),
   };
   return wrapRenderPass(enc.beginRenderPass({ colorAttachments, depthStencilAttachment }), tables);
 };

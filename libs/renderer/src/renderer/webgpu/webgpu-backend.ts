@@ -6,7 +6,6 @@ import {
   createRendererRuntimeState,
   makeTrackedTextureOps,
   packSceneLights,
-  resolveClearRgbaTuple,
 } from "#/renderer/frame-state/index.ts";
 import type { PackedLights, RendererRuntimeState } from "#/renderer/frame-state/index.ts";
 import { createHeadlessRendererService } from "#/renderer/headless/index.ts";
@@ -286,7 +285,7 @@ const encodeAndSubmitScene = (
   const activeTarget = ctx.state.getActiveRenderTarget();
   const session = beginGpuSceneSession(encoder, host, {
     target: activeTarget,
-    clearColor: resolveClearRgbaTuple(ctx.state, spec.input),
+    opening: ctx.state.clearing.open(activeTarget, spec.input),
     swapColorTex: resolveSwapColorOpt(ctx, activeTarget),
   });
   const triangles = encodeAllGpuDraws(ctx, session, { ...spec, shadowNodes });

@@ -61,3 +61,10 @@ export interface ProfileResult {
   readonly totalMs: number;
   readonly passes: readonly PassTimingEntry[];
 }
+
+/** @hime5 effect-three.renderer.contract.clear-parts */
+export interface ClearParts {
+  readonly color: boolean;
+  readonly depth: boolean;
+  readonly stencil: boolean;
+}

@@ -12,15 +12,14 @@ import {
   FloatType,
   LinearSRGBColorSpace,
   Mesh,
-  PerspectiveCamera,
   RenderTarget,
   Scene,
   SphereGeometry,
   WebGPURenderer,
 } from "three/webgpu";
-import type { Light, Material, Object3D } from "three/webgpu";
+import type { Light, Material, Object3D, PerspectiveCamera } from "three/webgpu";
 
-import { paintClassic } from "./classic-painter.ts";
+import { paintClassic, viewCenter } from "./classic-painter.ts";
 import { FRAME_SIZE, encodeSrgbByte, readCanvas } from "./pixels.ts";
 
 type PortLight = NonNullable<
@@ -146,10 +145,7 @@ const upstreamCamera = ({ camera: given }: SurfaceCase): PerspectiveCamera => {
   if (Predicate.isNotUndefined(given)) {
     return given.upstream();
   }
-  const camera = new PerspectiveCamera(VIEW.fov, WHOLE, VIEW.near, VIEW.far);
-  camera.position.set(VIEW.eye.x, VIEW.eye.y, VIEW.eye.zz);
-  camera.lookAt(NOTHING, NOTHING, NOTHING);
-  return camera;
+  return viewCenter(VIEW);
 };
 
 const readUpstreamTarget = Effect.fn(function* readUpstreamTarget(

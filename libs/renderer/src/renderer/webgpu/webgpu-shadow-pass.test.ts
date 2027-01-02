@@ -245,10 +245,12 @@ const snapshotRtViaSession = (
   tracker: ReturnType<typeof createWebGpuTracker>,
   rt: ReturnType<typeof createRenderTarget>,
 ): void => {
+  const state = makeTestState();
+  const target = Option.some(rt);
   const session = beginGpuSceneSession(
     device.createCommandEncoder(),
-    makePassHost(device, tracker, makeTestState()),
-    { target: Option.some(rt), clearColor: [PROBE.zero, PROBE.zero, PROBE.zero, PROBE.one] },
+    makePassHost(device, tracker, state),
+    { target, opening: state.clearing.open(target) },
   );
   session.finish();
 };

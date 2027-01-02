@@ -137,7 +137,7 @@ const encodeQuadDraw = (
   const encoder = host.device.createCommandEncoder();
   const pass = beginTargetRenderPass(encoder, host, {
     target: Option.fromNullishOr(spec.target),
-    clearColor: [NOTHING, NOTHING, NOTHING, WHOLE],
+    opening: host.state.clearing.open(Option.fromNullishOr(spec.target)),
     attachDefaultDepth: false,
   });
   bindAndDrawQuad(host, pass, { pipe, material: spec.material });

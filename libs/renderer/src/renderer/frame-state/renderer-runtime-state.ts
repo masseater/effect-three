@@ -11,13 +11,12 @@ import type {
   BackendInfo,
   BackendKind,
   RenderTargetHandle,
-  RgbColor,
   ToneMappingKind,
   ViewportRect,
 } from "#/types.ts";
 
-import { createEnvironmentStore } from "./environment-store.ts";
-import type { EnvironmentStore } from "./environment-store.ts";
+import { createClearing, createEnvironmentStore } from "./environment-store.ts";
+import type { Clearing, EnvironmentStore } from "./environment-store.ts";
 import { createShadowTargetStore } from "./shadow-store.ts";
 import type { ShadowTargetStore } from "./shadow-store.ts";
 import { createLiveSpots } from "./spot-projection.ts";
@@ -43,6 +42,7 @@ export interface RendererRuntimeState {
   readonly environments: EnvironmentStore;
   readonly liveFog: LiveFog;
   readonly liveSpots: LiveSpots;
+  readonly clearing: Clearing;
   readonly hasStencil: boolean;
   readonly depthFormat: ReturnType<typeof screenDepthFormat>;
   readonly getWidth: () => number;
@@ -50,8 +50,6 @@ export interface RendererRuntimeState {
   readonly getPixelRatio: () => number;
   readonly getToneMapping: () => ToneMappingKind;
   readonly getToneMappingExposure: () => number;
-  readonly getClearColor: () => RgbColor;
-  readonly getClearAlpha: () => number;
   readonly getFrameAutoUpdate: () => boolean;
   readonly getFrameId: () => number;
   readonly getShadowMapEnabled: () => boolean;
@@ -66,7 +64,6 @@ export interface RendererRuntimeState {
   readonly setSize: (width: number, height: number) => void;
   readonly setPixelRatio: (ratio: number) => void;
   readonly setToneMapping: (kind: ToneMappingKind, exposure?: number) => void;
-  readonly setClearColor: (color: RgbColor, alpha: number) => void;
   readonly setFrameAutoUpdate: (enabled: boolean) => void;
   readonly advanceFrame: (delta: number) => number;
   readonly setShadowMapEnabled: (enabled: boolean) => void;
@@ -99,6 +96,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly environments: EnvironmentStore = createEnvironmentStore();
   public readonly liveFog: LiveFog = createLiveFog();
   public readonly liveSpots: LiveSpots = createLiveSpots();
+  public readonly clearing: Clearing = createClearing();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;
   public readonly depthFormat: RendererRuntimeState["depthFormat"];
@@ -110,8 +108,6 @@ class RuntimeStateCore implements RendererRuntimeState {
   #pixelRatio: number;
   #toneMapping: ToneMappingKind;
   #toneMappingExposure: number;
-  #clearColor: RgbColor = { red: 0, green: 0, blue: 0 };
-  #clearAlpha: number = WHOLE;
   #frameAutoUpdate = true;
   #frameId: number = NOTHING;
   #elapsedSeconds: number = NOTHING;
@@ -168,14 +164,6 @@ class RuntimeStateCore implements RendererRuntimeState {
 
   public getToneMappingExposure(): number {
     return this.#toneMappingExposure;
-  }
-
-  public getClearColor(): RgbColor {
-    return this.#clearColor;
-  }
-
-  public getClearAlpha(): number {
-    return this.#clearAlpha;
   }
 
   public getFrameAutoUpdate(): boolean {
@@ -236,11 +224,6 @@ class RuntimeStateCore implements RendererRuntimeState {
     if (Predicate.isNotUndefined(exposure)) {
       this.#toneMappingExposure = Math.max(NOTHING, exposure);
     }
-  }
-
-  public setClearColor(color: RgbColor, alpha: number): void {
-    this.#clearColor = color;
-    this.#clearAlpha = alpha;
   }
 
   public setFrameAutoUpdate(enabled: boolean): void {

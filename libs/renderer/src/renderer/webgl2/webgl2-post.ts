@@ -49,7 +49,6 @@ export {
   createRendererRuntimeState,
   makeTrackedTextureOps,
   packSceneLights,
-  resolveClearRgbaTuple,
 } from "#/renderer/frame-state/index.ts";
 export { copyGlFrameToTexture } from "./webgl2-frame-copy.ts";
 export { writeGlCubeFace } from "./webgl2-cube-face.ts";

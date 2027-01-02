@@ -31,6 +31,7 @@ export {
   applyMrtAttachmentBlendModes,
   openGlWrites,
 } from "./webgl2-raster.ts";
+export { openGlSurface } from "./webgl2-surface.ts";
 export { measureScreen } from "#/renderer/webgpu/index.ts";
 export { resolveEnvironment } from "#/renderer/environment/index.ts";
 export { countPrimitives, resolveDrawIndexRangeCount } from "#/renderer/frame-state/index.ts";

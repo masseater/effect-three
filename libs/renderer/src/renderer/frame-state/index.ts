@@ -34,10 +34,11 @@ export {
   isDirectLightKind,
   lightLayoutFor,
   packSceneLights,
-  resolveClearRgbaTuple,
   resolveDrawIndexRangeCount,
   shouldRunShadowPass,
 } from "./scene-lights.ts";
 export type { LightLayout, PackedLights } from "./scene-lights.ts";
 export { spotNodes } from "./spot-projection.ts";
 export type { LiveSpots } from "./spot-projection.ts";
+export type { SurfaceOpening } from "./surface-opening.ts";
+export { EVERY_PART, resumeSurface } from "./surface-opening.ts";
