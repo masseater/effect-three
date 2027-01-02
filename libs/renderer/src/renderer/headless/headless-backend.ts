@@ -70,6 +70,7 @@ export interface HeadlessConfig {
   readonly pixelRatio: number;
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
+  readonly alpha?: boolean;
   readonly canvas?: HTMLCanvasElement | OffscreenCanvas | CanvasSurface;
 }
 
@@ -367,6 +368,7 @@ const buildHeadlessStateInit = (
 ): Parameters<typeof createRendererRuntimeState>[0] => {
   const base: Parameters<typeof createRendererRuntimeState>[0] = {
     backend,
+    alpha: config.alpha,
     width: config.width,
     height: config.height,
     pixelRatio: config.pixelRatio,

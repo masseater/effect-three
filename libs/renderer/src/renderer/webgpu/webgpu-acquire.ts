@@ -42,17 +42,34 @@ export const isGpuCanvasContext = Predicate.compose(
     "configure" in value && "getCurrentTexture" in value,
 );
 
+/** @hime5 effect-three.renderer.webgpu-acquire.canvas-look */
+interface CanvasLook {
+  readonly format: WebGpuTextureFormat;
+  readonly alpha?: boolean | undefined;
+}
+
+type CanvasAlphaMode = NonNullable<
+  Parameters<WebGpuCanvasContextLike["configure"]>[0]["alphaMode"]
+>;
+
+const alphaModeOf = ({ alpha = true }: CanvasLook): CanvasAlphaMode => {
+  if (alpha) {
+    return "premultiplied";
+  }
+  return "opaque";
+};
+
 export const configureGpuContext = (
   ctx: WebGpuCanvasContextLike,
   device: WebGpuNativeDeviceLike | WebGpuDeviceLike,
-  format: WebGpuTextureFormat,
+  look: CanvasLook,
 ): void => {
   if (isNativeGpuDevice(device)) {
     ctx.configure({
       device,
-      format,
+      format: look.format,
       usage: combineFlags([GPU_TEX_RENDER_ATTACHMENT, GPU_TEX_COPY_SRC]),
-      alphaMode: "opaque",
+      alphaMode: alphaModeOf(look),
     });
   }
 };
@@ -77,13 +94,13 @@ const resolveCanvasGpuContext = (
 ): Option.Option<WebGpuCanvasContextLike> => {
   resizeDomCanvasForConfig(config);
   if (Predicate.isNotUndefined(config.gpuContext)) {
-    configureGpuContext(config.gpuContext, device, format);
+    configureGpuContext(config.gpuContext, device, { ...config, format });
     return Option.some(config.gpuContext);
   }
   if (Predicate.isNotUndefined(config.canvas)) {
     const raw: unknown = config.canvas.getContext("webgpu");
     if (isGpuCanvasContext(raw)) {
-      configureGpuContext(raw, device, format);
+      configureGpuContext(raw, device, { ...config, format });
       return Option.some(raw);
     }
   }

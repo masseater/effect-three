@@ -320,6 +320,7 @@ export interface RendererConfig {
   readonly toneMapping: ToneMappingKind;
   readonly toneMappingExposure: number;
   readonly preserveDrawingBuffer: boolean;
+  readonly alpha?: boolean;
   readonly antialias?: boolean;
   readonly samples?: number;
   readonly stencil?: boolean;

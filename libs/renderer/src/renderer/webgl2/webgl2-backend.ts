@@ -488,6 +488,7 @@ export const createWebGl2RendererService = Effect.fn(function* createWebGl2Rende
     toneMappingExposure: config.toneMappingExposure,
     stencil: config.stencil,
     sampling: config,
+    alpha: config.alpha,
     canvas: canvasOpt.value,
   });
   const tracker = createWebGl2Tracker(gl, {

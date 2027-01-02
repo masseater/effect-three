@@ -354,7 +354,10 @@ const resolveOrConfigureCanvasCtx = (
   if (Option.isSome(ctx.nativeDevice)) {
     const raw: unknown = domElement.getContext("webgpu");
     if (isGpuCanvasContext(raw)) {
-      configureGpuContext(raw, ctx.nativeDevice.value, ctx.format);
+      configureGpuContext(raw, ctx.nativeDevice.value, {
+        format: ctx.format,
+        alpha: ctx.state.clearing.isTransparent,
+      });
       ctx.canvasCtxCache.set(domElement, raw);
       return Option.some(raw);
     }
@@ -454,6 +457,7 @@ const makeRuntimeStateForGpu = (config: RendererConfig): RendererRuntimeState =>
     toneMappingExposure: config.toneMappingExposure,
     stencil: config.stencil,
     sampling: config,
+    alpha: config.alpha,
   };
   if (Predicate.isNotUndefined(config.canvas)) {
     return createRendererRuntimeState({ ...base, canvas: config.canvas });

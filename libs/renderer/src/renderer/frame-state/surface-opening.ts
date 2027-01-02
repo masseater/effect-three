@@ -1,5 +1,5 @@
 import { NOTHING, WHOLE } from "@effect-three/numbers";
-import { Option } from "effect";
+import { Option, Predicate } from "effect";
 
 import type { ClearParts } from "#/renderer/contract.ts";
 import { targetOwner } from "#/renderer/targets/index.ts";
@@ -15,6 +15,7 @@ export interface SurfaceOpening {
 
 /** @hime5 effect-three.renderer.surface-opening.clearing */
 export interface Clearing {
+  readonly isTransparent: boolean;
   readonly getParts: () => ClearParts;
   readonly setParts: (parts: ClearParts) => void;
   readonly setDepth: (depth: number) => void;
@@ -51,14 +52,41 @@ const makeDepthLedger = (): ((target: Option.Option<RenderTargetHandle>) => bool
   };
 };
 
-export const createClearing = (): Clearing => {
+/** @hime5 effect-three.renderer.surface-opening.canvas-traits */
+interface CanvasTraits {
+  readonly isTransparent: boolean;
+  readonly premultiplies: boolean;
+}
+
+const startAlpha = ({ isTransparent }: CanvasTraits): number => {
+  if (isTransparent) {
+    return NOTHING;
+  }
+  return WHOLE;
+};
+
+const colorScale = ({ premultiplies }: CanvasTraits, alpha: number): number => {
+  if (premultiplies) {
+    return alpha;
+  }
+  return WHOLE;
+};
+
+export const createClearing = (canvas: CanvasTraits): Clearing => {
   const isFresh = makeDepthLedger();
   let parts = EVERY_PART;
   let depth: number = WHOLE;
   let stencil: number = NOTHING;
   let color: RgbColor = { red: 0, green: 0, blue: 0 };
-  let alpha: number = WHOLE;
+  let alpha = startAlpha(canvas);
+  const alphaFor = (given?: RgbColor): number => {
+    if (Predicate.isUndefined(given)) {
+      return alpha;
+    }
+    return WHOLE;
+  };
   return {
+    isTransparent: canvas.isTransparent,
     getParts: () => parts,
     setParts: (next): void => {
       parts = next;
@@ -73,10 +101,12 @@ export const createClearing = (): Clearing => {
       color = next;
       alpha = nextAlpha;
     },
-    open: (target, { clearColor = color, clearAlpha = alpha } = {}): SurfaceOpening => {
-      const { red, green, blue } = clearColor;
+    open: (target, given = {}): SurfaceOpening => {
+      const { red, green, blue } = given.clearColor ?? color;
+      const clearAlpha = given.clearAlpha ?? alphaFor(given.clearColor);
+      const scale = colorScale(canvas, clearAlpha);
       return {
-        rgba: [red, green, blue, clearAlpha],
+        rgba: [red * scale, green * scale, blue * scale, clearAlpha],
         depth,
         stencil,
         parts: { ...parts, depth: isFresh(target) || parts.depth },
