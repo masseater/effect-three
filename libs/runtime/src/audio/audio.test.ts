@@ -4,8 +4,7 @@ import type { Observation } from "@tanstack/oracles";
 import { Option, Predicate } from "effect";
 import { double, record } from "fast-check";
 
-import type { AudioDistanceModel } from "#/types.ts";
-
+import type { AudioDistanceModel } from "./contract.ts";
 import {
   computeAudioFrequencySummary,
   createAudioListener,
@@ -14,14 +13,20 @@ import {
   evaluatePositionalGain,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.audio.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.audio.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.audio.one */
-const ONE = 1;
+/** @hime5 effect-three.test.audio.sample-table */
+const SAMPLE = { n1: 1, n2: 2 } as const;
 
-/** @hime5 effect-three.test.audio.two */
-const TWO = 2;
+/** @hime5 effect-three.test.audio.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.audio.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.audio.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.audio.runs */
 const RUNS = 100;
@@ -47,46 +52,46 @@ interface AudioPlan {
 }
 
 /** @hime5 effect-three.test.audio.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.audio.plan-arb */
 const audioPlanArb = record({
-  nearDist: double({ min: ONE, max: MAX_DIST, noNaN: true }),
-  farDelta: double({ min: ZERO, max: MAX_DIST, noNaN: true }),
-  rolloff: double({ min: ZERO, max: TWO, noNaN: true }),
+  nearDist: double({ min: 1, max: MAX_DIST, noNaN: true }),
+  farDelta: double({ min: 0, max: MAX_DIST, noNaN: true }),
+  rolloff: double({ min: 0, max: 2, noNaN: true }),
 });
 
 const checkModelMonotonic = (model: AudioDistanceModel, plan: AudioPlan): boolean => {
-  const src = createAudioSource("s1", { gain: ONE });
+  const src = createAudioSource("s1", { gain: 1 });
   const audio = createPositionalAudio(src, vec3(), {
     distanceModel: model,
-    refDistance: ONE,
-    maxDistance: MAX_DIST * TWO,
+    refDistance: 1,
+    maxDistance: MAX_DIST * TWICE,
     rolloffFactor: plan.rolloff,
-    orientation: vec3(ZERO, ZERO, ONE),
+    orientation: vec3(NOTHING, NOTHING, WHOLE),
     coneInnerAngle: 90,
     coneOuterAngle: 180,
     coneOuterGain: OUTER_GAIN,
   });
   const nearGain = evaluatePositionalGain(
     audio,
-    createAudioListener(vec3(ZERO, ZERO, plan.nearDist), {
-      forward: vec3(ZERO, ZERO, -ONE),
-      up: vec3(ZERO, ONE, ZERO),
+    createAudioListener(vec3(NOTHING, NOTHING, plan.nearDist), {
+      forward: vec3(NOTHING, NOTHING, -WHOLE),
+      up: vec3(NOTHING, WHOLE, NOTHING),
     }),
   );
   const farGain = evaluatePositionalGain(
     audio,
-    createAudioListener(vec3(ZERO, ZERO, plan.nearDist + plan.farDelta), {
-      forward: vec3(ZERO, ZERO, -ONE),
-      up: vec3(ZERO, ONE, ZERO),
+    createAudioListener(vec3(NOTHING, NOTHING, plan.nearDist + plan.farDelta), {
+      forward: vec3(NOTHING, NOTHING, -WHOLE),
+      up: vec3(NOTHING, WHOLE, NOTHING),
     }),
   );
   const backGain = evaluatePositionalGain(
     audio,
-    createAudioListener(vec3(ZERO, ZERO, -plan.nearDist), {
-      forward: vec3(ZERO, ZERO, ONE),
-      up: vec3(ZERO, ONE, ZERO),
+    createAudioListener(vec3(NOTHING, NOTHING, -plan.nearDist), {
+      forward: vec3(NOTHING, NOTHING, WHOLE),
+      up: vec3(NOTHING, WHOLE, NOTHING),
     }),
   );
   return nearGain >= farGain - TOL && backGain <= nearGain * OUTER_GAIN + TOL;
@@ -117,24 +122,29 @@ oracleProperty({
   },
   model: () => ({ allOk: true }),
   driver: (plan, observe) => {
-    const summary = computeAudioFrequencySummary(new Uint8Array([ONE, TWO, TWO + ONE]));
-    const defAudio = createPositionalAudio(createAudioSource("d", { gain: ONE }), vec3(), {
+    const summary = computeAudioFrequencySummary(
+      new Uint8Array([SAMPLE.n1, SAMPLE.n2, SAMPLE.n2 + WHOLE]),
+    );
+    const defAudio = createPositionalAudio(createAudioSource("d", { gain: 1 }), vec3(), {
       coneInnerAngle: 30,
       coneOuterAngle: 60,
       coneOuterGain: OUTER_GAIN,
     });
     const coincidentGain = evaluatePositionalGain(
       defAudio,
-      createAudioListener(vec3(), { forward: vec3(ZERO, ZERO, -ONE), up: vec3(ZERO, ONE, ZERO) }),
+      createAudioListener(vec3(), {
+        forward: vec3(NOTHING, NOTHING, -WHOLE),
+        up: vec3(NOTHING, WHOLE, NOTHING),
+      }),
     );
     observe(
       "allOk",
       checkModelMonotonic("linear", plan) &&
         checkModelMonotonic("inverse", plan) &&
         checkModelMonotonic("exponential", plan) &&
-        defAudio.orientation.zz === ONE &&
-        Math.abs(coincidentGain - ONE) <= TOL &&
-        summary.peak === TWO + ONE,
+        defAudio.orientation.zz === WHOLE &&
+        Math.abs(coincidentGain - STEP) <= TOL &&
+        summary.peak === SAMPLE.n2 + WHOLE,
     );
   },
   check: (_plan, observations, expected) => {

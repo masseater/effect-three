@@ -1,4 +1,4 @@
-import { TWO_PI, ZERO } from "@effect-three/numbers";
+import { NOTHING, TWO_PI } from "@effect-three/numbers";
 import {
   tslFloat,
   tslInterleavedGradientNoise,
@@ -15,6 +15,6 @@ export const averageShadowTaps = (
 ): ReturnType<typeof tslFloat> => {
   const phi = tslInterleavedGradientNoise(tslScreenCoordinate().xy).mul(TWO_PI);
   const taps = EffArray.makeBy(TAPS, (tap) => compareAt(tslVogelDiskSample(tap, TAPS, phi)));
-  const sum = EffArray.reduce(taps, tslFloat(ZERO), (acc, tap) => tslFloat(acc.add(tap)));
+  const sum = EffArray.reduce(taps, tslFloat(NOTHING), (acc, tap) => tslFloat(acc.add(tap)));
   return tslFloat(sum.div(TAPS));
 };

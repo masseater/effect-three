@@ -1,5 +1,13 @@
 import { vec3, vec3Cross, vec3Dot, vec3Normalize, vec3Sub } from "@effect-three/math/math";
-import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  STEP,
+  VEC3_SIZE,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry, NumericTypedArray, Vec3 } from "#/types.ts";
@@ -27,9 +35,9 @@ const computeAdjacency = (geometry: BufferGeometry, pos: NumericTypedArray): Adj
   const vertTris = new Map<number, readonly number[]>();
   const triVerts: (readonly [number, number, number])[] = [];
   forEachTriangle(geometry, (tri, triIdx) => {
-    const p0 = readVec3(pos, tri[ZERO]);
-    const e1 = vec3Sub(readVec3(pos, tri[ONE]), p0);
-    const e2 = vec3Sub(readVec3(pos, tri[TWO]), p0);
+    const p0 = readVec3(pos, tri[X_OFFSET]);
+    const e1 = vec3Sub(readVec3(pos, tri[Y_OFFSET]), p0);
+    const e2 = vec3Sub(readVec3(pos, tri[Z_OFFSET]), p0);
     faceNormals.push(vec3Normalize(vec3Cross(e1, e2)));
     triVerts.push(tri);
     for (const vert of tri) {
@@ -59,8 +67,8 @@ const smoothGroupForCorner = (
 
 const readVertComponents = (attr: BufferAttribute, srcVert: number): readonly number[] => {
   const out: number[] = [];
-  for (let comp = ZERO; comp < attr.itemSize; comp += ONE) {
-    out.push(attr.array[srcVert * attr.itemSize + comp] ?? ZERO);
+  for (let comp = 0; comp < attr.itemSize; comp += STEP) {
+    out.push(attr.array[srcVert * attr.itemSize + comp] ?? NOTHING);
   }
   return out;
 };
@@ -71,7 +79,7 @@ const buildSplitAttributes = (
   split: Readonly<{ outNormals: readonly number[]; srcVerts: readonly number[] }>,
 ): Readonly<Record<string, BufferAttribute>> => {
   const nextAttrs: Record<string, BufferAttribute> = {
-    normal: bufferAttribute(new Float32Array(split.outNormals), THREE),
+    normal: bufferAttribute(new Float32Array(split.outNormals), VEC3_SIZE),
   };
   for (const name of attrNames) {
     const orig = EffRecord.get(geometry.attributes, name);
@@ -108,7 +116,7 @@ const splitCornerInfo = (
   cursor: Readonly<{ triIdx: number; srcVert: number }>,
   cosCut: number,
 ): CornerInfo => {
-  const ownNorm = adjacency.faceNormals[cursor.triIdx] ?? vec3(ZERO, ONE, ZERO);
+  const ownNorm = adjacency.faceNormals[cursor.triIdx] ?? vec3(NOTHING, WHOLE, NOTHING);
   const candidates = adjacency.vertTris.get(cursor.srcVert) ?? [cursor.triIdx];
   const { group, sum } = smoothGroupForCorner(ownNorm, candidates, {
     faceNormals: adjacency.faceNormals,
@@ -123,7 +131,7 @@ const splitCornerInfo = (
 
 const collectSplitCorners = (adjacency: Adjacency, cosCut: number): readonly CornerInfo[] => {
   const corners: CornerInfo[] = [];
-  for (let triIdx = ZERO; triIdx < adjacency.triVerts.length; triIdx += ONE) {
+  for (let triIdx = 0; triIdx < adjacency.triVerts.length; triIdx += STEP) {
     const verts = adjacency.triVerts[triIdx];
     if (Predicate.isNotUndefined(verts)) {
       for (const srcVert of verts) {
@@ -154,7 +162,7 @@ const uniqueSplitCorners = (
   const { unique, indexMap } = buildCornerMap(corners);
   const outIndices: number[] = [];
   for (const corner of corners) {
-    outIndices.push(indexMap.get(corner.key) ?? ZERO);
+    outIndices.push(indexMap.get(corner.key) ?? NOTHING);
   }
   return { unique, outIndices };
 };
@@ -192,6 +200,6 @@ export const edgeSplitGeometry = (
     (name) => name !== "normal",
   );
   const nextAttrs = buildSplitAttributes(geometry, attrNames, { outNormals, srcVerts });
-  const indexAttr = bufferAttribute(new Uint32Array(outIndices), ONE);
+  const indexAttr = bufferAttribute(new Uint32Array(outIndices), WHOLE);
   return withBounds(bufferGeometry(nextAttrs, { index: Option.some(indexAttr) }));
 };

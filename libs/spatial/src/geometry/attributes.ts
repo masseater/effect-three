@@ -11,19 +11,29 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  STEP,
+  TWICE,
+  VEC3_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+  W_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import type {
   BufferAttribute,
   BufferGeometry,
   GeometryGroup,
-  Mat3,
   Mat4,
   NumericTypedArray,
   Vec3,
 } from "#/types.ts";
 
+import type { Mat3 } from "./mat3.ts";
 import {
   bufferAttribute,
   bufferGeometry,
@@ -83,15 +93,16 @@ export const interleavedBuffer = (array: NumericTypedArray, stride: number): Int
   count: Math.floor(array.length / stride),
 });
 
-const accumulateVec3 = (target: Float32Array, vert: number, value: Vec3): void => {
-  const off = vert * THREE;
-  target[off] = (target[off] ?? ZERO) + value.x;
-  target[off + ONE] = (target[off + ONE] ?? ZERO) + value.y;
-  target[off + TWO] = (target[off + TWO] ?? ZERO) + value.zz;
+const accumulateVec3 = (target: Float32Array, vert: number, value: Vec3): Float32Array => {
+  const off = vert * VEC3_SIZE;
+  target[off] = (target[off] ?? NOTHING) + value.x;
+  target[off + Y_OFFSET] = (target[off + Y_OFFSET] ?? NOTHING) + value.y;
+  target[off + Z_OFFSET] = (target[off + Z_OFFSET] ?? NOTHING) + value.zz;
+  return target;
 };
 
 const normalizeVec3Buffer = (buffer: Float32Array, vertCount: number): void => {
-  for (let vert = ZERO; vert < vertCount; vert += ONE) {
+  for (let vert = 0; vert < vertCount; vert += STEP) {
     const unit = vec3Normalize(readVec3(buffer, vert));
     writeVec3(buffer, vert, unit);
   }
@@ -114,7 +125,7 @@ export const computeVertexNormals = (geometry: BufferGeometry): BufferGeometry =
   normalizeVec3Buffer(normals, pos.value.count);
   return {
     ...geometry,
-    attributes: { ...geometry.attributes, normal: bufferAttribute(normals, THREE) },
+    attributes: { ...geometry.attributes, normal: bufferAttribute(normals, VEC3_SIZE) },
   };
 };
 
@@ -123,8 +134,8 @@ const uvDelta = (
   from: number,
   to: number,
 ): Readonly<{ du: number; dv: number }> => ({
-  du: (uv[to * TWO] ?? ZERO) - (uv[from * TWO] ?? ZERO),
-  dv: (uv[to * TWO + ONE] ?? ZERO) - (uv[from * TWO + ONE] ?? ZERO),
+  du: (uv[to * TWICE] ?? NOTHING) - (uv[from * TWICE] ?? NOTHING),
+  dv: (uv[to * TWICE + Y_OFFSET] ?? NOTHING) - (uv[from * TWICE + Y_OFFSET] ?? NOTHING),
 });
 
 const tangentBasis = (
@@ -134,9 +145,9 @@ const tangentBasis = (
   const [edge1, edge2] = edges;
   const [d1, d2] = uvDeltas;
   const det = d1.du * d2.dv - d2.du * d1.dv;
-  let invDet = ZERO;
-  if (det !== ZERO) {
-    invDet = ONE / det;
+  let invDet = 0;
+  if (det !== NOTHING) {
+    invDet = WHOLE / det;
   }
   return {
     sDir: vec3(
@@ -174,18 +185,15 @@ const writeOrthoTangent = (
   out: Float32Array,
   vert: number,
   basis: Readonly<{ normal: Vec3; rawT: Vec3; rawB: Vec3 }>,
-): void => {
-  const tOff = vert * FOUR;
+): Float32Array => {
   const proj = vec3Scale(basis.normal, vec3Dot(basis.normal, basis.rawT));
   const ortho = vec3Normalize(vec3Sub(basis.rawT, proj));
-  let handedness = ONE;
-  if (vec3Dot(vec3Cross(basis.normal, basis.rawT), basis.rawB) < ZERO) {
-    handedness = -ONE;
+  let handedness = 1;
+  if (vec3Dot(vec3Cross(basis.normal, basis.rawT), basis.rawB) < NOTHING) {
+    handedness = -WHOLE;
   }
-  out[tOff] = ortho.x;
-  out[tOff + ONE] = ortho.y;
-  out[tOff + TWO] = ortho.zz;
-  out[tOff + THREE] = handedness;
+  out.set([ortho.x, ortho.y, ortho.zz, handedness], vert * VEC4_SIZE);
+  return out;
 };
 
 const orthogonalizeTangents = (
@@ -193,8 +201,8 @@ const orthogonalizeTangents = (
   sources: Readonly<{ tan1: Float32Array; tan2: Float32Array }>,
   vertCount: number,
 ): Float32Array => {
-  const tangents = new Float32Array(vertCount * FOUR);
-  for (let vert = ZERO; vert < vertCount; vert += ONE) {
+  const tangents = new Float32Array(vertCount * VEC4_SIZE);
+  for (let vert = 0; vert < vertCount; vert += STEP) {
     writeOrthoTangent(tangents, vert, {
       normal: readVec3(normArray, vert),
       rawT: readVec3(sources.tan1, vert),
@@ -211,8 +219,8 @@ export const computeTangents = (geometry: BufferGeometry): BufferGeometry => {
   if (Option.isNone(pos) || Option.isNone(uvAttr) || Option.isNone(normAttr)) {
     return geometry;
   }
-  const tan1 = new Float32Array(pos.value.count * THREE);
-  const tan2 = new Float32Array(pos.value.count * THREE);
+  const tan1 = new Float32Array(pos.value.count * VEC3_SIZE);
+  const tan2 = new Float32Array(pos.value.count * VEC3_SIZE);
   forEachTriangle(geometry, (tri) => {
     accumulateTriangleTangents({ pos: pos.value.array, uv: uvAttr.value.array }, tri, {
       tan1,
@@ -222,26 +230,26 @@ export const computeTangents = (geometry: BufferGeometry): BufferGeometry => {
   const tangents = orthogonalizeTangents(normAttr.value.array, { tan1, tan2 }, pos.value.count);
   return {
     ...geometry,
-    attributes: { ...geometry.attributes, tangent: bufferAttribute(tangents, FOUR) },
+    attributes: { ...geometry.attributes, tangent: bufferAttribute(tangents, VEC4_SIZE) },
   };
 };
 
 const transformPositions = (pos: BufferAttribute, mat: Mat4): BufferAttribute => {
   const next = new Float32Array(pos.array.length);
-  for (let index = ZERO; index < pos.count; index += ONE) {
+  for (let index = 0; index < pos.count; index += STEP) {
     writeVec3(next, index, vec3ApplyMat4(readVec3(pos.array, index), mat));
   }
-  return bufferAttribute(next, THREE);
+  return bufferAttribute(next, VEC3_SIZE);
 };
 
 const transformNormals = (norm: BufferAttribute, mat: Mat4): BufferAttribute => {
   const normalMat = mat3NormalMatrix(mat);
   const next = new Float32Array(norm.array.length);
-  for (let index = ZERO; index < norm.count; index += ONE) {
+  for (let index = 0; index < norm.count; index += STEP) {
     const transformed = vec3ApplyMat3(readVec3(norm.array, index), normalMat);
     writeVec3(next, index, vec3Normalize(transformed));
   }
-  return bufferAttribute(next, THREE);
+  return bufferAttribute(next, VEC3_SIZE);
 };
 
 const transformTangentSlot = (
@@ -249,21 +257,21 @@ const transformTangentSlot = (
   upper: Mat3,
   slot: Readonly<{ index: number; next: Float32Array }>,
 ): void => {
-  const off = slot.index * FOUR;
-  const dir = vec3Normalize(vec3ApplyMat3(readVec3(tan.array, slot.index, FOUR), upper));
+  const off = slot.index * VEC4_SIZE;
+  const dir = vec3Normalize(vec3ApplyMat3(readVec3(tan.array, slot.index, VEC4_SIZE), upper));
   slot.next[off] = dir.x;
-  slot.next[off + ONE] = dir.y;
-  slot.next[off + TWO] = dir.zz;
-  slot.next[off + THREE] = tan.array[off + THREE] ?? ONE;
+  slot.next[off + Y_OFFSET] = dir.y;
+  slot.next[off + Z_OFFSET] = dir.zz;
+  slot.next[off + W_OFFSET] = tan.array[off + W_OFFSET] ?? WHOLE;
 };
 
 const transformTangents = (tan: BufferAttribute, mat: Mat4): BufferAttribute => {
   const upper = mat3FromMat4(mat);
   const next = new Float32Array(tan.array.length);
-  for (let index = ZERO; index < tan.count; index += ONE) {
+  for (let index = 0; index < tan.count; index += STEP) {
     transformTangentSlot(tan, upper, { index, next });
   }
-  return bufferAttribute(next, FOUR);
+  return bufferAttribute(next, VEC4_SIZE);
 };
 
 const applyOptionalAttr = (
@@ -294,10 +302,10 @@ export const applyMatrix4ToGeometry = (geometry: BufferGeometry, mat: Mat4): Buf
 
 const expandIndexedAttribute = (attr: BufferAttribute, idx: BufferAttribute): BufferAttribute => {
   const out = allocSameArray(attr.array, idx.count * attr.itemSize);
-  for (let step = ZERO; step < idx.count; step += ONE) {
-    const srcVert = idx.array[step] ?? ZERO;
-    for (let comp = ZERO; comp < attr.itemSize; comp += ONE) {
-      out[step * attr.itemSize + comp] = attr.array[srcVert * attr.itemSize + comp] ?? ZERO;
+  for (let step = 0; step < idx.count; step += STEP) {
+    const srcVert = idx.array[step] ?? NOTHING;
+    for (let comp = 0; comp < attr.itemSize; comp += STEP) {
+      out[step * attr.itemSize + comp] = attr.array[srcVert * attr.itemSize + comp] ?? NOTHING;
     }
   }
   return bufferAttribute(out, attr.itemSize, { normalized: attr.normalized });
@@ -317,7 +325,7 @@ export const toNonIndexed = (geometry: BufferGeometry): BufferGeometry => {
 
 const positionCountOf = (item: BufferGeometry): number =>
   Option.match(EffRecord.get(item.attributes, "position"), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (attr) => attr.count,
   });
 
@@ -327,7 +335,7 @@ const mergeSingleAttribute = (
   totalVertices: number,
 ): BufferAttribute => {
   const merged = allocSameArray(spec.firstAttr.array, totalVertices * spec.firstAttr.itemSize);
-  let cursor = ZERO;
+  let cursor = 0;
   for (const item of normalized) {
     const attr = EffRecord.get(item.attributes, spec.name);
     if (Option.isSome(attr)) {
@@ -358,8 +366,8 @@ const collectItemIndices = (item: BufferGeometry, vertexOffset: number): readonl
   }
   const out: number[] = [];
   const idx = item.index.value;
-  for (let step = ZERO; step < idx.count; step += ONE) {
-    out.push((idx.array[step] ?? ZERO) + vertexOffset);
+  for (let step = 0; step < idx.count; step += STEP) {
+    out.push((idx.array[step] ?? NOTHING) + vertexOffset);
   }
   return out;
 };
@@ -385,7 +393,7 @@ const mergeIndicesAndGroups = (
 ): Readonly<{ indices: readonly number[]; groups: readonly GeometryGroup[] }> => {
   const indices: number[] = [];
   const groups: GeometryGroup[] = [];
-  let vertexOffset = ZERO;
+  let vertexOffset = 0;
   for (const item of normalized) {
     groups.push(...shiftedGroups(item, mergeStepBase(allIndexed, vertexOffset, indices.length)));
     if (allIndexed) {
@@ -420,7 +428,7 @@ const normalizeGeometries = (
 };
 
 const totalVertexCount = (geometries: readonly BufferGeometry[]): number => {
-  let total = ZERO;
+  let total = 0;
   for (const item of geometries) {
     total += positionCountOf(item);
   }
@@ -432,18 +440,18 @@ const mergeIndexOption = (
   indices: readonly number[],
 ): Option.Option<BufferAttribute> => {
   if (allIndexed) {
-    return Option.some(bufferAttribute(new Uint32Array(indices), ONE));
+    return Option.some(bufferAttribute(new Uint32Array(indices), WHOLE));
   }
   return Option.none();
 };
 
 export const mergeGeometries = (geometries: readonly BufferGeometry[]): BufferGeometry => {
-  const first = EffArray.get(geometries, ZERO);
+  const first = EffArray.get(geometries, NOTHING);
   if (Option.isNone(first)) {
     return bufferGeometry({});
   }
   const { normalized, allIndexed } = normalizeGeometries(geometries);
-  const firstNorm = Option.getOrElse(EffArray.get(normalized, ZERO), () => first.value);
+  const firstNorm = Option.getOrElse(EffArray.get(normalized, NOTHING), () => first.value);
   const nextAttrs = mergeAttributeArrays(normalized, firstNorm, totalVertexCount(normalized));
   const { indices, groups } = mergeIndicesAndGroups(normalized, allIndexed);
   return withBounds(
@@ -457,19 +465,19 @@ export const translateGeometry = (geometry: BufferGeometry, offset: Vec3): Buffe
     return geometry;
   }
   const shifted = new Float32Array(pos.value.array.length);
-  for (let index = ZERO; index < pos.value.count; index += ONE) {
+  for (let index = 0; index < pos.value.count; index += STEP) {
     const pt = readVec3(pos.value.array, index);
     writeVec3(shifted, index, vec3(pt.x + offset.x, pt.y + offset.y, pt.zz + offset.zz));
   }
   return withBounds({
     ...geometry,
-    attributes: { ...geometry.attributes, position: bufferAttribute(shifted, THREE) },
+    attributes: { ...geometry.attributes, position: bufferAttribute(shifted, VEC3_SIZE) },
   });
 };
 
 export const centerGeometry = (geometry: BufferGeometry): BufferGeometry => {
   const box = computeBoundingBox(geometry);
   const shift = vec3Add(box.min, box.max);
-  const half = ONE / TWO;
+  const half = WHOLE / TWICE;
   return translateGeometry(geometry, vec3(-shift.x * half, -shift.y * half, -shift.zz * half));
 };

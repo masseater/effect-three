@@ -1,10 +1,9 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
-
-import type { KeyframeTrackDescriptor } from "#/types.ts";
 
 import type { PoolUsage } from "./action-types.ts";
 import type { MixedAction } from "./action.ts";
+import type { KeyframeTrackDescriptor } from "./contract.ts";
 import { bindProperty } from "./object-group.ts";
 import { Partition } from "./partition.ts";
 import { createPropertyMixer } from "./property-mixer.ts";
@@ -43,14 +42,14 @@ export class MixerBindings {
       this.#mixerFor(root, track, Option.fromUndefinedOr(action.mixers[index])),
     )(action.getClip().tracks);
     for (const mixer of mixers) {
-      this.#references.change(mixer, ONE);
+      this.#references.change(mixer, WHOLE);
     }
     action.setMixers(mixers);
   }
 
   public acquire(action: MixedAction): void {
     for (const mixer of action.mixers) {
-      if (this.#uses.change(mixer, ONE) === ONE) {
+      if (this.#uses.change(mixer, WHOLE) === WHOLE) {
         this.#pool.moveToFront(mixer);
         mixer.saveOriginalState();
       }
@@ -59,7 +58,7 @@ export class MixerBindings {
 
   public release(action: MixedAction): void {
     for (const mixer of action.mixers) {
-      if (this.#uses.change(mixer, NEG_ONE) === ZERO) {
+      if (this.#uses.change(mixer, FLIPPED) === NOTHING) {
         mixer.restoreOriginalState();
         this.#pool.moveToBack(mixer);
       }
@@ -73,14 +72,14 @@ export class MixerBindings {
     this.#uses.forget(mixer);
     const byName = this.#byRoot.get(rootNode) ?? new Map<string, PropertyMixer>();
     byName.delete(path);
-    if (byName.size === ZERO) {
+    if (byName.size === NO_ITEMS) {
       this.#byRoot.delete(rootNode);
     }
   }
 
   public detach(action: MixedAction): void {
     for (const mixer of action.mixers) {
-      if (this.#references.change(mixer, NEG_ONE) === ZERO) {
+      if (this.#references.change(mixer, FLIPPED) === NOTHING) {
         this.#drop(mixer);
       }
     }
@@ -95,7 +94,7 @@ export class MixerBindings {
   }
 
   public apply(): void {
-    const active = this.#pool.items.slice(ZERO, this.#pool.boundary);
+    const active = this.#pool.items.slice(NOTHING, this.#pool.boundary);
     for (const mixer of active) {
       mixer.apply();
     }

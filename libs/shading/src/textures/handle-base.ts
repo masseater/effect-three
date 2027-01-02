@@ -1,11 +1,9 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type {
-  CanvasTextureSource,
   DepthFuncMode,
   Mat3,
-  MutableVec2,
   TextureColorSpace,
   TextureDataArray,
   TextureDescriptor,
@@ -17,6 +15,7 @@ import type {
   TextureWrapMode,
 } from "#/types.ts";
 
+import type { CanvasTextureSource, MutableVec2 } from "./contract.ts";
 import { clampPositiveInt, defaultFlipYForKind, defaultMappingForKind } from "./descriptors.ts";
 import type { TextureOptions } from "./descriptors.ts";
 import { uvMatrixOf } from "./uv-matrix.ts";
@@ -68,7 +67,7 @@ export interface MutableTextureHandle {
   toDescriptor: () => TextureDescriptor;
 }
 
-/** @hime5 effect-three.textures.handles.data */
+/** @hime5 effect-three.textures.handles.data-texture */
 export interface DataTextureHandle extends MutableTextureHandle {
   readonly kind: "data";
   data: TextureDataArray | undefined;
@@ -104,14 +103,14 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public minFilter: TextureFilterMode = "linear-mipmap-linear";
   public magFilter: TextureFilterMode = "linear";
   public mipmaps = true;
-  public anisotropy = ONE;
+  public anisotropy = WHOLE;
   public flipY = false;
   public premultiplyAlpha = false;
-  public channel = ZERO;
-  public offset: MutableVec2 = { x: ZERO, y: ZERO };
-  public repeat: MutableVec2 = { x: ONE, y: ONE };
-  public center: MutableVec2 = { x: ZERO, y: ZERO };
-  public rotation = ZERO;
+  public channel = NOTHING;
+  public offset: MutableVec2 = { x: 0, y: 0 };
+  public repeat: MutableVec2 = { x: 1, y: 1 };
+  public center: MutableVec2 = { x: 0, y: 0 };
+  public rotation = NOTHING;
   public matrixAutoUpdate = true;
   public matrix: Mat3;
   public data: TextureDataArray | undefined;
@@ -124,15 +123,15 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   #height: number;
   #depth: number;
   #needsUpdate = false;
-  #version = ZERO;
+  #version = NOTHING;
   #disposed = false;
 
   public constructor(kind: TKind, options: TextureHandleOptions) {
     this.id = options.id ?? `${kind}-texture`;
     this.kind = kind;
-    this.#width = clampPositiveInt(options.width ?? ONE);
-    this.#height = clampPositiveInt(options.height ?? ONE);
-    this.#depth = clampPositiveInt(options.depth ?? ONE);
+    this.#width = clampPositiveInt(options.width ?? WHOLE);
+    this.#height = clampPositiveInt(options.height ?? WHOLE);
+    this.#depth = clampPositiveInt(options.depth ?? WHOLE);
     this.matrix = this.#applyPlacement(options);
     this.#applyFormat(kind, options);
     this.#applySampling(options);
@@ -140,11 +139,11 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   }
 
   #applyPlacement(options: TextureHandleOptions): Mat3 {
-    this.channel = options.channel ?? ZERO;
-    this.offset = { x: ZERO, y: ZERO, ...options.offset };
-    this.repeat = { x: ONE, y: ONE, ...options.repeat };
-    this.center = { x: ZERO, y: ZERO, ...options.center };
-    this.rotation = options.rotation ?? ZERO;
+    this.channel = options.channel ?? NOTHING;
+    this.offset = { x: 0, y: 0, ...options.offset };
+    this.repeat = { x: 1, y: 1, ...options.repeat };
+    this.center = { x: 0, y: 0, ...options.center };
+    this.rotation = options.rotation ?? NOTHING;
     return uvMatrixOf(this);
   }
 
@@ -154,7 +153,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
     this.mapping = options.mapping ?? defaultMappingForKind(kind);
     this.flipY = options.flipY ?? defaultFlipYForKind(kind);
     this.premultiplyAlpha = options.premultiplyAlpha ?? false;
-    this.anisotropy = Math.max(ONE, options.anisotropy ?? ONE);
+    this.anisotropy = Math.max(WHOLE, options.anisotropy ?? WHOLE);
   }
 
   #applySampling(options: TextureHandleOptions): void {
@@ -213,7 +212,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public set needsUpdate(flag: boolean) {
     this.#needsUpdate = flag;
     if (flag) {
-      this.#version += ONE;
+      this.#version += STEP;
     }
   }
 
@@ -265,7 +264,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
       minFilter: this.minFilter,
       magFilter: this.magFilter,
       mipmaps: this.mipmaps,
-      anisotropy: Math.max(ONE, this.anisotropy),
+      anisotropy: Math.max(WHOLE, this.anisotropy),
       data: Option.fromUndefinedOr(this.data),
       levels: this.levels,
       compareFunction: Option.fromUndefinedOr(this.compareFunction),
@@ -288,7 +287,7 @@ const resolveCanvasExtent = (
   if (Predicate.isNotUndefined(source)) {
     return clampPositiveInt(source[axis]);
   }
-  return ONE;
+  return WHOLE;
 };
 
 export const createDataTextureHandle = (options: TextureHandleOptions = {}): DataTextureHandle =>

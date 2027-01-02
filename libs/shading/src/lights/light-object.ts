@@ -1,5 +1,5 @@
 import { createColor, createVec3, vec3 } from "@effect-three/math/math";
-import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, WHOLE } from "@effect-three/numbers";
 import { createObject3D, objectClass } from "@effect-three/spatial/scene";
 
 import type { LightDescriptor, LightKind, ShadowConfig, Vec3 } from "#/types.ts";
@@ -79,10 +79,10 @@ type LightWriter = (base: Partial<LightDescriptor>, beam: LightBeam) => LightDes
 const SPHERE_TURNS = 4;
 
 /** @hime5 effect-three.lights.light-object.forward */
-const FORWARD: Vec3 = vec3(ZERO, ZERO, NEG_ONE);
+const FORWARD: Vec3 = vec3(NOTHING, NOTHING, FLIPPED);
 
 /** @hime5 effect-three.lights.light-object.upward */
-const UPWARD: Vec3 = vec3(ZERO, ONE, ZERO);
+const UPWARD: Vec3 = vec3(NOTHING, WHOLE, NOTHING);
 
 /** @hime5 effect-three.lights.light-object.raised-kinds */
 const RAISED_KINDS = new Set<LightKind>(["directional", "hemisphere", "spot"]);
@@ -91,7 +91,7 @@ const initialPlace = (kind: LightKind): Vec3 => {
   if (RAISED_KINDS.has(kind)) {
     return UPWARD;
   }
-  return vec3(ZERO, ZERO, ZERO);
+  return vec3(NOTHING, NOTHING, NOTHING);
 };
 
 const numbersOf = ({
@@ -124,13 +124,13 @@ class LightObjectImpl extends objectClass() implements LightObject {
   public readonly lightKind: LightKind;
   public readonly color: LightColor;
   public readonly groundColor: LightColor;
-  public intensity = ONE;
-  public distance = ZERO;
-  public decay = ZERO;
-  public angle = ZERO;
-  public penumbra = ZERO;
-  public width = ONE;
-  public height = ONE;
+  public intensity = WHOLE;
+  public distance = NOTHING;
+  public decay = NOTHING;
+  public angle = NOTHING;
+  public penumbra = NOTHING;
+  public width = WHOLE;
+  public height = WHOLE;
   public target: SceneNode = createObject3D();
   public shadow: MutableShadow;
   public shCoefficients: readonly number[];

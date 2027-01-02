@@ -1,7 +1,5 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, STEP, X_OFFSET, Y_OFFSET } from "@effect-three/numbers";
 import { Predicate } from "effect";
-
-import type { Vec2 } from "#/types.ts";
 
 /** @hime5 effect-three.io.parse-helpers.token-state */
 interface TokenScanState {
@@ -13,7 +11,7 @@ const isWsChar = (ch: string, includeNewline: boolean): boolean =>
   ch === " " || ch === "\t" || ch === "\r" || (includeNewline && ch === "\n");
 
 const flushTokenState = (state: TokenScanState): TokenScanState => {
-  if (state.buf.length > ZERO) {
+  if (state.buf.length > NO_ITEMS) {
     return { out: [...state.out, state.buf], buf: "" };
   }
   return state;
@@ -41,14 +39,14 @@ export const splitAsciiWs = (raw: string): readonly string[] => splitOnWhitespac
 
 export const fanTriangulate = (ring: readonly number[]): readonly number[] => {
   const out: number[] = [];
-  const first = ring[ZERO] ?? ZERO;
-  for (let idx = ONE; idx + ONE < ring.length; idx += ONE) {
-    out.push(first, ring[idx] ?? ZERO, ring[idx + ONE] ?? ZERO);
+  const first = ring[X_OFFSET] ?? NOTHING;
+  for (let idx = 1; idx + STEP < ring.length; idx += STEP) {
+    out.push(first, ring[idx] ?? NOTHING, ring[idx + Y_OFFSET] ?? NOTHING);
   }
   return out;
 };
 
-export const toNum = (token: string | undefined, fallback = ZERO): number => {
+export const toNum = (token: string | undefined, fallback = NOTHING): number => {
   if (Predicate.isUndefined(token)) {
     return fallback;
   }
@@ -57,46 +55,4 @@ export const toNum = (token: string | undefined, fallback = ZERO): number => {
     return parsed;
   }
   return fallback;
-};
-
-const sampleCurve = (
-  steps: number,
-  evalAt: (frac: number, inv: number) => Vec2,
-): readonly Vec2[] => {
-  const out: Vec2[] = [];
-  for (let step = ONE; step <= steps; step += ONE) {
-    const frac = step / steps;
-    out.push(evalAt(frac, ONE - frac));
-  }
-  return out;
-};
-
-export const sampleQuadBezier = (
-  pts: readonly [Vec2, Vec2, Vec2],
-  steps: number,
-): readonly Vec2[] => {
-  const [start, cp, end] = pts;
-  return sampleCurve(steps, (frac, inv) => ({
-    x: inv * inv * start.x + TWO * inv * frac * cp.x + frac * frac * end.x,
-    y: inv * inv * start.y + TWO * inv * frac * cp.y + frac * frac * end.y,
-  }));
-};
-
-export const sampleCubicBezier = (
-  pts: readonly [Vec2, Vec2, Vec2, Vec2],
-  steps: number,
-): readonly Vec2[] => {
-  const [start, c1, c2, end] = pts;
-  return sampleCurve(steps, (frac, inv) => ({
-    x:
-      inv * inv * inv * start.x +
-      THREE * inv * inv * frac * c1.x +
-      THREE * inv * frac * frac * c2.x +
-      frac * frac * frac * end.x,
-    y:
-      inv * inv * inv * start.y +
-      THREE * inv * inv * frac * c1.y +
-      THREE * inv * frac * frac * c2.y +
-      frac * frac * frac * end.y,
-  }));
 };

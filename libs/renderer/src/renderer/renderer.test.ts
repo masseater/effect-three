@@ -32,7 +32,6 @@ import {
   createInstancedCommand,
   createRenderBundle,
   describeOffscreenTarget,
-  detectGpuBackend,
   linearToneMapping,
   neutralToneMapping,
   reinhardToneMapping,
@@ -41,7 +40,7 @@ import {
 } from "./index.ts";
 
 /** @hime5 effect-three.test.renderer.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -83,8 +82,7 @@ interface TonePlan {
   readonly exposure: number;
 }
 
-/** @hime5 effect-three.test.renderer.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [NUM.one];
+const FIXED_SEEDS: readonly [number] = [PROBE.one];
 
 /** @hime5 effect-three.test.renderer.tone-modes */
 const TONE_MODES: readonly ToneMappingKind[] = [
@@ -99,14 +97,14 @@ const TONE_MODES: readonly ToneMappingKind[] = [
 
 /** @hime5 effect-three.test.renderer.plan-arb */
 const tonePlanArb = record({
-  red: double({ min: NUM.zero, max: NUM.sixteen, noNaN: true }),
-  green: double({ min: NUM.zero, max: NUM.sixteen, noNaN: true }),
-  blue: double({ min: NUM.zero, max: NUM.sixteen, noNaN: true }),
-  exposure: double({ min: NUM.zero, max: NUM.two, noNaN: true }),
+  red: double({ min: PROBE.zero, max: PROBE.sixteen, noNaN: true }),
+  green: double({ min: PROBE.zero, max: PROBE.sixteen, noNaN: true }),
+  blue: double({ min: PROBE.zero, max: PROBE.sixteen, noNaN: true }),
+  exposure: double({ min: PROBE.zero, max: PROBE.two, noNaN: true }),
 });
 
 const inUnit = (val: number): boolean =>
-  EffNumber.between(val, { minimum: NUM.zero - NUM.tol, maximum: NUM.one + NUM.tol });
+  EffNumber.between(val, { minimum: PROBE.zero - PROBE.tol, maximum: PROBE.one + PROBE.tol });
 
 const rgbInUnit = (color: Readonly<{ red: number; green: number; blue: number }>): boolean =>
   inUnit(color.red) && inUnit(color.green) && inUnit(color.blue);
@@ -115,54 +113,53 @@ const rgbFinite = (color: Readonly<{ red: number; green: number; blue: number }>
   Number.isFinite(color.red) && Number.isFinite(color.green) && Number.isFinite(color.blue);
 
 const cineonRef = (raw: number, exp: number): number => {
-  const shifted = Math.max(NUM.zero, raw * exp - NUM.cineonToe);
+  const shifted = Math.max(PROBE.zero, raw * exp - PROBE.cineonToe);
   return (
-    ((shifted * (NUM.cineonA * shifted + NUM.cineonB)) /
-      (shifted * (NUM.cineonA * shifted + NUM.cineonC) + NUM.cineonD)) **
-    NUM.gamma
+    ((shifted * (PROBE.cineonA * shifted + PROBE.cineonB)) /
+      (shifted * (PROBE.cineonA * shifted + PROBE.cineonC) + PROBE.cineonD)) **
+    PROBE.gamma
   );
 };
 
 const checkExactRefs = (plan: TonePlan): boolean => {
   const input = { red: plan.red, green: plan.green, blue: plan.blue };
-  const reiExp = (plan.red * plan.exposure) / (NUM.one + plan.red * plan.exposure);
+  const reiExp = (plan.red * plan.exposure) / (PROBE.one + plan.red * plan.exposure);
   const linExp = EffNumber.clamp(plan.red * plan.exposure, {
-    minimum: NUM.zero,
-    maximum: NUM.one,
+    minimum: PROBE.zero,
+    maximum: PROBE.one,
   });
   return (
-    Math.abs(linearToneMapping(input, plan.exposure).red - linExp) <= NUM.tol &&
-    Math.abs(reinhardToneMapping(input, plan.exposure).red - reiExp) <= NUM.tol &&
+    Math.abs(linearToneMapping(input, plan.exposure).red - linExp) <= PROBE.tol &&
+    Math.abs(reinhardToneMapping(input, plan.exposure).red - reiExp) <= PROBE.tol &&
     Math.abs(cineonToneMapping(input, plan.exposure).red - cineonRef(plan.red, plan.exposure)) <=
-      NUM.tol &&
-    Math.abs(applyToneMapping("none", input, plan.exposure).red - plan.red) <= NUM.tol
+      PROBE.tol &&
+    Math.abs(applyToneMapping("none", input, plan.exposure).red - plan.red) <= PROBE.tol
   );
 };
 
 const checkClockAndCommands = (): boolean => {
   const ticked = advanceClock(
-    createClockState({ mode: "fixed-step", fixedStep: NUM.fixedDt }),
-    NUM.fixedDt * NUM.three,
+    createClockState({ mode: "fixed-step", fixedStep: PROBE.fixedDt }),
+    PROBE.fixedDt * PROBE.three,
   );
   const bundle = createRenderBundle("main", [
     createInstancedCommand(
       "box",
       { geometryId: "g1", materialId: "m1" },
-      { instanceCount: NUM.four, indexCount: NUM.six },
+      { instanceCount: PROBE.four, indexCount: PROBE.six },
     ),
     createBatchedCommand(
       "batch",
       { geometryId: "g3", materialId: "m3" },
-      { instanceCount: NUM.one, vertexCount: NUM.three },
+      { instanceCount: PROBE.one, vertexCount: PROBE.three },
     ),
   ]);
   return (
-    ticked.steps === NUM.three &&
-    bundle.commands.length === NUM.two &&
-    countBundleTriangles(bundle) === NUM.expectedTris &&
+    ticked.steps === PROBE.three &&
+    bundle.commands.length === PROBE.two &&
+    countBundleTriangles(bundle) === PROBE.expectedTris &&
     createGpuQuery("q0", "timestamp").kind === "timestamp" &&
-    describeOffscreenTarget(NUM.canvasSize, NUM.canvasSize).width === NUM.canvasSize &&
-    detectGpuBackend() === "headless" &&
+    describeOffscreenTarget(PROBE.canvasSize, PROBE.canvasSize).width === PROBE.canvasSize &&
     Boolean(webGpuBackendLive()) &&
     Boolean(webGl2BackendLive())
   );
@@ -218,10 +215,10 @@ const checkHooksAndFlags = (mode: ToneMappingKind): boolean => {
     EffString.includes("worldPos = worldPos * 1.0;")(exprCompiled.vertexWgsl) &&
     EffString.includes("worldPos = worldPos * 1.0;")(exprCompiled.vertexGlsl) &&
     checkCrossDialectOverrides(mode) &&
-    combineFlags([NUM.three, NUM.five]) === NUM.seven &&
-    combineFlags([NUM.six, NUM.three]) === NUM.seven &&
-    combineFlags([NUM.one, NUM.four, NUM.sixteen, NUM.four]) === NUM.expectedFlags &&
-    combineFlags([NUM.zero, NUM.zero]) === NUM.zero
+    combineFlags([PROBE.three, PROBE.five]) === PROBE.seven &&
+    combineFlags([PROBE.six, PROBE.three]) === PROBE.seven &&
+    combineFlags([PROBE.one, PROBE.four, PROBE.sixteen, PROBE.four]) === PROBE.expectedFlags &&
+    combineFlags([PROBE.zero, PROBE.zero]) === PROBE.zero
   );
 };
 
@@ -234,7 +231,7 @@ const validateMaterialShadersForMode = (mode: ToneMappingKind): boolean => {
     toonMaterial(),
     phongMaterial(),
     standardMaterial(),
-    physicalMaterial({ clearcoat: NUM.coat, clearcoatRoughness: NUM.coatRough }),
+    physicalMaterial({ clearcoat: PROBE.coat, clearcoatRoughness: PROBE.coatRough }),
   ];
   for (const mat of mats) {
     const compiled = compileMaterialShaders({ material: mat, toneMapping: mode });
@@ -280,7 +277,7 @@ oracleProperty({
   },
   histories: {
     arbitrary: tonePlanArb,
-    runs: NUM.runs,
+    runs: PROBE.runs,
     fixedSeeds: FIXED_SEEDS,
   },
   model: () => ({ allOk: true }),
@@ -293,7 +290,7 @@ oracleProperty({
 oracleProperty({
   id: "effect-three.renderer.material-shaders-validate-wgsl",
   owns: [
-    "src/renderer/material-shaders.ts#compileMaterialShaders",
+    "src/renderer/material-program/material-shaders.ts#compileMaterialShaders",
     "src/renderer/scene-types.ts#combineFlags",
   ],
   law: {

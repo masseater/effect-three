@@ -9,7 +9,15 @@ import {
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
-import { DEG_TO_RAD, HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  DEG_TO_RAD,
+  MIDPOINT,
+  NOTHING,
+  TWICE,
+  WHOLE,
+  X_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { DepthMode, Mat4, Quat, Vec3 } from "#/types.ts";
@@ -80,7 +88,7 @@ const cameraPose = (
   position: Vec3,
   quaternion: Quat,
 ): Readonly<{ worldMatrix: Mat4; viewMatrix: Mat4 }> => {
-  const worldMatrix = mat4Compose(position, quaternion, vec3(ONE, ONE, ONE));
+  const worldMatrix = mat4Compose(position, quaternion, vec3(WHOLE, WHOLE, WHOLE));
   return { worldMatrix, viewMatrix: mat4Invert(worldMatrix) };
 };
 
@@ -100,15 +108,15 @@ const makeCameraFrustum = (
   const near = options.near ?? DEFAULT_NEAR;
   const far = options.far ?? DEFAULT_FAR;
   const top =
-    (near * Math.tan(DEG_TO_RAD * HALF * (options.fovDegrees ?? DEFAULT_FOV))) /
-    (options.zoom ?? ONE);
-  const height = TWO * top;
-  const width = (options.aspect ?? ONE) * height;
+    (near * Math.tan(DEG_TO_RAD * MIDPOINT * (options.fovDegrees ?? DEFAULT_FOV))) /
+    (options.zoom ?? WHOLE);
+  const height = TWICE * top;
+  const width = (options.aspect ?? WHOLE) * height;
   const rect = applyPerspectiveViewOffset(
-    { left: -HALF * width, top, width, height },
+    { left: -MIDPOINT * width, top, width, height },
     options.viewOffset,
   );
-  const left = rect.left + near * (options.filmSkew ?? ZERO);
+  const left = rect.left + near * (options.filmSkew ?? NOTHING);
   return mat4MakePerspective({
     left,
     right: left + rect.width,
@@ -192,10 +200,10 @@ export const perspectiveCamera = (
     projectionMatrix: computePerspectiveMat(
       {
         fovDegrees: options.fovDegrees ?? DEFAULT_FOV,
-        aspect: options.aspect ?? ONE,
+        aspect: options.aspect ?? WHOLE,
         near,
         far,
-        zoom: options.zoom ?? ONE,
+        zoom: options.zoom ?? WHOLE,
         depthMode,
         reversedDepth: options.reversedDepth ?? false,
       },
@@ -217,8 +225,8 @@ const applyOrthoViewOffset = (
   }
   const scaleW = span.spanW / viewOffset.fullWidth / span.zoom;
   const scaleH = span.spanH / viewOffset.fullHeight / span.zoom;
-  const minX = base[ZERO] + scaleW * viewOffset.x;
-  const maxY = base[TWO] - scaleH * viewOffset.y;
+  const minX = base[X_OFFSET] + scaleW * viewOffset.x;
+  const maxY = base[Z_OFFSET] - scaleH * viewOffset.y;
   return [minX, minX + scaleW * viewOffset.width, maxY, maxY - scaleH * viewOffset.height];
 };
 
@@ -238,10 +246,10 @@ export const orthoProjection = (
 ): Mat4 => {
   const spanW = bounds.right - bounds.left;
   const spanH = bounds.top - bounds.bottom;
-  const dx = spanW / (TWO * bounds.zoom);
-  const dy = spanH / (TWO * bounds.zoom);
-  const cx = (bounds.right + bounds.left) * HALF;
-  const cy = (bounds.top + bounds.bottom) * HALF;
+  const dx = spanW / (TWICE * bounds.zoom);
+  const dy = spanH / (TWICE * bounds.zoom);
+  const cx = (bounds.right + bounds.left) * MIDPOINT;
+  const cy = (bounds.top + bounds.bottom) * MIDPOINT;
   const [minX, maxX, maxY, minY] = applyOrthoViewOffset(
     [cx - dx, cx + dx, cy + dy, cy - dy],
     { spanW, spanH, zoom: bounds.zoom },
@@ -312,7 +320,7 @@ export const orthographicCamera = (
         bottom: options.bottom,
         near,
         far,
-        zoom: options.zoom ?? ONE,
+        zoom: options.zoom ?? WHOLE,
         reversedDepth: options.reversedDepth ?? false,
       },
       depthMode,
@@ -324,11 +332,11 @@ export const orthographicCamera = (
 export const cameraLookAt = (
   camera: CameraState,
   target: Vec3,
-  up: Vec3 = vec3(ZERO, ONE, ZERO),
+  up: Vec3 = vec3(NOTHING, WHOLE, NOTHING),
 ): CameraState => {
   const rot = mat4LookAt(camera.position, target, up);
   const quaternion = quatFromRotationMatrix(rot);
-  const trans = mat4Compose(camera.position, quatIdentity(), vec3(ONE, ONE, ONE));
+  const trans = mat4Compose(camera.position, quatIdentity(), vec3(WHOLE, WHOLE, WHOLE));
   const worldMatrix = mat4Multiply(trans, rot);
   return { ...camera, quaternion, worldMatrix, viewMatrix: mat4Invert(worldMatrix) };
 };
@@ -336,6 +344,6 @@ export const cameraLookAt = (
 export const stereoEyeMatrices = (
   eyeSep = DEFAULT_EYE_SEP,
 ): Readonly<{ leftOffsetX: number; rightOffsetX: number }> => ({
-  leftOffsetX: -eyeSep * HALF,
-  rightOffsetX: eyeSep * HALF,
+  leftOffsetX: -eyeSep * MIDPOINT,
+  rightOffsetX: eyeSep * MIDPOINT,
 });

@@ -1,4 +1,16 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  NO_ITEMS,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  WHOLE,
+  WORD_BYTES,
+  W_OFFSET,
+  X_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { bufferAttribute, bufferGeometry, withBounds } from "@effect-three/spatial/geometry";
 import { Effect, Option, Predicate, Schema, String as EffString } from "effect";
 
@@ -6,8 +18,6 @@ import { GltfDocSchema, IoFormatError } from "#/types.ts";
 import type { BufferGeometry, GltfDocument } from "#/types.ts";
 
 import { fanTriangulate, splitAsciiWs } from "./parse-helpers.ts";
-
-export { parseSvgPathData } from "./svg.ts";
 
 /** @hime5 effect-three.io.scene.glb-magic */
 const GLB_MAGIC = 1_179_937_895;
@@ -47,14 +57,14 @@ type GltfParsed = typeof GltfDocSchema.Type;
 const decodeGltfDoc = Schema.decodeUnknownEffect(GltfDocSchema);
 
 const b64Val = (ch: string): number =>
-  Option.getOrElse(EffString.indexOf(ch)(BASE64_CHARS), () => ZERO);
+  Option.getOrElse(EffString.indexOf(ch)(BASE64_CHARS), () => NOTHING);
 
 const decodeBase64Quad = (clean: string, idx: number): readonly number[] => {
-  const c2 = EffString.slice(idx + TWO, idx + THREE)(clean);
-  const c3 = EffString.slice(idx + THREE, idx + FOUR)(clean);
+  const c2 = EffString.slice(idx + Z_OFFSET, idx + W_OFFSET)(clean);
+  const c3 = EffString.slice(idx + W_OFFSET, idx + WORD_BYTES)(clean);
   const bits =
-    b64Val(EffString.slice(idx, idx + ONE)(clean)) * B64_STEP * B64_STEP * B64_STEP +
-    b64Val(EffString.slice(idx + ONE, idx + TWO)(clean)) * B64_STEP * B64_STEP +
+    b64Val(EffString.slice(idx, idx + STEP)(clean)) * B64_STEP * B64_STEP * B64_STEP +
+    b64Val(EffString.slice(idx + STEP, idx + Z_OFFSET)(clean)) * B64_STEP * B64_STEP +
     b64Val(c2) * B64_STEP +
     b64Val(c3);
   const bytes = [Math.floor(bits / (B64_BYTE * B64_BYTE)) % B64_BYTE];
@@ -70,7 +80,7 @@ const decodeBase64Quad = (clean: string, idx: number): readonly number[] => {
 const decodeBase64 = (text: string): Uint8Array => {
   const clean = EffString.trim(text);
   const out: number[] = [];
-  for (let idx = ZERO; idx + THREE < clean.length; idx += FOUR) {
+  for (let idx = 0; idx + W_OFFSET < clean.length; idx += WORD_BYTES) {
     out.push(...decodeBase64Quad(clean, idx));
   }
   return new Uint8Array(out);
@@ -80,7 +90,7 @@ const resolveGltfBuffer = (doc: GltfParsed, binOverride: Option.Option<Uint8Arra
   if (Option.isSome(binOverride)) {
     return binOverride.value;
   }
-  const first = doc.buffers[ZERO];
+  const first = doc.buffers[X_OFFSET];
   if (Predicate.isNotUndefined(first) && Predicate.isNotUndefined(first.uri)) {
     const marker = ";base64,";
     const pos = EffString.indexOf(marker)(first.uri);
@@ -88,17 +98,17 @@ const resolveGltfBuffer = (doc: GltfParsed, binOverride: Option.Option<Uint8Arra
       return decodeBase64(EffString.slice(pos.value + marker.length)(first.uri));
     }
   }
-  return new Uint8Array(ZERO);
+  return new Uint8Array(NOTHING);
 };
 
 const componentByteSize = (componentType: number): number => {
   if (componentType === GLTF_USHORT) {
-    return TWO;
+    return VEC2_SIZE;
   }
   if (componentType === GLTF_UINT) {
-    return FOUR;
+    return WORD_BYTES;
   }
-  return ONE;
+  return WHOLE;
 };
 
 /** @hime5 effect-three.io.scene.accessor-view */
@@ -114,12 +124,12 @@ const isValidViewSpan = (
   accOff: number,
   binLength: number,
 ): boolean => {
-  const viewOff = viewDef.byteOffset ?? ZERO;
+  const viewOff = viewDef.byteOffset ?? NOTHING;
   const viewEnd = viewOff + viewDef.byteLength;
   return (
-    viewOff >= ZERO &&
-    viewDef.byteLength >= ZERO &&
-    accOff >= ZERO &&
+    viewOff >= NOTHING &&
+    viewDef.byteLength >= NO_ITEMS &&
+    accOff >= NOTHING &&
     viewEnd <= binLength &&
     viewOff + accOff <= viewEnd
   );
@@ -130,17 +140,17 @@ const buildAccessorViewInfo = (
   acc: GltfParsed["accessors"][number],
   viewDef: GltfParsed["bufferViews"][number],
 ): Option.Option<AccessorViewInfo> => {
-  const accOff = acc.byteOffset ?? ZERO;
+  const accOff = acc.byteOffset ?? NOTHING;
   if (!isValidViewSpan(viewDef, accOff, bin.byteLength)) {
     return Option.none();
   }
-  const viewOff = viewDef.byteOffset ?? ZERO;
+  const viewOff = viewDef.byteOffset ?? NOTHING;
   const start = viewOff + accOff;
   return Option.some({
     view: new DataView(bin.buffer, bin.byteOffset + start, viewOff + viewDef.byteLength - start),
     count: acc.count,
     componentType: acc.componentType,
-    byteStride: viewDef.byteStride ?? ZERO,
+    byteStride: viewDef.byteStride ?? NOTHING,
   });
 };
 
@@ -162,7 +172,7 @@ const accessorDataView = (
 
 const readIndexAt = (view: DataView, byteOff: number, componentType: number): number => {
   if (byteOff + componentByteSize(componentType) > view.byteLength) {
-    return ZERO;
+    return NOTHING;
   }
   if (componentType === GLTF_USHORT) {
     return view.getUint16(byteOff, true);
@@ -174,14 +184,14 @@ const readIndexAt = (view: DataView, byteOff: number, componentType: number): nu
 };
 
 const readFloatAt = (view: DataView, byteOff: number): number => {
-  if (byteOff + FOUR > view.byteLength) {
-    return ZERO;
+  if (byteOff + WORD_BYTES > view.byteLength) {
+    return NOTHING;
   }
   return view.getFloat32(byteOff, true);
 };
 
 const strideOr = (byteStride: number, fallback: number): number => {
-  if (byteStride > ZERO) {
+  if (byteStride > NOTHING) {
     return byteStride;
   }
   return fallback;
@@ -202,7 +212,7 @@ const mapAccessorElems = (
   }
   const stride = strideOr(info.value.byteStride, spec.defaultStride(info.value.componentType));
   const out: number[] = [];
-  for (let elem = ZERO; elem < info.value.count; elem += ONE) {
+  for (let elem = 0; elem < info.value.count; elem += STEP) {
     out.push(...spec.readElem(info.value, elem * stride));
   }
   return out;
@@ -211,11 +221,11 @@ const mapAccessorElems = (
 const readFloatAccessor = (doc: GltfParsed, bin: Uint8Array, accIdx: number): readonly number[] =>
   mapAccessorElems(doc, bin, {
     accIdx,
-    defaultStride: () => THREE * FOUR,
+    defaultStride: () => VEC3_SIZE * WORD_BYTES,
     readElem: (info, base) => [
       readFloatAt(info.view, base),
-      readFloatAt(info.view, base + FOUR),
-      readFloatAt(info.view, base + TWO * FOUR),
+      readFloatAt(info.view, base + WORD_BYTES),
+      readFloatAt(info.view, base + TWICE * WORD_BYTES),
     ],
   });
 
@@ -253,7 +263,7 @@ const extractGltfMesh = (
   bin: Uint8Array,
   mesh: GltfParsed["meshes"][number],
 ): GltfDocument["meshes"][number] => {
-  const prim = mesh.primitives[ZERO];
+  const prim = mesh.primitives[X_OFFSET];
   if (Predicate.isUndefined(prim)) {
     return { name: mesh.name ?? "", positions: [], normals: [], indices: [] };
   }
@@ -291,7 +301,7 @@ const readGlbBinChunk = (bytes: Uint8Array, offset: number): Option.Option<Uint8
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const len = view.getUint32(offset, true);
-  const chunkType = view.getUint32(offset + FOUR, true);
+  const chunkType = view.getUint32(offset + WORD_BYTES, true);
   const start = offset + CHUNK_HEADER_BYTES;
   if (chunkType !== GLB_CHUNK_BIN || start + len > bytes.byteLength) {
     return Option.none();
@@ -304,7 +314,7 @@ const validateGlbJsonChunk = (
   view: DataView,
 ): Effect.Effect<Readonly<{ jsonStart: number; jsonLen: number }>, IoFormatError> => {
   const jsonLen = view.getUint32(GLB_HEADER_BYTES, true);
-  const jsonType = view.getUint32(GLB_HEADER_BYTES + FOUR, true);
+  const jsonType = view.getUint32(GLB_HEADER_BYTES + WORD_BYTES, true);
   const jsonStart = GLB_HEADER_BYTES + CHUNK_HEADER_BYTES;
   if (jsonType !== GLB_CHUNK_JSON || jsonStart + jsonLen > bytes.byteLength) {
     return Effect.fail(IoFormatError.make({ format: "glb", reason: "Invalid GLB JSON chunk" }));
@@ -321,7 +331,10 @@ const validateGlbHeader = (
     );
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(ZERO, true) !== GLB_MAGIC || view.getUint32(FOUR, true) !== GLB_VERSION) {
+  if (
+    view.getUint32(NOTHING, true) !== GLB_MAGIC ||
+    view.getUint32(WORD_BYTES, true) !== GLB_VERSION
+  ) {
     return Effect.fail(
       IoFormatError.make({ format: "glb", reason: "Invalid GLB magic or version" }),
     );
@@ -329,23 +342,24 @@ const validateGlbHeader = (
   return validateGlbJsonChunk(bytes, view);
 };
 
-export const parseGlbBinary = (bytes: Uint8Array): Effect.Effect<GltfDocument, IoFormatError> =>
-  Effect.gen(function* parseGlb() {
-    const hdr = yield* validateGlbHeader(bytes);
-    const jsonText = new TextDecoder().decode(
-      bytes.slice(hdr.jsonStart, hdr.jsonStart + hdr.jsonLen),
-    );
-    const doc = yield* decodeGltfDoc(jsonText).pipe(
-      Effect.mapError((cause) => IoFormatError.make({ format: "glb", reason: String(cause) })),
-    );
-    return toGltfDocument(doc, readGlbBinChunk(bytes, hdr.jsonStart + hdr.jsonLen));
-  });
+export const parseGlbBinary = Effect.fn(function* parseGlbBinary(
+  bytes: Uint8Array,
+): Effect.fn.Return<GltfDocument, IoFormatError> {
+  const hdr = yield* validateGlbHeader(bytes);
+  const jsonText = new TextDecoder().decode(
+    bytes.slice(hdr.jsonStart, hdr.jsonStart + hdr.jsonLen),
+  );
+  const doc = yield* decodeGltfDoc(jsonText).pipe(
+    Effect.mapError((cause) => IoFormatError.make({ format: "glb", reason: String(cause) })),
+  );
+  return toGltfDocument(doc, readGlbBinChunk(bytes, hdr.jsonStart + hdr.jsonLen));
+});
 
 const parseCommaNumbers = (raw: string): readonly number[] => {
   const out: number[] = [];
   for (const part of EffString.split(",")(raw)) {
     const trimmed = EffString.trim(part);
-    if (trimmed.length > ZERO && Number.isFinite(Number(trimmed))) {
+    if (trimmed.length > NO_ITEMS && Number.isFinite(Number(trimmed))) {
       out.push(Number(trimmed));
     }
   }
@@ -360,7 +374,7 @@ const sliceBetween = (
   Option.flatMap(EffString.indexOf(startMarker)(text), (startIdx) => {
     const afterStart = EffString.slice(startIdx + startMarker.length)(text);
     return Option.map(EffString.indexOf(endMarker)(afterStart), (endIdx) =>
-      EffString.slice(ZERO, endIdx)(afterStart),
+      EffString.slice(NOTHING, endIdx)(afterStart),
     );
   });
 
@@ -376,7 +390,7 @@ const extractNumberList = (block: string, label: string): readonly number[] => {
   }
   return Option.match(EffString.indexOf("a:")(tail), {
     onNone: () => [],
-    onSome: (arrIdx) => parseCommaNumbers(EffString.slice(arrIdx + TWO)(tail)),
+    onSome: (arrIdx) => parseCommaNumbers(EffString.slice(arrIdx + Z_OFFSET)(tail)),
   });
 };
 
@@ -384,10 +398,10 @@ const buildIndexedMesh = (
   positions: readonly number[],
   indices: readonly number[],
 ): BufferGeometry => {
-  const posAttr = bufferAttribute(new Float32Array(positions), THREE);
+  const posAttr = bufferAttribute(new Float32Array(positions), VEC3_SIZE);
   let idxOpt: Option.Option<ReturnType<typeof bufferAttribute>> = Option.none();
-  if (indices.length > ZERO) {
-    idxOpt = Option.some(bufferAttribute(new Uint32Array(indices), ONE));
+  if (indices.length > NO_ITEMS) {
+    idxOpt = Option.some(bufferAttribute(new Uint32Array(indices), WHOLE));
   }
   return withBounds(bufferGeometry({ position: posAttr }, { index: idxOpt }));
 };
@@ -398,8 +412,8 @@ export const parseFbxAscii = (text: string): BufferGeometry => {
   const indices: number[] = [];
   let ring: number[] = [];
   for (const raw of polyIdx) {
-    if (raw < ZERO) {
-      indices.push(...fanTriangulate([...ring, -raw - ONE]));
+    if (raw < NOTHING) {
+      indices.push(...fanTriangulate([...ring, -raw - STEP]));
       ring = [];
     } else {
       ring.push(raw);
@@ -441,7 +455,7 @@ const updateStrideFromChunk = (
   if (Option.isNone(offOpt)) {
     return acc;
   }
-  const off = Math.max(ZERO, Math.trunc(Number(offOpt.value)));
+  const off = Math.max(NOTHING, Math.trunc(Number(offOpt.value)));
   let nextVert = acc.vertexOffset;
   if (EffString.includes('semantic="VERTEX"')(chunk)) {
     nextVert = off;
@@ -451,11 +465,11 @@ const updateStrideFromChunk = (
 
 const findColladaStride = (xml: string): Readonly<{ stride: number; vertexOffset: number }> => {
   const inputTags = EffString.split("<input")(xml);
-  let acc = { maxOffset: ZERO, vertexOffset: ZERO };
-  for (let idx = ONE; idx < inputTags.length; idx += ONE) {
+  let acc = { maxOffset: 0, vertexOffset: 0 };
+  for (let idx = 1; idx < inputTags.length; idx += STEP) {
     acc = updateStrideFromChunk(acc, inputTags[idx] ?? "");
   }
-  return { stride: acc.maxOffset + ONE, vertexOffset: acc.vertexOffset };
+  return { stride: acc.maxOffset + STEP, vertexOffset: acc.vertexOffset };
 };
 
 const readColladaRing = (
@@ -464,8 +478,8 @@ const readColladaRing = (
   meta: Readonly<{ count: number; stride: number; vertexOffset: number }>,
 ): readonly number[] => {
   const ring: number[] = [];
-  for (let item = ZERO; item < meta.count; item += ONE) {
-    ring.push(rawIdx[(cursor + item) * meta.stride + meta.vertexOffset] ?? ZERO);
+  for (let item = 0; item < meta.count; item += STEP) {
+    ring.push(rawIdx[(cursor + item) * meta.stride + meta.vertexOffset] ?? NOTHING);
   }
   return fanTriangulate(ring);
 };
@@ -477,7 +491,7 @@ const readStridedIndices = (
 ): readonly number[] => {
   const out: number[] = [];
   for (let idx = vertexOffset; idx < rawIdx.length; idx += stride) {
-    out.push(rawIdx[idx] ?? ZERO);
+    out.push(rawIdx[idx] ?? NOTHING);
   }
   return out;
 };
@@ -488,7 +502,7 @@ const readVcountIndices = (
   layout: Readonly<{ stride: number; vertexOffset: number }>,
 ): readonly number[] => {
   const out: number[] = [];
-  let cursor = ZERO;
+  let cursor = 0;
   for (const count of vcounts) {
     out.push(...readColladaRing(rawIdx, cursor, { count, ...layout }));
     cursor += count;
@@ -500,7 +514,7 @@ const extractColladaIndices = (xml: string): readonly number[] => {
   const rawIdx = parseWhitespaceNumbers(extractTagBody(xml, "p"));
   const vcounts = parseWhitespaceNumbers(extractTagBody(xml, "vcount"));
   const layout = findColladaStride(xml);
-  if (vcounts.length === ZERO) {
+  if (vcounts.length === NO_ITEMS) {
     return readStridedIndices(rawIdx, layout.stride, layout.vertexOffset);
   }
   return readVcountIndices(rawIdx, vcounts, layout);

@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "@webgpu/types", "@r_masseater/msch/vite"]
+  },
+  "include": ["src"]
+}

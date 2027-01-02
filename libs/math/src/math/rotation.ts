@@ -1,8 +1,17 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  MIDPOINT,
+  NOTHING,
+  TWICE,
+  WHOLE,
+  W_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
-import type { EulerOrder, Quat, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
 
+import type { EulerOrder, Quat } from "./contract.ts";
 import { quatBasis } from "./mat.ts";
 import { vec3, vec3Cross, vec3Dot, vec3Normalize } from "./vec3.ts";
 
@@ -37,18 +46,18 @@ interface EulerTrig {
 type Basis = readonly [number, number, number, number, number, number, number, number, number];
 
 export const euler = (
-  x = ZERO,
-  y = ZERO,
+  x = NOTHING,
+  y = NOTHING,
   rest: Readonly<{ zz?: number; order?: EulerOrder }> = {},
-): Euler => ({ x, y, zz: rest.zz ?? ZERO, order: rest.order ?? "XYZ" });
+): Euler => ({ x, y, zz: rest.zz ?? NOTHING, order: rest.order ?? "XYZ" });
 
 export const quat = (
-  x = ZERO,
-  y = ZERO,
+  x = NOTHING,
+  y = NOTHING,
   rest: Readonly<{ zz?: number; ww?: number }> = {},
-): Quat => ({ x, y, zz: rest.zz ?? ZERO, ww: rest.ww ?? ONE });
+): Quat => ({ x, y, zz: rest.zz ?? NOTHING, ww: rest.ww ?? WHOLE });
 
-export const quatIdentity = (): Quat => quat(ZERO, ZERO, { zz: ZERO, ww: ONE });
+export const quatIdentity = (): Quat => quat(NOTHING, NOTHING, { zz: 0, ww: 1 });
 
 export const quatLengthSq = (value: Quat): number =>
   value.x * value.x + value.y * value.y + value.zz * value.zz + value.ww * value.ww;
@@ -57,10 +66,10 @@ export const quatLength = (value: Quat): number => Math.sqrt(quatLengthSq(value)
 
 export const quatNormalize = (value: Quat): Quat => {
   const len = quatLength(value);
-  if (len === ZERO) {
+  if (len === NOTHING) {
     return quatIdentity();
   }
-  const inv = ONE / len;
+  const inv = WHOLE / len;
   return { x: value.x * inv, y: value.y * inv, zz: value.zz * inv, ww: value.ww * inv };
 };
 
@@ -73,10 +82,10 @@ export const quatConjugate = (value: Quat): Quat => ({
 
 export const quatInvert = (value: Quat): Quat => {
   const lenSq = quatLengthSq(value);
-  if (lenSq === ZERO) {
+  if (lenSq === NOTHING) {
     return quatIdentity();
   }
-  const inv = ONE / lenSq;
+  const inv = WHOLE / lenSq;
   return { x: -value.x * inv, y: -value.y * inv, zz: -value.zz * inv, ww: value.ww * inv };
 };
 
@@ -95,15 +104,18 @@ export const quatMultiply = (first: Quat, second: Quat): Quat => ({
 
 export const quatPremultiply = (first: Quat, second: Quat): Quat => quatMultiply(second, first);
 
-export const quatFromArray = (source: readonly number[] | Float32Array, offset = ZERO): Quat => ({
-  x: source[offset] ?? ZERO,
-  y: source[offset + ONE] ?? ZERO,
-  zz: source[offset + TWO] ?? ZERO,
-  ww: source[offset + THREE] ?? ONE,
+export const quatFromArray = (
+  source: readonly number[] | Float32Array,
+  offset = NOTHING,
+): Quat => ({
+  x: source[offset] ?? NOTHING,
+  y: source[offset + Y_OFFSET] ?? NOTHING,
+  zz: source[offset + Z_OFFSET] ?? NOTHING,
+  ww: source[offset + W_OFFSET] ?? WHOLE,
 });
 
 export const quatFromAxisAngle = (axis: Vec3, angle: number): Quat => {
-  const halfAngle = angle * HALF;
+  const halfAngle = angle * MIDPOINT;
   const sinHalf = Math.sin(halfAngle);
   const unit = vec3Normalize(axis);
   return {
@@ -117,25 +129,25 @@ export const quatFromAxisAngle = (axis: Vec3, angle: number): Quat => {
 const eulerSigns = (order: EulerOrder): readonly [number, number, number, number] => {
   switch (order) {
     case "XYZ": {
-      return [ONE, -ONE, ONE, -ONE];
+      return [WHOLE, -WHOLE, WHOLE, -WHOLE];
     }
     case "YXZ": {
-      return [ONE, -ONE, -ONE, ONE];
+      return [WHOLE, -WHOLE, -WHOLE, WHOLE];
     }
     case "ZXY": {
-      return [-ONE, ONE, ONE, -ONE];
+      return [-WHOLE, WHOLE, WHOLE, -WHOLE];
     }
     case "ZYX": {
-      return [-ONE, ONE, -ONE, ONE];
+      return [-WHOLE, WHOLE, -WHOLE, WHOLE];
     }
     case "YZX": {
-      return [ONE, ONE, -ONE, -ONE];
+      return [WHOLE, WHOLE, -WHOLE, -WHOLE];
     }
     case "XZY": {
-      return [-ONE, -ONE, ONE, ONE];
+      return [-WHOLE, -WHOLE, WHOLE, WHOLE];
     }
     default: {
-      return [-ONE, -ONE, ONE, ONE];
+      return [-WHOLE, -WHOLE, WHOLE, WHOLE];
     }
   }
 };
@@ -153,23 +165,23 @@ const eulerQuatForOrder = (order: EulerOrder, trig: EulerTrig): Quat => {
 
 export const quatFromEuler = (angles: Euler): Quat =>
   eulerQuatForOrder(angles.order, {
-    c1: Math.cos(angles.x * HALF),
-    c2: Math.cos(angles.y * HALF),
-    c3: Math.cos(angles.zz * HALF),
-    s1: Math.sin(angles.x * HALF),
-    s2: Math.sin(angles.y * HALF),
-    s3: Math.sin(angles.zz * HALF),
+    c1: Math.cos(angles.x * MIDPOINT),
+    c2: Math.cos(angles.y * MIDPOINT),
+    c3: Math.cos(angles.zz * MIDPOINT),
+    s1: Math.sin(angles.x * MIDPOINT),
+    s2: Math.sin(angles.y * MIDPOINT),
+    s3: Math.sin(angles.zz * MIDPOINT),
   });
 
 export const quatFromUnitVectors = (from: Vec3, to: Vec3): Quat => {
   const unitFrom = vec3Normalize(from);
   const unitTo = vec3Normalize(to);
-  const dotVal = vec3Dot(unitFrom, unitTo) + ONE;
+  const dotVal = vec3Dot(unitFrom, unitTo) + WHOLE;
   if (dotVal < ANTIPARALLEL_EPS) {
     if (Math.abs(unitFrom.x) > Math.abs(unitFrom.zz)) {
-      return quatNormalize({ x: -unitFrom.y, y: unitFrom.x, zz: ZERO, ww: ZERO });
+      return quatNormalize({ x: -unitFrom.y, y: unitFrom.x, zz: 0, ww: 0 });
     }
-    return quatNormalize({ x: ZERO, y: -unitFrom.zz, zz: unitFrom.y, ww: ZERO });
+    return quatNormalize({ x: 0, y: -unitFrom.zz, zz: unitFrom.y, ww: 0 });
   }
   const cross = vec3Cross(unitFrom, unitTo);
   return quatNormalize({ x: cross.x, y: cross.y, zz: cross.zz, ww: dotVal });
@@ -177,7 +189,7 @@ export const quatFromUnitVectors = (from: Vec3, to: Vec3): Quat => {
 
 const alignQuatPair = (start: Quat, end: Quat): Readonly<{ target: Quat; cosHalf: number }> => {
   const dotVal = quatDot(start, end);
-  if (dotVal < ZERO) {
+  if (dotVal < NOTHING) {
     return {
       target: { x: -end.x, y: -end.y, zz: -end.zz, ww: -end.ww },
       cosHalf: -dotVal,
@@ -200,20 +212,20 @@ const mixQuats = (
 export const quatSlerp = (start: Quat, end: Quat, alpha: number): Quat => {
   const { target, cosHalf } = alignQuatPair(start, end);
   if (cosHalf >= NEARLY_ALIGNED) {
-    return quatNormalize(mixQuats(start, target, { start: ONE - alpha, end: alpha }));
+    return quatNormalize(mixQuats(start, target, { start: WHOLE - alpha, end: alpha }));
   }
   const angle = Math.acos(cosHalf);
   const sine = Math.sin(angle);
   return mixQuats(start, target, {
-    start: Math.sin((ONE - alpha) * angle) / sine,
+    start: Math.sin((WHOLE - alpha) * angle) / sine,
     end: Math.sin(alpha * angle) / sine,
   });
 };
 
 export const vec3ApplyQuat = (vector: Vec3, rotation: Quat): Vec3 => {
-  const tx = TWO * (rotation.y * vector.zz - rotation.zz * vector.y);
-  const ty = TWO * (rotation.zz * vector.x - rotation.x * vector.zz);
-  const tz = TWO * (rotation.x * vector.y - rotation.y * vector.x);
+  const tx = TWICE * (rotation.y * vector.zz - rotation.zz * vector.y);
+  const ty = TWICE * (rotation.zz * vector.x - rotation.x * vector.zz);
+  const tz = TWICE * (rotation.x * vector.y - rotation.y * vector.x);
   return vec3(
     vector.x + rotation.ww * tx + rotation.y * tz - rotation.zz * ty,
     vector.y + rotation.ww * ty + rotation.zz * tx - rotation.x * tz,
@@ -222,7 +234,7 @@ export const vec3ApplyQuat = (vector: Vec3, rotation: Quat): Vec3 => {
 };
 
 const clampUnit = (value: number): number =>
-  EffNumber.clamp(value, { minimum: -ONE, maximum: ONE });
+  EffNumber.clamp(value, { minimum: -WHOLE, maximum: 1 });
 
 const eulerXyz = (basis: Basis, limit: number): Euler => {
   const [m11, m12, m13, , m22, m23, , m32, m33] = basis;
@@ -230,7 +242,7 @@ const eulerXyz = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m13) < limit) {
     return { x: Math.atan2(-m23, m33), y: yAngle, zz: Math.atan2(-m12, m11), order: "XYZ" };
   }
-  return { x: Math.atan2(m32, m22), y: yAngle, zz: ZERO, order: "XYZ" };
+  return { x: Math.atan2(m32, m22), y: yAngle, zz: 0, order: "XYZ" };
 };
 
 const eulerYxz = (basis: Basis, limit: number): Euler => {
@@ -239,7 +251,7 @@ const eulerYxz = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m23) < limit) {
     return { x: xAngle, y: Math.atan2(m13, m33), zz: Math.atan2(m21, m22), order: "YXZ" };
   }
-  return { x: xAngle, y: Math.atan2(-m31, m11), zz: ZERO, order: "YXZ" };
+  return { x: xAngle, y: Math.atan2(-m31, m11), zz: 0, order: "YXZ" };
 };
 
 const eulerZxy = (basis: Basis, limit: number): Euler => {
@@ -248,7 +260,7 @@ const eulerZxy = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m32) < limit) {
     return { x: xAngle, y: Math.atan2(-m31, m33), zz: Math.atan2(-m12, m22), order: "ZXY" };
   }
-  return { x: xAngle, y: ZERO, zz: Math.atan2(m21, m11), order: "ZXY" };
+  return { x: xAngle, y: 0, zz: Math.atan2(m21, m11), order: "ZXY" };
 };
 
 const eulerZyx = (basis: Basis, limit: number): Euler => {
@@ -257,7 +269,7 @@ const eulerZyx = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m31) < limit) {
     return { x: Math.atan2(m32, m33), y: yAngle, zz: Math.atan2(m21, m11), order: "ZYX" };
   }
-  return { x: ZERO, y: yAngle, zz: Math.atan2(-m12, m22), order: "ZYX" };
+  return { x: 0, y: yAngle, zz: Math.atan2(-m12, m22), order: "ZYX" };
 };
 
 const eulerYzx = (basis: Basis, limit: number): Euler => {
@@ -266,7 +278,7 @@ const eulerYzx = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m21) < limit) {
     return { x: Math.atan2(-m23, m22), y: Math.atan2(-m31, m11), zz: zAngle, order: "YZX" };
   }
-  return { x: ZERO, y: Math.atan2(m13, m33), zz: zAngle, order: "YZX" };
+  return { x: 0, y: Math.atan2(m13, m33), zz: zAngle, order: "YZX" };
 };
 
 const eulerXzy = (basis: Basis, limit: number): Euler => {
@@ -275,12 +287,12 @@ const eulerXzy = (basis: Basis, limit: number): Euler => {
   if (Math.abs(m12) < limit) {
     return { x: Math.atan2(m32, m22), y: Math.atan2(m13, m11), zz: zAngle, order: "XZY" };
   }
-  return { x: Math.atan2(-m23, m33), y: ZERO, zz: zAngle, order: "XZY" };
+  return { x: Math.atan2(-m23, m33), y: 0, zz: zAngle, order: "XZY" };
 };
 
 export const eulerFromQuat = (rotation: Quat, order: EulerOrder = "XYZ"): Euler => {
   const basis = quatBasis(rotation);
-  const limit = ONE - GIMBAL_EPS;
+  const limit = WHOLE - GIMBAL_EPS;
   switch (order) {
     case "XYZ": {
       return eulerXyz(basis, limit);

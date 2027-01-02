@@ -1,6 +1,6 @@
 import { createShape, isClockWise, triangulateShape } from "@effect-three/math/curves";
 import { vec2Equals, vec3 } from "@effect-three/math/math";
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, VEC2_SIZE, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2 } from "#/types.ts";
@@ -41,15 +41,15 @@ export const windRings = (shape: typeof TRIANGLE, curveSegments = CURVE_SEGMENTS
 
 const dropClosingPoint = (ring: readonly Vec2[]): readonly Vec2[] => {
   const ends = Option.all([EffArray.head(ring), EffArray.last(ring)]);
-  if (ring.length > TWO && Option.exists(ends, ([first, last]) => vec2Equals(first, last))) {
-    return ring.slice(ZERO, -ONE);
+  if (ring.length > VEC2_SIZE && Option.exists(ends, ([first, last]) => vec2Equals(first, last))) {
+    return ring.slice(NOTHING, -WHOLE);
   }
   return ring;
 };
 
 const flatVertex = (point: Vec2): SurfaceVertex => ({
-  position: vec3(point.x, point.y, ZERO),
-  normal: vec3(ZERO, ZERO, ONE),
+  position: vec3(point.x, point.y, NOTHING),
+  normal: vec3(NOTHING, NOTHING, WHOLE),
   uv: point,
 });
 

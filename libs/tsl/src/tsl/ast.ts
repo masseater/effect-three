@@ -1,6 +1,6 @@
-import { ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 
-import type { TslIntVec2Tag, TslStage, TslTypeTag } from "#/types.ts";
+import type { TslIntVec2Tag, TslStage, TslTypeTag } from "./contract.ts";
 
 /** @hime5 effect-three.tsl.ast.barrier-scope */
 export type TslBarrierScope = "workgroup" | "storage";
@@ -375,7 +375,7 @@ export const intNode = (value: number): Expr<"int"> =>
   exprOf("int", { op: "literal", type: "int", values: [Math.trunc(value)] });
 
 export const uintNode = (value: number): Expr<"uint"> =>
-  exprOf("uint", { op: "literal", type: "uint", values: [Math.max(ZERO, Math.trunc(value))] });
+  exprOf("uint", { op: "literal", type: "uint", values: [Math.max(NOTHING, Math.trunc(value))] });
 
 export const boolNode = (value: boolean): Expr<"bool"> =>
   exprOf("bool", { op: "literal", type: "bool", values: [Number(value)] });

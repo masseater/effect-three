@@ -4,20 +4,6 @@ import { defineConfig, mergeConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
 export default defineConfig({
-  msch: {
-    fallow: { entry: ["src/**/*.ts"] },
-    devDependencies: {
-      "three and @types/three are the upstream that the pixels are compared with": {
-        dependencies: ["three", "@types/three"],
-      },
-      "WebGPU type definitions are used only during type-checking": {
-        dependencies: ["@webgpu/types"],
-      },
-      "Vitest browser mode launches Chromium through Playwright with fixed fonts": {
-        dependencies: ["@vitest/browser-playwright", "dejavu-fonts-ttf", "playwright", "vitest"],
-      },
-    },
-  },
   run: {
     tasks: {
       test: { command: "vp test run", cache: lockedCache() },
@@ -26,9 +12,9 @@ export default defineConfig({
   ...mergeConfig(browserTest({ width: 320, height: 240 }), {
     optimizeDeps: {
       include: [
-        "three/addons/tsl/display/BloomNode.js",
-        "three/addons/tsl/display/FXAANode.js",
-        "three/addons/tsl/display/GTAONode.js",
+        "@effect-three/pixel-scenes > three/addons/tsl/display/BloomNode.js",
+        "@effect-three/pixel-scenes > three/addons/tsl/display/FXAANode.js",
+        "@effect-three/pixel-scenes > three/addons/tsl/display/GTAONode.js",
       ],
     },
     test: {

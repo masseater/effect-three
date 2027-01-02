@@ -1,56 +1,70 @@
 import {
-  EIGHT,
-  ELEVEN,
-  FIFTEEN,
-  FIVE,
-  FOUR,
-  FOURTEEN,
-  NINE,
-  ONE,
-  SEVEN,
-  SIX,
-  TEN,
-  THIRTEEN,
-  THREE,
-  TWELVE,
-  TWO,
-  ZERO,
+  COLUMN_W_ROW_W,
+  COLUMN_W_ROW_X,
+  COLUMN_W_ROW_Y,
+  COLUMN_W_ROW_Z,
+  COLUMN_Y_ROW_W,
+  COLUMN_Y_ROW_X,
+  COLUMN_Y_ROW_Y,
+  COLUMN_Y_ROW_Z,
+  COLUMN_Z_ROW_W,
+  COLUMN_Z_ROW_X,
+  COLUMN_Z_ROW_Y,
+  COLUMN_Z_ROW_Z,
+  NOTHING,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
 } from "@effect-three/numbers";
 
-import type { Box3, DepthMode, Frustum, Mat4, Plane, Sphere, Vec3 } from "#/types.ts";
+import type { Box3, Frustum, Plane, Sphere, Vec3 } from "#/types.ts";
 
 import { planeDistanceToPoint, planeNormalize } from "./bounds.ts";
+import type { DepthMode, Mat4 } from "./contract.ts";
 import { vec3 } from "./vec3.ts";
 
 const makeFarPlane = (mat: Mat4, reversedDepth: boolean): Plane => {
   if (reversedDepth) {
     return planeNormalize({
-      normal: vec3(mat[TWO], mat[SIX], mat[TEN]),
-      constant: mat[FOURTEEN],
+      normal: vec3(mat[Z_OFFSET], mat[COLUMN_Y_ROW_Z], mat[COLUMN_Z_ROW_Z]),
+      constant: mat[COLUMN_W_ROW_Z],
     });
   }
   return planeNormalize({
-    normal: vec3(mat[THREE] - mat[TWO], mat[SEVEN] - mat[SIX], mat[ELEVEN] - mat[TEN]),
-    constant: mat[FIFTEEN] - mat[FOURTEEN],
+    normal: vec3(
+      mat[W_OFFSET] - mat[Z_OFFSET],
+      mat[COLUMN_Y_ROW_W] - mat[COLUMN_Y_ROW_Z],
+      mat[COLUMN_Z_ROW_W] - mat[COLUMN_Z_ROW_Z],
+    ),
+    constant: mat[COLUMN_W_ROW_W] - mat[COLUMN_W_ROW_Z],
   });
 };
 
 const makeNearPlane = (mat: Mat4, depthMode: DepthMode, reversedDepth: boolean): Plane => {
   if (reversedDepth) {
     return planeNormalize({
-      normal: vec3(mat[THREE] - mat[TWO], mat[SEVEN] - mat[SIX], mat[ELEVEN] - mat[TEN]),
-      constant: mat[FIFTEEN] - mat[FOURTEEN],
+      normal: vec3(
+        mat[W_OFFSET] - mat[Z_OFFSET],
+        mat[COLUMN_Y_ROW_W] - mat[COLUMN_Y_ROW_Z],
+        mat[COLUMN_Z_ROW_W] - mat[COLUMN_Z_ROW_Z],
+      ),
+      constant: mat[COLUMN_W_ROW_W] - mat[COLUMN_W_ROW_Z],
     });
   }
   if (depthMode === "webgpu-zero-to-one") {
     return planeNormalize({
-      normal: vec3(mat[TWO], mat[SIX], mat[TEN]),
-      constant: mat[FOURTEEN],
+      normal: vec3(mat[Z_OFFSET], mat[COLUMN_Y_ROW_Z], mat[COLUMN_Z_ROW_Z]),
+      constant: mat[COLUMN_W_ROW_Z],
     });
   }
   return planeNormalize({
-    normal: vec3(mat[THREE] + mat[TWO], mat[SEVEN] + mat[SIX], mat[ELEVEN] + mat[TEN]),
-    constant: mat[FIFTEEN] + mat[FOURTEEN],
+    normal: vec3(
+      mat[W_OFFSET] + mat[Z_OFFSET],
+      mat[COLUMN_Y_ROW_W] + mat[COLUMN_Y_ROW_Z],
+      mat[COLUMN_Z_ROW_W] + mat[COLUMN_Z_ROW_Z],
+    ),
+    constant: mat[COLUMN_W_ROW_W] + mat[COLUMN_W_ROW_Z],
   });
 };
 
@@ -60,20 +74,36 @@ export const frustumFromProjection = (
   reversedDepth = false,
 ): Frustum => [
   planeNormalize({
-    normal: vec3(mat[THREE] - mat[ZERO], mat[SEVEN] - mat[FOUR], mat[ELEVEN] - mat[EIGHT]),
-    constant: mat[FIFTEEN] - mat[TWELVE],
+    normal: vec3(
+      mat[W_OFFSET] - mat[X_OFFSET],
+      mat[COLUMN_Y_ROW_W] - mat[COLUMN_Y_ROW_X],
+      mat[COLUMN_Z_ROW_W] - mat[COLUMN_Z_ROW_X],
+    ),
+    constant: mat[COLUMN_W_ROW_W] - mat[COLUMN_W_ROW_X],
   }),
   planeNormalize({
-    normal: vec3(mat[THREE] + mat[ZERO], mat[SEVEN] + mat[FOUR], mat[ELEVEN] + mat[EIGHT]),
-    constant: mat[FIFTEEN] + mat[TWELVE],
+    normal: vec3(
+      mat[W_OFFSET] + mat[X_OFFSET],
+      mat[COLUMN_Y_ROW_W] + mat[COLUMN_Y_ROW_X],
+      mat[COLUMN_Z_ROW_W] + mat[COLUMN_Z_ROW_X],
+    ),
+    constant: mat[COLUMN_W_ROW_W] + mat[COLUMN_W_ROW_X],
   }),
   planeNormalize({
-    normal: vec3(mat[THREE] + mat[ONE], mat[SEVEN] + mat[FIVE], mat[ELEVEN] + mat[NINE]),
-    constant: mat[FIFTEEN] + mat[THIRTEEN],
+    normal: vec3(
+      mat[W_OFFSET] + mat[Y_OFFSET],
+      mat[COLUMN_Y_ROW_W] + mat[COLUMN_Y_ROW_Y],
+      mat[COLUMN_Z_ROW_W] + mat[COLUMN_Z_ROW_Y],
+    ),
+    constant: mat[COLUMN_W_ROW_W] + mat[COLUMN_W_ROW_Y],
   }),
   planeNormalize({
-    normal: vec3(mat[THREE] - mat[ONE], mat[SEVEN] - mat[FIVE], mat[ELEVEN] - mat[NINE]),
-    constant: mat[FIFTEEN] - mat[THIRTEEN],
+    normal: vec3(
+      mat[W_OFFSET] - mat[Y_OFFSET],
+      mat[COLUMN_Y_ROW_W] - mat[COLUMN_Y_ROW_Y],
+      mat[COLUMN_Z_ROW_W] - mat[COLUMN_Z_ROW_Y],
+    ),
+    constant: mat[COLUMN_W_ROW_W] - mat[COLUMN_W_ROW_Y],
   }),
   makeFarPlane(mat, reversedDepth),
   makeNearPlane(mat, depthMode, reversedDepth),
@@ -90,7 +120,7 @@ export const frustumIntersectsSphere = (frustum: Frustum, sphere: Sphere): boole
 };
 
 const pickExtreme = (component: number, low: number, high: number): number => {
-  if (component > ZERO) {
+  if (component > NOTHING) {
     return high;
   }
   return low;
@@ -101,7 +131,7 @@ export const frustumIntersectsBox = (frustum: Frustum, box: Box3): boolean => {
     const px = pickExtreme(side.normal.x, box.min.x, box.max.x);
     const py = pickExtreme(side.normal.y, box.min.y, box.max.y);
     const pz = pickExtreme(side.normal.zz, box.min.zz, box.max.zz);
-    if (planeDistanceToPoint(side, vec3(px, py, pz)) < ZERO) {
+    if (planeDistanceToPoint(side, vec3(px, py, pz)) < NOTHING) {
       return false;
     }
   }

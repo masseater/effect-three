@@ -35,23 +35,32 @@ import {
   torusKnotGeometry,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.regressions.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.regressions.column-y-row-y */
+const COLUMN_Y_ROW_Y = 5;
 
-/** @hime5 effect-three.test.regressions.one */
-const ONE = 1;
+/** @hime5 effect-three.test.regressions.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.regressions.two */
-const TWO = 2;
+/** @hime5 effect-three.test.regressions.sample-table */
+const SAMPLE = { n3: 3, n5: 5, n6: 6 } as const;
 
-/** @hime5 effect-three.test.regressions.three */
-const THREE = 3;
+/** @hime5 effect-three.test.regressions.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.regressions.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.regressions.twice */
+const TWICE = 2;
 
-/** @hime5 effect-three.test.regressions.six */
-const SIX = 6;
+/** @hime5 effect-three.test.regressions.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.regressions.x-offset */
+const X_OFFSET = 0;
+
+/** @hime5 effect-three.test.regressions.y-offset */
+const Y_OFFSET = 1;
+
+/** @hime5 effect-three.test.regressions.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.regressions.authority */
 const AUTHORITY = "three@0.188.0 Stage 5 equivalence review findings";
@@ -72,8 +81,8 @@ const FAR = 100;
 const SEGS = 16;
 
 const hasNaN = (values: ArrayLike<number>): boolean => {
-  for (let index = ZERO; index < values.length; index += ONE) {
-    if (Number.isNaN(values[index] ?? ZERO)) {
+  for (let index = 0; index < values.length; index += STEP) {
+    if (Number.isNaN(values[index] ?? NOTHING)) {
       return true;
     }
   }
@@ -84,15 +93,15 @@ const triVertex = (
   pos: NumericTypedArray,
   idx: number,
 ): Readonly<{ ax: number; ay: number; az: number }> => ({
-  ax: pos[idx] ?? ZERO,
-  ay: pos[idx + ONE] ?? ZERO,
-  az: pos[idx + TWO] ?? ZERO,
+  ax: pos[idx] ?? NOTHING,
+  ay: pos[idx + Y_OFFSET] ?? NOTHING,
+  az: pos[idx + Z_OFFSET] ?? NOTHING,
 });
 
 const triVolume = (pos: NumericTypedArray, indices: readonly [number, number, number]): number => {
-  const first = triVertex(pos, indices[ZERO]);
-  const second = triVertex(pos, indices[ONE]);
-  const third = triVertex(pos, indices[TWO]);
+  const first = triVertex(pos, indices[X_OFFSET]);
+  const second = triVertex(pos, indices[Y_OFFSET]);
+  const third = triVertex(pos, indices[Z_OFFSET]);
   return (
     first.ax * (second.ay * third.az - second.az * third.ay) +
     first.ay * (second.az * third.ax - second.ax * third.az) +
@@ -101,7 +110,7 @@ const triVolume = (pos: NumericTypedArray, indices: readonly [number, number, nu
 };
 
 const triIndexAt = (array: ArrayLike<number>, offset: number): number =>
-  (array[offset] ?? ZERO) * THREE;
+  (array[offset] ?? NOTHING) * SAMPLE.n3;
 
 const cornerOrderOf = ({ index }: BufferGeometry, count: number): ArrayLike<number> =>
   Option.match(index, {
@@ -112,20 +121,20 @@ const cornerOrderOf = ({ index }: BufferGeometry, count: number): ArrayLike<numb
 const signedVolumeOf = (geom: BufferGeometry): number => {
   const posOpt = EffRecord.get(geom.attributes, "position");
   if (Option.isNone(posOpt)) {
-    return ZERO;
+    return NOTHING;
   }
   const order = cornerOrderOf(geom, posOpt.value.count);
-  const tris = Math.floor(order.length / THREE);
-  let sum = ZERO;
-  for (let tri = ZERO; tri < tris; tri += ONE) {
-    const base = tri * THREE;
+  const tris = Math.floor(order.length / SAMPLE.n3);
+  let sum = 0;
+  for (let tri = 0; tri < tris; tri += STEP) {
+    const base = tri * SAMPLE.n3;
     sum += triVolume(posOpt.value.array, [
       triIndexAt(order, base),
-      triIndexAt(order, base + ONE),
-      triIndexAt(order, base + TWO),
+      triIndexAt(order, base + STEP),
+      triIndexAt(order, base + Z_OFFSET),
     ]);
   }
-  return sum / SIX;
+  return sum / SAMPLE.n6;
 };
 
 const attrOf = (geom: BufferGeometry, key: string): ArrayLike<number> =>
@@ -136,53 +145,57 @@ const attrOf = (geom: BufferGeometry, key: string): ArrayLike<number> =>
 
 const checkFrustumNear = (): boolean => {
   const gpuRef = new ThreeMatrix4().makePerspective(
-    -ONE,
-    ONE,
-    ONE,
-    -ONE,
+    -WHOLE,
+    WHOLE,
+    WHOLE,
+    -WHOLE,
     NEAR,
     FAR,
     WebGPUCoordinateSystem,
   );
   const refFrustum = new ThreeFrustum().setFromProjectionMatrix(gpuRef, WebGPUCoordinateSystem);
   const ownFrustum = frustumFromProjection(
-    perspectiveWebGpu(-ONE, ONE, ONE, -ONE, NEAR, FAR),
+    perspectiveWebGpu(-WHOLE, WHOLE, WHOLE, -WHOLE, NEAR, FAR),
     "webgpu-zero-to-one",
   );
-  const refConst = Option.match(Option.fromUndefinedOr(refFrustum.planes[FIVE]), {
-    onNone: () => ZERO,
+  const refConst = Option.match(Option.fromUndefinedOr(refFrustum.planes[COLUMN_Y_ROW_Y]), {
+    onNone: () => NOTHING,
     onSome: (plane) => plane.constant,
   });
-  return Math.abs(ownFrustum[FIVE].constant - refConst) <= TOL;
+  return Math.abs(ownFrustum[COLUMN_Y_ROW_Y].constant - refConst) <= TOL;
 };
 
 const checkLookAtAndFrenet = (): boolean => {
   const lookRef = new ThreeMatrix4().lookAt(
-    new ThreeVec3(ZERO, FIVE, ZERO),
-    new ThreeVec3(ZERO, ZERO, ZERO),
-    new ThreeVec3(ZERO, ONE, ZERO),
+    new ThreeVec3(NOTHING, SAMPLE.n5, NOTHING),
+    new ThreeVec3(NOTHING, NOTHING, NOTHING),
+    new ThreeVec3(NOTHING, WHOLE, NOTHING),
   );
-  const lookOwn = mat4LookAt(vec3(ZERO, FIVE, ZERO), vec3(ZERO, ZERO, ZERO), vec3(ZERO, ONE, ZERO));
-  const lookOk = Math.abs(lookOwn[ZERO] - lookRef.elements[ZERO]) <= TOL;
+  const lookOwn = mat4LookAt(
+    vec3(NOTHING, SAMPLE.n5, NOTHING),
+    vec3(NOTHING, NOTHING, NOTHING),
+    vec3(NOTHING, WHOLE, NOTHING),
+  );
+  const lookOk = Math.abs(lookOwn[X_OFFSET] - lookRef.elements[X_OFFSET]) <= TOL;
   const circle = new CatmullRomCurve3(
     [
-      new ThreeVec3(ONE, ZERO, ZERO),
-      new ThreeVec3(ZERO, ONE, ZERO),
-      new ThreeVec3(-ONE, ZERO, ZERO),
-      new ThreeVec3(ZERO, -ONE, ZERO),
+      new ThreeVec3(WHOLE, NOTHING, NOTHING),
+      new ThreeVec3(NOTHING, WHOLE, NOTHING),
+      new ThreeVec3(-WHOLE, NOTHING, NOTHING),
+      new ThreeVec3(NOTHING, -WHOLE, NOTHING),
     ],
     true,
   );
   const refFrenet = circle.computeFrenetFrames(SEGS, true);
   const ownFrenet = spatialCurve((param) =>
-    vec3(Math.cos(param * Math.PI * TWO), Math.sin(param * Math.PI * TWO), ZERO),
+    vec3(Math.cos(param * Math.PI * TWICE), Math.sin(param * Math.PI * TWICE), NOTHING),
   ).computeFrenetFrames(SEGS, true);
-  const ownZ = Option.match(Option.fromUndefinedOr(ownFrenet.normals[ZERO]), {
-    onNone: () => ZERO,
+  const ownZ = Option.match(Option.fromUndefinedOr(ownFrenet.normals[X_OFFSET]), {
+    onNone: () => NOTHING,
     onSome: (item) => item.zz,
   });
-  const refZ = Option.match(Option.fromUndefinedOr(refFrenet.normals[ZERO]), {
-    onNone: () => ZERO,
+  const refZ = Option.match(Option.fromUndefinedOr(refFrenet.normals[X_OFFSET]), {
+    onNone: () => NOTHING,
     onSome: (item) => item.z,
   });
   return lookOk && Math.sign(ownZ) === Math.sign(refZ);
@@ -194,21 +207,21 @@ const checkKnotAndSphere = (): boolean => {
   const refKnot = new TorusKnotGeometry();
   refKnot.computeBoundingBox();
   const knotMaxY = Option.match(torusKnotGeometry().boundingBox, {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (box) => box.max.y,
   });
   const refKnotMaxY = Option.match(Option.fromNullishOr(refKnot.boundingBox), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (box) => box.max.y,
   });
-  const refSphere = new SphereGeometry(ONE, SEGS, SEGS);
+  const refSphere = new SphereGeometry(WHOLE, SEGS, SEGS);
   refSphere.computeBoundingSphere();
   const refSphereRadius = Option.match(Option.fromNullishOr(refSphere.boundingSphere), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (sphere) => sphere.radius,
   });
   const ownRadius = computeBoundingSphere(
-    sphereGeometry({ radius: ONE, widthSegments: SEGS, heightSegments: SEGS }),
+    sphereGeometry({ radius: 1, widthSegments: SEGS, heightSegments: SEGS }),
   ).radius;
   return (
     Math.abs(knotMaxY - refKnotMaxY) <= KNOT_TOL && Math.abs(ownRadius - refSphereRadius) <= TOL
@@ -217,39 +230,44 @@ const checkKnotAndSphere = (): boolean => {
 
 const positionCount = (geom: BufferGeometry): number =>
   Option.match(EffRecord.get(geom.attributes, "position"), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (attr) => attr.count,
   });
 
 const checkSplitAndTangents = (): boolean => {
   const box = boxGeometry();
   const smooth = edgeSplitGeometry(box, Math.PI);
-  const sharp = edgeSplitGeometry(box, ZERO);
+  const sharp = edgeSplitGeometry(box, NOTHING);
   const tangentBox = computeTangents(box);
   const tanArr = attrOf(tangentBox, "tangent");
   const normArr = attrOf(tangentBox, "normal");
   const dotNT =
-    (tanArr[ZERO] ?? ZERO) * (normArr[ZERO] ?? ZERO) +
-    (tanArr[ONE] ?? ZERO) * (normArr[ONE] ?? ZERO) +
-    (tanArr[TWO] ?? ZERO) * (normArr[TWO] ?? ZERO);
+    (tanArr[X_OFFSET] ?? NOTHING) * (normArr[X_OFFSET] ?? NOTHING) +
+    (tanArr[Y_OFFSET] ?? NOTHING) * (normArr[Y_OFFSET] ?? NOTHING) +
+    (tanArr[Z_OFFSET] ?? NOTHING) * (normArr[Z_OFFSET] ?? NOTHING);
   return positionCount(smooth) <= positionCount(sharp) && Math.abs(dotNT) <= TOL;
 };
 
 const checkGeometryRegressions = (): boolean => {
   const cwExtrude = extrudeGeometry(
-    createShape([vec2(ZERO, ZERO), vec2(ZERO, ONE), vec2(ONE, ONE), vec2(ONE, ZERO)]),
+    createShape([
+      vec2(NOTHING, NOTHING),
+      vec2(NOTHING, WHOLE),
+      vec2(WHOLE, WHOLE),
+      vec2(WHOLE, NOTHING),
+    ]),
     { bevelEnabled: false },
   );
-  return checkKnotAndSphere() && signedVolumeOf(cwExtrude) > ZERO && checkSplitAndTangents();
+  return checkKnotAndSphere() && signedVolumeOf(cwExtrude) > NOTHING && checkSplitAndTangents();
 };
 
 const checkGuardsAndCylinder = (): boolean => {
   const zeroNaNs =
-    hasNaN(attrOf(circleGeometry({ radius: ZERO }), "uv")) ||
-    hasNaN(attrOf(ringGeometry({ innerRadius: ZERO, outerRadius: ZERO }), "uv")) ||
-    hasNaN(attrOf(cylinderGeometry({ radiusTop: ONE, radiusBottom: ONE, height: ZERO }), "normal"));
+    hasNaN(attrOf(circleGeometry({ radius: 0 }), "uv")) ||
+    hasNaN(attrOf(ringGeometry({ innerRadius: 0, outerRadius: 0 }), "uv")) ||
+    hasNaN(attrOf(cylinderGeometry({ radiusTop: 1, radiusBottom: 1, height: 0 }), "normal"));
   const cylOk =
-    cylinderGeometry().groups.length === new CylinderGeometry(ONE, ONE, ONE).groups.length;
+    cylinderGeometry().groups.length === new CylinderGeometry(WHOLE, WHOLE, WHOLE).groups.length;
   return !zeroNaNs && cylOk;
 };
 

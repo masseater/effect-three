@@ -1,8 +1,16 @@
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  NOTHING,
+  NO_ITEMS,
+  PAIR_SIZE,
+  STEP,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Order, pipe } from "effect";
 
-import type { KeyframeTrackDescriptor } from "#/types.ts";
-
+import type { KeyframeTrackDescriptor } from "./contract.ts";
 import { toSingles } from "./tracks.ts";
 
 const mapTangentTimes = (
@@ -10,7 +18,7 @@ const mapTangentTimes = (
   move: (time: number) => number,
 ): readonly number[] =>
   EffArray.map((value: number, index) => {
-    if (index % TWO === ZERO) {
+    if (index % PAIR_SIZE === NOTHING) {
       return Math.fround(move(value));
     }
     return value;
@@ -41,14 +49,14 @@ const keyValues = <TValue>(
   keys: readonly number[],
   size: number,
 ): readonly TValue[] =>
-  EffArray.flatMap((key: number) => values.slice(key * size, (key + ONE) * size))(keys);
+  EffArray.flatMap((key: number) => values.slice(key * size, (key + STEP) * size))(keys);
 
 export const keepKeys = (
   track: KeyframeTrackDescriptor,
   keys: readonly number[],
 ): KeyframeTrackDescriptor => ({
   ...track,
-  times: keyValues(track.times, keys, ONE),
+  times: keyValues(track.times, keys, WHOLE),
   values: keyValues(track.values, keys, track.valueSize),
   stringValues: keyValues(track.stringValues, keys, track.valueSize),
 });
@@ -64,10 +72,10 @@ const keyRange = (
   const until = pipe(
     times,
     EffArray.findLastIndex((time) => time <= endTime),
-    Option.match({ onNone: () => ZERO, onSome: (last) => last + ONE }),
+    Option.match({ onNone: () => NOTHING, onSome: (last) => last + STEP }),
   );
   if (from >= until) {
-    return { from: Math.max(until, ONE) - ONE, until: Math.max(until, ONE) };
+    return { from: Math.max(until, WHOLE) - STEP, until: Math.max(until, WHOLE) };
   }
   return { from, until };
 };
@@ -85,12 +93,12 @@ export const trimTrack = (
 };
 
 export const validateTrack = (track: KeyframeTrackDescriptor): boolean =>
-  track.times.length > ZERO &&
+  track.times.length > NO_ITEMS &&
   Number.isInteger(track.valueSize) &&
   pipe(
     track.times,
     EffArray.every(
-      (time, index) => !Number.isNaN(time) && (track.times[index - ONE] ?? time) <= time,
+      (time, index) => !Number.isNaN(time) && (track.times[index - STEP] ?? time) <= time,
     ),
   ) &&
   pipe(
@@ -110,7 +118,7 @@ const sameKeys = (
 
 const isFlatAround = (track: KeyframeTrackDescriptor, key: number): boolean =>
   pipe(
-    [key - ONE, key + ONE],
+    [key - STEP, key + STEP],
     EffArray.every(
       (near) =>
         sameKeys(track.values, track.valueSize, [key, near]) &&
@@ -120,20 +128,20 @@ const isFlatAround = (track: KeyframeTrackDescriptor, key: number): boolean =>
 
 const isRedundantKey = (track: KeyframeTrackDescriptor, key: number): boolean => {
   const { times } = track;
-  if (times[key] === times[key + ONE] || (key === ONE && times[key] === times[ZERO])) {
+  if (times[key] === times[key + Y_OFFSET] || (key === WHOLE && times[key] === times[X_OFFSET])) {
     return true;
   }
   return track.interpolation !== "smooth" && isFlatAround(track, key);
 };
 
 export const optimizeTrack = (track: KeyframeTrackDescriptor): KeyframeTrackDescriptor => {
-  const last = track.times.length - ONE;
+  const last = track.times.length - LAST_OFFSET;
   const keys = EffArray.makeBy(track.times.length, (index) => index);
   return keepKeys(
     track,
     pipe(
       keys,
-      EffArray.filter((key) => key === ZERO || key === last || !isRedundantKey(track, key)),
+      EffArray.filter((key) => key === NOTHING || key === last || !isRedundantKey(track, key)),
     ),
   );
 };
@@ -142,7 +150,7 @@ export const keyframeOrder = (times: readonly number[]): readonly number[] =>
   pipe(
     EffArray.makeBy(times.length, (index) => index),
     EffArray.sortBy<readonly number[]>(
-      Order.mapInput(Order.Number, (index: number) => times[index] ?? ZERO),
+      Order.mapInput(Order.Number, (index: number) => times[index] ?? NOTHING),
     ),
   );
 

@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import { LAST_OFFSET, NOTHING, STEP, TWICE, WHOLE, Y_OFFSET } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { Vec2 } from "#/types.ts";
@@ -20,7 +20,7 @@ export const sampleEvenly = <Point>(
   sample: (param: number) => Point,
 ): readonly Point[] => {
   const points: Point[] = [];
-  for (let step = ZERO; step <= divisions; step += ONE) {
+  for (let step = 0; step <= divisions; step += STEP) {
     points.push(sample(step / divisions));
   }
   return points;
@@ -34,16 +34,16 @@ interface SearchSpan {
 
 const narrowSpan = (span: SearchSpan, middle: number, isBelow: boolean): SearchSpan => {
   if (isBelow) {
-    return { low: middle + ONE, high: span.high };
+    return { low: middle + STEP, high: span.high };
   }
-  return { low: span.low, high: middle - ONE };
+  return { low: span.low, high: middle - STEP };
 };
 
 const lastReached = (lengths: readonly number[], target: number): number => {
-  let span: SearchSpan = { low: ZERO, high: lengths.length - ONE };
+  let span: SearchSpan = { low: 0, high: lengths.length - LAST_OFFSET };
   while (span.low <= span.high) {
-    const middle = Math.floor(span.low + (span.high - span.low) / TWO);
-    const reached = lengths[middle] ?? ZERO;
+    const middle = Math.floor(span.low + (span.high - span.low) / TWICE);
+    const reached = lengths[middle] ?? NOTHING;
     if (reached === target) {
       return middle;
     }
@@ -54,12 +54,12 @@ const lastReached = (lengths: readonly number[], target: number): number => {
 
 const paramAtLength = (lengths: readonly number[], target: number): number => {
   const index = lastReached(lengths, target);
-  const before = lengths[index] ?? ZERO;
-  const last = lengths.length - ONE;
+  const before = lengths[index] ?? NOTHING;
+  const last = lengths.length - LAST_OFFSET;
   if (before === target) {
     return index / last;
   }
-  const after = lengths[index + ONE] ?? before;
+  const after = lengths[index + Y_OFFSET] ?? before;
   return (index + (target - before) / (after - before)) / last;
 };
 
@@ -109,11 +109,11 @@ export abstract class CurveBase<Point extends Vec2> implements Curve<Point> {
 
   public getLength(): number {
     const lengths = this.getLengths();
-    return lengths[lengths.length - ONE] ?? ZERO;
+    return lengths[lengths.length - LAST_OFFSET] ?? NOTHING;
   }
 
   public getLengths(divisions: number = this.arcLengthDivisions): readonly number[] {
-    if (Option.isSome(this.#lengths) && this.#lengths.value.length === divisions + ONE) {
+    if (Option.isSome(this.#lengths) && this.#lengths.value.length === divisions + STEP) {
       return this.#lengths.value;
     }
     const lengths = this.#measure(divisions);
@@ -125,18 +125,18 @@ export abstract class CurveBase<Point extends Vec2> implements Curve<Point> {
     this.#lengths = Option.none();
   }
 
-  public getUtoTmapping(fraction: number, distance: number = ZERO): number {
+  public getUtoTmapping(fraction: number, distance: number = NOTHING): number {
     const lengths = this.getLengths();
-    if (distance !== ZERO) {
+    if (distance !== NOTHING) {
       return paramAtLength(lengths, distance);
     }
-    return paramAtLength(lengths, fraction * (lengths[lengths.length - ONE] ?? ZERO));
+    return paramAtLength(lengths, fraction * (lengths[lengths.length - LAST_OFFSET] ?? NOTHING));
   }
 
   public getTangent(param: number): Point {
     return this.space.heading(
-      this.getPoint(Math.max(ZERO, param - TANGENT_DELTA)),
-      this.getPoint(Math.min(ONE, param + TANGENT_DELTA)),
+      this.getPoint(Math.max(NOTHING, param - TANGENT_DELTA)),
+      this.getPoint(Math.min(WHOLE, param + TANGENT_DELTA)),
     );
   }
 
@@ -155,10 +155,10 @@ export abstract class CurveBase<Point extends Vec2> implements Curve<Point> {
   }
 
   #measure(divisions: number): readonly number[] {
-    const lengths: number[] = [ZERO];
-    let last = this.getPoint(ZERO);
-    let total = ZERO;
-    for (let step = ONE; step <= divisions; step += ONE) {
+    const lengths: number[] = [NOTHING];
+    let last = this.getPoint(NOTHING);
+    let total = 0;
+    for (let step = 1; step <= divisions; step += STEP) {
       const current = this.getPoint(step / divisions);
       total += this.space.distance(current, last);
       lengths.push(total);

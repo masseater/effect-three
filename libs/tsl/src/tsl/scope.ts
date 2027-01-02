@@ -1,46 +1,29 @@
-import { ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
-
-import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";
 
 import { exprOf, intNode, varRefNode } from "./ast.ts";
 import type { Expr, TslAst, TslStatement } from "./ast.ts";
 import { coerceAst, isExprInput } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
-import type { TslExpr, TslIfHandle } from "./fluent-types.ts";
-import { createFluentExpr, tslExpr } from "./fluent.ts";
+import type { TslIntScalarTag, TslTypeTag } from "./contract.ts";
+import type { TslExpr, TslIfHandle } from "./fluent/index.ts";
+import { createFluentExpr, tslExpr } from "./fluent/index.ts";
 import {
   defaultBuildContext,
   extractExprDeps,
+  freshName,
   hasActiveScope,
   hoistExprDependencies,
-  nextLocalName,
-  popScopeFrame,
-  pushScopeFrame,
   recordIfBranch,
   recordObjectUpdates,
   recordOnObjectUpdate,
   recordStatement,
   recordStatements,
+  runCapturedBlock,
+  runLabelledBlock,
 } from "./scope-state.ts";
 import type { IfBranchSlot, TslBuildContext, TslObjectUpdateCallback } from "./scope-state.ts";
 import { astTypeOf } from "./shared.ts";
-
-const runCapturedBlock = (
-  body: () => void,
-): Readonly<{
-  statements: readonly TslStatement[];
-  onObjectUpdates: readonly TslObjectUpdateCallback[];
-}> => {
-  pushScopeFrame();
-  try {
-    body();
-    return popScopeFrame();
-  } catch (error) {
-    popScopeFrame();
-    throw error;
-  }
-};
 
 const attachNestedElseIf = (
   slot: IfBranchSlot,
@@ -117,7 +100,7 @@ const buildStaticLoop = (
   count: number,
   body: (ctx: TslLoopContext) => void,
 ): Extract<TslStatement, { readonly kind: "loop" }> => {
-  const indexName = nextLocalName("tsl_idx");
+  const indexName = freshName("tsl_idx");
   const idxExpr = tslExpr(varRefNode("int", indexName));
   const captured = runCapturedBlock(() => {
     body({ index: idxExpr });
@@ -125,7 +108,7 @@ const buildStaticLoop = (
   recordObjectUpdates(captured.onObjectUpdates);
   return {
     kind: "loop",
-    count: Math.max(ZERO, Math.trunc(count)),
+    count: Math.max(NOTHING, Math.trunc(count)),
     indexName,
     body: captured.statements,
   };
@@ -135,13 +118,13 @@ const resolveLoopName = (explicit?: string): string => {
   if (Predicate.isNotUndefined(explicit) && explicit !== "") {
     return explicit;
   }
-  return nextLocalName("tsl_idx");
+  return freshName("tsl_idx");
 };
 
 const resolveLoopStart = (
   start?: TslInput,
 ): Readonly<{ startAst: TslAst; idxTag: TslIntScalarTag }> => {
-  let startAst: TslAst = intNode(ZERO).ast;
+  let startAst: TslAst = intNode(NOTHING).ast;
   if (Predicate.isNotUndefined(start)) {
     startAst = coerceAst(start, "int");
   }
@@ -166,7 +149,7 @@ const buildDynamicLoop = (
   recordObjectUpdates(captured.onObjectUpdates);
   return {
     kind: "loop",
-    count: ZERO,
+    count: 0,
     indexName,
     body: captured.statements,
     start: startAst,
@@ -227,18 +210,23 @@ const finalizeFnResult = (
   });
 };
 
-export const tslFn = (
-  body: (ctx: TslBuildContext) => unknown,
-): ((ctx?: TslBuildContext) => TslExpr<TslTypeTag>) => {
-  const invoke = (ctx?: TslBuildContext): TslExpr<TslTypeTag> => {
-    let resultOpt: Option.Option<unknown> = Option.none();
-    const resolvedCtx = ctx ?? defaultBuildContext();
-    const captured = runCapturedBlock(() => {
-      const value = body(resolvedCtx);
-      hoistExprDependencies(value);
-      resultOpt = Option.some(value);
-    });
-    return finalizeFnResult(resultOpt, captured);
-  };
-  return invoke;
+/** @hime5 effect-three.tsl.scope.block-runner */
+type BlockRunner = (body: () => void) => ReturnType<typeof runCapturedBlock>;
+
+const buildFnResult = (body: () => unknown, run: BlockRunner): TslExpr<TslTypeTag> => {
+  let resultOpt: Option.Option<unknown> = Option.none();
+  const captured = run(() => {
+    const value = body();
+    hoistExprDependencies(value);
+    resultOpt = Option.some(value);
+  });
+  return finalizeFnResult(resultOpt, captured);
 };
+
+export const tslFn =
+  (body: (ctx: TslBuildContext) => unknown): ((ctx?: TslBuildContext) => TslExpr<TslTypeTag>) =>
+  (ctx = defaultBuildContext()) =>
+    buildFnResult(() => body(ctx), runCapturedBlock);
+
+export const tslLabelledBlock = (label: string, body: () => unknown): TslExpr<TslTypeTag> =>
+  buildFnResult(body, (capture) => runLabelledBlock(label, capture));

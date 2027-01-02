@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { tslVec4 } from "@effect-three/tsl/tsl";
 import { Effect, Option, Predicate } from "effect";
 
@@ -46,10 +46,10 @@ const invokeCustomHook = <TFrame>(
 };
 
 export const createCustomNode = (spec: CustomNodeSpec = {}): CustomGraphNode => {
-  const setupFn = spec.setup ?? ((): TslVec4Expr => tslVec4(ONE, ONE, ONE, ONE));
+  const setupFn = spec.setup ?? ((): TslVec4Expr => tslVec4(WHOLE, WHOLE, WHOLE, WHOLE));
   const base = resolveVec4TslExpr(setupFn());
   const selfRef: { current: Option.Option<CustomGraphNode> } = { current: Option.none() };
-  let lastUpdatedFrame = -ONE;
+  let lastUpdatedFrame = -WHOLE;
   let disposed = false;
   const node: CustomGraphNode = {
     ...base,
@@ -69,7 +69,7 @@ export const createCustomNode = (spec: CustomNodeSpec = {}): CustomGraphNode => 
           onNone: () => spec.updateBeforeType ?? "frame",
           onSome: (it) => it.updateBeforeType,
         });
-        const frameId = frame.frameId ?? ZERO;
+        const frameId = frame.frameId ?? NOTHING;
         if (disposed || mode === "none" || (mode === "frame" && frameId === lastUpdatedFrame)) {
           return Effect.void;
         }

@@ -8,13 +8,13 @@ import {
   FloatType,
   HalfFloatType,
   IntType,
-  RedFormat,
-  RedIntegerFormat,
   RGBAFormat,
   RGBAIntegerFormat,
   RGBFormat,
   RGFormat,
   RGIntegerFormat,
+  RedFormat,
+  RedIntegerFormat,
   ShortType,
   Texture,
   UnsignedByteType,
@@ -25,7 +25,7 @@ import {
   UnsignedShortType,
 } from "three";
 
-import { textureFormat } from "./index.ts";
+import { textureFormat } from "./texture-format.ts";
 
 /** @hime5 effect-three.test.texture-format.layouts */
 const LAYOUTS = {

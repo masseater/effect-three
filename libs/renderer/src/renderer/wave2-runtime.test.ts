@@ -21,8 +21,7 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation, Verdict } from "@tanstack/oracles";
 import { Effect, Function as EffFunction, ManagedRuntime, Option, Predicate } from "effect";
 
-import type { DeviceLostInfo } from "#/types.ts";
-
+import type { DeviceLostInfo } from "./contract.ts";
 import {
   GpuRenderer,
   computeLightShadowMatrix,
@@ -30,10 +29,10 @@ import {
   headlessBackendLive,
   webGpuBackendLive,
 } from "./index.ts";
-import type { WebGpuBufferLike, WebGpuDeviceLike, WebGpuTextureLike } from "./scene-types.ts";
+import type { WebGpuBufferLike, WebGpuDeviceLike, WebGpuTextureLike } from "./scene-input/index.ts";
 
 /** @hime5 effect-three.test.wave2-runtime.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -71,19 +70,19 @@ interface SpyGpuCounters {
 const makeSpyCounters = (): SpyGpuCounters => {
   const map = new Map<string, number>();
   return {
-    inc: (name: string, val = NUM.one): void => {
-      map.set(name, (map.get(name) ?? NUM.zero) + val);
+    inc: (name: string, val = PROBE.one): void => {
+      map.set(name, (map.get(name) ?? PROBE.zero) + val);
     },
-    get: (name: string): number => map.get(name) ?? NUM.zero,
+    get: (name: string): number => map.get(name) ?? PROBE.zero,
     recordMaxInstance: (count: number): void => {
-      map.set("maxInst", Math.max(map.get("maxInst") ?? NUM.zero, count));
+      map.set("maxInst", Math.max(map.get("maxInst") ?? PROBE.zero, count));
     },
   };
 };
 
 const makeSpyBuffer = (byteLength: number): WebGpuBufferLike => ({
   mapAsync: () => Promise.resolve(),
-  getMappedRange: () => new ArrayBuffer(Math.max(NUM.minBuf, byteLength)),
+  getMappedRange: () => new ArrayBuffer(Math.max(PROBE.minBuf, byteLength)),
   unmap: EffFunction.constVoid,
   destroy: EffFunction.constVoid,
 });
@@ -112,7 +111,7 @@ const buildSpyCommandEncoder = (
     },
     drawIndexed: (...args): void => {
       counters.inc("drawIndexed");
-      counters.recordMaxInstance(args[NUM.one] ?? NUM.one);
+      counters.recordMaxInstance(args[PROBE.one] ?? PROBE.one);
     },
     end: EffFunction.constVoid,
   }),
@@ -184,15 +183,15 @@ const addMutableMeshes = (
   mesh.castShadow = true;
   mesh.setBeforeRender(Option.some(onBefore));
   const lod = createLod();
-  lod.addLevel(mesh, NUM.zero);
+  lod.addLevel(mesh, PROBE.zero);
   scene.add(lod);
-  scene.add(createInstancedMeshHandle(geom, mat, { maxCount: NUM.four }));
+  scene.add(createInstancedMeshHandle(geom, mat, { maxCount: PROBE.four }));
   scene.add(
     createMultiDrawMesh(geom, mat, {
-      maxDraws: NUM.four,
+      maxDraws: PROBE.four,
       ranges: [
-        { start: NUM.zero, count: NUM.six, instanceCount: NUM.one, visible: true },
-        { start: NUM.six, count: NUM.six, instanceCount: NUM.two, visible: true },
+        { start: PROBE.zero, count: PROBE.six, instanceCount: PROBE.one, visible: true },
+        { start: PROBE.six, count: PROBE.six, instanceCount: PROBE.two, visible: true },
       ],
     }),
   );
@@ -201,13 +200,13 @@ const addMutableMeshes = (
 
 const createWave2Camera = (): ReturnType<typeof createPerspectiveCameraHandle> => {
   const camera = createPerspectiveCameraHandle({
-    fov: NUM.fov,
-    aspect: NUM.one,
-    near: NUM.near,
-    far: NUM.far,
+    fov: PROBE.fov,
+    aspect: PROBE.one,
+    near: PROBE.near,
+    far: PROBE.far,
   });
-  camera.position.set(NUM.zero, NUM.zero, NUM.camZ);
-  camera.lookAt({ x: NUM.zero, y: NUM.zero, zz: NUM.zero });
+  camera.position.set(PROBE.zero, PROBE.zero, PROBE.camZ);
+  camera.lookAt({ x: PROBE.zero, y: PROBE.zero, zz: PROBE.zero });
   return camera;
 };
 
@@ -220,18 +219,21 @@ const buildMutableWave2Scene = (): Readonly<{
 }> => {
   const scene = createSceneHandle({ name: "w2-scene" });
   const geom = createBufferGeometryHandle(
-    boxGeometry({ width: NUM.one, height: NUM.one, depth: NUM.one }),
+    boxGeometry({ width: PROBE.one, height: PROBE.one, depth: PROBE.one }),
   );
-  const extraAttr = createBufferAttribute(new Float32Array(NUM.sixteen * NUM.three), NUM.three);
+  const extraAttr = createBufferAttribute(
+    new Float32Array(PROBE.sixteen * PROBE.three),
+    PROBE.three,
+  );
   geom.setAttribute("aExtra", extraAttr);
-  let beforeCalls: number = NUM.zero;
+  let beforeCalls: number = PROBE.zero;
   addMutableMeshes(scene, geom, () => {
-    beforeCalls += NUM.one;
+    beforeCalls += PROBE.one;
   });
   const shadowCaster = createDirectionalShadowCaster({
     id: "sun",
     autoUpdate: false,
-    mapSize: { width: NUM.shadowSize, height: NUM.shadowSize },
+    mapSize: { width: PROBE.shadowSize, height: PROBE.shadowSize },
   });
   return {
     scene,
@@ -244,176 +246,176 @@ const buildMutableWave2Scene = (): Readonly<{
 
 const buildMrtRenderTarget = (): ReturnType<typeof createRenderTarget> => {
   const rt = createRenderTarget({
-    width: NUM.size,
-    height: NUM.size,
+    width: PROBE.size,
+    height: PROBE.size,
     attachments: [
       { name: "output", format: "rgba8unorm", blendMode: "material" },
       { name: "normal", format: "rgba8unorm", blendMode: "none" },
     ],
   });
-  rt.setSize(NUM.shadowSize, NUM.shadowSize);
+  rt.setSize(PROBE.shadowSize, PROBE.shadowSize);
   return rt;
 };
 
-const verifyPmremAndReset = (
+const verifyPmremAndReset = Effect.fn(function* verifyPmremAndReset(
   ren: Effect.Success<typeof GpuRenderer>,
   rt: ReturnType<typeof createRenderTarget>,
   input: Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
-): Effect.Effect<boolean> =>
-  Effect.gen(function* checkPmrem() {
-    const rtPixels = yield* ren.readRenderTargetPixels(rt);
-    yield* ren.renderFullscreenQuad(rt, standardMaterial({ id: "quad-mat" }));
-    const pmrem = yield* ren.pmremFromScene(input, { size: NUM.size, sigma: NUM.dt });
-    yield* ren.setViewport(Option.getOrNull(Option.none()));
-    yield* ren.setRenderTarget(Option.getOrNull(Option.none()));
-    const clearedRt = yield* ren.getRenderTarget;
-    rt.dispose();
-    return (
-      rtPixels.length === NUM.shadowSize * NUM.shadowSize * NUM.four &&
-      pmrem.texture.faces.length === NUM.six &&
-      pmrem.texture.mipLevelCount > NUM.one &&
-      Option.isNone(clearedRt) &&
-      rt.disposed
-    );
-  });
+): Effect.fn.Return<boolean> {
+  const rtPixels = yield* ren.readRenderTargetPixels(rt);
+  yield* ren.renderFullscreenQuad(rt, standardMaterial({ id: "quad-mat" }));
+  const pmrem = yield* ren.pmremFromScene(input, { size: PROBE.size, sigma: PROBE.dt });
+  yield* ren.setViewport(Option.getOrNull(Option.none()));
+  yield* ren.setRenderTarget(Option.getOrNull(Option.none()));
+  const clearedRt = yield* ren.getRenderTarget;
+  rt.dispose();
+  return (
+    rtPixels.length === PROBE.shadowSize * PROBE.shadowSize * PROBE.four &&
+    pmrem.texture.faces.length === PROBE.six &&
+    pmrem.texture.mipLevelCount > PROBE.one &&
+    Option.isNone(clearedRt) &&
+    rt.disposed
+  );
+});
 
-const renderShadowAndUpdateAttr = (
+const renderShadowAndUpdateAttr = Effect.fn(function* renderShadowAndUpdateAttr(
   ren: Effect.Success<typeof GpuRenderer>,
   sceneData: ReturnType<typeof buildMutableWave2Scene>,
   input: Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
-): Effect.Effect<number> =>
-  Effect.gen(function* twoFrames() {
-    const stats1 = yield* ren.renderScene(input);
-    sceneData.extraAttr.addUpdateRange(NUM.zero, NUM.six);
-    sceneData.extraAttr.needsUpdate = true;
-    yield* ren.renderScene(input);
-    return stats1.drawCalls;
-  });
+): Effect.fn.Return<number> {
+  const stats1 = yield* ren.renderScene(input);
+  sceneData.extraAttr.addUpdateRange(PROBE.zero, PROBE.six);
+  sceneData.extraAttr.needsUpdate = true;
+  yield* ren.renderScene(input);
+  return stats1.drawCalls;
+});
 
-const verifyTargetsShadowsAndPmrem = (
+const verifyTargetsShadowsAndPmrem = Effect.fn(function* verifyTargetsShadowsAndPmrem(
   ren: Effect.Success<typeof GpuRenderer>,
   counters: SpyGpuCounters,
   sceneData: ReturnType<typeof buildMutableWave2Scene>,
-): Effect.Effect<boolean> =>
-  Effect.gen(function* checkTargets() {
-    const rt = buildMrtRenderTarget();
-    yield* ren.setShadowMapEnabled(true);
-    yield* ren.setRenderTarget(rt);
-    yield* ren.setViewport({ x: NUM.zero, y: NUM.zero, width: NUM.size, height: NUM.size });
-    const input = {
-      scene: sceneData.scene,
-      camera: sceneData.camera,
-      materials: {},
-      shadowCasters: [sceneData.shadowCaster],
-    };
-    const writesBefore = counters.get("writeBuffer");
-    const drawCalls = yield* renderShadowAndUpdateAttr(ren, sceneData, input);
-    const pmremOk = yield* verifyPmremAndReset(ren, rt, input);
-    const mat = computeLightShadowMatrix(sceneData.shadowCaster);
-    return (
-      drawCalls >= NUM.four &&
-      !sceneData.shadowCaster.needsUpdate &&
-      counters.get("maxInst") >= NUM.four &&
-      counters.get("viewport") >= NUM.one &&
-      counters.get("scissor") >= NUM.one &&
-      counters.get("writeBuffer") > writesBefore &&
-      Number.isFinite(mat[NUM.zero]) &&
-      pmremOk &&
-      sceneData.getBeforeCalls() >= NUM.two
-    );
-  });
+): Effect.fn.Return<boolean> {
+  const rt = buildMrtRenderTarget();
+  yield* ren.setShadowMapEnabled(true);
+  yield* ren.setRenderTarget(rt);
+  yield* ren.setViewport({ x: PROBE.zero, y: PROBE.zero, width: PROBE.size, height: PROBE.size });
+  const input = {
+    scene: sceneData.scene,
+    camera: sceneData.camera,
+    materials: {},
+    shadowCasters: [sceneData.shadowCaster],
+  };
+  const writesBefore = counters.get("writeBuffer");
+  const drawCalls = yield* renderShadowAndUpdateAttr(ren, sceneData, input);
+  const pmremOk = yield* verifyPmremAndReset(ren, rt, input);
+  const mat = computeLightShadowMatrix(sceneData.shadowCaster);
+  return (
+    drawCalls >= PROBE.four &&
+    !sceneData.shadowCaster.needsUpdate &&
+    counters.get("maxInst") >= PROBE.four &&
+    counters.get("viewport") >= PROBE.one &&
+    counters.get("scissor") >= PROBE.one &&
+    counters.get("writeBuffer") > writesBefore &&
+    Number.isFinite(mat[PROBE.zero]) &&
+    pmremOk &&
+    sceneData.getBeforeCalls() >= PROBE.two
+  );
+});
 
-const runGpuProgramBody = (
+const runGpuProgramBody = Effect.fn(function* runGpuProgramBody(
   counters: SpyGpuCounters,
   lostPromise: Promise<DeviceLostInfo>,
-): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* body() {
-    const ren = yield* GpuRenderer;
-    let lostReason = "";
-    const unsub = yield* ren.onDeviceLost((info) => {
-      lostReason = info.reason;
-    });
-    const sceneData = buildMutableWave2Scene();
-    const coreOk = yield* verifyTargetsShadowsAndPmrem(ren, counters, sceneData);
-    yield* Effect.promise(() => lostPromise);
-    yield* Effect.yieldNow;
-    unsub();
-    return coreOk && lostReason === "destroyed";
+): Effect.fn.Return<boolean, never, GpuRenderer> {
+  const ren = yield* GpuRenderer;
+  let lostReason = "";
+  const unsub = yield* ren.onDeviceLost((info) => {
+    lostReason = info.reason;
   });
+  const sceneData = buildMutableWave2Scene();
+  const coreOk = yield* verifyTargetsShadowsAndPmrem(ren, counters, sceneData);
+  yield* Effect.promise(() => lostPromise);
+  yield* Effect.yieldNow;
+  unsub();
+  return coreOk && lostReason === "destroyed";
+});
 
-const runWebGpuRuntimeSuite = (): Effect.Effect<boolean> =>
-  Effect.gen(function* runGpuSuite() {
+const runWebGpuRuntimeSuite = Effect.fn(
+  function* runWebGpuRuntimeSuite(): Effect.fn.Return<boolean> {
     const lostPromise = Promise.resolve<DeviceLostInfo>({ reason: "destroyed", message: "test" });
     const { device, counters } = createSpyWebGpuDevice(lostPromise);
     const rt = ManagedRuntime.make(
-      webGpuBackendLive({ width: NUM.size, height: NUM.size, gpuDevice: device }),
+      webGpuBackendLive({ width: PROBE.size, height: PROBE.size, gpuDevice: device }),
     );
     const ok = yield* Effect.promise(() => rt.runPromise(runGpuProgramBody(counters, lostPromise)));
     yield* Effect.promise(() => rt.dispose());
     return ok;
-  });
+  },
+);
 
-const verifyHeadlessQuadAndPmrem = (
+const verifyHeadlessQuadAndPmrem = Effect.fn(function* verifyHeadlessQuadAndPmrem(
   ren: Effect.Success<typeof GpuRenderer>,
   sceneData: ReturnType<typeof buildMutableWave2Scene>,
-): Effect.Effect<boolean> =>
-  Effect.gen(function* checkExtra() {
-    yield* ren.setRenderTarget(Option.getOrNull(Option.none()));
-    const hdrRt = createRenderTarget({
-      width: NUM.eight,
-      height: NUM.eight,
-      format: "rgba16float",
-    });
-    const quadMat = createNodeMaterial({
-      id: "hl-tsl-quad",
-      toneMapped: false,
-      color: { red: NUM.one, green: NUM.one, blue: NUM.zero },
-    });
-    yield* ren.renderFullscreenQuad(hdrRt, quadMat);
-    const f16Bytes = yield* ren.readRenderTargetPixels(hdrRt);
-    const pmrem = yield* ren.pmremFromScene(
-      { scene: sceneData.scene, camera: sceneData.camera, materials: {} },
-      { size: NUM.eight },
-    );
-    pmrem.dispose();
-    hdrRt.dispose();
-    quadMat.dispose();
-    return (
-      f16Bytes.length === NUM.eight * NUM.eight * NUM.eight &&
-      pmrem.texture.mipLevelCount === NUM.one
-    );
+): Effect.fn.Return<boolean> {
+  yield* ren.setRenderTarget(Option.getOrNull(Option.none()));
+  const hdrRt = createRenderTarget({
+    width: PROBE.eight,
+    height: PROBE.eight,
+    format: "rgba16float",
   });
-
-const runHeadlessBody = (): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* body() {
-    const ren = yield* GpuRenderer;
-    const sceneData = buildMutableWave2Scene();
-    const offRt = createRenderTarget({ width: NUM.eight, height: NUM.eight });
-    yield* ren.setRenderTarget(offRt);
-    const stats = yield* ren.renderScene({
-      scene: sceneData.scene,
-      camera: sceneData.camera,
-      materials: {},
-    });
-    yield* ren.renderFullscreenQuad(offRt, standardMaterial({ id: "hl-quad" }));
-    const px = yield* ren.readRenderTargetPixels(offRt);
-    const extraOk = yield* verifyHeadlessQuadAndPmrem(ren, sceneData);
-    offRt.dispose();
-    return (
-      stats.drawCalls >= NUM.four &&
-      px.length === NUM.eight * NUM.eight * NUM.four &&
-      extraOk &&
-      offRt.disposed
-    );
+  const quadMat = createNodeMaterial({
+    id: "hl-tsl-quad",
+    toneMapped: false,
+    color: { red: PROBE.one, green: PROBE.one, blue: PROBE.zero },
   });
+  yield* ren.renderFullscreenQuad(hdrRt, quadMat);
+  const f16Bytes = yield* ren.readRenderTargetPixels(hdrRt);
+  const pmrem = yield* ren.pmremFromScene(
+    { scene: sceneData.scene, camera: sceneData.camera, materials: {} },
+    { size: PROBE.eight },
+  );
+  pmrem.dispose();
+  hdrRt.dispose();
+  quadMat.dispose();
+  return (
+    f16Bytes.length === PROBE.eight * PROBE.eight * PROBE.eight &&
+    pmrem.texture.mipLevelCount === PROBE.one
+  );
+});
 
-const runHeadlessRuntimeSuite = (): Effect.Effect<boolean> =>
-  Effect.gen(function* runHeadless() {
-    const rt = ManagedRuntime.make(headlessBackendLive({ width: NUM.size, height: NUM.size }));
+const runHeadlessBody = Effect.fn(function* runHeadlessBody(): Effect.fn.Return<
+  boolean,
+  never,
+  GpuRenderer
+> {
+  const ren = yield* GpuRenderer;
+  const sceneData = buildMutableWave2Scene();
+  const offRt = createRenderTarget({ width: PROBE.eight, height: PROBE.eight });
+  yield* ren.setRenderTarget(offRt);
+  const stats = yield* ren.renderScene({
+    scene: sceneData.scene,
+    camera: sceneData.camera,
+    materials: {},
+  });
+  yield* ren.renderFullscreenQuad(offRt, standardMaterial({ id: "hl-quad" }));
+  const px = yield* ren.readRenderTargetPixels(offRt);
+  const extraOk = yield* verifyHeadlessQuadAndPmrem(ren, sceneData);
+  offRt.dispose();
+  return (
+    stats.drawCalls >= PROBE.four &&
+    px.length === PROBE.eight * PROBE.eight * PROBE.four &&
+    extraOk &&
+    offRt.disposed
+  );
+});
+
+const runHeadlessRuntimeSuite = Effect.fn(
+  function* runHeadlessRuntimeSuite(): Effect.fn.Return<boolean> {
+    const rt = ManagedRuntime.make(headlessBackendLive({ width: PROBE.size, height: PROBE.size }));
     const ok = yield* Effect.promise(() => rt.runPromise(runHeadlessBody()));
     yield* Effect.promise(() => rt.dispose());
     return ok;
-  });
+  },
+);
 
 const runScenarioTask = (scenario: RuntimeScenario): Effect.Effect<boolean> => {
   if (scenario === "webgpu") {
@@ -440,8 +442,8 @@ const checkRuntimeObs = (observations: readonly Observation[], expected: boolean
 oracleProperty({
   id: "effect-three.renderer.wave2-runtime-webgpu-and-headless",
   owns: [
-    "src/renderer/targets.ts#createRenderTarget",
-    "src/renderer/shadow-camera.ts#computeLightShadowMatrix",
+    "src/renderer/targets/targets.ts#createRenderTarget",
+    "src/renderer/shadow/shadow-camera.ts#computeLightShadowMatrix",
   ],
   law: {
     statement: AUTHORITY,

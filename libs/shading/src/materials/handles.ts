@@ -1,9 +1,6 @@
-import { ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
-  BeforeDrawHook,
-  MaterialKind,
   MutableRgbColor,
   RgbColor,
   SetupFogHook,
@@ -12,6 +9,7 @@ import type {
   TslMrtHookInput,
 } from "#/types.ts";
 
+import type { BeforeDrawHook, MaterialKind } from "./contract.ts";
 import { makeMaterial } from "./descriptors.ts";
 import type { MaterialDescriptor, NodeMaterialHooks } from "./descriptors.ts";
 import { packLayerHooks, pickLayerSlots, pickSlot } from "./layer-hooks.ts";
@@ -354,6 +352,6 @@ export const createShadowNodeMaterial = (
 ): NodeMaterialHandle =>
   createMaterialHandle("shadow", {
     transparent: true,
-    color: { red: ZERO, green: ZERO, blue: ZERO },
+    color: { red: 0, green: 0, blue: 0 },
     ...options,
   });

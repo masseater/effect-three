@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/numbers";
+import { NOTHING, VEC3_SIZE, WHOLE } from "@effect-three/numbers";
 
 /** @hime5 effect-three.materials.marks.fields */
 export interface MaterialMarks {
@@ -12,11 +12,11 @@ export interface MaterialMarks {
 }
 
 export const markDefaults = (options: Partial<MaterialMarks>): MaterialMarks => ({
-  size: options.size ?? ONE,
+  size: options.size ?? WHOLE,
   sizeAttenuation: options.sizeAttenuation ?? true,
-  rotation: options.rotation ?? ZERO,
-  scale: options.scale ?? ONE,
-  dashSize: options.dashSize ?? THREE,
-  gapSize: options.gapSize ?? ONE,
-  dashOffset: options.dashOffset ?? ZERO,
+  rotation: options.rotation ?? NOTHING,
+  scale: options.scale ?? WHOLE,
+  dashSize: options.dashSize ?? VEC3_SIZE,
+  gapSize: options.gapSize ?? WHOLE,
+  dashOffset: options.dashOffset ?? NOTHING,
 });

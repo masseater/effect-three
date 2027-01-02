@@ -1,7 +1,8 @@
-import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, TWICE, WHOLE } from "@effect-three/numbers";
 
-import type { DepthMode, Mat4, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
 
+import type { DepthMode, Mat4 } from "./contract.ts";
 import { vec3, vec3Cross, vec3LengthSq, vec3Normalize } from "./vec3.ts";
 
 /** @hime5 effect-three.math.projections.lookat-epsilon */
@@ -41,33 +42,33 @@ const perspectiveDepth = (
   if (options.depthMode === "webgpu-zero-to-one") {
     return { depthC: -far / span, depthD: (-far * near) / span };
   }
-  return { depthC: -(far + near) / span, depthD: -(TWO * far * near) / span };
+  return { depthC: -(far + near) / span, depthD: -(TWICE * far * near) / span };
 };
 
 const buildPerspective = (args: FrustumArgs, depthMode: DepthMode, reversedDepth = false): Mat4 => {
   const [left, right, top, bottom, near, far] = args;
-  const xScale = (TWO * near) / (right - left);
-  const yScale = (TWO * near) / (top - bottom);
+  const xScale = (TWICE * near) / (right - left);
+  const yScale = (TWICE * near) / (top - bottom);
   const xOffset = (right + left) / (right - left);
   const yOffset = (top + bottom) / (top - bottom);
   const { depthC, depthD } = perspectiveDepth(near, far, { depthMode, reversedDepth });
   return [
     xScale,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
     yScale,
-    ZERO,
-    ZERO,
+    NOTHING,
+    NOTHING,
     xOffset,
     yOffset,
     depthC,
-    NEG_ONE,
-    ZERO,
-    ZERO,
+    FLIPPED,
+    NOTHING,
+    NOTHING,
     depthD,
-    ZERO,
+    NOTHING,
   ];
 };
 
@@ -76,38 +77,38 @@ const orthoDepth = (
   far: number,
   options: Readonly<{ depthMode: DepthMode; reversedDepth: boolean }>,
 ): Readonly<{ depthScale: number; depthShift: number }> => {
-  const invP = ONE / (far - near);
+  const invP = WHOLE / (far - near);
   if (options.reversedDepth) {
     return { depthScale: invP, depthShift: far * invP };
   }
   if (options.depthMode === "webgpu-zero-to-one") {
     return { depthScale: -invP, depthShift: -near * invP };
   }
-  return { depthScale: -TWO * invP, depthShift: -(far + near) * invP };
+  return { depthScale: -TWICE * invP, depthShift: -(far + near) * invP };
 };
 
 const buildOrtho = (args: FrustumArgs, depthMode: DepthMode, reversedDepth = false): Mat4 => {
   const [left, right, top, bottom, near, far] = args;
-  const invW = ONE / (right - left);
-  const invH = ONE / (top - bottom);
+  const invW = WHOLE / (right - left);
+  const invH = WHOLE / (top - bottom);
   const { depthScale, depthShift } = orthoDepth(near, far, { depthMode, reversedDepth });
   return [
-    TWO * invW,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    TWO * invH,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
+    TWICE * invW,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    TWICE * invH,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
     depthScale,
-    ZERO,
+    NOTHING,
     -(right + left) * invW,
     -(top + bottom) * invH,
     depthShift,
-    ONE,
+    WHOLE,
   ];
 };
 
@@ -138,7 +139,7 @@ export const mat4MakeOrthographic = (options: ProjectionFrustumOptions): Mat4 =>
   );
 
 const fallbackLookAtAxes = (up: Vec3, zAxis: Vec3): Readonly<{ xAxis: Vec3; zAxis: Vec3 }> => {
-  if (Math.abs(up.zz) === ONE) {
+  if (Math.abs(up.zz) === WHOLE) {
     const bumped = vec3Normalize(vec3(zAxis.x + LOOKAT_EPSILON, zAxis.y, zAxis.zz));
     return { xAxis: vec3Cross(up, bumped), zAxis: bumped };
   }
@@ -152,12 +153,12 @@ const resolveLookAtAxes = (
   up: Vec3,
 ): Readonly<{ xAxis: Vec3; yAxis: Vec3; zAxis: Vec3 }> => {
   const rawZ = vec3(eye.x - target.x, eye.y - target.y, eye.zz - target.zz);
-  let zAxis = vec3(ZERO, ZERO, ONE);
-  if (vec3LengthSq(rawZ) !== ZERO) {
+  let zAxis = vec3(NOTHING, NOTHING, WHOLE);
+  if (vec3LengthSq(rawZ) !== NOTHING) {
     zAxis = vec3Normalize(rawZ);
   }
   let xAxis = vec3Cross(up, zAxis);
-  if (vec3LengthSq(xAxis) === ZERO) {
+  if (vec3LengthSq(xAxis) === NOTHING) {
     ({ zAxis, xAxis } = fallbackLookAtAxes(up, zAxis));
   }
   xAxis = vec3Normalize(xAxis);
@@ -170,18 +171,18 @@ export const mat4LookAt = (eye: Vec3, target: Vec3, up: Vec3): Mat4 => {
     xAxis.x,
     xAxis.y,
     xAxis.zz,
-    ZERO,
+    NOTHING,
     yAxis.x,
     yAxis.y,
     yAxis.zz,
-    ZERO,
+    NOTHING,
     zAxis.x,
     zAxis.y,
     zAxis.zz,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ];
 };

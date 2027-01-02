@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { STEP, VEC2_SIZE, VEC3_SIZE, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2, Vec3 } from "#/types.ts";
@@ -38,8 +38,8 @@ export const gridVertices = (
   vertexAt: (row: number, column: number) => SurfaceVertex,
 ): readonly SurfaceVertex[] => {
   const vertices: SurfaceVertex[] = [];
-  for (let row = ZERO; row <= rows; row += ONE) {
-    for (let column = ZERO; column <= columns; column += ONE) {
+  for (let row = 0; row <= rows; row += STEP) {
+    for (let column = 0; column <= columns; column += STEP) {
       vertices.push(vertexAt(row, column));
     }
   }
@@ -51,12 +51,12 @@ export const gridIndices = (
   trianglesOf: (corners: CellCorners, cell: SurfaceCell) => readonly number[],
 ): readonly number[] => {
   const indices: number[] = [];
-  const stride = columns + ONE;
-  for (let row = ZERO; row < rows; row += ONE) {
-    for (let column = ZERO; column < columns; column += ONE) {
+  const stride = columns + STEP;
+  for (let row = 0; row < rows; row += STEP) {
+    for (let column = 0; column < columns; column += STEP) {
       const near = row * stride + column;
       const far = near + stride;
-      indices.push(...trianglesOf([near, far, far + ONE, near + ONE], { row, column }));
+      indices.push(...trianglesOf([near, far, far + STEP, near + STEP], { row, column }));
     }
   }
   return indices;
@@ -79,7 +79,7 @@ const pointAttribute = (points: readonly Vec3[]): ReturnType<typeof bufferAttrib
   for (const point of points) {
     values.push(point.x, point.y, point.zz);
   }
-  return bufferAttribute(new Float32Array(values), THREE);
+  return bufferAttribute(new Float32Array(values), VEC3_SIZE);
 };
 
 const uvAttribute = (points: readonly Vec2[]): ReturnType<typeof bufferAttribute> => {
@@ -87,7 +87,7 @@ const uvAttribute = (points: readonly Vec2[]): ReturnType<typeof bufferAttribute
   for (const point of points) {
     values.push(point.x, point.y);
   }
-  return bufferAttribute(new Float32Array(values), TWO);
+  return bufferAttribute(new Float32Array(values), VEC2_SIZE);
 };
 
 export const linesGeometry = (points: readonly Vec3[]): BufferGeometry =>
@@ -100,7 +100,7 @@ export const patchGeometry = (
   const positions = EffArray.map(({ position }: SurfaceVertex) => position)(vertices);
   const normals = EffArray.map(({ normal }: SurfaceVertex) => normal)(vertices);
   const uvs = EffArray.map(({ uv }: SurfaceVertex) => uv)(vertices);
-  const index = bufferAttribute(new Uint32Array(indices), ONE);
+  const index = bufferAttribute(new Uint32Array(indices), WHOLE);
   return withBounds(
     bufferGeometry(
       {

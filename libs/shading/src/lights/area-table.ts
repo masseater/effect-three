@@ -1,4 +1,5 @@
-import { FOUR, SIX, TWO } from "@effect-three/numbers";
+import { CUBE_FACES, TWICE, VEC4_SIZE } from "@effect-three/numbers";
+import { memoize } from "effect/Function";
 
 import { dataTexture, decodeHalfWords, fromHalfFloat } from "#/textures/index.ts";
 import type { TextureDescriptor } from "#/types.ts";
@@ -12,29 +13,29 @@ const SIDE = 64;
 
 const unpackTexels = (): Float32Array => {
   const words = decodeHalfWords(AREA_TABLE_BASE64);
-  const half = SIDE * SIDE * FOUR;
-  const texels = new Float32Array(half * TWO);
+  const half = SIDE * SIDE * VEC4_SIZE;
+  const texels = new Float32Array(half * TWICE);
   for (const [index, word] of words.entries()) {
-    const channel = index % SIX;
-    const texel = Math.floor(index / SIX) * FOUR;
-    const upper = Math.floor(channel / FOUR);
-    texels[upper * half + texel + (channel % FOUR)] = fromHalfFloat(word);
+    const channel = index % CUBE_FACES;
+    const texel = Math.floor(index / CUBE_FACES) * VEC4_SIZE;
+    const upper = Math.floor(channel / VEC4_SIZE);
+    texels[upper * half + texel + (channel % VEC4_SIZE)] = fromHalfFloat(word);
   }
   return texels;
 };
 
-/** @hime5 effect-three.lights.area-table.made */
-const MADE = new Map<number, TextureDescriptor>();
+/** @hime5 effect-three.lights.area-table.layout */
+const LAYOUT = {
+  id: "effect-three-area-light-table",
+  width: SIDE,
+  height: SIDE * TWICE,
+  format: "rgba16float",
+  minFilter: "linear",
+  magFilter: "linear",
+} as const;
 
-const makeTable = (): TextureDescriptor =>
-  dataTexture({
-    id: "effect-three-area-light-table",
-    width: SIDE,
-    height: SIDE * TWO,
-    format: "rgba16float",
-    minFilter: "linear",
-    magFilter: "linear",
-    data: unpackTexels(),
-  });
+const tableFor = memoize((layout: typeof LAYOUT): TextureDescriptor =>
+  dataTexture({ ...layout, data: unpackTexels() }),
+);
 
-export const areaLightTable = (): TextureDescriptor => MADE.getOrInsertComputed(SIDE, makeTable);
+export const areaLightTable = (): TextureDescriptor => tableFor(LAYOUT);

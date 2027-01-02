@@ -1,23 +1,21 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, X_OFFSET } from "@effect-three/numbers";
 import { Predicate } from "effect";
-
-import type { TslTypeTag } from "#/types.ts";
 
 import { exprOf } from "./ast.ts";
 import type { TslBinaryOp, TslUnaryOp } from "./ast.ts";
 import { coerceAst, coercePairAst } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
 import { ensureFluent } from "./constructors.ts";
+import type { TslTypeTag } from "./contract.ts";
 import {
-  attachExprDeps,
   buildBinaryExpr,
   buildSelectExpr,
   buildTernaryExpr,
   buildUnaryExpr,
-  retagExpr,
-} from "./fluent-ops.ts";
-import type { TslExpr } from "./fluent-types.ts";
-import { tslExpr } from "./fluent.ts";
+  tslExpr,
+} from "./fluent/index.ts";
+import type { TslExpr } from "./fluent/index.ts";
+import { attachExprDeps, retagExpr } from "./scope-state.ts";
 import { astTypeOf } from "./shared.ts";
 
 const unaryOp = (kind: TslUnaryOp, input: TslInput): TslExpr<TslTypeTag> => {
@@ -31,8 +29,8 @@ const binaryOp = (kind: TslBinaryOp, left: TslInput, right: TslInput): TslExpr<T
 };
 
 const foldVariadic = (kind: TslBinaryOp, values: readonly TslInput[]): TslExpr<TslTypeTag> => {
-  let acc = ensureFluent(values[ZERO] ?? ZERO);
-  for (let idx = ONE; idx < values.length; idx += ONE) {
+  let acc = ensureFluent(values[X_OFFSET] ?? NOTHING);
+  for (let idx = 1; idx < values.length; idx += STEP) {
     const next = values[idx];
     if (Predicate.isNotUndefined(next)) {
       acc = tslExpr(buildBinaryExpr(kind, acc, next));
@@ -49,7 +47,7 @@ export const tslAdd = (...vals: readonly TslInput[]): TslExpr<TslTypeTag> =>
   foldVariadic("add", vals);
 
 export const tslAtan = (y: TslInput, x?: TslInput): TslExpr<TslTypeTag> => {
-  let rhs: TslInput = ONE;
+  let rhs: TslInput = 1;
   if (Predicate.isNotUndefined(x)) {
     rhs = x;
   }

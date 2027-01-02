@@ -22,7 +22,7 @@ import {
 } from "#/postprocessing/index.ts";
 
 import { GpuRenderer, createComputePass, headlessBackendLive, webGpuBackendLive } from "./index.ts";
-import type { WebGpuDeviceLike } from "./scene-types.ts";
+import type { WebGpuDeviceLike } from "./scene-input/index.ts";
 
 /** @hime5 effect-three.test.wave2-gpu-features.nums */
 const FEAT = {
@@ -185,40 +185,39 @@ const buildFeatureSceneInput = (): Parameters<
   materials: { m1: standardMaterial({ id: "m1" }) },
 });
 
-const uploadAllFeatureTextures = (
+const uploadAllFeatureTextures = Effect.fn(function* uploadAllFeatureTextures(
   ren: Effect.Success<typeof GpuRenderer>,
   storageTex: ReturnType<typeof createStorageTexture>,
-): Effect.Effect<void> =>
-  Effect.gen(function* initTex() {
-    const dataTex = createDataTextureHandle({
-      data: new Uint8Array(FEAT.pixelBytes),
-      width: FEAT.two,
-      height: FEAT.two,
-    });
-    const arrTex = createDataArrayTexture({
-      data: new Uint8Array(FEAT.pixelBytes * FEAT.two),
-      width: FEAT.two,
-      height: FEAT.two,
-      depth: FEAT.two,
-    });
-    const depthTex = createDepthTexture({
-      width: FEAT.four,
-      height: FEAT.four,
-      compareFunction: "less-equal",
-    });
-    for (const tex of [dataTex, arrTex, storageTex, depthTex]) {
-      yield* ren.initTexture(tex);
-    }
-    yield* ren.uploadTextureRegion(dataTex, {
-      origin: [FEAT.zero, FEAT.zero, FEAT.zero],
-      size: [FEAT.two, FEAT.two, FEAT.one],
-      data: new Uint8Array(FEAT.pixelBytes),
-      bytesPerRow: FEAT.eight,
-    });
-    for (const tex of [dataTex, arrTex, depthTex]) {
-      tex.dispose();
-    }
+): Effect.fn.Return<void> {
+  const dataTex = createDataTextureHandle({
+    data: new Uint8Array(FEAT.pixelBytes),
+    width: FEAT.two,
+    height: FEAT.two,
   });
+  const arrTex = createDataArrayTexture({
+    data: new Uint8Array(FEAT.pixelBytes * FEAT.two),
+    width: FEAT.two,
+    height: FEAT.two,
+    depth: FEAT.two,
+  });
+  const depthTex = createDepthTexture({
+    width: FEAT.four,
+    height: FEAT.four,
+    compareFunction: "less-equal",
+  });
+  for (const tex of [dataTex, arrTex, storageTex, depthTex]) {
+    yield* ren.initTexture(tex);
+  }
+  yield* ren.uploadTextureRegion(dataTex, {
+    origin: [FEAT.zero, FEAT.zero, FEAT.zero],
+    size: [FEAT.two, FEAT.two, FEAT.one],
+    data: new Uint8Array(FEAT.pixelBytes),
+    bytesPerRow: FEAT.eight,
+  });
+  for (const tex of [dataTex, arrTex, depthTex]) {
+    tex.dispose();
+  }
+});
 
 const buildComputePassBatch = (
   storageTex: ReturnType<typeof createStorageTexture>,
@@ -240,114 +239,111 @@ const buildComputePassBatch = (
   return [passA, passB, disposedPass];
 };
 
-const checkComputeBatchAndStreaming = (
+const checkComputeBatchAndStreaming = Effect.fn(function* checkComputeBatchAndStreaming(
   ren: Effect.Success<typeof GpuRenderer>,
   metrics: FeatureMetricsReader,
-): Effect.Effect<boolean> =>
-  Effect.gen(function* runComputeChecks() {
-    const storageTex = createStorageTexture({
-      width: FEAT.four,
-      height: FEAT.four,
-      format: "rgba8unorm",
-    });
-    yield* uploadAllFeatureTextures(ren, storageTex);
-    const batch = buildComputePassBatch(storageTex);
-    const submitsBefore = metrics.submits();
-    yield* ren.dispatchComputeBatch(batch);
-    yield* ren.dispatchCompute({
-      wgsl: COMPUTE_WGSL,
-      workgroups: [FEAT.one, FEAT.one, FEAT.one],
-    });
-    storageTex.dispose();
-    return (
-      metrics.computePipelines() === FEAT.one &&
-      metrics.submits() === submitsBefore + FEAT.two &&
-      metrics.writeTexture() >= FEAT.two
-    );
+): Effect.fn.Return<boolean> {
+  const storageTex = createStorageTexture({
+    width: FEAT.four,
+    height: FEAT.four,
+    format: "rgba8unorm",
   });
+  yield* uploadAllFeatureTextures(ren, storageTex);
+  const batch = buildComputePassBatch(storageTex);
+  const submitsBefore = metrics.submits();
+  yield* ren.dispatchComputeBatch(batch);
+  yield* ren.dispatchCompute({
+    wgsl: COMPUTE_WGSL,
+    workgroups: [FEAT.one, FEAT.one, FEAT.one],
+  });
+  storageTex.dispose();
+  return (
+    metrics.computePipelines() === FEAT.one &&
+    metrics.submits() === submitsBefore + FEAT.two &&
+    metrics.writeTexture() >= FEAT.two
+  );
+});
 
-const checkCanvasSizingControls = (
+const checkCanvasSizingControls = Effect.fn(function* checkCanvasSizingControls(
   ren: Effect.Success<typeof GpuRenderer>,
-): Effect.Effect<boolean> =>
-  Effect.gen(function* runCanvasSize() {
-    const canvasT = yield* ren.createCanvasTarget({
-      width: FEAT.canvasSize,
-      height: FEAT.canvasSize,
-      getContext: () => Option.getOrNull(Option.none()),
-    });
-    yield* ren.setCanvasTarget(canvasT);
-    const gotCanvas = yield* ren.getCanvasTarget;
-    yield* ren.setSize(FEAT.size, FEAT.size, false);
-    yield* ren.setPixelRatio(FEAT.ratio);
-    const bufDims = yield* ren.getDrawingBufferSize;
-    yield* ren.setClearColor({ red: FEAT.zero, green: FEAT.zero, blue: FEAT.one }, FEAT.one);
-    yield* ren.setToneMapping("neutral", FEAT.one);
-    return Option.isSome(gotCanvas) && bufDims.width === FEAT.size * FEAT.ratio;
+): Effect.fn.Return<boolean> {
+  const canvasT = yield* ren.createCanvasTarget({
+    width: FEAT.canvasSize,
+    height: FEAT.canvasSize,
+    getContext: () => Option.getOrNull(Option.none()),
   });
+  yield* ren.setCanvasTarget(canvasT);
+  const gotCanvas = yield* ren.getCanvasTarget;
+  yield* ren.setSize(FEAT.size, FEAT.size, false);
+  yield* ren.setPixelRatio(FEAT.ratio);
+  const bufDims = yield* ren.getDrawingBufferSize;
+  yield* ren.setClearColor({ red: FEAT.zero, green: FEAT.zero, blue: FEAT.one }, FEAT.one);
+  yield* ren.setToneMapping("neutral", FEAT.one);
+  return Option.isSome(gotCanvas) && bufDims.width === FEAT.size * FEAT.ratio;
+});
 
-const checkCanvasAndFrameApi = (ren: Effect.Success<typeof GpuRenderer>): Effect.Effect<boolean> =>
-  Effect.gen(function* runFrameChecks() {
-    yield* ren.setFrameAutoUpdate(false);
-    const manualFrame = yield* ren.updateFrame(FEAT.dt);
-    const frameInfo = yield* ren.getFrameInfo;
-    yield* ren.waitForGpuIdle;
-    const canvasOk = yield* checkCanvasSizingControls(ren);
-    return manualFrame > FEAT.zero && frameInfo.resourceLog.length > FEAT.zero && canvasOk;
-  });
+const checkCanvasAndFrameApi = Effect.fn(function* checkCanvasAndFrameApi(
+  ren: Effect.Success<typeof GpuRenderer>,
+): Effect.fn.Return<boolean> {
+  yield* ren.setFrameAutoUpdate(false);
+  const manualFrame = yield* ren.updateFrame(FEAT.dt);
+  const frameInfo = yield* ren.getFrameInfo;
+  yield* ren.waitForGpuIdle;
+  const canvasOk = yield* checkCanvasSizingControls(ren);
+  return manualFrame > FEAT.zero && frameInfo.resourceLog.length > FEAT.zero && canvasOk;
+});
 
-const checkPrewarmAndProfiling = (
+const checkPrewarmAndProfiling = Effect.fn(function* checkPrewarmAndProfiling(
   ren: Effect.Success<typeof GpuRenderer>,
   sceneInput: Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
-): Effect.Effect<boolean> =>
-  Effect.gen(function* runProfileChecks() {
-    let inspCount: number = FEAT.zero;
-    yield* ren.setInspector({
-      beginRender: () => {
-        inspCount += FEAT.one;
-      },
-      finishRender: () => {
-        inspCount += FEAT.one;
-      },
-    });
-    const profiled = yield* ren.profileFrame(ren.renderScene(sceneInput));
-    const passProf = yield* ren.profilePasses(ren.renderScene(sceneInput));
-    const drawnFlags: boolean[] = [];
-    yield* ren.sketchPipelines(() => ren.renderScene(sceneInput).pipe(Effect.asVoid));
-    yield* ren.drawAhead((drawn) =>
-      Effect.sync(() => {
-        drawnFlags.push(drawn);
-      }),
-    );
-    yield* ren.finishDraws;
-    return (
-      inspCount >= FEAT.four &&
-      profiled.profile.passes.length >= FEAT.one &&
-      passProf.passes.length >= FEAT.one &&
-      drawnFlags.length === FEAT.two &&
-      drawnFlags[FEAT.zero] === false &&
-      drawnFlags[FEAT.one] === true
-    );
+): Effect.fn.Return<boolean> {
+  let inspCount: number = FEAT.zero;
+  yield* ren.setInspector({
+    beginRender: () => {
+      inspCount += FEAT.one;
+    },
+    finishRender: () => {
+      inspCount += FEAT.one;
+    },
   });
+  const profiled = yield* ren.profileFrame(ren.renderScene(sceneInput));
+  const passProf = yield* ren.profilePasses(ren.renderScene(sceneInput));
+  const drawnFlags: boolean[] = [];
+  yield* ren.sketchPipelines(() => ren.renderScene(sceneInput).pipe(Effect.asVoid));
+  yield* ren.drawAhead((drawn) =>
+    Effect.sync(() => {
+      drawnFlags.push(drawn);
+    }),
+  );
+  yield* ren.finishDraws;
+  return (
+    inspCount >= FEAT.four &&
+    profiled.profile.passes.length >= FEAT.one &&
+    passProf.passes.length >= FEAT.one &&
+    drawnFlags.length === FEAT.two &&
+    drawnFlags[FEAT.zero] === false &&
+    drawnFlags[FEAT.one] === true
+  );
+});
 
-const runWebGpuFeatureBody = (
+const runWebGpuFeatureBody = Effect.fn(function* runWebGpuFeatureBody(
   metrics: FeatureMetricsReader,
-): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* body() {
-    const ren = yield* GpuRenderer;
-    const sceneInput = buildFeatureSceneInput();
-    const compOk = yield* checkComputeBatchAndStreaming(ren, metrics);
-    const profOk = yield* checkPrewarmAndProfiling(ren, sceneInput);
-    const canvasOk = yield* checkCanvasAndFrameApi(ren);
-    const info = yield* ren.getBackendInfo;
-    return (
-      compOk &&
-      profOk &&
-      canvasOk &&
-      info.isWebGpu &&
-      info.hasTimestampQueries &&
-      metrics.waitIdle() === FEAT.one
-    );
-  });
+): Effect.fn.Return<boolean, never, GpuRenderer> {
+  const ren = yield* GpuRenderer;
+  const sceneInput = buildFeatureSceneInput();
+  const compOk = yield* checkComputeBatchAndStreaming(ren, metrics);
+  const profOk = yield* checkPrewarmAndProfiling(ren, sceneInput);
+  const canvasOk = yield* checkCanvasAndFrameApi(ren);
+  const info = yield* ren.getBackendInfo;
+  return (
+    compOk &&
+    profOk &&
+    canvasOk &&
+    info.isWebGpu &&
+    info.hasTimestampQueries &&
+    metrics.waitIdle() === FEAT.one
+  );
+});
 
 const sumRgbBytes = (pixels: Uint8Array): number => {
   let total: number = FEAT.zero;
@@ -406,53 +402,58 @@ const buildPostPipeline = (
   };
 };
 
-const checkHeadlessPostGraph = (ren: Effect.Success<typeof GpuRenderer>): Effect.Effect<boolean> =>
-  Effect.gen(function* runPost() {
-    const chain = buildPostPipeline(ren);
-    yield* chain.pipeline.render;
-    const px = yield* ren.readPixels({
-      x: FEAT.zero,
-      y: FEAT.zero,
-      width: FEAT.size,
-      height: FEAT.size,
-    });
-    return sumRgbBytes(px) > FEAT.zero && chain.disposeAll();
+const checkHeadlessPostGraph = Effect.fn(function* checkHeadlessPostGraph(
+  ren: Effect.Success<typeof GpuRenderer>,
+): Effect.fn.Return<boolean> {
+  const chain = buildPostPipeline(ren);
+  yield* chain.pipeline.render;
+  const px = yield* ren.readPixels({
+    x: FEAT.zero,
+    y: FEAT.zero,
+    width: FEAT.size,
+    height: FEAT.size,
   });
+  return sumRgbBytes(px) > FEAT.zero && chain.disposeAll();
+});
 
-const runHeadlessFeatureBody = (): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* body() {
-    const ren = yield* GpuRenderer;
-    const sceneInput = buildFeatureSceneInput();
-    const storageTex = createStorageTexture({
-      width: FEAT.four,
-      height: FEAT.four,
-      format: "rgba8unorm",
-    });
-    yield* uploadAllFeatureTextures(ren, storageTex);
-    const postOk = yield* checkHeadlessPostGraph(ren);
-    const profOk = yield* checkPrewarmAndProfiling(ren, sceneInput);
-    const canvasOk = yield* checkCanvasAndFrameApi(ren);
-    const info = yield* ren.getBackendInfo;
-    storageTex.dispose();
-    return postOk && profOk && canvasOk && info.isEmulated;
+const runHeadlessFeatureBody = Effect.fn(function* runHeadlessFeatureBody(): Effect.fn.Return<
+  boolean,
+  never,
+  GpuRenderer
+> {
+  const ren = yield* GpuRenderer;
+  const sceneInput = buildFeatureSceneInput();
+  const storageTex = createStorageTexture({
+    width: FEAT.four,
+    height: FEAT.four,
+    format: "rgba8unorm",
   });
+  yield* uploadAllFeatureTextures(ren, storageTex);
+  const postOk = yield* checkHeadlessPostGraph(ren);
+  const profOk = yield* checkPrewarmAndProfiling(ren, sceneInput);
+  const canvasOk = yield* checkCanvasAndFrameApi(ren);
+  const info = yield* ren.getBackendInfo;
+  storageTex.dispose();
+  return postOk && profOk && canvasOk && info.isEmulated;
+});
 
-const runFeatureMode = (mode: FeatureMode): Effect.Effect<boolean> =>
-  Effect.gen(function* execMode() {
-    if (mode === "webgpu-features") {
-      const { device, metrics } = createFeatureStubDevice();
-      const rt = ManagedRuntime.make(
-        webGpuBackendLive({ width: FEAT.size, height: FEAT.size, gpuDevice: device }),
-      );
-      const ok = yield* Effect.promise(() => rt.runPromise(runWebGpuFeatureBody(metrics)));
-      yield* Effect.promise(() => rt.dispose());
-      return ok;
-    }
-    const rt = ManagedRuntime.make(headlessBackendLive({ width: FEAT.size, height: FEAT.size }));
-    const ok = yield* Effect.promise(() => rt.runPromise(runHeadlessFeatureBody()));
+const runFeatureMode = Effect.fn(function* runFeatureMode(
+  mode: FeatureMode,
+): Effect.fn.Return<boolean> {
+  if (mode === "webgpu-features") {
+    const { device, metrics } = createFeatureStubDevice();
+    const rt = ManagedRuntime.make(
+      webGpuBackendLive({ width: FEAT.size, height: FEAT.size, gpuDevice: device }),
+    );
+    const ok = yield* Effect.promise(() => rt.runPromise(runWebGpuFeatureBody(metrics)));
     yield* Effect.promise(() => rt.dispose());
     return ok;
-  });
+  }
+  const rt = ManagedRuntime.make(headlessBackendLive({ width: FEAT.size, height: FEAT.size }));
+  const ok = yield* Effect.promise(() => rt.runPromise(runHeadlessFeatureBody()));
+  yield* Effect.promise(() => rt.dispose());
+  return ok;
+});
 
 const checkFeatureObs = (observations: readonly Observation[], expected: boolean): Verdict => {
   let actual: unknown = false;
@@ -472,7 +473,7 @@ const checkFeatureObs = (observations: readonly Observation[], expected: boolean
 oracleProperty({
   id: "effect-three.renderer.wave2-gpu-features",
   owns: [
-    "src/renderer/canvas-targets.ts#createComputePass",
+    "src/renderer/targets/canvas-targets.ts#createComputePass",
     "src/renderer/prewarm.ts#createPrewarmController",
   ],
   law: {

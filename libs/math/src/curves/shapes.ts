@@ -1,4 +1,12 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  STEP,
+  TWICE,
+  VEC3_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 
 import { vec2 } from "#/math/index.ts";
 import type { Vec2 } from "#/types.ts";
@@ -8,16 +16,16 @@ import { earcutTriangulateShape } from "./earcut.ts";
 
 export const shapeArea = (contour: readonly Vec2[]): number => {
   const count = contour.length;
-  let area = ZERO;
-  for (let cur = ZERO, prev = count - ONE; cur < count; prev = cur, cur += ONE) {
+  let area = 0;
+  for (let cur = 0, prev = count - LAST_OFFSET; cur < count; prev = cur, cur += STEP) {
     const first = contour[prev] ?? vec2();
     const second = contour[cur] ?? vec2();
     area += first.x * second.y - second.x * first.y;
   }
-  return area * HALF;
+  return area * MIDPOINT;
 };
 
-export const isClockWise = (points: readonly Vec2[]): boolean => shapeArea(points) < ZERO;
+export const isClockWise = (points: readonly Vec2[]): boolean => shapeArea(points) < NOTHING;
 
 export const triangulateShape = (
   contour: readonly Vec2[],
@@ -26,12 +34,12 @@ export const triangulateShape = (
 
 export const trefoilKnotPoint = (
   param: number,
-  scale = ONE,
+  scale = WHOLE,
 ): Readonly<{ x: number; y: number; zz: number }> => {
-  const angle = param * Math.PI * TWO;
+  const angle = param * Math.PI * TWICE;
   return {
-    x: (Math.sin(angle) + TWO * Math.sin(TWO * angle)) * scale,
-    y: (Math.cos(angle) - TWO * Math.cos(TWO * angle)) * scale,
-    zz: -Math.sin(THREE * angle) * scale,
+    x: (Math.sin(angle) + TWICE * Math.sin(TWICE * angle)) * scale,
+    y: (Math.cos(angle) - TWICE * Math.cos(TWICE * angle)) * scale,
+    zz: -Math.sin(VEC3_SIZE * angle) * scale,
   };
 };

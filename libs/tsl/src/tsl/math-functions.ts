@@ -1,13 +1,20 @@
-import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
-
-import type { TslTypeTag } from "#/types.ts";
+import {
+  MIDPOINT,
+  NOTHING,
+  TWO_PI,
+  VEC3_SIZE,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 
 import type { TslUnaryOp } from "./ast.ts";
 import type { TslInput } from "./coerce.ts";
 import { ensureFluent, tslFloat, tslVec3, tslVec4 } from "./constructors.ts";
-import { buildUnaryExpr } from "./fluent-ops.ts";
-import type { TslExpr } from "./fluent-types.ts";
-import { tslExpr } from "./fluent.ts";
+import type { TslTypeTag } from "./contract.ts";
+import { buildUnaryExpr, tslExpr } from "./fluent/index.ts";
+import type { TslExpr } from "./fluent/index.ts";
 import {
   tslAbs,
   tslClamp,
@@ -32,7 +39,7 @@ export const tslInfinity = (): TslExpr<"float"> => tslFloat(LIMITS.infinity);
 
 export const tslTwoPi = (): TslExpr<"float"> => tslFloat(TWO_PI);
 
-export const tslHalfPi = (): TslExpr<"float"> => tslFloat(Math.PI * HALF);
+export const tslHalfPi = (): TslExpr<"float"> => tslFloat(Math.PI * MIDPOINT);
 
 export const tslTan = (val: TslInput): TslExpr<TslTypeTag> => unary("tan", val);
 
@@ -66,7 +73,7 @@ export const tslOneMinus = (val: TslInput): TslExpr<TslTypeTag> => ensureFluent(
 
 export const tslReciprocal = (val: TslInput): TslExpr<TslTypeTag> => ensureFluent(val).reciprocal();
 
-export const tslSaturate = (val: TslInput): TslExpr<TslTypeTag> => tslClamp(val, ZERO, ONE);
+export const tslSaturate = (val: TslInput): TslExpr<TslTypeTag> => tslClamp(val, NOTHING, WHOLE);
 
 export const tslPow2 = (val: TslInput): TslExpr<TslTypeTag> => ensureFluent(val).mul(val);
 
@@ -75,7 +82,7 @@ export const tslPow3 = (val: TslInput): TslExpr<TslTypeTag> => tslPow2(val).mul(
 export const tslPow4 = (val: TslInput): TslExpr<TslTypeTag> => tslPow3(val).mul(val);
 
 export const tslCbrt = (val: TslInput): TslExpr<TslTypeTag> =>
-  tslSign(val).mul(tslPow(tslAbs(val), ONE / THREE));
+  tslSign(val).mul(tslPow(tslAbs(val), WHOLE / VEC3_SIZE));
 
 export const tslLengthSq = (val: TslInput): TslExpr<"float"> => tslDot(val, val);
 
@@ -87,7 +94,7 @@ export const tslFaceForward = (
   incident: TslInput,
   reference: TslInput,
 ): TslExpr<TslTypeTag> => {
-  const facing = tslDot(reference, incident).lessThan(ZERO);
+  const facing = tslDot(reference, incident).lessThan(NOTHING);
   return facing.select(normal, tslNegate(normal));
 };
 
@@ -135,11 +142,11 @@ export const tslTransformNormalByInverseViewMatrix = (
   normal: TslInput,
   viewMatrix: TslExpr<"mat4">,
 ): TslExpr<"vec3"> => {
-  const direction = tslVec4(normal, ZERO);
+  const direction = tslVec4(normal, NOTHING);
   const rotated = tslVec3(
-    tslDot(direction, viewMatrix.element(ZERO)),
-    tslDot(direction, viewMatrix.element(ONE)),
-    tslDot(direction, viewMatrix.element(TWO)),
+    tslDot(direction, viewMatrix.element(X_OFFSET)),
+    tslDot(direction, viewMatrix.element(Y_OFFSET)),
+    tslDot(direction, viewMatrix.element(Z_OFFSET)),
   );
   return tslVec3(tslNormalize(rotated));
 };

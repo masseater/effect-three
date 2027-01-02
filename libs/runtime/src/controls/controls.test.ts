@@ -30,23 +30,17 @@ import {
   zoomOrbitControls,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.controls.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.controls.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.controls.one */
-const ONE = 1;
+/** @hime5 effect-three.test.controls.sample-table */
+const SAMPLE = { half: 0.5, n2: 2, n5: 5, n10: 10 } as const;
 
-/** @hime5 effect-three.test.controls.two */
-const TWO = 2;
+/** @hime5 effect-three.test.controls.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.controls.five */
-const FIVE = 5;
-
-/** @hime5 effect-three.test.controls.ten */
-const TEN = 10;
-
-/** @hime5 effect-three.test.controls.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.controls.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.controls.runs */
 const RUNS = 100;
@@ -73,60 +67,63 @@ interface ControlsPlan {
 }
 
 /** @hime5 effect-three.test.controls.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.controls.plan-arb */
 const controlsPlanArb = record({
   dTheta: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
   dPhi: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-  scale: double({ min: HALF, max: TWO, noNaN: true }),
-  pitch: double({ min: -TEN, max: TEN, noNaN: true }),
+  scale: double({ min: 0.5, max: 2, noNaN: true }),
+  pitch: double({ min: -SAMPLE.n10, max: 10, noNaN: true }),
 });
 
 const quatNorm = (quat: Readonly<{ x: number; y: number; zz: number; ww: number }>): number =>
   Math.hypot(quat.x, quat.y, quat.zz, quat.ww);
 
 const checkOrbitAndMap = (plan: ControlsPlan): boolean => {
-  const orbit = createOrbitControls(vec3(ZERO, ZERO, FIVE), vec3(), {
+  const orbit = createOrbitControls(vec3(NOTHING, NOTHING, SAMPLE.n5), vec3(), {
     minDistance: MIN_DIST,
     maxDistance: MAX_DIST,
     enableDamping: true,
     autoRotate: true,
   });
   const autoOnly = updateOrbitControls(
-    createOrbitControls(vec3(ZERO, ZERO, FIVE), vec3(), { autoRotate: true }),
-    ONE,
+    createOrbitControls(vec3(NOTHING, NOTHING, SAMPLE.n5), vec3(), { autoRotate: true }),
+    WHOLE,
   );
   const rotated = rotateOrbitControls(orbit, plan.dTheta, plan.dPhi);
-  const panned = panOrbitControls(zoomOrbitControls(rotated, plan.scale), vec3(ONE, ZERO, ZERO));
-  const stepped = updateOrbitControls(panned, ONE / TEN);
-  const mapCtrl = updateMapControls(createMapControls(vec3(ZERO, FIVE, FIVE), vec3()));
+  const panned = panOrbitControls(
+    zoomOrbitControls(rotated, plan.scale),
+    vec3(WHOLE, NOTHING, NOTHING),
+  );
+  const stepped = updateOrbitControls(panned, WHOLE / SAMPLE.n10);
+  const mapCtrl = updateMapControls(createMapControls(vec3(NOTHING, SAMPLE.n5, SAMPLE.n5), vec3()));
   const track = updateTrackballControls(
-    createTrackballControls(vec3(ZERO, ZERO, FIVE), vec3()),
-    vec3(ONE, ONE, ZERO),
+    createTrackballControls(vec3(NOTHING, NOTHING, SAMPLE.n5), vec3()),
+    vec3(WHOLE, WHOLE, NOTHING),
     plan.dTheta,
   );
   const trackRadius = Math.hypot(track.position.x, track.position.y, track.position.zz);
   return (
-    autoOnly.theta < ZERO &&
+    autoOnly.theta < NOTHING &&
     EffNumber.between(stepped.radius, { minimum: MIN_DIST - TOL, maximum: MAX_DIST + TOL }) &&
-    Math.abs(quatNorm(stepped.quaternion) - ONE) <= TOL &&
-    Math.abs(quatNorm(mapCtrl.quaternion) - ONE) <= TOL &&
-    Math.abs(quatNorm(track.quaternion) - ONE) <= TOL &&
-    Math.abs(trackRadius - FIVE) <= TOL
+    Math.abs(quatNorm(stepped.quaternion) - STEP) <= TOL &&
+    Math.abs(quatNorm(mapCtrl.quaternion) - STEP) <= TOL &&
+    Math.abs(quatNorm(track.quaternion) - STEP) <= TOL &&
+    Math.abs(trackRadius - SAMPLE.n5) <= TOL
   );
 };
 
 const checkFreeAndManipulate = (plan: ControlsPlan): boolean => {
-  const idQ = { x: ZERO, y: ZERO, zz: ZERO, ww: ONE };
-  const fly = updateFlyControls(createFlyControls(vec3(), idQ), vec3(ZERO, ZERO, -ONE), {
+  const idQ = { x: 0, y: 0, zz: 0, ww: 1 };
+  const fly = updateFlyControls(createFlyControls(vec3(), idQ), vec3(NOTHING, NOTHING, -WHOLE), {
     yaw: plan.dTheta,
-    pitch: HALF,
-    roll: ZERO,
+    pitch: 0.5,
+    roll: 0,
   });
   const fp = updateFirstPersonControls(
     createFirstPersonControls(vec3(), idQ),
-    vec3(ONE, ZERO, ZERO),
+    vec3(WHOLE, NOTHING, NOTHING),
     { yaw: plan.dTheta, pitch: plan.pitch },
   );
   const turned = rotatePointerLockEuler(
@@ -134,29 +131,28 @@ const checkFreeAndManipulate = (plan: ControlsPlan): boolean => {
     plan.dTheta,
     plan.pitch,
   );
-  const pl = movePointerLockRight(movePointerLockForward(turned, ONE), ONE);
+  const pl = movePointerLockRight(movePointerLockForward(turned, WHOLE), WHOLE);
   const tr = applyTransformDrag(
     createTransformControls("translate", "x", {
       position: vec3(),
       quaternion: idQ,
-      scale: vec3(ONE, ONE, ONE),
+      scale: vec3(WHOLE, WHOLE, WHOLE),
     }),
-    TWO,
+    SAMPLE.n2,
   );
-  const drag = projectDragPlanePoint(createDragControls(vec3(ONE, ONE, ONE)), vec3(TWO, ONE, ONE));
-  const arc = updateArcballControls(
-    createArcballControls(idQ),
-    { x: ZERO, y: ZERO },
-    { x: HALF, y: ZERO },
+  const drag = projectDragPlanePoint(
+    createDragControls(vec3(WHOLE, WHOLE, WHOLE)),
+    vec3(SAMPLE.n2, WHOLE, WHOLE),
   );
+  const arc = updateArcballControls(createArcballControls(idQ), { x: 0, y: 0 }, { x: 0.5, y: 0 });
   return (
-    Math.abs(fp.pitch) <= Math.PI * HALF &&
-    Math.abs(pl.pitch) <= Math.PI * HALF &&
+    Math.abs(fp.pitch) <= Math.PI * SAMPLE.half &&
+    Math.abs(pl.pitch) <= Math.PI * SAMPLE.half &&
     Math.abs(pl.position.y) <= TOL &&
-    Math.abs(quatNorm(fly.quaternion) - ONE) <= TOL &&
-    Math.abs(quatNorm(arc.quaternion) - ONE) <= TOL &&
-    tr.position.x === TWO &&
-    drag.offset.x === ONE
+    Math.abs(quatNorm(fly.quaternion) - STEP) <= TOL &&
+    Math.abs(quatNorm(arc.quaternion) - STEP) <= TOL &&
+    tr.position.x === SAMPLE.n2 &&
+    drag.offset.x === WHOLE
   );
 };
 

@@ -1,0 +1,118 @@
+import { mapped } from "#/materials/index.ts";
+import type { SurfaceCase } from "#/scenes.ts";
+
+import { FACINGS, FORMULAS, depthCase } from "./trait-nodes.ts";
+import {
+  ball,
+  combed,
+  crowd,
+  meshShape,
+  movingCrowd,
+  painted,
+  shaped,
+  tintedCrowd,
+} from "./trait-shapes.ts";
+
+/** @hime5 effect-three.pixel-match.trait-cases.sample-table */
+const SAMPLE = { n3: 3, n4: 4 } as const;
+
+/** @hime5 effect-three.pixel-match.trait-mirror */
+const MIRROR = { x: -1, y: 0.7, zz: 1 } as const;
+
+const grained = (transparent: boolean): SurfaceCase =>
+  mapped(`hashed map with transparency ${String(transparent)}`, {
+    kind: "standard",
+    maps: ["map"],
+    values: { alphaHash: true, transparent, opacity: 0.8 },
+  });
+
+/** @hime5 effect-three.pixel-match.trait-vertex-colors */
+const TINTED = mapped("vertex colors", {
+  kind: "standard",
+  maps: [],
+  values: { vertexColors: true },
+});
+
+/** @hime5 effect-three.pixel-match.trait-bent */
+const BENT = { kind: "physical", maps: ["normalMap"], normalScale: { x: 0.6, y: 0.8 } } as const;
+
+/** @hime5 effect-three.pixel-match.trait-cases */
+export const TRAIT_CASES: readonly SurfaceCase[] = [
+  shaped(
+    TINTED,
+    "three channels",
+    meshShape(() => painted(SAMPLE.n3)),
+  ),
+  shaped(
+    mapped("vertex alpha", {
+      kind: "basic",
+      maps: [],
+      values: { vertexColors: true, transparent: true },
+    }),
+    "four channels",
+    meshShape(() => painted(SAMPLE.n4)),
+  ),
+  shaped(TINTED, "no colors", meshShape(ball)),
+  shaped(
+    TINTED,
+    "a tinted crowd",
+    tintedCrowd(() => painted(SAMPLE.n3)),
+  ),
+  shaped(mapped("plain", { kind: "standard", maps: [] }), "a crowd", crowd(ball)),
+  movingCrowd(mapped("plain", { kind: "standard", maps: [] }), ball),
+  shaped(mapped("plain", { kind: "standard", maps: [] }), "a mirror", meshShape(ball, MIRROR)),
+  shaped(
+    mapped("inside", { kind: "standard", maps: [], side: "back" }),
+    "a mirror",
+    meshShape(ball, MIRROR),
+  ),
+  shaped(
+    mapped("both sides", { kind: "standard", maps: [], side: "double" }),
+    "a mirror",
+    meshShape(ball, MIRROR),
+  ),
+  ...FACINGS,
+  shaped(FORMULAS.normals, "a crowd", crowd(ball)),
+  shaped(FORMULAS.positions, "a crowd", crowd(ball)),
+  shaped(
+    FORMULAS.colors,
+    "three channels",
+    meshShape(() => painted(SAMPLE.n3)),
+  ),
+  shaped(FORMULAS.colors, "no colors", meshShape(ball)),
+  shaped(mapped("bent", BENT), "tangents", meshShape(combed)),
+  shaped(mapped("bent inside", { ...BENT, side: "back" }), "tangents", meshShape(combed)),
+  shaped(mapped("bent both sides", { ...BENT, side: "double" }), "tangents", meshShape(combed)),
+  shaped(
+    mapped("bent facets", { ...BENT, values: { flatShading: true } }),
+    "tangents",
+    meshShape(combed),
+  ),
+  shaped(mapped("bent", BENT), "mirrored tangents", meshShape(combed, MIRROR)),
+  shaped(
+    mapped("bent stretch", { ...BENT, values: { anisotropy: 0.8, roughness: 0.4, metalness: 1 } }),
+    "tangents",
+    meshShape(combed),
+  ),
+  shaped(
+    mapped("stretch", {
+      kind: "physical",
+      maps: [],
+      values: { anisotropy: 0.8, anisotropyRotation: 2, roughness: 0.4, metalness: 1 },
+    }),
+    "tangents",
+    meshShape(combed),
+  ),
+  shaped(
+    mapped("coat", {
+      kind: "physical",
+      maps: ["clearcoatNormalMap"],
+      values: { clearcoat: 1, clearcoatRoughness: 0.3 },
+    }),
+    "tangents",
+    meshShape(combed),
+  ),
+  grained(false),
+  grained(true),
+  depthCase(),
+];

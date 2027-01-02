@@ -1,10 +1,9 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, VEC2_SIZE, VEC3_SIZE, VEC4_SIZE, WHOLE } from "@effect-three/numbers";
 import { String as EffString } from "effect";
-
-import type { TslScalarValueTag, TslTypeTag } from "#/types.ts";
 
 import { floatNode, intNode, uintNode } from "./ast.ts";
 import type { TslAst, TslConstructTag } from "./ast.ts";
+import type { TslScalarValueTag, TslTypeTag } from "./contract.ts";
 import { astTypeOf, isScalarTag, isVectorLikeTag, scalarTagOf } from "./shared.ts";
 
 /** @hime5 effect-three.tsl.resize.widths */
@@ -25,16 +24,16 @@ const WIDTHS: Readonly<Record<TslTypeTag, number>> = {
 };
 
 const narrowedTag = (source: TslTypeTag, width: number): TslTypeTag => {
-  if (width === ONE) {
+  if (width === WHOLE) {
     return scalarTagOf(source);
   }
-  if (width === THREE) {
+  if (width === VEC3_SIZE) {
     return "vec3";
   }
   return "vec2";
 };
 
-const maskOf = (width: number): string => EffString.slice(ZERO, width)("xyz");
+const maskOf = (width: number): string => EffString.slice(NOTHING, width)("xyz");
 
 const castTo = (value: TslAst, type: TslTypeTag): TslAst => {
   if (astTypeOf(value) === type) {
@@ -53,13 +52,13 @@ const narrow = (target: TslAst, type: TslTypeTag): TslAst => {
 };
 
 const paddingFor = (source: number, width: number): readonly number[] => {
-  if (width < FOUR) {
-    return [ZERO];
+  if (width < VEC4_SIZE) {
+    return [NOTHING];
   }
-  if (source === TWO) {
-    return [ZERO, ONE];
+  if (source === VEC2_SIZE) {
+    return [NOTHING, WHOLE];
   }
-  return [ONE];
+  return [WHOLE];
 };
 
 const paddingAst = (type: TslTypeTag, value: number): TslAst => {
@@ -88,10 +87,10 @@ export const resizeVectorAst = (
 ): TslAst => {
   const from = astTypeOf(source);
   const missing = WIDTHS[type] - WIDTHS[from];
-  if (missing === ZERO || !isVectorLikeTag(from)) {
+  if (missing === NOTHING || !isVectorLikeTag(from)) {
     return { op: "cast", type, value: source };
   }
-  if (missing < ZERO || isScalarTarget(type)) {
+  if (missing < NOTHING || isScalarTarget(type)) {
     return narrow(source, type);
   }
   return widen(source, type);

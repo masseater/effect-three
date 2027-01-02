@@ -1,4 +1,4 @@
-import { Option, Predicate } from "effect";
+import { Option, Predicate, flow } from "effect";
 
 import type { TslHookInput } from "#/types.ts";
 
@@ -43,18 +43,17 @@ export type MutableLayerSlots = {
   -readonly [TKey in keyof LayerNodeHooks]: TslHookInput | undefined;
 };
 
-export const pickSlot = <TVal>(
+const slotOf = <TVal>(
   direct: TVal | undefined,
   fromHooks: Option.Option<TVal> | undefined,
-): TVal | undefined => {
+): Option.Option<TVal> => {
   if (Predicate.isNotUndefined(direct)) {
-    return direct;
+    return Option.some(direct);
   }
-  if (Predicate.isNotUndefined(fromHooks)) {
-    return Option.getOrUndefined(fromHooks);
-  }
-  return Option.getOrUndefined(Option.none());
+  return fromHooks ?? Option.none();
 };
+
+export const pickSlot = flow(slotOf, Option.getOrUndefined);
 
 export const pickLayerSlots = (
   options: Readonly<Partial<MutableLayerSlots>>,

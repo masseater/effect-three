@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type {
@@ -68,7 +68,7 @@ class MutableMultiDrawMeshImpl extends MutableObject3DBase implements MutableMul
     super("batched-mesh", options);
     this.geometry = resolveSceneGeometry(geometry);
     this.material = material;
-    this.maxDraws = Math.max(ZERO, Math.floor(options.maxDraws));
+    this.maxDraws = Math.max(NOTHING, Math.floor(options.maxDraws));
     this.ranges = options.ranges ?? [];
     this.selectRanges = Option.fromUndefinedOr(options.selectRanges);
   }
@@ -103,7 +103,7 @@ class MutableMultiDrawMeshImpl extends MutableObject3DBase implements MutableMul
 
   #pickRanges(camera: CameraMatrixSource): readonly MultiDrawRange[] {
     if (Option.isSome(this.selectRanges)) {
-      return this.selectRanges.value(camera).slice(ZERO, this.maxDraws);
+      return this.selectRanges.value(camera).slice(NOTHING, this.maxDraws);
     }
     return this.#cullRangesByCamera(camera);
   }

@@ -12,10 +12,12 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
-import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, TWO_PI, VEC2_SIZE, WHOLE } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
-import type { Quat, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
+
+import type { Quat } from "./contract.ts";
 
 /** @hime5 effect-three.runtime.controls.polar-eps */
 const POLAR_EPS = 0.0001;
@@ -67,7 +69,7 @@ const sphericalFromOffset = (
   offset: Vec3,
 ): Readonly<{ radius: number; phi: number; theta: number }> => {
   const radius = Math.max(Number.EPSILON, vec3Length(offset));
-  const phi = Math.acos(EffNumber.clamp(offset.y / radius, { minimum: -ONE, maximum: ONE }));
+  const phi = Math.acos(EffNumber.clamp(offset.y / radius, { minimum: -WHOLE, maximum: 1 }));
   const theta = Math.atan2(offset.x, offset.zz);
   return { radius, phi, theta };
 };
@@ -82,7 +84,7 @@ const offsetFromSpherical = (radius: number, phi: number, theta: number): Vec3 =
 };
 
 const orientTowardTarget = (position: Vec3, target: Vec3): Quat => {
-  const up = vec3(ZERO, ONE, ZERO);
+  const up = vec3(NOTHING, WHOLE, NOTHING);
   const lookMat = mat4LookAt(position, target, up);
   return quatNormalize(quatFromRotationMatrix(lookMat));
 };
@@ -114,10 +116,10 @@ export const createOrbitControls = (
     radius: sph.radius,
     phi: sph.phi,
     theta: sph.theta,
-    pendingDeltaTheta: ZERO,
-    pendingDeltaPhi: ZERO,
+    pendingDeltaTheta: 0,
+    pendingDeltaPhi: 0,
     pendingPan: vec3(),
-    pendingScale: ONE,
+    pendingScale: 1,
     minDistance: options.minDistance ?? DEFAULT_MIN_DIST,
     maxDistance: options.maxDistance ?? DEFAULT_MAX_DIST,
     minPolarAngle: options.minPolarAngle ?? DEFAULT_MIN_POLAR,
@@ -126,19 +128,19 @@ export const createOrbitControls = (
     maxAzimuthAngle: options.maxAzimuthAngle ?? Infinity,
     enableDamping: options.enableDamping ?? false,
     dampingFactor: EffNumber.clamp(options.dampingFactor ?? DEFAULT_DAMPING, {
-      minimum: ZERO,
-      maximum: ONE,
+      minimum: 0,
+      maximum: 1,
     }),
     screenSpacePanning: options.screenSpacePanning ?? true,
     autoRotate: options.autoRotate ?? false,
-    autoRotateSpeed: options.autoRotateSpeed ?? TWO,
+    autoRotateSpeed: options.autoRotateSpeed ?? VEC2_SIZE,
   };
 };
 
 export const createMapControls = (position: Vec3, target: Vec3): OrbitControlsState =>
   createOrbitControls(position, target, {
     screenSpacePanning: false,
-    maxPolarAngle: Math.PI * HALF,
+    maxPolarAngle: Math.PI * MIDPOINT,
   });
 
 export const rotateOrbitControls = (
@@ -168,14 +170,14 @@ const stepFactor = (state: OrbitControlsState): number => {
   if (state.enableDamping) {
     return state.dampingFactor;
   }
-  return ONE;
+  return WHOLE;
 };
 
 const remainingFactor = (state: OrbitControlsState): number => {
   if (state.enableDamping) {
-    return ONE - state.dampingFactor;
+    return WHOLE - state.dampingFactor;
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const nextOrbitAngles = (
@@ -183,10 +185,10 @@ const nextOrbitAngles = (
   step: number,
   deltaSeconds: number,
 ): Readonly<{ theta: number; phi: number; radius: number }> => {
-  let autoTheta = ZERO;
+  let autoTheta = 0;
   if (state.autoRotate) {
     autoTheta =
-      (TWO_PI / Math.max(ONE, DEFAULT_AUTO_ROTATE_DIV)) * state.autoRotateSpeed * deltaSeconds;
+      (TWO_PI / Math.max(WHOLE, DEFAULT_AUTO_ROTATE_DIV)) * state.autoRotateSpeed * deltaSeconds;
   }
   const theta = EffNumber.clamp(state.theta + state.pendingDeltaTheta * step - autoTheta, {
     minimum: state.minAzimuthAngle,
@@ -205,7 +207,7 @@ const nextOrbitAngles = (
 
 export const updateOrbitControls = (
   state: OrbitControlsState,
-  deltaSeconds = ZERO,
+  deltaSeconds = NOTHING,
 ): OrbitControlsState => {
   const step = stepFactor(state);
   const keep = remainingFactor(state);
@@ -223,7 +225,7 @@ export const updateOrbitControls = (
     pendingDeltaTheta: state.pendingDeltaTheta * keep,
     pendingDeltaPhi: state.pendingDeltaPhi * keep,
     pendingPan: vec3Scale(state.pendingPan, keep),
-    pendingScale: ONE,
+    pendingScale: 1,
   };
 };
 

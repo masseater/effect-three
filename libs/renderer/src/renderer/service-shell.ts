@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, WHOLE, X_OFFSET, Y_OFFSET } from "@effect-three/numbers";
 import { Effect, Option, Predicate, Ref } from "effect";
 import type { Fiber } from "effect";
 
@@ -6,14 +6,8 @@ import { applyToneMapping } from "#/output-color/index.ts";
 import type {
   BackendInfo,
   BackendKind,
-  CubeRenderTargetHandle,
-  DeviceLostInfo,
-  FrameInfo,
   MaterialInput,
-  PassTimingEntry,
-  ProfileResult,
   RenderBundleDescriptor,
-  RenderInspector,
   RenderStats,
   RenderTargetHandle,
   RgbColor,
@@ -21,21 +15,24 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { computePassToDispatch, createCanvasTargetHandle } from "./canvas-targets.ts";
-import { countBundleInstances, countBundleTriangles } from "./commands.ts";
+import { countBundleInstances, countBundleTriangles, makeScreenRenderer } from "./commands.ts";
+import type {
+  CubeRenderTargetHandle,
+  DeviceLostInfo,
+  FrameInfo,
+  PassTimingEntry,
+  ProfileResult,
+  RenderInspector,
+} from "./contract.ts";
 import {
   executeCubeCamera,
   executePmremFromMap,
   executePmremFromScene,
   makeScenePreparer,
-} from "./environment-pass.ts";
-import type { PmremRenderHost } from "./environment-pass.ts";
-import {
-  currentTimestampMs,
-  defaultBackendInfoForKind,
-  runPassWithInspector,
-} from "./renderer-runtime-state.ts";
-import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
+} from "./environment/index.ts";
+import type { PmremRenderHost } from "./environment/index.ts";
+import { defaultBackendInfoForKind, runPassWithInspector } from "./frame-state/index.ts";
+import type { RendererRuntimeState } from "./frame-state/index.ts";
 import type {
   CanvasSurface,
   CanvasTargetHandle,
@@ -46,8 +43,8 @@ import type {
   PixelReadRegion,
   PmremOptions,
   SceneRenderInput,
-} from "./scene-types.ts";
-import { makeScreenRenderer } from "./screen-frame.ts";
+} from "./scene-input/index.ts";
+import { computePassToDispatch, createCanvasTargetHandle } from "./targets/index.ts";
 
 /** @hime5 effect-three.renderer.service-shell.frame-counts */
 export interface FrameDrawCounts {
@@ -134,7 +131,7 @@ const makeCanvasSizing = (ops: BackendOps): CanvasSizingSlice => ({
       notifyBackendResize(ops);
     }),
   getDrawingBufferSize: Effect.sync(() => ops.state.drawingBufferSize()),
-  setClearColor: (color: RgbColor, alpha = ONE): Effect.Effect<void> =>
+  setClearColor: (color: RgbColor, alpha = WHOLE): Effect.Effect<void> =>
     Effect.sync(() => {
       ops.state.setClearColor(color, alpha);
     }),
@@ -147,8 +144,8 @@ const buildCanvasControls = (ops: BackendOps): CanvasControlSlice => ({
   createCanvasTarget: (canvas): Effect.Effect<CanvasTargetHandle> =>
     Effect.sync(() => {
       const target = createCanvasTargetHandle(canvas, {
-        width: Math.max(ONE, canvas.width || ops.state.getWidth()),
-        height: Math.max(ONE, canvas.height || ops.state.getHeight()),
+        width: Math.max(WHOLE, canvas.width || ops.state.getWidth()),
+        height: Math.max(WHOLE, canvas.height || ops.state.getHeight()),
         pixelRatio: ops.state.getPixelRatio(),
       });
       ops.state.recordResource("canvas-target", target.id);
@@ -169,27 +166,26 @@ const buildProfiler = (
   ops: BackendOps,
 ): Pick<GpuRendererService, "setInspector" | "profileFrame" | "profilePasses"> => {
   const { state } = ops;
-  const profileFrame = <TVal>(
+  const profileFrame = Effect.fn(function* profileFrame<TVal>(
     run: Effect.Effect<TVal>,
-  ): Effect.Effect<Readonly<{ value: TVal; profile: ProfileResult }>> =>
-    Effect.gen(function* doProfileFrame() {
-      const startIdx = state.getPassTimingsCount();
-      const wasProfiling = state.isProfiling();
-      state.setProfiling(true);
-      const startMs = currentTimestampMs();
-      const value = yield* run.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            state.setProfiling(wasProfiling);
-          }),
-        ),
-      );
-      if (Predicate.isNotUndefined(ops.resolvePassTimings)) {
-        yield* ops.resolvePassTimings;
-      }
-      const totalMs = Math.max(ZERO, currentTimestampMs() - startMs);
-      return { value, profile: { totalMs, passes: state.getPassTimingsSince(startIdx) } };
-    });
+  ): Effect.fn.Return<Readonly<{ value: TVal; profile: ProfileResult }>> {
+    const startIdx = state.getPassTimingsCount();
+    const wasProfiling = state.isProfiling();
+    state.setProfiling(true);
+    const startMs = state.timestampMs();
+    const value = yield* run.pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          state.setProfiling(wasProfiling);
+        }),
+      ),
+    );
+    if (Predicate.isNotUndefined(ops.resolvePassTimings)) {
+      yield* ops.resolvePassTimings;
+    }
+    const totalMs = Math.max(NOTHING, state.timestampMs() - startMs);
+    return { value, profile: { totalMs, passes: state.getPassTimingsSince(startIdx) } };
+  });
   return {
     setInspector: (inspector: RenderInspector | null): Effect.Effect<void> =>
       Effect.sync(() => {
@@ -249,7 +245,7 @@ const buildTelemetryControls = (
     Effect.sync(() => {
       ops.state.setFrameAutoUpdate(enabled);
     }),
-  updateFrame: (delta = ZERO) => Effect.sync(() => ops.state.advanceFrame(delta)),
+  updateFrame: (delta = NOTHING) => Effect.sync(() => ops.state.advanceFrame(delta)),
   getFrameInfo: Ref.get(statsRef).pipe(
     Effect.map((stats): FrameInfo => ({
       frame: Math.max(stats.frame, ops.state.getFrameId()),
@@ -369,10 +365,10 @@ const computeBatchDims = (
   for (const item of passes) {
     const parsed = computePassToDispatch(item);
     if (!parsed.disposed) {
-      return { width: parsed.workgroups[ZERO], height: parsed.workgroups[ONE] };
+      return { width: parsed.workgroups[X_OFFSET], height: parsed.workgroups[Y_OFFSET] };
     }
   }
-  return { width: ONE, height: ONE };
+  return { width: 1, height: 1 };
 };
 
 const buildStreamingControls = (
@@ -396,7 +392,10 @@ const buildStreamingControls = (
   dispatchCompute: (input): Effect.Effect<void> =>
     runPassWithInspector(
       ops.state,
-      { name: "compute", dims: { width: input.workgroups[ZERO], height: input.workgroups[ONE] } },
+      {
+        name: "compute",
+        dims: { width: input.workgroups[X_OFFSET], height: input.workgroups[Y_OFFSET] },
+      },
       ops.dispatchCompute(input),
     ),
   dispatchComputeBatch: (passes): Effect.Effect<void> => {
@@ -422,10 +421,10 @@ const makeRenderSceneRunner =
       Effect.flatMap((res) =>
         Ref.updateAndGet(statsRef, (prev) => {
           if (ops.state.getFrameAutoUpdate()) {
-            ops.state.advanceFrame(ZERO);
+            ops.state.advanceFrame(NOTHING);
           }
           return {
-            frame: prev.frame + ONE,
+            frame: prev.frame + STEP,
             drawCalls: res.drawCalls,
             triangles: res.triangles,
             instances: res.instances ?? res.drawCalls,
@@ -443,13 +442,13 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
   const draw = makeRenderSceneRunner(ops, statsRef);
   const renderSceneFn: GpuRendererService["renderScene"] = (given) =>
     prepare(given).pipe(Effect.flatMap(draw));
-  const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(ZERO);
+  const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(NOTHING);
   return {
     backend: ops.backend,
     ...buildCanvasControls(ops),
     renderBundle: (bundle: RenderBundleDescriptor): Effect.Effect<RenderStats> =>
       Ref.updateAndGet(statsRef, (prev) => ({
-        frame: prev.frame + ONE,
+        frame: prev.frame + STEP,
         drawCalls: bundle.commands.length,
         triangles: countBundleTriangles(bundle),
         instances: countBundleInstances(bundle),
@@ -478,9 +477,9 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
 
 export const makeBackendService = (ops: BackendOps): Effect.Effect<GpuRendererService> =>
   Ref.make<RenderStats>({
-    frame: ZERO,
-    drawCalls: ZERO,
-    triangles: ZERO,
-    instances: ZERO,
+    frame: 0,
+    drawCalls: 0,
+    triangles: 0,
+    instances: 0,
     backend: ops.backend,
   }).pipe(Effect.map((statsRef) => assembleService(ops, statsRef)));

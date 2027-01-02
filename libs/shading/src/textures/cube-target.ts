@@ -1,4 +1,4 @@
-import { ONE, SIX } from "@effect-three/numbers";
+import { CUBE_FACES, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { RenderTargetDescriptor, TextureFormat } from "#/types.ts";
@@ -49,7 +49,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   public readonly id: string;
   public readonly isCube = true as const;
   public readonly texture: CubeTextureHandle;
-  public readonly depth = SIX;
+  public readonly depth = CUBE_FACES;
   public hasDepth: boolean;
 
   #size: number;
@@ -58,8 +58,8 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
 
   public constructor(opts: CubeRenderTargetOptions) {
     this.id = opts.id ?? "cube-target";
-    this.#size = clampPositiveInt(opts.size ?? ONE);
-    this.#samples = clampPositiveInt(opts.samples ?? ONE);
+    this.#size = clampPositiveInt(opts.size ?? WHOLE);
+    this.#samples = clampPositiveInt(opts.samples ?? WHOLE);
     this.hasDepth = opts.hasDepth ?? true;
     this.texture = createCubeTextureHandle({
       id: `${this.id}-texture`,
@@ -109,7 +109,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   public setSize(size: number): void {
     const next = clampPositiveInt(size);
     this.#size = next;
-    this.texture.setSize(next, next, SIX);
+    this.texture.setSize(next, next, CUBE_FACES);
   }
 
   public dispose(): void {
@@ -122,9 +122,9 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
       id: this.id,
       width: this.#size,
       height: this.#size,
-      depth: SIX,
+      depth: 6,
       samples: this.#samples,
-      colorCount: ONE,
+      colorCount: 1,
       format: this.texture.format,
       hasDepth: this.hasDepth,
       isCube: true,

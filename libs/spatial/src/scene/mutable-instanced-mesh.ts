@@ -1,5 +1,13 @@
 import { mat4Identity } from "@effect-three/math/math";
-import { ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  MAT4_SIZE,
+  NOTHING,
+  STEP,
+  VEC3_SIZE,
+  WHOLE,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Option } from "effect";
 
 import { createInstancedBufferAttribute } from "#/geometry/index.ts";
@@ -57,10 +65,10 @@ export interface MutableInstancedMesh extends MutableObject3D {
 }
 
 const initIdentityMatrices = (maxCount: number): Float32Array => {
-  const buf = new Float32Array(maxCount * SIXTEEN);
+  const buf = new Float32Array(maxCount * MAT4_SIZE);
   const ident = mat4Identity();
-  for (let idx = ZERO; idx < maxCount; idx += ONE) {
-    buf.set(ident, idx * SIXTEEN);
+  for (let idx = 0; idx < maxCount; idx += STEP) {
+    buf.set(ident, idx * MAT4_SIZE);
   }
   return buf;
 };
@@ -93,57 +101,61 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
     options: InstancedMeshOptions,
   ) {
     super("instanced-mesh", options);
-    const maxCount = Math.max(ZERO, Math.floor(options.maxCount));
+    const maxCount = Math.max(NOTHING, Math.floor(options.maxCount));
     this.geometry = resolveSceneGeometry(geometry);
     this.material = material;
     this.maxCount = maxCount;
     this.count = maxCount;
-    this.instanceMatrix = createInstancedBufferAttribute(initIdentityMatrices(maxCount), SIXTEEN, {
-      usage: "dynamic-draw",
-      dynamic: true,
-    });
+    this.instanceMatrix = createInstancedBufferAttribute(
+      initIdentityMatrices(maxCount),
+      MAT4_SIZE,
+      {
+        usage: "dynamic-draw",
+        dynamic: true,
+      },
+    );
   }
 
   public setMatrixAt(index: number, mat: Mat4Like): MutableInstancedMesh {
-    if (index < ZERO || index >= this.maxCount) {
+    if (index < NOTHING || index >= this.maxCount) {
       return this;
     }
     const source = readMat4Slice(mat);
-    const offset = index * SIXTEEN;
-    for (let slot = ZERO; slot < SIXTEEN; slot += ONE) {
-      this.instanceMatrix.array[offset + slot] = source[slot] ?? ZERO;
+    const offset = index * MAT4_SIZE;
+    for (let slot = 0; slot < MAT4_SIZE; slot += STEP) {
+      this.instanceMatrix.array[offset + slot] = source[slot] ?? NOTHING;
     }
     return this;
   }
 
   public getMatrixAt(index: number, target: Mat4ElementsTarget): Float32Array {
-    const offset = index * SIXTEEN;
-    for (let slot = ZERO; slot < SIXTEEN; slot += ONE) {
-      target.elements[slot] = this.instanceMatrix.array[offset + slot] ?? ZERO;
+    const offset = index * MAT4_SIZE;
+    for (let slot = 0; slot < MAT4_SIZE; slot += STEP) {
+      target.elements[slot] = this.instanceMatrix.array[offset + slot] ?? NOTHING;
     }
     return target.elements;
   }
 
   public setColorAt(index: number, { red, green, blue }: InstanceTint): MutableInstancedMesh {
-    if (index < ZERO || index >= this.maxCount) {
+    if (index < NOTHING || index >= this.maxCount) {
       return this;
     }
     this.instanceColor ??= createInstancedBufferAttribute(
-      new Float32Array(this.maxCount * THREE).fill(ONE),
-      THREE,
+      new Float32Array(this.maxCount * VEC3_SIZE).fill(WHOLE),
+      VEC3_SIZE,
       { usage: "dynamic-draw", dynamic: true },
     );
-    this.instanceColor.array.set([red, green, blue], index * THREE);
+    this.instanceColor.array.set([red, green, blue], index * VEC3_SIZE);
     return this;
   }
 
   public getColorAt(index: number): InstanceTint {
-    const offset = index * THREE;
+    const offset = index * VEC3_SIZE;
     const { array: colors = [] } = this.instanceColor ?? {};
     return {
-      red: colors[offset] ?? ONE,
-      green: colors[offset + ONE] ?? ONE,
-      blue: colors[offset + TWO] ?? ONE,
+      red: colors[offset] ?? WHOLE,
+      green: colors[offset + Y_OFFSET] ?? WHOLE,
+      blue: colors[offset + Z_OFFSET] ?? WHOLE,
     };
   }
 
@@ -168,7 +180,7 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
       this.count = source.count;
       this.boundingSphere = source.boundingSphere;
       this.instanceMatrix.array.set(
-        source.instanceMatrix.array.subarray(ZERO, this.instanceMatrix.array.length),
+        source.instanceMatrix.array.subarray(NOTHING, this.instanceMatrix.array.length),
       );
       this.instanceColor = Option.fromUndefinedOr(source.instanceColor).pipe(
         Option.map((tints) => tints.clone()),
@@ -185,7 +197,7 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
   }
 
   public override dispose(): void {
-    this.count = ZERO;
+    this.count = NOTHING;
     this.instanceMatrix.clearUpdateRanges();
     super.dispose();
   }

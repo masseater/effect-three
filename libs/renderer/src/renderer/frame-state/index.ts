@@ -1,0 +1,42 @@
+export {
+  copyCpuTextureRegion,
+  flattenTslUniformValue,
+  makeTrackedTextureOps,
+  packRgbaBytesToFormatBytes,
+  packRgbaFloatToFormatBytes,
+  rawTextureViewFromBytes,
+  sampleHeadless2D,
+  sampleHeadlessCube,
+  sampleHeadlessTexLoad,
+} from "./backend-shared.ts";
+export type { HeadlessSampleableTex } from "./backend-shared.ts";
+export { clampRangeByteLength } from "./byte-ranges.ts";
+export type { EnvironmentStore, EnvironmentUse } from "./environment-store.ts";
+export { markPrefiltered } from "./environment-store.ts";
+export type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
+export {
+  environmentFeatures,
+  environmentSource,
+  environmentTexture,
+  isEnvironmentLit,
+  isEnvironmentMap,
+  isMirrorKind,
+} from "./material-environment.ts";
+export type { RendererRuntimeState } from "./renderer-runtime-state.ts";
+export {
+  createRendererRuntimeState,
+  defaultBackendInfoForKind,
+  runPassWithInspector,
+} from "./renderer-runtime-state.ts";
+export {
+  countPrimitives,
+  isDirectLightKind,
+  lightLayoutFor,
+  packSceneLights,
+  resolveClearRgbaTuple,
+  resolveDrawIndexRangeCount,
+  shouldRunShadowPass,
+} from "./scene-lights.ts";
+export type { LightLayout, PackedLights } from "./scene-lights.ts";
+export { spotNodes } from "./spot-projection.ts";
+export type { LiveSpots } from "./spot-projection.ts";

@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, WHOLE, X_OFFSET } from "@effect-three/numbers";
 import {
   Array as EffArray,
   Effect,
@@ -10,15 +10,14 @@ import {
   pipe,
 } from "effect";
 
+import { animationClip } from "./clips.ts";
 import type {
   AnimationBlendMode,
   AnimationClipDescriptor,
   InterpolationMode,
   KeyframeTrackDescriptor,
   KeyframeTrackKind,
-} from "#/types.ts";
-
-import { animationClip } from "./clips.ts";
+} from "./contract.ts";
 import { scaleTrack } from "./track-edits.ts";
 import { booleanKeyframeTrack, hasTangents, keyframeTrack, stringKeyframeTrack } from "./tracks.ts";
 
@@ -99,7 +98,9 @@ const ClipJsonSchema = Schema.Struct({
 });
 
 type TrackJson = typeof TrackJsonSchema.Type;
+
 type ClipJson = typeof ClipJsonSchema.Type;
+
 type KeyValue = typeof KeyValueSchema.Type;
 
 const decodeClipJson = Schema.decodeUnknownEffect(ClipJsonSchema);
@@ -175,24 +176,24 @@ const blendModeOf = (code: Option.Option<number>): AnimationBlendMode => {
   return "normal";
 };
 
-const frameTimeOf = (fps = ONE): number => {
-  if (fps === ZERO) {
-    return ONE;
+const frameTimeOf = (fps = WHOLE): number => {
+  if (fps === NOTHING) {
+    return WHOLE;
   }
-  return ONE / fps;
+  return WHOLE / fps;
 };
 
 export const parseClipJson = Effect.fn(function* parseClipJson(json: unknown) {
   const clip: ClipJson = yield* decodeClipJson(json).pipe(
     Effect.mapError((issue) => AnimationFormatError.make({ reason: issue.message })),
   );
-  const tracks = yield* Effect.forEach(clip.tracks, parseTrack, { concurrency: ONE });
+  const tracks = yield* Effect.forEach(clip.tracks, parseTrack, { concurrency: 1 });
   const frameTime = frameTimeOf(clip.fps);
   return animationClip(
     clip.name ?? "",
     EffArray.map((track: KeyframeTrackDescriptor) => scaleTrack(track, frameTime))(tracks),
     {
-      duration: clip.duration ?? NEG_ONE,
+      duration: clip.duration ?? FLIPPED,
       blendMode: blendModeOf(Option.fromUndefinedOr(clip.blendMode)),
       uuid: clip.uuid ?? "",
       userData: clip.userData ?? {},
@@ -239,7 +240,7 @@ const trackToJson = (track: KeyframeTrackDescriptor): TrackJson => ({
   values: trackValues(track),
   ...interpolationJson(track),
   ...tangentsJson(track),
-  type: KIND_NAMES[track.kind][ZERO],
+  type: KIND_NAMES[track.kind][X_OFFSET],
 });
 
 export const clipToJson = (

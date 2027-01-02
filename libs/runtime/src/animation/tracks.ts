@@ -7,10 +7,10 @@ import {
   sampleQuaternionCubicSpline,
   sampleQuaternionLinear,
 } from "@effect-three/math/math";
-import { FOUR, THREE, ZERO } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, VEC3_SIZE, VEC4_SIZE } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
-import type { InterpolationMode, KeyframeTrackDescriptor, KeyframeTrackKind } from "#/types.ts";
+import type { InterpolationMode, KeyframeTrackDescriptor, KeyframeTrackKind } from "./contract.ts";
 
 /** @hime5 effect-three.runtime.animation.numeric-track-spec */
 interface NumericTrackSpec {
@@ -26,8 +26,8 @@ export const toSingles = (values: readonly number[]): readonly number[] =>
   EffArray.map((value: number) => Math.fround(value))(values);
 
 const sizePerKey = (count: number, keys: number): number => {
-  if (keys === ZERO) {
-    return ZERO;
+  if (keys === NOTHING) {
+    return NOTHING;
   }
   return count / keys;
 };
@@ -112,11 +112,11 @@ export const stringKeyframeTrack = (
 });
 
 export const hasTangents = (track: KeyframeTrackDescriptor): boolean =>
-  track.inTangents.length > ZERO && track.outTangents.length > ZERO;
+  track.inTangents.length > NO_ITEMS && track.outTangents.length > NO_ITEMS;
 
 export const sampledSize = (track: KeyframeTrackDescriptor): number => {
   if (track.interpolation === "cubic-spline") {
-    return track.valueSize / THREE;
+    return track.valueSize / VEC3_SIZE;
   }
   return track.valueSize;
 };
@@ -127,7 +127,7 @@ interface SampledTrack extends KeyframeTrackDescriptor {
 }
 
 const isTurn = (track: KeyframeTrackDescriptor): boolean =>
-  track.kind === "quaternion" && sampledSize(track) >= FOUR;
+  track.kind === "quaternion" && sampledSize(track) >= VEC4_SIZE;
 
 /** @hime5 effect-three.runtime.animation.samplers */
 const SAMPLERS: Readonly<

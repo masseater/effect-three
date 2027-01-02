@@ -1,10 +1,10 @@
-import { ZERO } from "@effect-three/numbers";
-import { Effect, Predicate } from "effect";
+import { NOTHING, NO_ITEMS } from "@effect-three/numbers";
+import { Effect, Function as EffFunction } from "effect";
 
 /** @hime5 effect-three.renderer.prewarm.queued-draw */
 interface QueuedAheadDraw {
   readonly draw: (drawn: boolean) => Effect.Effect<void>;
-  readonly sweep?: () => Effect.Effect<void>;
+  readonly sweep: () => Effect.Effect<void>;
 }
 
 /** @hime5 effect-three.renderer.prewarm.controller */
@@ -24,6 +24,13 @@ export interface PrewarmController {
   readonly finishDraws: (advanceFrame: () => Effect.Effect<number>) => Effect.Effect<void>;
 }
 
+const runQueued = Effect.fn(function* runQueued(queued: readonly QueuedAheadDraw[]) {
+  for (const { draw, sweep } of queued) {
+    yield* draw(true);
+    yield* sweep();
+  }
+});
+
 class PrewarmQueue implements PrewarmController {
   #prewarming = false;
   readonly #pending = new Map<string, Effect.Effect<void>>();
@@ -33,7 +40,7 @@ class PrewarmQueue implements PrewarmController {
   public constructor() {
     this.awaitAll = Effect.suspend(() => {
       const entries = [...this.#pending.entries()];
-      if (entries.length === ZERO) {
+      if (entries.length === NO_ITEMS) {
         return Effect.void;
       }
       return Effect.forEach(
@@ -66,80 +73,49 @@ class PrewarmQueue implements PrewarmController {
     this.#pending.set(key, pending);
   }
 
-  #setPrewarming(flag: boolean): void {
-    this.#prewarming = flag;
-  }
-
-  #pushQueued(entry: QueuedAheadDraw): void {
-    this.#queued.push(entry);
-  }
-
-  #drainQueued(): readonly QueuedAheadDraw[] {
-    return this.#queued.splice(ZERO);
+  #whilePrewarming(draw: Effect.Effect<void>): Effect.Effect<void> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        this.#prewarming = true;
+      }),
+      () => draw,
+      () =>
+        Effect.sync(() => {
+          this.#prewarming = false;
+        }),
+    );
   }
 
   public sketchPipelines(
     draw: () => Effect.Effect<void>,
     advanceFrame: () => Effect.Effect<number>,
   ): Effect.Effect<void> {
-    const setFlag = (flag: boolean): void => {
-      this.#setPrewarming(flag);
-    };
-    const awaitPending = this.awaitAll;
-    return Effect.gen(function* runSketch() {
-      setFlag(true);
-      yield* draw().pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            setFlag(false);
-          }),
-        ),
-      );
-      yield* awaitPending;
-      yield* advanceFrame();
-    });
+    return this.#whilePrewarming(Effect.suspend(draw)).pipe(
+      Effect.andThen(this.awaitAll),
+      Effect.andThen(Effect.suspend(advanceFrame)),
+      Effect.asVoid,
+    );
   }
 
   public drawAhead(
     draw: (drawn: boolean) => Effect.Effect<void>,
-    sweep?: () => Effect.Effect<void>,
+    sweep: () => Effect.Effect<void> = EffFunction.constant(Effect.void),
   ): Effect.Effect<void> {
-    const push = (entry: QueuedAheadDraw): void => {
-      this.#pushQueued(entry);
-    };
-    const setFlag = (flag: boolean): void => {
-      this.#setPrewarming(flag);
-    };
-    return Effect.gen(function* runAhead() {
-      setFlag(true);
-      yield* draw(false).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            setFlag(false);
-          }),
-        ),
-      );
-      let entry: QueuedAheadDraw = { draw };
-      if (Predicate.isNotUndefined(sweep)) {
-        entry = { draw, sweep };
-      }
-      push(entry);
-    });
+    return this.#whilePrewarming(Effect.suspend(() => draw(false))).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          this.#queued.push({ draw, sweep });
+        }),
+      ),
+    );
   }
 
   public finishDraws(advanceFrame: () => Effect.Effect<number>): Effect.Effect<void> {
-    const awaitPending = this.awaitAll;
-    const drain = (): readonly QueuedAheadDraw[] => this.#drainQueued();
-    return Effect.gen(function* runFinish() {
-      yield* awaitPending;
-      yield* advanceFrame();
-      for (const item of drain()) {
-        yield* item.draw(true);
-        if (Predicate.isNotUndefined(item.sweep)) {
-          yield* item.sweep();
-        }
-      }
-    });
+    return this.awaitAll.pipe(
+      Effect.andThen(Effect.suspend(advanceFrame)),
+      Effect.andThen(Effect.sync(() => this.#queued.splice(NOTHING))),
+      Effect.flatMap(runQueued),
+    );
   }
 }
 

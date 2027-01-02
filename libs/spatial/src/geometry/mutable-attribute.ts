@@ -1,4 +1,4 @@
-import { BYTE_MAX, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { BYTE_MAX, FLIPPED, NOTHING, STEP, WHOLE, W_OFFSET, Z_OFFSET } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type {
@@ -49,14 +49,14 @@ export interface BufferAttributeOptions {
   readonly meshPerAttribute?: number;
 }
 
-const cloneTypedArray = (source: NumericTypedArray): NumericTypedArray => source.slice(ZERO);
+const cloneTypedArray = (source: NumericTypedArray): NumericTypedArray => source.slice(NOTHING);
 
 const denormalizeValue = (raw: number, array: NumericTypedArray): number => {
   const scale = NORMALIZATION_SCALES.get(array.constructor);
   if (Predicate.isUndefined(scale)) {
     return raw;
   }
-  return Math.max(raw / scale, NEG_ONE);
+  return Math.max(raw / scale, FLIPPED);
 };
 
 const normalizeValue = (value: number, array: NumericTypedArray): number => {
@@ -101,8 +101,8 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
     this.usage = usage;
     this.dynamic = options.dynamic ?? usage === "dynamic-draw";
     this.stepMode = options.stepMode ?? "vertex";
-    this.meshPerAttribute = options.meshPerAttribute ?? ONE;
-    this.version = ZERO;
+    this.meshPerAttribute = options.meshPerAttribute ?? WHOLE;
+    this.version = NOTHING;
     this.#needsUpdate = false;
   }
 
@@ -117,7 +117,7 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
   public set needsUpdate(flag: boolean) {
     this.#needsUpdate = flag;
     if (flag) {
-      this.version += ONE;
+      this.version += STEP;
     }
   }
 
@@ -126,7 +126,7 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
   }
 
   #readSlot(offset: number): number {
-    const raw = this.array[offset] ?? ZERO;
+    const raw = this.array[offset] ?? NOTHING;
     if (this.normalized) {
       return denormalizeValue(raw, this.array);
     }
@@ -148,7 +148,7 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
   }
 
   public clearUpdateRanges(): MutableBufferAttribute {
-    this.#updateRanges.length = ZERO;
+    this.#updateRanges.length = NOTHING;
     return this;
   }
 
@@ -162,15 +162,15 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
   }
 
   public getY(index: number): number {
-    return this.#readSlot(index * this.itemSize + ONE);
+    return this.#readSlot(index * this.itemSize + STEP);
   }
 
   public getZ(index: number): number {
-    return this.#readSlot(index * this.itemSize + TWO);
+    return this.#readSlot(index * this.itemSize + Z_OFFSET);
   }
 
   public getW(index: number): number {
-    return this.#readSlot(index * this.itemSize + THREE);
+    return this.#readSlot(index * this.itemSize + W_OFFSET);
   }
 
   public getComponent(index: number, component: number): number {
@@ -183,24 +183,24 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
   }
 
   public setY(index: number, value: number): MutableBufferAttribute {
-    this.#writeSlot(index * this.itemSize + ONE, value);
+    this.#writeSlot(index * this.itemSize + STEP, value);
     return this;
   }
 
   public setZ(index: number, value: number): MutableBufferAttribute {
-    this.#writeSlot(index * this.itemSize + TWO, value);
+    this.#writeSlot(index * this.itemSize + Z_OFFSET, value);
     return this;
   }
 
   public setW(index: number, value: number): MutableBufferAttribute {
-    this.#writeSlot(index * this.itemSize + THREE, value);
+    this.#writeSlot(index * this.itemSize + W_OFFSET, value);
     return this;
   }
 
   public setXY(index: number, x: number, y: number): MutableBufferAttribute {
     const off = index * this.itemSize;
     this.#writeSlot(off, x);
-    this.#writeSlot(off + ONE, y);
+    this.#writeSlot(off + STEP, y);
     return this;
   }
 
@@ -208,8 +208,8 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
     const [vx, vy, vz] = readXyz(values);
     const off = index * this.itemSize;
     this.#writeSlot(off, vx);
-    this.#writeSlot(off + ONE, vy);
-    this.#writeSlot(off + TWO, vz);
+    this.#writeSlot(off + STEP, vy);
+    this.#writeSlot(off + Z_OFFSET, vz);
     return this;
   }
 
@@ -217,9 +217,9 @@ class MutableBufferAttributeImpl implements MutableBufferAttribute {
     const [vx, vy, vz, vw] = readXyzw(values);
     const off = index * this.itemSize;
     this.#writeSlot(off, vx);
-    this.#writeSlot(off + ONE, vy);
-    this.#writeSlot(off + TWO, vz);
-    this.#writeSlot(off + THREE, vw);
+    this.#writeSlot(off + STEP, vy);
+    this.#writeSlot(off + Z_OFFSET, vz);
+    this.#writeSlot(off + W_OFFSET, vw);
     return this;
   }
 
@@ -275,5 +275,5 @@ export const wrapBufferAttribute = (input: BufferAttributeInput): MutableBufferA
     usage: input.usage,
     stepMode: input.stepMode ?? "vertex",
     dynamic: input.dynamic ?? input.usage === "dynamic-draw",
-    meshPerAttribute: input.meshPerAttribute ?? ONE,
+    meshPerAttribute: input.meshPerAttribute ?? WHOLE,
   });

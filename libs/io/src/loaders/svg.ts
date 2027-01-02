@@ -1,9 +1,17 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  LONE_ITEM,
+  NO_ITEMS,
+  STEP,
+  TWICE,
+  VEC3_SIZE,
+  WORD_BYTES,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Option, String as EffString } from "effect";
 
-import type { SvgContour, Vec2 } from "#/types.ts";
-
-import { sampleCubicBezier, sampleQuadBezier } from "./parse-helpers.ts";
+import { sampleCubicBezier, sampleQuadBezier } from "./bezier.ts";
+import type { SvgContour, Vec2 } from "./contract.ts";
 
 /** @hime5 effect-three.io.svg.curve-steps */
 const CURVE_STEPS = 8;
@@ -34,7 +42,7 @@ interface SvgState {
 }
 
 const isSvgCmdToken = (token: string): boolean =>
-  token.length === ONE && EffString.includes(token)("MmLlHhVvZzCcQq");
+  token.length === LONE_ITEM && EffString.includes(token)("MmLlHhVvZzCcQq");
 
 const resolveSvgPoint = (base: Vec2, raw: Vec2, isRel: boolean): Vec2 => {
   if (isRel) {
@@ -50,14 +58,14 @@ const svgPairAt = (
 ): Vec2 =>
   resolveSvgPoint(
     ctx.base,
-    { x: Number(tokens[idx] ?? "0"), y: Number(tokens[idx + ONE] ?? "0") },
+    { x: Number(tokens[idx] ?? "0"), y: Number(tokens[idx + Y_OFFSET] ?? "0") },
     ctx.isRel,
   );
 
 const stepSvgMove = (tokens: readonly string[], state: SvgState, cmd: string): SvgState => {
   const next = svgPairAt(tokens, state.idx, { base: state.cur, isRel: cmd === "m" });
   let { contours } = state;
-  if (state.points.length > ZERO) {
+  if (state.points.length > NO_ITEMS) {
     contours = [...contours, { points: state.points, closed: false }];
   }
   let implicit = "L";
@@ -70,7 +78,7 @@ const stepSvgMove = (tokens: readonly string[], state: SvgState, cmd: string): S
     cur: next,
     start: next,
     activeCmd: implicit,
-    idx: state.idx + TWO,
+    idx: state.idx + Z_OFFSET,
   };
 };
 
@@ -81,7 +89,7 @@ const stepSvgLine = (tokens: readonly string[], state: SvgState, cmd: string): S
     points: [...state.points, next],
     cur: next,
     activeCmd: cmd,
-    idx: state.idx + TWO,
+    idx: state.idx + Z_OFFSET,
   };
 };
 
@@ -100,39 +108,39 @@ const stepSvgAxis = (tokens: readonly string[], state: SvgState, cmd: string): S
     points: [...state.points, next],
     cur: next,
     activeCmd: cmd,
-    idx: state.idx + ONE,
+    idx: state.idx + STEP,
   };
 };
 
 const stepSvgQuad = (tokens: readonly string[], state: SvgState, cmd: string): SvgState => {
   const ctx = { base: state.cur, isRel: cmd === "q" };
   const cp = svgPairAt(tokens, state.idx, ctx);
-  const end = svgPairAt(tokens, state.idx + TWO, ctx);
+  const end = svgPairAt(tokens, state.idx + Z_OFFSET, ctx);
   return {
     ...state,
     points: [...state.points, ...sampleQuadBezier([state.cur, cp, end], CURVE_STEPS)],
     cur: end,
     activeCmd: cmd,
-    idx: state.idx + FOUR,
+    idx: state.idx + WORD_BYTES,
   };
 };
 
 const stepSvgCubic = (tokens: readonly string[], state: SvgState, cmd: string): SvgState => {
   const ctx = { base: state.cur, isRel: cmd === "c" };
   const c1 = svgPairAt(tokens, state.idx, ctx);
-  const c2 = svgPairAt(tokens, state.idx + TWO, ctx);
-  const end = svgPairAt(tokens, state.idx + FOUR, ctx);
+  const c2 = svgPairAt(tokens, state.idx + Z_OFFSET, ctx);
+  const end = svgPairAt(tokens, state.idx + WORD_BYTES, ctx);
   return {
     ...state,
     points: [...state.points, ...sampleCubicBezier([state.cur, c1, c2, end], CURVE_STEPS)],
     cur: end,
     activeCmd: cmd,
-    idx: state.idx + THREE * TWO,
+    idx: state.idx + VEC3_SIZE * TWICE,
   };
 };
 
 const stepSvgClose = (_tokens: readonly string[], state: SvgState): SvgState => {
-  if (state.points.length === ZERO) {
+  if (state.points.length === NO_ITEMS) {
     return { ...state, cur: state.start, activeCmd: "" };
   }
   return {
@@ -169,7 +177,7 @@ const SVG_STEP_HANDLERS: ReadonlyMap<string, SvgStepHandler> = new Map<string, S
 const stepSvgToken = (tokens: readonly string[], state: SvgState): SvgState => {
   const token = tokens[state.idx] ?? "";
   if (isSvgCmdToken(token)) {
-    const advanced = { ...state, activeCmd: token, idx: state.idx + ONE };
+    const advanced = { ...state, activeCmd: token, idx: state.idx + STEP };
     if (token === "Z" || token === "z") {
       return stepSvgClose(tokens, advanced);
     }
@@ -179,7 +187,7 @@ const stepSvgToken = (tokens: readonly string[], state: SvgState): SvgState => {
   if (typeof handler === "function") {
     return handler(tokens, state, state.activeCmd);
   }
-  return { ...state, idx: state.idx + ONE };
+  return { ...state, idx: state.idx + STEP };
 };
 
 export const parseSvgPathData = (data: string): readonly SvgContour[] => {
@@ -187,15 +195,15 @@ export const parseSvgPathData = (data: string): readonly SvgContour[] => {
   let state: SvgState = {
     contours: [],
     points: [],
-    cur: { x: ZERO, y: ZERO },
-    start: { x: ZERO, y: ZERO },
+    cur: { x: 0, y: 0 },
+    start: { x: 0, y: 0 },
     activeCmd: "",
-    idx: ZERO,
+    idx: 0,
   };
   while (state.idx < tokens.length) {
     state = stepSvgToken(tokens, state);
   }
-  if (state.points.length > ZERO) {
+  if (state.points.length > NO_ITEMS) {
     return [...state.contours, { points: state.points, closed: false }];
   }
   return state.contours;

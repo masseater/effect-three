@@ -6,30 +6,32 @@ import { double, integer, record } from "fast-check";
 import { DataTexture, RGBAFormat } from "three";
 
 import {
-  createCheckerTexture,
-  cubeFaceIndex,
   cubeRenderTarget,
   data3DRenderTarget,
   depthTexture,
-  mipLevelCount,
   mrtRenderTarget,
   msaaRenderTarget,
+  withSamplerOptions,
+} from "./descriptors.ts";
+import {
+  createCheckerTexture,
+  cubeFaceIndex,
+  mipLevelCount,
   sampleTexture2D,
   texelFetch,
-  withSamplerOptions,
-} from "./index.ts";
+} from "./sampling.ts";
 
-/** @hime5 effect-three.test.textures.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.textures.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.textures.one */
-const ONE = 1;
+/** @hime5 effect-three.test.textures.sample-table */
+const SAMPLE = { n4: 4, n6: 6 } as const;
 
-/** @hime5 effect-three.test.textures.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.textures.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.textures.six */
-const SIX = 6;
+/** @hime5 effect-three.test.textures.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.textures.runs */
 const RUNS = 100;
@@ -55,38 +57,38 @@ interface TexturePlan {
 }
 
 /** @hime5 effect-three.test.textures.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.textures.plan-arb */
 const texPlanArb = record({
   uCoord: double({ min: UV_MIN, max: UV_MAX, noNaN: true }),
   vCoord: double({ min: UV_MIN, max: UV_MAX, noNaN: true }),
-  sizePow: integer({ min: ONE, max: FOUR }),
+  sizePow: integer({ min: 1, max: 4 }),
 });
 
 const runTextureCheck = (plan: TexturePlan): boolean => {
-  const size = Math.min(SIZE_MAX, (ONE + ONE) ** plan.sizePow);
-  const refTex = new DataTexture(new Uint8Array(size * size * FOUR), size, size, RGBAFormat);
+  const size = Math.min(SIZE_MAX, (WHOLE + WHOLE) ** plan.sizePow);
+  const refTex = new DataTexture(new Uint8Array(size * size * SAMPLE.n4), size, size, RGBAFormat);
   const checker = withSamplerOptions(createCheckerTexture(size), {
     wrapS: "repeat",
     wrapT: "mirrored-repeat",
     magFilter: "linear",
   });
   const sample = sampleTexture2D(checker, vec2(plan.uCoord, plan.vCoord));
-  const corner = texelFetch(checker, ZERO, ZERO);
-  const mipOk = mipLevelCount(size, size) === plan.sizePow + ONE;
+  const corner = texelFetch(checker, NOTHING, NOTHING);
+  const mipOk = mipLevelCount(size, size) === plan.sizePow + STEP;
   const targetsOk =
-    msaaRenderTarget(size, size, FOUR).samples === FOUR &&
-    mrtRenderTarget(size, size, FOUR).colorCount === FOUR &&
-    cubeRenderTarget(size).depth === SIX &&
+    msaaRenderTarget(size, size, SAMPLE.n4).samples === SAMPLE.n4 &&
+    mrtRenderTarget(size, size, SAMPLE.n4).colorCount === SAMPLE.n4 &&
+    cubeRenderTarget(size).depth === SAMPLE.n6 &&
     data3DRenderTarget(size, size, size).is3D &&
     depthTexture({ width: size, height: size }).format === "depth24plus" &&
-    cubeFaceIndex(vec3(ONE, ZERO, ZERO)) === ZERO;
+    cubeFaceIndex(vec3(WHOLE, NOTHING, NOTHING)) === NOTHING;
   return (
     refTex.image.width === checker.width &&
-    sample.red >= ZERO &&
-    sample.red <= ONE &&
-    corner.red === ZERO &&
+    sample.red >= NOTHING &&
+    sample.red <= WHOLE &&
+    corner.red === NOTHING &&
     mipOk &&
     targetsOk
   );

@@ -1,22 +1,26 @@
 import {
   BYTE_MAX,
   BYTE_MOD,
-  FIFTEEN,
-  FOUR,
-  HALF,
+  CUBE_FACES,
+  HEX_DIGIT_MAX,
+  HEX_RADIX,
   HEX_RED_DIV,
   LINEAR_TO_SRGB_THRESHOLD,
-  ONE,
-  SIX,
-  SIXTEEN,
+  MIDPOINT,
+  NOTHING,
   SRGB_GAMMA,
   SRGB_OFFSET,
   SRGB_SCALE,
   SRGB_SLOPE,
   SRGB_TO_LINEAR_THRESHOLD,
-  THREE,
-  TWO,
-  ZERO,
+  STEP,
+  TWICE,
+  VEC3_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
 } from "@effect-three/numbers";
 import { Option, Predicate, String as EffString } from "effect";
 
@@ -26,13 +30,13 @@ import { clamp, euclideanModulo } from "./utils.ts";
 const CSS_HEX_PATTERN = /^#?(?<digits>[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/u;
 
 /** @hime5 effect-three.math.color.hsl-third */
-const HSL_THIRD = ONE / THREE;
+const HSL_THIRD = WHOLE / VEC3_SIZE;
 
 /** @hime5 effect-three.math.color.hsl-two-thirds */
-const HSL_TWO_THIRDS = TWO / THREE;
+const HSL_TWO_THIRDS = TWICE / VEC3_SIZE;
 
 /** @hime5 effect-three.math.color.hsl-sixth */
-const HSL_SIXTH = ONE / SIX;
+const HSL_SIXTH = WHOLE / CUBE_FACES;
 
 /** @hime5 effect-three.math.color.p3-rr */
 const P3_TO_SRGB_RR = 1.2249401;
@@ -80,10 +84,10 @@ const SRGB_TO_P3_BB = 0.9105199;
 const P3_TO_LINEAR_SRGB: readonly number[] = [
   P3_TO_SRGB_RR,
   P3_TO_SRGB_RG,
-  ZERO,
+  NOTHING,
   P3_TO_SRGB_GR,
   P3_TO_SRGB_GG,
-  ZERO,
+  NOTHING,
   P3_TO_SRGB_BR,
   P3_TO_SRGB_BG,
   P3_TO_SRGB_BB,
@@ -93,10 +97,10 @@ const P3_TO_LINEAR_SRGB: readonly number[] = [
 const LINEAR_SRGB_TO_P3: readonly number[] = [
   SRGB_TO_P3_RR,
   SRGB_TO_P3_RG,
-  ZERO,
+  NOTHING,
   SRGB_TO_P3_GR,
   SRGB_TO_P3_GG,
-  ZERO,
+  NOTHING,
   SRGB_TO_P3_BR,
   SRGB_TO_P3_BG,
   SRGB_TO_P3_BB,
@@ -109,11 +113,11 @@ export interface Color {
   readonly blue: number;
 }
 
-export const color = (red = ONE, green = ONE, blue = ONE): Color => ({ red, green, blue });
+export const color = (red = WHOLE, green = WHOLE, blue = WHOLE): Color => ({ red, green, blue });
 
 export const srgbToLinear = (channel: number): number => {
   if (channel < SRGB_TO_LINEAR_THRESHOLD) {
-    return channel * (ONE / SRGB_SLOPE);
+    return channel * (WHOLE / SRGB_SLOPE);
   }
   return ((channel + SRGB_OFFSET) / SRGB_SCALE) ** SRGB_GAMMA;
 };
@@ -122,7 +126,7 @@ export const linearToSrgb = (channel: number): number => {
   if (channel < LINEAR_TO_SRGB_THRESHOLD) {
     return channel * SRGB_SLOPE;
   }
-  return SRGB_SCALE * channel ** (ONE / SRGB_GAMMA) - SRGB_OFFSET;
+  return SRGB_SCALE * channel ** (WHOLE / SRGB_GAMMA) - SRGB_OFFSET;
 };
 
 export const colorFromHex = (hex: number): Color => {
@@ -135,26 +139,26 @@ export const colorFromHex = (hex: number): Color => {
 
 const parseHexNibble = (digits: string, index: number): number => {
   const ch = EffString.charAt(digits, index).pipe(Option.getOrElse(() => "0"));
-  return srgbToLinear(Number.parseInt(ch, SIXTEEN) / FIFTEEN);
+  return srgbToLinear(Number.parseInt(ch, HEX_RADIX) / HEX_DIGIT_MAX);
 };
 
 export const colorFromCssHex = (hexStr: string): Color => {
   const matched = CSS_HEX_PATTERN.exec(EffString.trim(hexStr));
   if (Predicate.isNull(matched)) {
-    return color(ZERO, ZERO, ZERO);
+    return color(NOTHING, NOTHING, NOTHING);
   }
-  const digits = matched[ONE];
+  const digits = matched[Y_OFFSET];
   if (Predicate.isUndefined(digits)) {
-    return color(ZERO, ZERO, ZERO);
+    return color(NOTHING, NOTHING, NOTHING);
   }
-  if (digits.length === THREE) {
+  if (digits.length === VEC3_SIZE) {
     return {
-      red: parseHexNibble(digits, ZERO),
-      green: parseHexNibble(digits, ONE),
-      blue: parseHexNibble(digits, TWO),
+      red: parseHexNibble(digits, X_OFFSET),
+      green: parseHexNibble(digits, Y_OFFSET),
+      blue: parseHexNibble(digits, Z_OFFSET),
     };
   }
-  return colorFromHex(Number.parseInt(digits, SIXTEEN));
+  return colorFromHex(Number.parseInt(digits, HEX_RADIX));
 };
 
 export const colorConvertLinearToSrgb = (value: Color): Color => ({
@@ -170,21 +174,21 @@ export const colorScale = (value: Color, scalar: number): Color => ({
 });
 
 export const colorToHex = (value: Color): number => {
-  const red = Math.round(clamp(linearToSrgb(value.red), ZERO, ONE) * BYTE_MAX);
-  const green = Math.round(clamp(linearToSrgb(value.green), ZERO, ONE) * BYTE_MAX);
-  const blue = Math.round(clamp(linearToSrgb(value.blue), ZERO, ONE) * BYTE_MAX);
+  const red = Math.round(clamp(linearToSrgb(value.red), NOTHING, WHOLE) * BYTE_MAX);
+  const green = Math.round(clamp(linearToSrgb(value.green), NOTHING, WHOLE) * BYTE_MAX);
+  const blue = Math.round(clamp(linearToSrgb(value.blue), NOTHING, WHOLE) * BYTE_MAX);
   return red * HEX_RED_DIV + green * BYTE_MOD + blue;
 };
 
 const colorRowDot = (matrix: readonly number[], rowOffset: number, value: Color): number =>
-  (matrix[rowOffset] ?? ZERO) * value.red +
-  (matrix[rowOffset + ONE] ?? ZERO) * value.green +
-  (matrix[rowOffset + TWO] ?? ZERO) * value.blue;
+  (matrix[rowOffset] ?? NOTHING) * value.red +
+  (matrix[rowOffset + Y_OFFSET] ?? NOTHING) * value.green +
+  (matrix[rowOffset + Z_OFFSET] ?? NOTHING) * value.blue;
 
 const applyColorMatrix = (matrix: readonly number[], value: Color): Color => ({
-  red: colorRowDot(matrix, ZERO, value),
-  green: colorRowDot(matrix, THREE, value),
-  blue: colorRowDot(matrix, SIX, value),
+  red: colorRowDot(matrix, X_OFFSET, value),
+  green: colorRowDot(matrix, W_OFFSET, value),
+  blue: colorRowDot(matrix, CUBE_FACES, value),
 });
 
 export const colorFromDisplayP3 = (value: Color): Color =>
@@ -204,45 +208,48 @@ export const colorToDisplayP3 = (value: Color): Color => {
 };
 
 const wrapUnit = (offset: number): number => {
-  if (offset < ZERO) {
-    return offset + ONE;
+  if (offset < NOTHING) {
+    return offset + STEP;
   }
-  if (offset > ONE) {
-    return offset - ONE;
+  if (offset > WHOLE) {
+    return offset - STEP;
   }
   return offset;
 };
 
+/** @hime5 effect-three.math.color.hue-sectors */
+const HUE = { green: 2, blue: 4, turn: 6 } as const;
+
 const hueToRgb = (low: number, high: number, offset: number): number => {
   const hue = wrapUnit(offset);
   if (hue < HSL_SIXTH) {
-    return low + (high - low) * SIX * hue;
+    return low + (high - low) * HUE.turn * hue;
   }
-  if (hue < HALF) {
+  if (hue < MIDPOINT) {
     return high;
   }
   if (hue < HSL_TWO_THIRDS) {
-    return low + (high - low) * SIX * (HSL_TWO_THIRDS - hue);
+    return low + (high - low) * CUBE_FACES * (HSL_TWO_THIRDS - hue);
   }
   return low;
 };
 
 const hslHigh = (lit: number, sat: number): number => {
-  if (lit <= HALF) {
-    return lit * (ONE + sat);
+  if (lit <= MIDPOINT) {
+    return lit * (STEP + sat);
   }
   return lit + sat - lit * sat;
 };
 
 export const colorFromHsl = (hue: number, saturation: number, lightness: number): Color => {
-  const normHue = euclideanModulo(hue, ONE);
-  const sat = clamp(saturation, ZERO, ONE);
-  const lit = clamp(lightness, ZERO, ONE);
-  if (sat === ZERO) {
+  const normHue = euclideanModulo(hue, WHOLE);
+  const sat = clamp(saturation, NOTHING, WHOLE);
+  const lit = clamp(lightness, NOTHING, WHOLE);
+  if (sat === NOTHING) {
     return { red: lit, green: lit, blue: lit };
   }
   const high = hslHigh(lit, sat);
-  const low = TWO * lit - high;
+  const low = TWICE * lit - high;
   return {
     red: hueToRgb(low, high, normHue + HSL_THIRD),
     green: hueToRgb(low, high, normHue),
@@ -255,24 +262,24 @@ const hslSaturation = (
   bounds: Readonly<{ maxVal: number; minVal: number }>,
   lightness: number,
 ): number => {
-  if (lightness <= HALF) {
+  if (lightness <= MIDPOINT) {
     return delta / (bounds.maxVal + bounds.minVal);
   }
-  return delta / (TWO - bounds.maxVal - bounds.minVal);
+  return delta / (TWICE - bounds.maxVal - bounds.minVal);
 };
 
 const hslHue = (value: Color, maxVal: number, delta: number): number => {
   if (maxVal === value.red) {
-    let wrap = ZERO;
+    let wrap = 0;
     if (value.green < value.blue) {
-      wrap = SIX;
+      wrap = HUE.turn;
     }
     return (value.green - value.blue) / delta + wrap;
   }
   if (maxVal === value.green) {
-    return (value.blue - value.red) / delta + TWO;
+    return (value.blue - value.red) / delta + HUE.green;
   }
-  return (value.red - value.green) / delta + FOUR;
+  return (value.red - value.green) / delta + HUE.blue;
 };
 
 export const colorToHsl = (
@@ -280,13 +287,13 @@ export const colorToHsl = (
 ): Readonly<{ hue: number; saturation: number; lightness: number }> => {
   const maxVal = Math.max(value.red, value.green, value.blue);
   const minVal = Math.min(value.red, value.green, value.blue);
-  const lightness = (minVal + maxVal) * HALF;
+  const lightness = (minVal + maxVal) * MIDPOINT;
   if (minVal === maxVal) {
-    return { hue: ZERO, saturation: ZERO, lightness };
+    return { hue: 0, saturation: 0, lightness };
   }
   const delta = maxVal - minVal;
   return {
-    hue: hslHue(value, maxVal, delta) / SIX,
+    hue: hslHue(value, maxVal, delta) / CUBE_FACES,
     saturation: hslSaturation(delta, { maxVal, minVal }, lightness),
     lightness,
   };

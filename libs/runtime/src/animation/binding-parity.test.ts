@@ -1,4 +1,4 @@
-import { EIGHT, NEG_ONE, ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, WHOLE } from "@effect-three/numbers";
 import { createEventDispatcher } from "@effect-three/spatial/events";
 import { createBone, createGroup } from "@effect-three/spatial/scene";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -31,11 +31,13 @@ import {
   numberKeyframeTrack,
 } from "./index.ts";
 
+/** @hime5 effect-three.test.binding-parity.sample-table */
+const SAMPLE = { n0: 0, n1: 1, n2: 2, n3: 3, n8: 8, n16: 16 } as const;
+
 /** @hime5 effect-three.test.binding-parity.plan */
 const BINDING_PLAN = { runs: 200, operations: 20, reach: 2, values: 4, lastMember: 3 } as const;
 
-/** @hime5 effect-three.test.binding-parity.members */
-const MEMBERS = [ZERO, ONE, TWO, THREE] as const;
+const MEMBERS = [SAMPLE.n0, SAMPLE.n1, SAMPLE.n2, SAMPLE.n3] as const;
 
 /** @hime5 effect-three.test.binding-parity.spans */
 const SPANS = { short: 0.125, middle: 0.25, long: 0.5 } as const;
@@ -90,7 +92,7 @@ const ownFigure = (): OwnFigure => {
   const color = { red: 1, green: 1, blue: 1 };
   const map = Option.some({ offset });
   const material = { blending: "normal", needsUpdate: false, opacity: 1, color, map };
-  const morphTargetInfluences = [ZERO, ZERO];
+  const morphTargetInfluences = [NOTHING, NOTHING];
   const figure = {
     name: "figure",
     children: [],
@@ -112,7 +114,7 @@ const ownFigure = (): OwnFigure => {
 
 const upstreamMorphs = (): BufferGeometry => {
   const geometry = new BufferGeometry();
-  const still = new Float32BufferAttribute([ZERO, ZERO, ZERO], THREE);
+  const still = new Float32BufferAttribute([NOTHING, NOTHING, NOTHING], SAMPLE.n3);
   geometry.morphAttributes.position = [still, still];
   return geometry;
 };
@@ -121,7 +123,7 @@ const upstreamFigure = (): UpstreamFigure => {
   const wrist = Object.assign(new Bone(), { name: "wrist" });
   const map = new Texture();
   const material = new MeshBasicMaterial({ map });
-  const morphTargetInfluences = [ZERO, ZERO];
+  const morphTargetInfluences = [NOTHING, NOTHING];
   const figure = Object.assign(new SkinnedMesh(upstreamMorphs(), material), {
     skeleton: new Skeleton([wrist]),
     morphTargetInfluences,
@@ -174,8 +176,8 @@ const numbersOf = (values: Iterable<unknown>): readonly number[] =>
   EffArray.map(Number)([...values]);
 
 const readUpstream = (binding: BufferAccessor): readonly number[] => {
-  const read = new Float64Array(SIXTEEN).fill(Number.NaN);
-  binding.getValue(read, ZERO);
+  const read = new Float64Array(SAMPLE.n16).fill(Number.NaN);
+  binding.getValue(read, NOTHING);
   return pipe(numbersOf(read), EffArray.filter(Number.isFinite));
 };
 
@@ -194,7 +196,7 @@ const upstreamTrace = (path: string, values: readonly number[]): readonly unknow
     return [];
   }
   const before = readUpstream(binding);
-  binding.setValue(new Float64Array(values), ZERO);
+  binding.setValue(new Float64Array(values), NOTHING);
   return [before, EffArray.length(before), read()];
 };
 
@@ -231,9 +233,11 @@ const ownGroupScene = (): OwnGroupScene => {
   const members = EffArray.map((place: number) =>
     createGroup({ position: { x: place, y: 0, zz: 0 } }),
   )(MEMBERS);
-  const group = createAnimationObjectGroup(...members.slice(ZERO, TWO));
+  const group = createAnimationObjectGroup(...members.slice(NOTHING, SAMPLE.n2));
   const mixer = createAnimationMixer(group);
-  const track = numberKeyframeTrack(".position[x]", [ZERO, ONE], { values: [ZERO, EIGHT] });
+  const track = numberKeyframeTrack(".position[x]", [NOTHING, WHOLE], {
+    values: [SAMPLE.n0, SAMPLE.n8],
+  });
   return {
     members,
     places: () => EffArray.map(({ position }: (typeof members)[number]) => position.x)(members),
@@ -251,15 +255,15 @@ const placedGroup = (place: number): Group => {
 
 const upstreamGroupScene = (): UpstreamGroupScene => {
   const members = EffArray.map(placedGroup)(MEMBERS);
-  const group = new AnimationObjectGroup(...members.slice(ZERO, TWO));
+  const group = new AnimationObjectGroup(...members.slice(NOTHING, SAMPLE.n2));
   const mixer = new AnimationMixer(group);
-  const track = new NumberKeyframeTrack(".position[x]", [ZERO, ONE], [ZERO, EIGHT]);
+  const track = new NumberKeyframeTrack(".position[x]", [NOTHING, WHOLE], [SAMPLE.n0, SAMPLE.n8]);
   return {
     members,
     places: () => EffArray.map(({ position }: Group) => position.x)(members),
     group,
     mixer,
-    action: mixer.clipAction(new AnimationClip("move", NEG_ONE, [track])),
+    action: mixer.clipAction(new AnimationClip("move", FLIPPED, [track])),
   };
 };
 

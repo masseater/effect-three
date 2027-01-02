@@ -1,9 +1,23 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  WHOLE,
+  WORD_BYTES,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Option, Predicate, String as EffString } from "effect";
 
 import type { BufferGeometry } from "#/types.ts";
 
 import { fanTriangulate, splitInlineTokens as splitTokens, toNum } from "./parse-helpers.ts";
+
+/** @hime5 effect-three.io.ply.short-bytes */
+const SHORT_BYTES = 2;
 
 /** @hime5 effect-three.io.ply.lf-byte */
 const LF_BYTE = 10;
@@ -39,26 +53,26 @@ interface PlyHeader {
 
 /** @hime5 effect-three.io.ply.type-size */
 const PLY_TYPE_BYTES: ReadonlyMap<string, number> = new Map<string, number>([
-  ["char", ONE],
-  ["uchar", ONE],
-  ["int8", ONE],
-  ["uint8", ONE],
-  ["short", TWO],
-  ["ushort", TWO],
-  ["int16", TWO],
-  ["uint16", TWO],
-  ["int", FOUR],
-  ["uint", FOUR],
-  ["int32", FOUR],
-  ["uint32", FOUR],
-  ["float", FOUR],
-  ["float32", FOUR],
-  ["double", TWO * FOUR],
-  ["float64", TWO * FOUR],
+  ["char", WHOLE],
+  ["uchar", WHOLE],
+  ["int8", WHOLE],
+  ["uint8", WHOLE],
+  ["short", SHORT_BYTES],
+  ["ushort", SHORT_BYTES],
+  ["int16", SHORT_BYTES],
+  ["uint16", SHORT_BYTES],
+  ["int", WORD_BYTES],
+  ["uint", WORD_BYTES],
+  ["int32", WORD_BYTES],
+  ["uint32", WORD_BYTES],
+  ["float", WORD_BYTES],
+  ["float32", WORD_BYTES],
+  ["double", TWICE * WORD_BYTES],
+  ["float64", TWICE * WORD_BYTES],
 ]);
 
 const matchesAt = (bytes: Uint8Array, marker: Uint8Array, start: number): boolean => {
-  for (let pos = ZERO; pos < marker.length; pos += ONE) {
+  for (let pos = 0; pos < marker.length; pos += STEP) {
     if (bytes[start + pos] !== marker[pos]) {
       return false;
     }
@@ -69,10 +83,10 @@ const matchesAt = (bytes: Uint8Array, marker: Uint8Array, start: number): boolea
 const skipLineBreak = (bytes: Uint8Array, pos: number): number => {
   let next = pos;
   if (bytes[next] === CR_BYTE) {
-    next += ONE;
+    next += STEP;
   }
   if (bytes[next] === LF_BYTE) {
-    next += ONE;
+    next += STEP;
   }
   return next;
 };
@@ -81,7 +95,7 @@ const findEndHeaderByteOffset = (
   bytes: Uint8Array,
 ): Readonly<{ headerEnd: number; bodyStart: number }> => {
   const marker = new TextEncoder().encode("end_header");
-  for (let idx = ZERO; idx + marker.length <= bytes.byteLength; idx += ONE) {
+  for (let idx = 0; idx + marker.length <= bytes.byteLength; idx += STEP) {
     if (matchesAt(bytes, marker, idx)) {
       return { headerEnd: idx, bodyStart: skipLineBreak(bytes, idx + marker.length) };
     }
@@ -96,22 +110,30 @@ interface PlyScanState {
 }
 
 const applyPlyElement = (state: PlyScanState, tokens: readonly string[]): PlyScanState => {
-  if (tokens[ONE] === "vertex") {
+  if (tokens[Y_OFFSET] === "vertex") {
     return {
       section: "vertex",
-      meta: { ...state.meta, vertCount: Math.trunc(toNum(tokens[TWO])) },
+      meta: { ...state.meta, vertCount: Math.trunc(toNum(tokens[Z_OFFSET])) },
     };
   }
-  if (tokens[ONE] === "face") {
-    return { section: "face", meta: { ...state.meta, faceCount: Math.trunc(toNum(tokens[TWO])) } };
+  if (tokens[Y_OFFSET] === "face") {
+    return {
+      section: "face",
+      meta: { ...state.meta, faceCount: Math.trunc(toNum(tokens[Z_OFFSET])) },
+    };
   }
   return { ...state, section: "none" };
 };
 
 const addVertexProp = (state: PlyScanState, tokens: readonly string[]): PlyScanState => {
-  const kind = tokens[ONE] ?? "float";
-  const byteSize = PLY_TYPE_BYTES.get(kind) ?? FOUR;
-  const prop: PlyProp = { name: tokens[TWO] ?? "", byteSize, offset: state.meta.vertStride, kind };
+  const kind = tokens[Y_OFFSET] ?? "float";
+  const byteSize = PLY_TYPE_BYTES.get(kind) ?? WORD_BYTES;
+  const prop: PlyProp = {
+    name: tokens[Z_OFFSET] ?? "",
+    byteSize,
+    offset: state.meta.vertStride,
+    kind,
+  };
   return {
     ...state,
     meta: {
@@ -123,19 +145,19 @@ const addVertexProp = (state: PlyScanState, tokens: readonly string[]): PlyScanS
 };
 
 const applyPlyProperty = (state: PlyScanState, tokens: readonly string[]): PlyScanState => {
-  if (state.section === "vertex" && tokens[ONE] !== "list") {
+  if (state.section === "vertex" && tokens[Y_OFFSET] !== "list") {
     return addVertexProp(state, tokens);
   }
-  if (state.section === "face" && tokens[ONE] === "list") {
-    const faceCountKind = tokens[TWO] ?? "uchar";
-    const faceIndexKind = tokens[THREE] ?? "int";
+  if (state.section === "face" && tokens[Y_OFFSET] === "list") {
+    const faceCountKind = tokens[Z_OFFSET] ?? "uchar";
+    const faceIndexKind = tokens[W_OFFSET] ?? "int";
     return {
       ...state,
       meta: {
         ...state.meta,
-        faceCountBytes: PLY_TYPE_BYTES.get(faceCountKind) ?? ONE,
+        faceCountBytes: PLY_TYPE_BYTES.get(faceCountKind) ?? WHOLE,
         faceCountKind,
-        faceIndexBytes: PLY_TYPE_BYTES.get(faceIndexKind) ?? FOUR,
+        faceIndexBytes: PLY_TYPE_BYTES.get(faceIndexKind) ?? WORD_BYTES,
         faceIndexKind,
       },
     };
@@ -154,9 +176,9 @@ const applyPlyFormat = (state: PlyScanState, fmt: string): PlyScanState => ({
 
 const stepPlyHeaderLine = (state: PlyScanState, rawLine: string): PlyScanState => {
   const tokens = splitTokens(rawLine);
-  const tag = tokens[ZERO] ?? "";
+  const tag = tokens[X_OFFSET] ?? "";
   if (tag === "format") {
-    return applyPlyFormat(state, tokens[ONE] ?? "");
+    return applyPlyFormat(state, tokens[Y_OFFSET] ?? "");
   }
   if (tag === "element") {
     return applyPlyElement(state, tokens);
@@ -173,13 +195,13 @@ const parsePlyHeaderText = (header: string, bodyStart: number): PlyHeader => {
     meta: {
       isBinary: false,
       littleEndian: true,
-      vertCount: ZERO,
-      faceCount: ZERO,
-      vertStride: ZERO,
+      vertCount: 0,
+      faceCount: 0,
+      vertStride: 0,
       vertProps: [],
-      faceCountBytes: ONE,
+      faceCountBytes: 1,
       faceCountKind: "uchar",
-      faceIndexBytes: FOUR,
+      faceIndexBytes: WORD_BYTES,
       faceIndexKind: "int",
       bodyStart,
     },
@@ -191,13 +213,13 @@ const parsePlyHeaderText = (header: string, bodyStart: number): PlyHeader => {
 };
 
 const findPropIndex = (props: readonly PlyProp[], name: string): number => {
-  for (let idx = ZERO; idx < props.length; idx += ONE) {
+  for (let idx = 0; idx < props.length; idx += STEP) {
     const item = props[idx];
     if (Predicate.isNotUndefined(item) && item.name === name) {
       return idx;
     }
   }
-  return -ONE;
+  return -WHOLE;
 };
 
 const readPropSlots = (
@@ -214,7 +236,7 @@ const readPropSlots = (
     findPropIndex(props, "y"),
     findPropIndex(props, "z"),
   ];
-  if (inx >= ZERO && iny >= ZERO && inz >= ZERO) {
+  if (inx >= NOTHING && iny >= NOTHING && inz >= NOTHING) {
     return { pos, norm: Option.some([inx, iny, inz]) };
   }
   return { pos, norm: Option.none() };
@@ -224,9 +246,13 @@ const readPropSlots = (
 type PlyIntReader = (view: DataView, off: number, le: boolean) => number;
 
 const readI8: PlyIntReader = (view, off) => view.getInt8(off);
+
 const readU8: PlyIntReader = (view, off) => view.getUint8(off);
+
 const readI16: PlyIntReader = (view, off, le) => view.getInt16(off, le);
+
 const readU16: PlyIntReader = (view, off, le) => view.getUint16(off, le);
+
 const readU32: PlyIntReader = (view, off, le) => view.getUint32(off, le);
 
 /** @hime5 effect-three.io.ply.int-readers */
@@ -276,10 +302,10 @@ const readPropAt = (
 ): number => {
   if (
     Predicate.isUndefined(spec.prop) ||
-    base < ZERO ||
+    base < NOTHING ||
     base + spec.prop.offset + spec.prop.byteSize > view.byteLength
   ) {
-    return ZERO;
+    return NOTHING;
   }
   return readScalar(view, base + spec.prop.offset, {
     kind: spec.prop.kind,
@@ -297,9 +323,9 @@ const readBinTriplet = (
     le: boolean;
   }>,
 ): readonly [number, number, number] => [
-  readPropAt(view, base, { prop: meta.props[meta.slots[ZERO]], le: meta.le }),
-  readPropAt(view, base, { prop: meta.props[meta.slots[ONE]], le: meta.le }),
-  readPropAt(view, base, { prop: meta.props[meta.slots[TWO]], le: meta.le }),
+  readPropAt(view, base, { prop: meta.props[meta.slots[X_OFFSET]], le: meta.le }),
+  readPropAt(view, base, { prop: meta.props[meta.slots[Y_OFFSET]], le: meta.le }),
+  readPropAt(view, base, { prop: meta.props[meta.slots[Z_OFFSET]], le: meta.le }),
 ];
 
 const collectPlyVertices = (
@@ -315,7 +341,7 @@ const collectPlyVertices = (
   const slots = readPropSlots(meta.vertProps);
   const positions: number[] = [];
   const normals: number[] = [];
-  for (let idx = ZERO; idx < meta.vertCount; idx += ONE) {
+  for (let idx = 0; idx < meta.vertCount; idx += STEP) {
     const sample = readAt(idx, slots);
     positions.push(...sample.pos);
     if (Option.isSome(sample.norm)) {
@@ -356,13 +382,13 @@ const readOnePlyBinaryFace = (
   meta: PlyHeader,
   cursor: number,
 ): Readonly<{ tris: readonly number[]; nextCursor: number }> => {
-  if (cursor < ZERO || cursor + meta.faceCountBytes > view.byteLength) {
+  if (cursor < NOTHING || cursor + meta.faceCountBytes > view.byteLength) {
     return { tris: [], nextCursor: view.byteLength };
   }
   const count = readIntByKind(view, cursor, { kind: meta.faceCountKind, le: meta.littleEndian });
   let pos = cursor + meta.faceCountBytes;
   const ring: number[] = [];
-  for (let item = ZERO; item < count && pos + meta.faceIndexBytes <= view.byteLength; item += ONE) {
+  for (let item = 0; item < count && pos + meta.faceIndexBytes <= view.byteLength; item += STEP) {
     ring.push(readIntByKind(view, pos, { kind: meta.faceIndexKind, le: meta.littleEndian }));
     pos += meta.faceIndexBytes;
   }
@@ -372,7 +398,7 @@ const readOnePlyBinaryFace = (
 const readPlyBinaryFaces = (view: DataView, meta: PlyHeader): readonly number[] => {
   const indices: number[] = [];
   let cursor = meta.bodyStart + meta.vertCount * meta.vertStride;
-  for (let face = ZERO; face < meta.faceCount; face += ONE) {
+  for (let face = 0; face < meta.faceCount; face += STEP) {
     const res = readOnePlyBinaryFace(view, meta, cursor);
     indices.push(...res.tris);
     cursor = res.nextCursor;
@@ -388,17 +414,17 @@ const readPlyAsciiVertices = (
     const tokens = splitTokens(lines[idx] ?? "");
     return {
       pos: [
-        toNum(tokens[Math.max(ZERO, slots.pos[ZERO])]),
-        toNum(tokens[Math.max(ONE, slots.pos[ONE])]),
-        toNum(tokens[Math.max(TWO, slots.pos[TWO])]),
+        toNum(tokens[Math.max(NOTHING, slots.pos[X_OFFSET])]),
+        toNum(tokens[Math.max(WHOLE, slots.pos[Y_OFFSET])]),
+        toNum(tokens[Math.max(VEC2_SIZE, slots.pos[Z_OFFSET])]),
       ],
       norm: Option.match(slots.norm, {
         onNone: () => Option.none(),
         onSome: (normSlots) =>
           Option.some([
-            toNum(tokens[normSlots[ZERO]]),
-            toNum(tokens[normSlots[ONE]]),
-            toNum(tokens[normSlots[TWO]]),
+            toNum(tokens[normSlots[X_OFFSET]]),
+            toNum(tokens[normSlots[Y_OFFSET]]),
+            toNum(tokens[normSlots[Z_OFFSET]]),
           ]),
       }),
     };
@@ -406,12 +432,12 @@ const readPlyAsciiVertices = (
 
 const readPlyAsciiFaces = (lines: readonly string[], meta: PlyHeader): readonly number[] => {
   const indices: number[] = [];
-  for (let face = ZERO; face < meta.faceCount; face += ONE) {
+  for (let face = 0; face < meta.faceCount; face += STEP) {
     const tokens = splitTokens(lines[meta.vertCount + face] ?? "");
-    const count = Math.trunc(toNum(tokens[ZERO]));
+    const count = Math.trunc(toNum(tokens[X_OFFSET]));
     const ring: number[] = [];
-    for (let item = ZERO; item < count && item + ONE < tokens.length; item += ONE) {
-      ring.push(Math.trunc(toNum(tokens[item + ONE])));
+    for (let item = 0; item < count && item + STEP < tokens.length; item += STEP) {
+      ring.push(Math.trunc(toNum(tokens[item + Y_OFFSET])));
     }
     indices.push(...fanTriangulate(ring));
   }
@@ -436,7 +462,7 @@ export const parsePlyWithBuilder = (
   const bytes = toPlyBytes(input);
   const { headerEnd, bodyStart } = findEndHeaderByteOffset(bytes);
   const meta = parsePlyHeaderText(
-    new TextDecoder().decode(bytes.subarray(ZERO, headerEnd)),
+    new TextDecoder().decode(bytes.subarray(NOTHING, headerEnd)),
     bodyStart,
   );
   if (meta.isBinary) {

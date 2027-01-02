@@ -1,4 +1,4 @@
-import { HALF, NEG_ONE, ONE, QUARTER, TWO, ZERO } from "@effect-three/numbers";
+import { FLIPPED, MIDPOINT, NOTHING, QUARTER_SHARE, TWICE, WHOLE } from "@effect-three/numbers";
 import {
   tslAbs,
   tslAcos,
@@ -14,10 +14,10 @@ import {
   tslGetNormalFromDepth,
   tslGetScreenPositionFromClip,
   tslGetViewPosition,
+  tslIVec2,
   tslIf,
   tslInt,
   tslInterleavedGradientNoise,
-  tslIVec2,
   tslLength,
   tslLoop,
   tslMax,
@@ -41,6 +41,7 @@ import { NOISE_SIZE } from "./gtao-noise.ts";
 import type { TslFloatUniform, TslTexHandle, TslVec2Expr, TslVec4Expr } from "./texture-input.ts";
 
 type FloatExpr = ReturnType<typeof tslFloat>;
+
 type Vec3Expr = ReturnType<typeof tslVec3>;
 
 /** @hime5 effect-three.post.gtao-expr.nums */
@@ -113,24 +114,24 @@ const nearestTexel = (
   uv: TslVec2Expr,
   size: TslVec2Expr,
 ): Readonly<{ depth: FloatExpr; uv: TslVec2Expr }> => {
-  const base = tslVec2(tslFloor(uv.mul(size).sub(HALF))).toConst();
-  const last = tslVec2(size.sub(ONE));
-  const near = tslFloat(ONE + ONE).toVar();
+  const base = tslVec2(tslFloor(uv.mul(size).sub(MIDPOINT))).toConst();
+  const last = tslVec2(size.sub(WHOLE));
+  const near = tslFloat(WHOLE + WHOLE).toVar();
   const found = tslVec2(base).toVar();
   for (const offset of [
-    tslVec2(ZERO, ZERO),
-    tslVec2(ONE, ZERO),
-    tslVec2(ONE, ONE),
-    tslVec2(ZERO, ONE),
+    tslVec2(NOTHING, NOTHING),
+    tslVec2(WHOLE, NOTHING),
+    tslVec2(WHOLE, WHOLE),
+    tslVec2(NOTHING, WHOLE),
   ]) {
-    const texel = tslClamp(base.add(offset), tslVec2(ZERO), last);
+    const texel = tslClamp(base.add(offset), tslVec2(NOTHING), last);
     const seen = tslFloat(depth.load(tslIVec2(texel)).x).toConst();
     tslIf(seen.lessThan(near), () => {
       near.assign(seen);
       found.assign(base.add(offset));
     });
   }
-  return { depth: near, uv: tslVec2(found.add(HALF).div(size)) };
+  return { depth: near, uv: tslVec2(found.add(MIDPOINT).div(size)) };
 };
 
 const readCenter = (
@@ -138,14 +139,14 @@ const readCenter = (
   uv: TslVec2Expr,
   size: TslVec2Expr,
 ): Readonly<{ depth: FloatExpr; uv: TslVec2Expr }> => {
-  const depth = tslFloat(ZERO).toVar();
+  const depth = tslFloat(NOTHING).toVar();
   const normalUv = tslVec2(uv).toVar();
-  tslIf(inputs.uniforms.resolutionScale.lessThan(ONE), () => {
+  tslIf(inputs.uniforms.resolutionScale.lessThan(WHOLE), () => {
     const nearest = nearestTexel(inputs.depth, uv, size);
     depth.assign(nearest.depth);
     normalUv.assign(nearest.uv);
   }).Else(() => {
-    depth.assign(inputs.depth.sample(uv).level(ZERO).x);
+    depth.assign(inputs.depth.sample(uv).level(NOTHING).x);
   });
   return { depth, uv: normalUv };
 };
@@ -162,7 +163,7 @@ const readToEye = (inputs: GtaoInputs, position: Vec3Expr): Vec3Expr => {
   if (inputs.isPerspective) {
     return tslVec3(tslNormalize(position.negate()));
   }
-  return tslVec3(ZERO, ZERO, ONE);
+  return tslVec3(NOTHING, NOTHING, WHOLE);
 };
 
 const readJitter = (uniforms: GtaoUniforms, uv: TslVec2Expr): FloatExpr => {
@@ -187,20 +188,20 @@ const readSurface = (
     normal: spot.normal,
     toEye,
     lifted: tslVec3(position.add(toEye.mul(lift))).toConst(),
-    clip: tslVec4(uniforms.projection.mul(tslVec4(position, ONE))).toConst(),
+    clip: tslVec4(uniforms.projection.mul(tslVec4(position, WHOLE))).toConst(),
     jitter: readJitter(uniforms, uv).toConst(),
   };
 };
 
 const readTurn = (inputs: GtaoInputs, uv: TslVec2Expr): TslVec2Expr => {
   const tile = inputs.uniforms.resolution.div(NOISE_SIZE);
-  const noiseUv = tslVec2(uv.x, tslFloat(ONE).sub(uv.y)).mul(tile);
-  const noise = inputs.noise.sample(noiseUv).level(ZERO).xy;
-  return tslVec2(tslNormalize(noise.mul(TWO).sub(ONE)));
+  const noiseUv = tslVec2(uv.x, tslFloat(WHOLE).sub(uv.y)).mul(tile);
+  const noise = inputs.noise.sample(noiseUv).level(NOTHING).xy;
+  return tslVec2(tslNormalize(noise.mul(TWICE).sub(WHOLE)));
 };
 
 const readNormalAngle = (normalSin: FloatExpr, normalCos: FloatExpr): FloatExpr => {
-  const turned = tslSelect(normalSin.greaterThanEqual(ZERO), ONE, NEG_ONE);
+  const turned = tslSelect(normalSin.greaterThanEqual(NOTHING), WHOLE, FLIPPED);
   return tslFloat(turned.mul(tslAcos(normalCos))).toConst();
 };
 
@@ -213,10 +214,10 @@ const readSlice = (surface: Surface, uniforms: GtaoUniforms, direction: Vec3Expr
   const weight = tslFloat(tslLength(flat)).toConst();
   const facing = tslVec3(flat.div(tslMax(weight, GTAO.minLength))).toConst();
   const normalSin = tslFloat(tslDot(facing, tangent)).toConst();
-  const normalCos = tslFloat(facing.dot(toEye).clamp(ZERO, ONE)).toConst();
+  const normalCos = tslFloat(facing.dot(toEye).clamp(NOTHING, WHOLE)).toConst();
   return {
     clipReach: tslVec4(
-      uniforms.projection.mul(tslVec4(direction, ZERO)).mul(uniforms.radius),
+      uniforms.projection.mul(tslVec4(direction, NOTHING)).mul(uniforms.radius),
     ).toConst(),
     weight,
     normalSin,
@@ -235,10 +236,10 @@ interface Occluder {
 
 const isOtherTexel = (surface: Surface, spot: TslVec2Expr): ReturnType<typeof tslBool> => {
   const texel = texelOf(spot, surface.depthSize).toConst();
-  const isInside = tslBool(spot.x.greaterThan(ZERO))
-    .and(spot.x.lessThan(ONE))
-    .and(spot.y.greaterThan(ZERO))
-    .and(spot.y.lessThan(ONE));
+  const isInside = tslBool(spot.x.greaterThan(NOTHING))
+    .and(spot.x.lessThan(WHOLE))
+    .and(spot.y.greaterThan(NOTHING))
+    .and(spot.y.lessThan(WHOLE));
   const isOther = texel.x
     .notEqual(surface.centerTexel.x)
     .or(texel.y.notEqual(surface.centerTexel.y));
@@ -248,7 +249,7 @@ const isOtherTexel = (surface: Surface, spot: TslVec2Expr): ReturnType<typeof ts
 const readOccluder = (inputs: GtaoInputs, surface: Surface, clip: TslVec4Expr): Occluder => {
   const { depth: depthTexture, uniforms } = inputs;
   const spot = tslGetScreenPositionFromClip(clip).toConst();
-  const depth = tslFloat(depthTexture.sample(spot).level(ZERO).x).toConst();
+  const depth = tslFloat(depthTexture.sample(spot).level(NOTHING).x).toConst();
   const seen = tslGetViewPosition(spot, depth, uniforms.projectionInverse);
   const delta = tslVec3(seen.sub(surface.lifted)).toConst();
   const isThin = tslAbs(delta.zz).lessThan(uniforms.thickness);
@@ -267,14 +268,14 @@ const raiseHorizon = (
   const { horizon } = march;
   const { delta, length, isCounted } = readOccluder(inputs, surface, march.clip);
   const slope = tslDot(surface.toEye, delta).div(tslMax(length, GTAO.minLength));
-  const reach = tslMin(length.mul(inputs.uniforms.radius.reciprocal()), ONE);
+  const reach = tslMin(length.mul(inputs.uniforms.radius.reciprocal()), WHOLE);
   tslIf(isCounted, () => {
     horizon.assign(tslMix(tslMax(horizon, slope), horizon, reach.mul(reach)));
   });
 };
 
 const sliceTerm = (slice: Slice, angle: FloatExpr): FloatExpr => {
-  const twice = angle.mul(TWO);
+  const twice = angle.mul(TWICE);
   const swing = tslCos(twice.sub(slice.normalAngle));
   return tslFloat(slice.normalCos.sub(swing).add(twice.mul(slice.normalSin)));
 };
@@ -287,19 +288,19 @@ const sliceVisibility = (
   const { slice, steps } = march;
   const ahead = tslFloat(slice.startCos).toVar();
   const behind = tslFloat(slice.startCos.negate()).toVar();
-  tslLoop({ start: ZERO, end: tslInt(steps) }, ({ index }) => {
+  tslLoop({ start: 0, end: tslInt(steps) }, ({ index }) => {
     const part = tslFloat(
       tslFloat(index)
         .add(surface.jitter)
-        .mul(ONE / steps),
+        .mul(WHOLE / steps),
     ).toConst();
     const offset = tslVec4(slice.clipReach.mul(part.mul(part))).toConst();
     raiseHorizon(inputs, surface, { clip: tslVec4(surface.clip.add(offset)), horizon: ahead });
     raiseHorizon(inputs, surface, { clip: tslVec4(surface.clip.sub(offset)), horizon: behind });
   });
-  const upper = tslFloat(tslAcos(tslClamp(behind, NEG_ONE, ONE))).toConst();
-  const lower = tslFloat(tslAcos(tslClamp(ahead, NEG_ONE, ONE)).negate()).toConst();
-  const area = sliceTerm(slice, upper).add(sliceTerm(slice, lower)).mul(QUARTER);
+  const upper = tslFloat(tslAcos(tslClamp(behind, FLIPPED, WHOLE))).toConst();
+  const lower = tslFloat(tslAcos(tslClamp(ahead, FLIPPED, WHOLE)).negate()).toConst();
+  const area = sliceTerm(slice, upper).add(sliceTerm(slice, lower)).mul(QUARTER_SHARE);
   return tslFloat(slice.weight.mul(area));
 };
 
@@ -315,29 +316,29 @@ const sumVisibility = (inputs: GtaoInputs, surface: Surface): FloatExpr => {
   const slices = sliceCount(inputs.samples);
   const steps = Math.ceil(inputs.samples / slices);
   const turn = readTurn(inputs, surface.uv).toConst();
-  const total = tslFloat(ZERO).toVar();
-  tslLoop({ start: ZERO, end: tslInt(slices) }, ({ index }) => {
+  const total = tslFloat(NOTHING).toVar();
+  tslLoop({ start: 0, end: tslInt(slices) }, ({ index }) => {
     const angle = tslFloat(tslFloat(index).add(uniforms.turn).div(slices).mul(Math.PI)).toConst();
     const along = tslVec2(tslCos(angle), tslSin(angle)).toConst();
     const direction = tslVec3(
       turn.x.mul(along.x).sub(turn.y.mul(along.y)),
       turn.y.mul(along.x).add(turn.x.mul(along.y)),
-      ZERO,
+      NOTHING,
     ).toConst();
     const slice = readSlice(surface, uniforms, direction);
     total.addAssign(sliceVisibility(inputs, surface, { slice, steps }));
   });
-  return tslFloat(tslClamp(total.div(slices), ZERO, ONE).pow(uniforms.scale));
+  return tslFloat(tslClamp(total.div(slices), NOTHING, WHOLE).pow(uniforms.scale));
 };
 
 export const buildGtao = (inputs: GtaoInputs): TslVec4Expr => {
   const shaded = tslFn(() => {
     const uv = tslVec2(tslUv()).toConst();
-    const size = tslVec2(tslTextureSize(inputs.depth, ZERO)).toConst();
+    const size = tslVec2(tslTextureSize(inputs.depth, NOTHING)).toConst();
     const center = readCenter(inputs, uv, size);
     const normal = readNormal(inputs, center.uv).toConst();
-    const visibility = tslFloat(ONE).toVar();
-    tslIf(center.depth.lessThan(ONE), () => {
+    const visibility = tslFloat(WHOLE).toVar();
+    tslIf(center.depth.lessThan(WHOLE), () => {
       const surface = readSurface(inputs, {
         uv,
         size,
@@ -346,7 +347,7 @@ export const buildGtao = (inputs: GtaoInputs): TslVec4Expr => {
       });
       visibility.assign(sumVisibility(inputs, surface));
     });
-    return tslVec4(visibility, visibility, visibility, ONE);
+    return tslVec4(visibility, visibility, visibility, WHOLE);
   });
   return tslVec4(shaded());
 };

@@ -163,13 +163,14 @@ const resolveTarget = (root: object, path: TrackPath): Option.Option<BindingTarg
   );
 };
 
-const markChanged = (owner: object): void => {
+const markChanged = (owner: object): object => {
   if (Predicate.hasProperty(owner, "blending") && Predicate.hasProperty(owner, "needsUpdate")) {
     Object.assign(owner, { needsUpdate: true });
   }
   if (Predicate.hasProperty(owner, "isObject3D")) {
     Object.assign(owner, { matrixWorldNeedsUpdate: true });
   }
+  return owner;
 };
 
 export const createPropertyBinding = (rootNode: object, path: string): PropertyBinding => {

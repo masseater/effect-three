@@ -1,4 +1,16 @@
-import { FOUR, HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  PAIR_SIZE,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { TextureDescriptor, TextureWrapMode, Vec2, Vec3 } from "#/types.ts";
@@ -14,25 +26,25 @@ export interface RgbaSample {
 }
 
 /** @hime5 effect-three.textures.sampling.zero-sample */
-const ZERO_SAMPLE: RgbaSample = { red: ZERO, green: ZERO, blue: ZERO, alpha: ONE };
+const ZERO_SAMPLE: RgbaSample = { red: 0, green: 0, blue: 0, alpha: 1 };
 
 const wrapRepeatOrMirror = (coord: number, mode: TextureWrapMode): number => {
   const frac = coord - Math.floor(coord);
   if (mode === "repeat") {
-    if (frac >= ONE) {
-      return ZERO;
+    if (frac >= WHOLE) {
+      return NOTHING;
     }
     return frac;
   }
-  if (Math.abs(Math.floor(coord) % TWO) === ONE) {
-    return ONE - frac;
+  if (Math.abs(Math.floor(coord) % PAIR_SIZE) === WHOLE) {
+    return WHOLE - frac;
   }
   return frac;
 };
 
 const wrapCoord = (coord: number, mode: TextureWrapMode): number => {
   if (mode === "clamp-to-edge") {
-    return EffNumber.clamp(coord, { minimum: ZERO, maximum: ONE });
+    return EffNumber.clamp(coord, { minimum: 0, maximum: 1 });
   }
   return wrapRepeatOrMirror(coord, mode);
 };
@@ -40,15 +52,15 @@ const wrapCoord = (coord: number, mode: TextureWrapMode): number => {
 const wrapTexelIndex = (idx: number, size: number, mode: TextureWrapMode): number => {
   const truncated = Math.trunc(idx);
   if (mode === "clamp-to-edge") {
-    return EffNumber.clamp(truncated, { minimum: ZERO, maximum: size - ONE });
+    return EffNumber.clamp(truncated, { minimum: 0, maximum: size - LAST_OFFSET });
   }
   if (mode === "repeat") {
     return ((truncated % size) + size) % size;
   }
-  const period = size * TWO;
+  const period = size * TWICE;
   const wrapped = ((truncated % period) + period) % period;
   if (wrapped >= size) {
-    return period - ONE - wrapped;
+    return period - STEP - wrapped;
   }
   return wrapped;
 };
@@ -58,20 +70,20 @@ export const texelFetch = (texture: TextureDescriptor, col: number, row: number)
     return ZERO_SAMPLE;
   }
   const clampedCol = EffNumber.clamp(Math.trunc(col), {
-    minimum: ZERO,
-    maximum: texture.width - ONE,
+    minimum: 0,
+    maximum: texture.width - LAST_OFFSET,
   });
   const clampedRow = EffNumber.clamp(Math.trunc(row), {
-    minimum: ZERO,
-    maximum: texture.height - ONE,
+    minimum: 0,
+    maximum: texture.height - LAST_OFFSET,
   });
-  const offset = (clampedRow * texture.width + clampedCol) * FOUR;
+  const offset = (clampedRow * texture.width + clampedCol) * VEC4_SIZE;
   const arr = texture.data.value;
   return {
-    red: arr[offset] ?? ZERO,
-    green: arr[offset + ONE] ?? ZERO,
-    blue: arr[offset + TWO] ?? ZERO,
-    alpha: arr[offset + TWO + ONE] ?? ONE,
+    red: arr[offset] ?? NOTHING,
+    green: arr[offset + Y_OFFSET] ?? NOTHING,
+    blue: arr[offset + Z_OFFSET] ?? NOTHING,
+    alpha: arr[offset + Z_OFFSET + Y_OFFSET] ?? WHOLE,
   };
 };
 
@@ -94,10 +106,10 @@ const sampleBilinear = (texture: TextureDescriptor, px: number, py: number): Rgb
   const y0 = Math.floor(py);
   const fx = px - x0;
   const fy = py - y0;
-  const top = lerpSample(fetchWrapped(texture, x0, y0), fetchWrapped(texture, x0 + ONE, y0), fx);
+  const top = lerpSample(fetchWrapped(texture, x0, y0), fetchWrapped(texture, x0 + WHOLE, y0), fx);
   const bottom = lerpSample(
-    fetchWrapped(texture, x0, y0 + ONE),
-    fetchWrapped(texture, x0 + ONE, y0 + ONE),
+    fetchWrapped(texture, x0, y0 + WHOLE),
+    fetchWrapped(texture, x0 + WHOLE, y0 + WHOLE),
     fx,
   );
   return lerpSample(top, bottom, fy);
@@ -113,14 +125,18 @@ export const sampleTexture2D = (texture: TextureDescriptor, uv: Vec2): RgbaSampl
       Math.floor(vWrapped * texture.height),
     );
   }
-  return sampleBilinear(texture, uWrapped * texture.width - HALF, vWrapped * texture.height - HALF);
+  return sampleBilinear(
+    texture,
+    uWrapped * texture.width - MIDPOINT,
+    vWrapped * texture.height - MIDPOINT,
+  );
 };
 
 const axisFace = (value: number, posFace: number): number => {
-  if (value >= ZERO) {
+  if (value >= NOTHING) {
     return posFace;
   }
-  return posFace + ONE;
+  return posFace + STEP;
 };
 
 export const cubeFaceIndex = (dir: Vec3): number => {
@@ -128,41 +144,39 @@ export const cubeFaceIndex = (dir: Vec3): number => {
   const ay = Math.abs(dir.y);
   const az = Math.abs(dir.zz);
   if (ax >= ay && ax >= az) {
-    return axisFace(dir.x, ZERO);
+    return axisFace(dir.x, NOTHING);
   }
   if (ay >= az) {
-    return axisFace(dir.y, TWO);
+    return axisFace(dir.y, VEC2_SIZE);
   }
-  return axisFace(dir.zz, FOUR);
+  return axisFace(dir.zz, VEC4_SIZE);
 };
 
 export const mipLevelCount = (width: number, height: number): number =>
-  Math.floor(Math.log2(Math.max(ONE, width, height))) + ONE;
+  Math.floor(Math.log2(Math.max(WHOLE, width, height))) + WHOLE;
 
 const writeCheckerRow = (
   pixels: Float32Array,
   row: number,
   params: Readonly<{ dim: number; cellSize: number }>,
-): void => {
-  for (let col = ZERO; col < params.dim; col += ONE) {
-    const parity = (Math.floor(row / params.cellSize) + Math.floor(col / params.cellSize)) % TWO;
-    let shade = ONE;
-    if (parity === ZERO) {
-      shade = ZERO;
+): Float32Array => {
+  for (let col = 0; col < params.dim; col += STEP) {
+    const parity =
+      (Math.floor(row / params.cellSize) + Math.floor(col / params.cellSize)) % PAIR_SIZE;
+    let shade = 1;
+    if (parity === NOTHING) {
+      shade = NOTHING;
     }
-    const off = (row * params.dim + col) * FOUR;
-    pixels[off] = shade;
-    pixels[off + ONE] = shade;
-    pixels[off + TWO] = shade;
-    pixels[off + TWO + ONE] = ONE;
+    pixels.set([shade, shade, shade, WHOLE], (row * params.dim + col) * VEC4_SIZE);
   }
+  return pixels;
 };
 
-export const createCheckerTexture = (size: number, cells = TWO): TextureDescriptor => {
-  const dim = Math.max(TWO, Math.trunc(size));
-  const cellSize = Math.max(ONE, Math.floor(dim / Math.max(ONE, cells)));
-  const pixels = new Float32Array(dim * dim * FOUR);
-  for (let row = ZERO; row < dim; row += ONE) {
+export const createCheckerTexture = (size: number, cells = VEC2_SIZE): TextureDescriptor => {
+  const dim = Math.max(VEC2_SIZE, Math.trunc(size));
+  const cellSize = Math.max(WHOLE, Math.floor(dim / Math.max(WHOLE, cells)));
+  const pixels = new Float32Array(dim * dim * VEC4_SIZE);
+  for (let row = 0; row < dim; row += STEP) {
     writeCheckerRow(pixels, row, { dim, cellSize });
   }
   return dataTexture({ id: "checker", width: dim, height: dim, data: pixels });

@@ -1,4 +1,4 @@
-import { HALF, ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 import {
   basicMaterial,
   lineBasicMaterial,
@@ -23,6 +23,9 @@ import { double, integer, record } from "fast-check";
 import { Object3D, PerspectiveCamera } from "three";
 
 import { GpuRenderer, headlessBackendLive } from "./index.ts";
+
+/** @hime5 effect-three.test.headless-marks.sample-table */
+const SAMPLE = { half: 0.5 } as const;
 
 /** @hime5 effect-three.test.headless-marks.frame */
 const FRAME = {
@@ -85,7 +88,7 @@ const turnCard = (plan: Plan): Object3D => {
   const eye = eyeOf(plan);
   const camera = new PerspectiveCamera();
   camera.position.set(eye.x, eye.y, eye.zz);
-  camera.lookAt(ZERO, ZERO, ZERO);
+  camera.lookAt(NOTHING, NOTHING, NOTHING);
   const card = new Object3D();
   card.quaternion.copy(camera.quaternion);
   card.rotateZ(plan.turn);
@@ -94,8 +97,8 @@ const turnCard = (plan: Plan): Object3D => {
 
 const facingCard = (plan: Plan): DrawnNode => {
   const card = turnCard(plan);
-  card.translateX((HALF - plan.centerX) * plan.wide);
-  card.translateY((HALF - plan.centerY) * plan.tall);
+  card.translateX((SAMPLE.half - plan.centerX) * plan.wide);
+  card.translateY((SAMPLE.half - plan.centerY) * plan.tall);
   const { position, quaternion } = card;
   return meshNode({
     id: "card",
@@ -107,32 +110,31 @@ const facingCard = (plan: Plan): DrawnNode => {
   });
 };
 
-const drawNode = (
+const drawNode = Effect.fn(function* drawNode(
   renderer: GpuRenderer["Service"],
   plan: Plan,
   node: DrawnNode,
-): Effect.Effect<Readonly<{ pixels: string; primitives: number }>> =>
-  Effect.gen(function* draw() {
-    const view = perspectiveCamera({
-      fovDegrees: FRAME.fov,
-      aspect: 1,
-      near: FRAME.near,
-      far: FRAME.far,
-      position: eyeOf(plan),
-    });
-    const { triangles } = yield* renderer.renderScene({
-      scene: sceneNode({ id: "root", children: [node] }),
-      camera: cameraLookAt(view, { x: 0, y: 0, zz: 0 }),
-      materials: {
-        card: basicMaterial({ id: "card" }),
-        line: lineBasicMaterial({ id: "line" }),
-        dots: pointsMaterial({ id: "dots" }),
-        sprite: spriteMaterial({ id: "sprite", rotation: plan.turn }),
-      },
-    });
-    const pixels = yield* renderer.readPixels();
-    return { pixels: String(pixels), primitives: triangles };
+): Effect.fn.Return<Readonly<{ pixels: string; primitives: number }>> {
+  const view = perspectiveCamera({
+    fovDegrees: FRAME.fov,
+    aspect: 1,
+    near: FRAME.near,
+    far: FRAME.far,
+    position: eyeOf(plan),
   });
+  const { triangles } = yield* renderer.renderScene({
+    scene: sceneNode({ id: "root", children: [node] }),
+    camera: cameraLookAt(view, { x: 0, y: 0, zz: 0 }),
+    materials: {
+      card: basicMaterial({ id: "card" }),
+      line: lineBasicMaterial({ id: "line" }),
+      dots: pointsMaterial({ id: "dots" }),
+      sprite: spriteMaterial({ id: "sprite", rotation: plan.turn }),
+    },
+  });
+  const pixels = yield* renderer.readPixels();
+  return { pixels: String(pixels), primitives: triangles };
+});
 
 const countMarks = (
   renderer: GpuRenderer["Service"],
@@ -153,27 +155,28 @@ const countMarks = (
   return Effect.forEach(marks, countOf, { concurrency: 1 });
 };
 
-const inspectMarks = (plan: Plan): Effect.Effect<string, never, GpuRenderer> =>
-  Effect.gen(function* inspect() {
-    const renderer = yield* GpuRenderer;
-    const sprite = spriteNode({
-      id: "sprite",
-      materialId: "sprite",
-      scale: { x: plan.wide, y: plan.tall, zz: 1 },
-      center: { x: plan.centerX, y: plan.centerY },
-    });
-    const drawn = yield* drawNode(renderer, plan, sprite);
-    const card = yield* drawNode(renderer, plan, facingCard(plan));
-    const isSame = drawn.pixels === card.pixels && drawn.primitives === card.primitives;
-    return String([...(yield* countMarks(renderer, plan)), isSame]);
+const inspectMarks = Effect.fn(function* inspectMarks(
+  plan: Plan,
+): Effect.fn.Return<string, never, GpuRenderer> {
+  const renderer = yield* GpuRenderer;
+  const sprite = spriteNode({
+    id: "sprite",
+    materialId: "sprite",
+    scale: { x: plan.wide, y: plan.tall, zz: 1 },
+    center: { x: plan.centerX, y: plan.centerY },
   });
+  const drawn = yield* drawNode(renderer, plan, sprite);
+  const card = yield* drawNode(renderer, plan, facingCard(plan));
+  const isSame = drawn.pixels === card.pixels && drawn.primitives === card.primitives;
+  return String([...(yield* countMarks(renderer, plan)), isSame]);
+});
 
 oracleProperty({
   id: "effect-three.renderer.headless-draws-marks",
   owns: [
-    "src/renderer/headless-sprite.ts#faceCamera",
-    "src/renderer/draw-shapes.ts#shapeDraw",
-    "src/renderer/headless-line-raster.ts#rasterizeLineRange",
+    "src/renderer/headless/headless-sprite.ts#faceCamera",
+    "src/renderer/scene-collect/draw-shapes.ts#shapeDraw",
+    "src/renderer/headless/headless-line-raster.ts#rasterizeLineRange",
   ],
   law: {
     statement:

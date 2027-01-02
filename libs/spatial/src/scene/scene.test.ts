@@ -5,22 +5,25 @@ import { Array as EffArray, Option, Predicate } from "effect";
 import { double, record } from "fast-check";
 import { Group as ThreeGroup, Object3D as ThreeObject3D, Quaternion as ThreeQuat } from "three";
 
-import { groupNode, object3D, updateWorldMatrices } from "./nodes.ts";
+import { groupNode, object3D, updateWorldMatrices } from "./index.ts";
 
-/** @hime5 effect-three.test.scene.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.scene.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.scene.one */
-const ONE = 1;
+/** @hime5 effect-three.test.scene.sample-table */
+const SAMPLE = { n12: 12 } as const;
 
-/** @hime5 effect-three.test.scene.twelve */
-const TWELVE = 12;
+/** @hime5 effect-three.test.scene.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.scene.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.scene.runs */
 const RUNS = 100;
 
 /** @hime5 effect-three.test.scene.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.scene.authority */
 const AUTHORITY = "three@0.188.0 Object3D hierarchical worldMatrix";
@@ -43,8 +46,8 @@ const planArb = record({
 });
 
 const matrixGap = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let index = ZERO; index < right.length; index += ONE) {
+  let worst = 0;
+  for (let index = 0; index < right.length; index += STEP) {
     const gap = Math.abs((left[index] ?? Number.NaN) - (right[index] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -89,11 +92,11 @@ const runSceneParity = (
   const root = groupNode({
     id: "parent",
     position: vec3(plan.px, plan.py, plan.pz),
-    quaternion: quatFromEuler(euler(ZERO, plan.rotY, { zz: ZERO, order: "YXZ" })),
+    quaternion: quatFromEuler(euler(NOTHING, plan.rotY, { zz: 0, order: "YXZ" })),
     children: [object3D({ id: "child", position: vec3(plan.cx, plan.cy, plan.cz) })],
   });
   const updated = updateWorldMatrices(root);
-  const childMatrix = Option.match(EffArray.get(updated.children, ZERO), {
+  const childMatrix = Option.match(EffArray.get(updated.children, NOTHING), {
     onNone: () => [] as readonly number[],
     onSome: (child) => child.worldMatrix,
   });
@@ -102,7 +105,7 @@ const runSceneParity = (
     matrixGap(childMatrix, ref.childWorld),
   );
   return {
-    childWorldX: Option.getOrElse(EffArray.get(childMatrix, TWELVE), () => Number.NaN),
+    childWorldX: Option.getOrElse(EffArray.get(childMatrix, SAMPLE.n12), () => Number.NaN),
     worstDelta,
   };
 };

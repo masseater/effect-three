@@ -1,14 +1,8 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
-  BeforeDrawHook,
-  BlendEquationMode,
-  BlendFactorMode,
-  BlendingMode,
   DepthFuncMode,
-  MaterialKind,
-  MaterialSide,
   RgbColor,
   SetupFogHook,
   SetupPositionHook,
@@ -16,6 +10,14 @@ import type {
   TslMrtHookInput,
 } from "#/types.ts";
 
+import type {
+  BeforeDrawHook,
+  BlendEquationMode,
+  BlendFactorMode,
+  BlendingMode,
+  MaterialKind,
+  MaterialSide,
+} from "./contract.ts";
 import { packLayerHooks } from "./layer-hooks.ts";
 import type { LayerNodeHooks } from "./layer-hooks.ts";
 import type { LightingModel } from "./lighting-model.ts";
@@ -137,10 +139,10 @@ const PHONG_SPECULAR_LINEAR = 0.0056053916;
 const DEFAULT_SHEEN_ROUGHNESS = 1;
 
 /** @hime5 effect-three.materials.descriptors.white */
-const WHITE: RgbColor = { red: ONE, green: ONE, blue: ONE };
+const WHITE: RgbColor = { red: 1, green: 1, blue: 1 };
 
 /** @hime5 effect-three.materials.descriptors.black */
-const BLACK: RgbColor = { red: ZERO, green: ZERO, blue: ZERO };
+const BLACK: RgbColor = { red: 0, green: 0, blue: 0 };
 
 const defaultSpecularColor = (kind: MaterialKind): RgbColor => {
   if (kind === "phong") {
@@ -200,10 +202,10 @@ const surfaceDefaults = (
   kind,
   color: options.color ?? WHITE,
   emissive: options.emissive ?? BLACK,
-  emissiveIntensity: options.emissiveIntensity ?? ONE,
-  opacity: options.opacity ?? ONE,
+  emissiveIntensity: options.emissiveIntensity ?? WHOLE,
+  opacity: options.opacity ?? WHOLE,
   transparent: options.transparent ?? false,
-  alphaTest: options.alphaTest ?? ZERO,
+  alphaTest: options.alphaTest ?? NOTHING,
 });
 
 const grainDefaults = ({
@@ -264,8 +266,8 @@ const depthStateDefaults = (
 const pbrBaseDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<MaterialDescriptor, "roughness" | "metalness"> => ({
-  roughness: options.roughness ?? ONE,
-  metalness: options.metalness ?? ZERO,
+  roughness: options.roughness ?? WHOLE,
+  metalness: options.metalness ?? NOTHING,
 });
 
 const renderFlagDefaults = (
@@ -281,8 +283,8 @@ const polygonOffsetDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<MaterialDescriptor, "polygonOffset" | "polygonOffsetFactor" | "polygonOffsetUnits"> => ({
   polygonOffset: options.polygonOffset ?? false,
-  polygonOffsetFactor: options.polygonOffsetFactor ?? ZERO,
-  polygonOffsetUnits: options.polygonOffsetUnits ?? ZERO,
+  polygonOffsetFactor: options.polygonOffsetFactor ?? NOTHING,
+  polygonOffsetUnits: options.polygonOffsetUnits ?? NOTHING,
 });
 
 const specularDefaults = (
@@ -299,10 +301,10 @@ const specularDefaults = (
 > => ({
   flatShading: options.flatShading ?? false,
   specularColor: options.specularColor ?? defaultSpecularColor(kind),
-  specularIntensity: options.specularIntensity ?? ONE,
+  specularIntensity: options.specularIntensity ?? WHOLE,
   shininess: options.shininess ?? DEFAULT_SHININESS,
-  diffuseRoughness: options.diffuseRoughness ?? ZERO,
-  retroreflectivity: options.retroreflectivity ?? ZERO,
+  diffuseRoughness: options.diffuseRoughness ?? NOTHING,
+  retroreflectivity: options.retroreflectivity ?? NOTHING,
 });
 
 const coatAndSheenDefaults = (
@@ -318,12 +320,12 @@ const coatAndSheenDefaults = (
   | "iridescenceIor"
   | "iridescenceThickness"
 > => ({
-  clearcoat: options.clearcoat ?? ZERO,
-  clearcoatRoughness: options.clearcoatRoughness ?? ZERO,
-  sheen: options.sheen ?? ZERO,
+  clearcoat: options.clearcoat ?? NOTHING,
+  clearcoatRoughness: options.clearcoatRoughness ?? NOTHING,
+  sheen: options.sheen ?? NOTHING,
   sheenColor: options.sheenColor ?? BLACK,
   sheenRoughness: options.sheenRoughness ?? DEFAULT_SHEEN_ROUGHNESS,
-  iridescence: options.iridescence ?? ZERO,
+  iridescence: options.iridescence ?? NOTHING,
   iridescenceIor: options.iridescenceIor ?? DEFAULT_IRIDESCENCE_IOR,
   iridescenceThickness: options.iridescenceThickness ?? DEFAULT_IRIDESCENCE_THICKNESS,
 });
@@ -334,19 +336,19 @@ const volumeDefaults = (
   MaterialDescriptor,
   "transmission" | "thickness" | "attenuationDistance" | "attenuationColor" | "dispersion"
 > => ({
-  transmission: options.transmission ?? ZERO,
-  thickness: options.thickness ?? ZERO,
+  transmission: options.transmission ?? NOTHING,
+  thickness: options.thickness ?? NOTHING,
   attenuationDistance: options.attenuationDistance ?? Number.POSITIVE_INFINITY,
   attenuationColor: options.attenuationColor ?? WHITE,
-  dispersion: options.dispersion ?? ZERO,
+  dispersion: options.dispersion ?? NOTHING,
 });
 
 const opticalDefaults = (
   options: Partial<MaterialDescriptor>,
 ): Pick<MaterialDescriptor, "ior" | "anisotropy" | "anisotropyRotation" | "hooks"> => ({
   ior: options.ior ?? DEFAULT_IOR,
-  anisotropy: options.anisotropy ?? ZERO,
-  anisotropyRotation: options.anisotropyRotation ?? ZERO,
+  anisotropy: options.anisotropy ?? NOTHING,
+  anisotropyRotation: options.anisotropyRotation ?? NOTHING,
   hooks: options.hooks ?? emptyNodeHooks(),
 });
 

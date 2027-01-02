@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { TextureDataArray } from "#/types.ts";
@@ -39,7 +39,7 @@ class DataArrayTextureCore extends MutableTextureCore<"array"> implements DataAr
       magFilter: "linear",
       mipmaps: false,
       ...options,
-      depth: clampPositiveInt(options.layers ?? options.depth ?? ONE),
+      depth: clampPositiveInt(options.layers ?? options.depth ?? WHOLE),
     });
     this.mipmapsAutoUpdate = options.mipmapsAutoUpdate ?? true;
     this.onUpdate = options.onUpdate;
@@ -59,7 +59,7 @@ class DataArrayTextureCore extends MutableTextureCore<"array"> implements DataAr
 
   public addLayerUpdate(layerIndex: number): void {
     const idx = Math.trunc(layerIndex);
-    if (idx >= ZERO && idx < this.depth) {
+    if (idx >= NOTHING && idx < this.depth) {
       this.#layerUpdates.add(idx);
     }
   }

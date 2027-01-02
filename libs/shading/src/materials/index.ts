@@ -1,4 +1,3 @@
-export { dfgLutTexture, sampleDfgLut } from "./dfg-lut.ts";
 export {
   basicMaterial,
   cloneMaterial,
@@ -20,21 +19,22 @@ export {
   toonMaterial,
   withNodeHooks,
 } from "./descriptors.ts";
+export { dfgLutTexture, sampleDfgLut } from "./dfg-lut.ts";
 export {
   createLineBasicNodeMaterial,
   createLineDashedNodeMaterial,
+  createMeshBasicNodeMaterial,
   createMeshLambertNodeMaterial,
   createMeshMatcapNodeMaterial,
   createMeshNormalNodeMaterial,
   createMeshPhongNodeMaterial,
+  createMeshPhysicalNodeMaterial,
+  createMeshStandardNodeMaterial,
   createMeshToonNodeMaterial,
+  createNodeMaterial,
   createPointsNodeMaterial,
   createShadowNodeMaterial,
   createSpriteNodeMaterial,
-  createMeshBasicNodeMaterial,
-  createMeshPhysicalNodeMaterial,
-  createMeshStandardNodeMaterial,
-  createNodeMaterial,
 } from "./handles.ts";
 export { createLightingModel } from "./lighting-model.ts";
 export {

@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, PAIR_SIZE, WHOLE } from "@effect-three/numbers";
 
 import type { ActionSettings } from "./action-types.ts";
 import type { TrackEndings } from "./tracks.ts";
@@ -25,7 +25,7 @@ interface LoopStep {
 }
 
 const isMirrored = ({ settings }: LoopStep, loopCount: number): boolean =>
-  settings.loopMode === "pingpong" && Math.abs(loopCount) % TWO === ONE;
+  settings.loopMode === "pingpong" && Math.abs(loopCount) % PAIR_SIZE === WHOLE;
 
 const mirror = (step: LoopStep, loopCount: number, time: number): number => {
   if (isMirrored(step, loopCount)) {
@@ -62,10 +62,10 @@ const settle = (step: LoopStep, change: Readonly<Partial<LoopState>>): LoopState
     time: step.settings.time,
     loopCount: step.loopCount,
     endings: step.endings,
-    loopDelta: ZERO,
+    loopDelta: 0,
     isLooped: false,
     isFinished: false,
-    direction: ZERO,
+    direction: 0,
     ...change,
   };
   return { clipTime: state.time, ...state };
@@ -73,33 +73,33 @@ const settle = (step: LoopStep, change: Readonly<Partial<LoopState>>): LoopState
 
 const stepStill = (step: LoopStep): LoopState => {
   const { time } = step.settings;
-  if (step.loopCount === NEG_ONE) {
+  if (step.loopCount === FLIPPED) {
     return settle(step, {});
   }
   return settle(step, { clipTime: mirror(step, step.loopCount, time) });
 };
 
 const directionOf = (deltaTime: number): number => {
-  if (deltaTime < ZERO) {
-    return NEG_ONE;
+  if (deltaTime < NOTHING) {
+    return FLIPPED;
   }
-  return ONE;
+  return WHOLE;
 };
 
 const onceEndings = (step: LoopStep): TrackEndings => {
-  if (step.loopCount === NEG_ONE) {
+  if (step.loopCount === FLIPPED) {
     return endingsAt(step, { atStart: true, atEnd: true });
   }
   return step.endings;
 };
 
-const isOutside = (time: number, duration: number): boolean => time >= duration || time < ZERO;
+const isOutside = (time: number, duration: number): boolean => time >= duration || time < NOTHING;
 
 const stepOnce = (step: LoopStep): LoopState => {
   const { settings, duration, deltaTime } = step;
   const time = settings.time + deltaTime;
   const endings = onceEndings(step);
-  const loopCount = Math.max(step.loopCount, ZERO);
+  const loopCount = Math.max(step.loopCount, NOTHING);
   if (isOutside(time, duration)) {
     return settle(step, {
       time: duration * Number(time >= duration),
@@ -113,14 +113,14 @@ const stepOnce = (step: LoopStep): LoopState => {
 };
 
 const enterLoops = (step: LoopStep): LoopStep => {
-  if (step.loopCount !== NEG_ONE) {
+  if (step.loopCount !== FLIPPED) {
     return step;
   }
-  const isSingle = step.settings.repetitions === ZERO;
-  if (step.deltaTime >= ZERO) {
+  const isSingle = step.settings.repetitions === NOTHING;
+  if (step.deltaTime >= NOTHING) {
     return {
       ...step,
-      loopCount: ZERO,
+      loopCount: 0,
       endings: endingsAt(step, { atStart: true, atEnd: isSingle }),
     };
   }
@@ -128,7 +128,7 @@ const enterLoops = (step: LoopStep): LoopStep => {
 };
 
 const finishLoops = (step: LoopStep, counted: number): LoopState => {
-  const time = step.duration * Number(step.deltaTime > ZERO);
+  const time = step.duration * Number(step.deltaTime > NOTHING);
   return settle(step, {
     time,
     clipTime: mirror(step, counted, time),
@@ -142,11 +142,11 @@ const wrapLoops = (step: LoopStep, time: number): LoopState => {
   const wrapped = time - step.duration * loopDelta;
   const loopCount = step.loopCount + Math.abs(loopDelta);
   const pending = step.settings.repetitions - loopCount;
-  if (pending <= ZERO) {
+  if (pending <= NOTHING) {
     return finishLoops(step, loopCount);
   }
-  const isLast = pending === ONE;
-  const isBackward = step.deltaTime < ZERO;
+  const isLast = pending === WHOLE;
+  const isBackward = step.deltaTime < NOTHING;
   return settle(step, {
     time: wrapped,
     clipTime: mirror(step, loopCount, wrapped),
@@ -171,7 +171,7 @@ const stepRepeated = (step: LoopStep): LoopState => {
 };
 
 export const advanceLoop = (step: LoopStep): LoopState => {
-  if (step.deltaTime === ZERO) {
+  if (step.deltaTime === NOTHING) {
     return stepStill(step);
   }
   if (step.settings.loopMode === "once") {

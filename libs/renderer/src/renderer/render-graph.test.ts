@@ -22,11 +22,13 @@ import {
 import { compileMaterialShaders } from "./index.ts";
 
 type HostLike = Parameters<typeof createRenderPipeline>[0];
+
 type QuadMatArg = Parameters<HostLike["renderFullscreenQuad"]>[1];
+
 type ActiveRtArg = NonNullable<Parameters<HostLike["setRenderTarget"]>[0]>;
 
 /** @hime5 effect-three.test.render-graph.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -76,9 +78,9 @@ const rtLabel = (rt: Option.Option<ActiveRtArg>): string =>
 const nextMockStats = (frame: number): ReturnType<HostLike["renderScene"]> =>
   Effect.succeed({
     frame,
-    drawCalls: NUM.one,
-    triangles: NUM.two,
-    instances: NUM.one,
+    drawCalls: PROBE.one,
+    triangles: PROBE.two,
+    instances: PROBE.one,
     backend: "webgpu" as const,
   });
 
@@ -88,13 +90,13 @@ const createMockHostRenderer = (): Readonly<{
   compiledSources: readonly string[];
   quadMats: readonly QuadMatArg[];
 }> => {
-  let frame: number = NUM.zero;
+  let frame: number = PROBE.zero;
   let activeRt: Option.Option<ActiveRtArg> = Option.none();
   const order: string[] = [];
   const compiledSources: string[] = [];
   const quadMats: QuadMatArg[] = [];
   const incFrame = (): number => {
-    frame += NUM.one;
+    frame += PROBE.one;
     return frame;
   };
   const recordCompile = (src: string): number => {
@@ -103,7 +105,7 @@ const createMockHostRenderer = (): Readonly<{
   };
   const host: HostLike = {
     backend: "webgpu",
-    getDrawingBufferSize: Effect.succeed({ width: NUM.size, height: NUM.size }),
+    getDrawingBufferSize: Effect.succeed({ width: PROBE.size, height: PROBE.size }),
     getRenderTarget: Effect.sync(() => activeRt),
     setRenderTarget: (rt) =>
       Effect.sync(() => {
@@ -140,7 +142,7 @@ const isValidQuad = (material: QuadMatArg): boolean => {
 };
 
 const verifyRenderOutputVariants = (): boolean => {
-  const color = tslVec4(tslUv(), NUM.half, NUM.one);
+  const color = tslVec4(tslUv(), PROBE.half, PROBE.one);
   for (const toneMapping of TONE_MODES) {
     for (const outputColorSpace of COLOR_SPACES) {
       const outputNode = tslRenderOutput(color, { toneMapping, outputColorSpace });
@@ -153,54 +155,58 @@ const verifyRenderOutputVariants = (): boolean => {
   return true;
 };
 
-const verifyCustomNodeLifecycle = (): Effect.Effect<boolean> =>
-  Effect.gen(function* checkCustom() {
+const verifyCustomNodeLifecycle = Effect.fn(
+  function* verifyCustomNodeLifecycle(): Effect.fn.Return<boolean> {
     const { host } = createMockHostRenderer();
-    let count: number = NUM.zero;
+    let count: number = PROBE.zero;
     let disposedHook = false;
     const custom = createCustomNode({
       id: "frame-once",
       updateBeforeType: "frame",
       updateBefore: () => {
-        count += NUM.one;
+        count += PROBE.one;
       },
       dispose: () => {
         disposedHook = true;
       },
     });
-    yield* custom.updateBefore({ renderer: host, frameId: NUM.one });
-    yield* custom.updateBefore({ renderer: host, frameId: NUM.one });
-    yield* custom.updateBefore({ renderer: host, frameId: NUM.two });
+    yield* custom.updateBefore({ renderer: host, frameId: PROBE.one });
+    yield* custom.updateBefore({ renderer: host, frameId: PROBE.one });
+    yield* custom.updateBefore({ renderer: host, frameId: PROBE.two });
     custom.dispose();
-    yield* custom.updateBefore({ renderer: host, frameId: NUM.three });
-    return count === NUM.two && custom.disposed && disposedHook;
-  });
+    yield* custom.updateBefore({ renderer: host, frameId: PROBE.three });
+    return count === PROBE.two && custom.disposed && disposedHook;
+  },
+);
 
 const buildTestPassNode = (): ReturnType<typeof tslPass> => {
   const cam = cameraLookAt(
     perspectiveCamera({
-      fovDegrees: NUM.fov,
-      aspect: NUM.one,
-      near: NUM.near,
-      far: NUM.far,
-      position: { x: NUM.zero, y: NUM.zero, zz: NUM.four },
+      fovDegrees: PROBE.fov,
+      aspect: PROBE.one,
+      near: PROBE.near,
+      far: PROBE.far,
+      position: { x: PROBE.zero, y: PROBE.zero, zz: PROBE.four },
     }),
-    { x: NUM.zero, y: NUM.zero, zz: NUM.zero },
+    { x: PROBE.zero, y: PROBE.zero, zz: PROBE.zero },
   );
   const scene = sceneNode({
     id: "rg-scene",
     children: [meshNode({ id: "m1", geometry: boxGeometry({}), materialId: "mat1" })],
   });
   const passNode = tslPass(scene, cam, {
-    samples: NUM.zero,
-    resolutionScale: NUM.half,
+    samples: PROBE.zero,
+    resolutionScale: PROBE.half,
     format: "rgba16float",
     materials: { mat1: standardMaterial({ id: "mat1" }) },
   });
   passNode.setMRT(
-    tslMrt({ output: tslVec4(NUM.one, NUM.one, NUM.one, NUM.one), normal: tslNormalView() }),
+    tslMrt({
+      output: tslVec4(PROBE.one, PROBE.one, PROBE.one, PROBE.one),
+      normal: tslNormalView(),
+    }),
   );
-  passNode.setViewport({ x: NUM.zero, y: NUM.zero, width: NUM.eight, height: NUM.eight });
+  passNode.setViewport({ x: PROBE.zero, y: PROBE.zero, width: PROBE.eight, height: PROBE.eight });
   return passNode;
 };
 
@@ -243,9 +249,9 @@ const assembleComposedChain = (host: HostLike): ChainBundle => {
   );
   gtao.useTemporalFiltering = true;
   const bloom = tslBloom(passNode.getTextureNode("output"), {
-    strength: NUM.bloomStrength,
-    radius: NUM.bloomRadius,
-    threshold: NUM.bloomThresh,
+    strength: PROBE.bloomStrength,
+    radius: PROBE.bloomRadius,
+    threshold: PROBE.bloomThresh,
   });
   const outNode = tslRenderOutput(gtao.getTextureNode().red.mul(bloom.add(passNode)), {
     toneMapping: "neutral",
@@ -268,7 +274,7 @@ const assembleComposedChain = (host: HostLike): ChainBundle => {
 };
 
 const checkCompiledWgslValid = (sources: readonly string[]): boolean => {
-  if (sources.length === NUM.zero) {
+  if (sources.length === PROBE.zero) {
     return false;
   }
   for (const src of sources) {
@@ -280,7 +286,7 @@ const checkCompiledWgslValid = (sources: readonly string[]): boolean => {
 };
 
 const checkQuadMaterialsDialectAgnostic = (mats: readonly QuadMatArg[]): boolean => {
-  if (mats.length < NUM.four) {
+  if (mats.length < PROBE.four) {
     return false;
   }
   for (const mat of mats) {
@@ -300,7 +306,7 @@ const isOrderValid = (order: readonly string[], ids: ChainBundle["targetIds"]): 
   const outIdx = order.indexOf(ids.out);
   const screenIdx = order.lastIndexOf("screen");
   return (
-    passIdx >= NUM.zero &&
+    passIdx >= PROBE.zero &&
     passIdx < gtaoIdx &&
     passIdx < bloomIdx &&
     gtaoIdx < outIdx &&
@@ -310,28 +316,29 @@ const isOrderValid = (order: readonly string[], ids: ChainBundle["targetIds"]): 
 };
 
 const checkMockChainState = (passNode: ReturnType<typeof tslPass>, bloomWidth: number): boolean =>
-  passNode.renderTarget.width === NUM.eight &&
-  bloomWidth === NUM.eight &&
+  passNode.renderTarget.width === PROBE.eight &&
+  bloomWidth === PROBE.eight &&
   Option.isSome(passNode.getTexture("normal")) &&
   Option.isSome(passNode.getTexture("depth")) &&
   Predicate.isString(passNode.getViewZNode().ast.op);
 
-const verifyComposedPipelineMock = (): Effect.Effect<boolean> =>
-  Effect.gen(function* body() {
+const verifyComposedPipelineMock = Effect.fn(
+  function* verifyComposedPipelineMock(): Effect.fn.Return<boolean> {
     const trace = createMockHostRenderer();
     const chain = assembleComposedChain(trace.host);
     const compiledCount = yield* chain.passNode.compileAsync(trace.host);
     const stats = yield* chain.pipeline.render;
     const renderOk =
-      compiledCount === NUM.one &&
-      stats.drawCalls >= NUM.two &&
+      compiledCount === PROBE.one &&
+      stats.drawCalls >= PROBE.two &&
       checkCompiledWgslValid(trace.compiledSources) &&
       checkQuadMaterialsDialectAgnostic(trace.quadMats);
     const orderOk =
       isOrderValid(trace.order, chain.targetIds) &&
       checkMockChainState(chain.passNode, chain.getBloomWidth());
     return renderOk && orderOk && chain.disposeAll();
-  });
+  },
+);
 
 /** @hime5 effect-three.test.render-graph.runners */
 const SCENARIO_RUNNERS: Readonly<Record<GraphScenario, () => Effect.Effect<boolean>>> = {

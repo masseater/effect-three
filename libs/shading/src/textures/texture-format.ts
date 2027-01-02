@@ -41,7 +41,7 @@ interface TextureFormatOptions {
   readonly isNormalized?: boolean;
 }
 
-/** @hime5 effect-three.textures.texture-format.number */
+/** @hime5 effect-three.textures.texture-format.channel-encoding */
 interface TexelNumber {
   readonly bits: number;
   readonly kind: string;

@@ -7,7 +7,7 @@ import {
   mat4MakeRotationZ,
   mat4MakeTranslation,
 } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type {
@@ -60,14 +60,14 @@ const normalizeIndexInput = (
   if ("array" in input) {
     return Option.some(ensureMutableAttr(input));
   }
-  return Option.some(createBufferAttribute(new Uint32Array(input), ONE));
+  return Option.some(createBufferAttribute(new Uint32Array(input), WHOLE));
 };
 
 const initDrawRange = (range?: DrawRange): MutableDrawRange => {
   if (Predicate.isNotUndefined(range)) {
     return { start: range.start, count: range.count };
   }
-  return { start: ZERO, count: Number.POSITIVE_INFINITY };
+  return { start: 0, count: Number.POSITIVE_INFINITY };
 };
 
 const collectDescriptors = (
@@ -190,13 +190,13 @@ class MutableBufferGeometryImpl implements MutableBufferGeometry {
     return this;
   }
 
-  public addGroup(start: number, count: number, materialIndex = ZERO): MutableBufferGeometry {
+  public addGroup(start: number, count: number, materialIndex = NOTHING): MutableBufferGeometry {
     this.#groups.push({ start, count, materialIndex });
     return this;
   }
 
   public clearGroups(): MutableBufferGeometry {
-    this.#groups.length = ZERO;
+    this.#groups.length = NOTHING;
     return this;
   }
 
@@ -280,7 +280,7 @@ class MutableBufferGeometryImpl implements MutableBufferGeometry {
     this.#attributes.clear();
     this.#extraAttributes.clear();
     this.#index = Option.none();
-    this.#groups.length = ZERO;
+    this.#groups.length = NOTHING;
     this.boundingBox = Option.none();
     this.boundingSphere = Option.none();
   }

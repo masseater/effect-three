@@ -1,4 +1,17 @@
-import { EIGHT, FIVE, FOUR, ONE, SEVEN, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  COLUMN_Y_ROW_W,
+  COLUMN_Y_ROW_X,
+  COLUMN_Y_ROW_Y,
+  COLUMN_Y_ROW_Z,
+  COLUMN_Z_ROW_X,
+  NOTHING,
+  STEP,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { Mat3, RgbColor, ToneMappingKind } from "#/types.ts";
@@ -93,7 +106,7 @@ const AGX_C1 = 0.1191;
 /** @hime5 effect-three.renderer.tone-mapping.agx-c0 */
 const AGX_C0 = -0.00232;
 
-const saturate = (val: number): number => EffNumber.clamp(val, { minimum: ZERO, maximum: ONE });
+const saturate = (val: number): number => EffNumber.clamp(val, { minimum: 0, maximum: 1 });
 
 const scaleRgb = (color: RgbColor, factor: number): RgbColor => ({
   red: color.red * factor,
@@ -108,31 +121,37 @@ const saturateRgb = (color: RgbColor): RgbColor => ({
 });
 
 const mulMat3Rgb = (mat: Mat3, color: RgbColor): RgbColor => ({
-  red: mat[ZERO] * color.red + mat[THREE] * color.green + mat[SIX] * color.blue,
-  green: mat[ONE] * color.red + mat[FOUR] * color.green + mat[SEVEN] * color.blue,
-  blue: mat[TWO] * color.red + mat[FIVE] * color.green + mat[EIGHT] * color.blue,
+  red: mat[X_OFFSET] * color.red + mat[W_OFFSET] * color.green + mat[COLUMN_Y_ROW_Z] * color.blue,
+  green:
+    mat[Y_OFFSET] * color.red +
+    mat[COLUMN_Y_ROW_X] * color.green +
+    mat[COLUMN_Y_ROW_W] * color.blue,
+  blue:
+    mat[Z_OFFSET] * color.red +
+    mat[COLUMN_Y_ROW_Y] * color.green +
+    mat[COLUMN_Z_ROW_X] * color.blue,
 });
 
-export const linearToneMapping = (color: RgbColor, exposure = ONE): RgbColor =>
+export const linearToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor =>
   saturateRgb(scaleRgb(color, exposure));
 
-export const reinhardToneMapping = (color: RgbColor, exposure = ONE): RgbColor => {
+export const reinhardToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor => {
   const scaled = scaleRgb(color, exposure);
   return saturateRgb({
-    red: scaled.red / (ONE + scaled.red),
-    green: scaled.green / (ONE + scaled.green),
-    blue: scaled.blue / (ONE + scaled.blue),
+    red: scaled.red / (STEP + scaled.red),
+    green: scaled.green / (STEP + scaled.green),
+    blue: scaled.blue / (STEP + scaled.blue),
   });
 };
 
 const cineonChannel = (val: number): number => {
-  const shifted = Math.max(ZERO, val - CINEON_TOE);
+  const shifted = Math.max(NOTHING, val - CINEON_TOE);
   const num = shifted * (CINEON_A * shifted + CINEON_B);
   const den = shifted * (CINEON_A * shifted + CINEON_C) + CINEON_D;
   return (num / den) ** FILMIC_GAMMA;
 };
 
-export const cineonToneMapping = (color: RgbColor, exposure = ONE): RgbColor => {
+export const cineonToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor => {
   const scaled = scaleRgb(color, exposure);
   return {
     red: cineonChannel(scaled.red),
@@ -147,7 +166,7 @@ const rrtAndOdtChannel = (val: number): number => {
   return num / den;
 };
 
-export const acesFilmicToneMapping = (color: RgbColor, exposure = ONE): RgbColor => {
+export const acesFilmicToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor => {
   const input = mulMat3Rgb(ACES_INPUT_MAT, scaleRgb(color, exposure / ACES_EXPOSURE_SCALE));
   const fitted: RgbColor = {
     red: rrtAndOdtChannel(input.red),
@@ -175,9 +194,9 @@ const agxPolyChannel = (raw: number): number => {
 const agxEncodeChannel = (val: number): number =>
   (Math.log2(Math.max(val, AGX_LOG_EPS)) - AGX_MIN_EV) / (AGX_MAX_EV - AGX_MIN_EV);
 
-const agxLinearize = (val: number): number => Math.max(ZERO, val) ** FILMIC_GAMMA;
+const agxLinearize = (val: number): number => Math.max(NOTHING, val) ** FILMIC_GAMMA;
 
-export const agxToneMapping = (color: RgbColor, exposure = ONE): RgbColor => {
+export const agxToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor => {
   const inset = mulMat3Rgb(AGX_INSET_MAT, mulMat3Rgb(SRGB_TO_REC2020, scaleRgb(color, exposure)));
   const sigmoid: RgbColor = {
     red: agxPolyChannel(agxEncodeChannel(inset.red)),
@@ -201,9 +220,9 @@ const neutralOffset = (low: number): number => {
 };
 
 const neutralCompress = (shifted: RgbColor, peak: number): RgbColor => {
-  const span = ONE - NEUTRAL_START;
-  const newPeak = ONE - (span * span) / (peak + span - NEUTRAL_START);
-  const desat = ONE - ONE / (NEUTRAL_DESAT * (peak - newPeak) + ONE);
+  const span = WHOLE - NEUTRAL_START;
+  const newPeak = WHOLE - (span * span) / (peak + span - NEUTRAL_START);
+  const desat = WHOLE - WHOLE / (NEUTRAL_DESAT * (peak - newPeak) + WHOLE);
   const scaled = scaleRgb(shifted, newPeak / peak);
   return {
     red: scaled.red + (newPeak - scaled.red) * desat,
@@ -212,7 +231,7 @@ const neutralCompress = (shifted: RgbColor, peak: number): RgbColor => {
   };
 };
 
-export const neutralToneMapping = (color: RgbColor, exposure = ONE): RgbColor => {
+export const neutralToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor => {
   const scaled = scaleRgb(color, exposure);
   const offset = neutralOffset(Math.min(scaled.red, Math.min(scaled.green, scaled.blue)));
   const shifted: RgbColor = {
@@ -243,5 +262,5 @@ const TONE_MAP_TABLE: Readonly<
 export const applyToneMapping = (
   kind: ToneMappingKind,
   color: RgbColor,
-  exposure = ONE,
-): RgbColor => TONE_MAP_TABLE[kind](color, Math.max(ZERO, exposure));
+  exposure = WHOLE,
+): RgbColor => TONE_MAP_TABLE[kind](color, Math.max(NOTHING, exposure));

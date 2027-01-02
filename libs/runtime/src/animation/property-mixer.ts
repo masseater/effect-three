@@ -1,9 +1,8 @@
 import { quatMultiply, slerpComponents } from "@effect-three/math/math";
-import { FOUR, HALF, ONE, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, VEC4_SIZE, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, pipe } from "effect";
 
-import type { KeyframeTrackKind } from "#/types.ts";
-
+import type { KeyframeTrackKind } from "./contract.ts";
 import type { BoundValue } from "./property-access.ts";
 import type { PropertyBinding } from "./property-binding.ts";
 
@@ -17,7 +16,7 @@ interface MixRules {
   readonly identity: (original: Region) => Region;
 }
 
-const numberAt = (region: Region, index: number): number => Number(region[index] ?? ZERO);
+const numberAt = (region: Region, index: number): number => Number(region[index] ?? NOTHING);
 
 const mapRegion = (region: Region, combine: (value: number, index: number) => number): Region =>
   EffArray.map((value: BoundValue, index) => combine(Number(value), index))(region);
@@ -25,14 +24,14 @@ const mapRegion = (region: Region, combine: (value: number, index: number) => nu
 /** @hime5 effect-three.runtime.property-mixer.numeric */
 const NUMERIC_RULES: MixRules = {
   blend: (base, next, weight) =>
-    mapRegion(base, (value, index) => value * (ONE - weight) + numberAt(next, index) * weight),
+    mapRegion(base, (value, index) => value * (WHOLE - weight) + numberAt(next, index) * weight),
   add: (base, next, weight) =>
     mapRegion(base, (value, index) => value + numberAt(next, index) * weight),
-  identity: (original) => mapRegion(original, () => ZERO),
+  identity: (original) => mapRegion(original, () => NOTHING),
 };
 
 const turnOf = (region: Region): Parameters<typeof quatMultiply>[0] => {
-  const [x = ZERO, y = ZERO, zz = ZERO, ww = ZERO] = EffArray.map(Number)(region);
+  const [x = NOTHING, y = NOTHING, zz = NOTHING, ww = NOTHING] = EffArray.map(Number)(region);
   return { x, y, zz, ww };
 };
 
@@ -46,11 +45,11 @@ const QUATERNION_RULES: MixRules = {
     const { x, y, zz, ww } = quatMultiply(turnOf(base), turnOf(next));
     return slerpRegion(base, [x, y, zz, ww], weight);
   },
-  identity: () => [ZERO, ZERO, ZERO, ONE],
+  identity: () => [NOTHING, NOTHING, NOTHING, WHOLE],
 };
 
 const selectRegion = (base: Region, next: Region, weight: number): Region => {
-  if (weight >= HALF) {
+  if (weight >= MIDPOINT) {
     return next;
   }
   return base;
@@ -67,7 +66,7 @@ const rulesFor = (kind: KeyframeTrackKind, size: number): MixRules => {
   if (kind === "boolean" || kind === "string") {
     return SELECT_RULES;
   }
-  if (kind === "quaternion" && size === FOUR) {
+  if (kind === "quaternion" && size === VEC4_SIZE) {
     return QUATERNION_RULES;
   }
   return NUMERIC_RULES;
@@ -98,8 +97,8 @@ class BufferedMixer implements PropertyMixer {
   #current: Region = [];
   #original: Region = [];
   #additive: Region = [];
-  #weight = ZERO;
-  #additiveWeight = ZERO;
+  #weight = NOTHING;
+  #additiveWeight = NOTHING;
 
   public constructor(binding: PropertyBinding, kind: KeyframeTrackKind, size: number) {
     this.binding = binding;
@@ -108,7 +107,7 @@ class BufferedMixer implements PropertyMixer {
   }
 
   public accumulate(sample: Region, weight: number): void {
-    const isFirst = this.#weight === ZERO;
+    const isFirst = this.#weight === NOTHING;
     this.#weight += weight;
     if (isFirst) {
       this.#current = sample;
@@ -118,7 +117,7 @@ class BufferedMixer implements PropertyMixer {
   }
 
   public accumulateAdditive(sample: Region, weight: number): void {
-    if (this.#additiveWeight === ZERO) {
+    if (this.#additiveWeight === NOTHING) {
       this.#additive = this.#rules.identity(this.#original);
     }
     this.#additive = this.#rules.add(this.#additive, sample, weight);
@@ -127,11 +126,11 @@ class BufferedMixer implements PropertyMixer {
 
   #mixed(): Region {
     let mixed = this.#current;
-    if (this.#weight < ONE) {
-      mixed = this.#rules.blend(mixed, this.#original, ONE - this.#weight);
+    if (this.#weight < WHOLE) {
+      mixed = this.#rules.blend(mixed, this.#original, WHOLE - this.#weight);
     }
-    if (this.#additiveWeight > ZERO) {
-      mixed = this.#rules.add(mixed, this.#additive, ONE);
+    if (this.#additiveWeight > NOTHING) {
+      mixed = this.#rules.add(mixed, this.#additive, WHOLE);
     }
     return mixed;
   }
@@ -145,19 +144,19 @@ class BufferedMixer implements PropertyMixer {
     if (isChanged) {
       this.binding.setValue(mixed);
     }
-    this.#weight = ZERO;
-    this.#additiveWeight = ZERO;
+    this.#weight = NOTHING;
+    this.#additiveWeight = NOTHING;
     this.#current = this.#previous;
     this.#previous = mixed;
   }
 
   public saveOriginalState(): void {
     const values = this.binding.getValue();
-    this.#original = EffArray.makeBy(this.#size, (index) => storedValue(values[index] ?? ZERO));
+    this.#original = EffArray.makeBy(this.#size, (index) => storedValue(values[index] ?? NOTHING));
     this.#previous = this.#original;
     this.#current = this.#original;
-    this.#weight = ZERO;
-    this.#additiveWeight = ZERO;
+    this.#weight = NOTHING;
+    this.#additiveWeight = NOTHING;
   }
 
   public restoreOriginalState(): void {

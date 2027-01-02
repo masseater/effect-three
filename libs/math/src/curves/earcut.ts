@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, TRIANGLE_CORNERS, TWICE, VEC2_SIZE, WHOLE } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import { vec2 } from "#/math/index.ts";
@@ -54,11 +54,11 @@ class EarcutSolver {
 
   #compareXYSlope(first: number, second: number): number {
     const dx = this.#ring.vx(first) - this.#ring.vx(second);
-    if (dx !== ZERO) {
+    if (dx !== NOTHING) {
       return dx;
     }
     const dy = this.#ring.vy(first) - this.#ring.vy(second);
-    if (dy !== ZERO) {
+    if (dy !== NOTHING) {
       return dy;
     }
     return this.#edgeSlope(first) - this.#edgeSlope(second);
@@ -93,7 +93,7 @@ class EarcutSolver {
     if (this.#ring.samePt(hole, outer)) {
       return { qx: this.#ring.vx(hole), bridge: outer, exact: true };
     }
-    let best: RayScanResult = { qx: Number.NEGATIVE_INFINITY, bridge: NEG_ONE, exact: false };
+    let best: RayScanResult = { qx: Number.NEGATIVE_INFINITY, bridge: -1, exact: false };
     let cur = outer;
     do {
       best = this.#stepOuterRay(cur, hole, best);
@@ -162,7 +162,7 @@ class EarcutSolver {
 
   #findHoleBridge(hole: number, outer: number): number {
     const scan = this.#scanOuterRay(hole, outer);
-    if (scan.bridge === NEG_ONE || scan.exact) {
+    if (scan.bridge === FLIPPED || scan.exact) {
       return scan.bridge;
     }
     return this.#refineBridge(hole, scan.bridge, scan.qx);
@@ -170,13 +170,13 @@ class EarcutSolver {
 
   #eliminateHole(hole: number, outer: number): number {
     const bridge = this.#findHoleBridge(hole, outer);
-    if (bridge === NEG_ONE) {
+    if (bridge === FLIPPED) {
       return outer;
     }
     const split = this.#ring.splitPolygon(bridge, hole);
     this.#ring.filterPoints(split, this.#ring.nextOf(split));
     const filtered = this.#ring.filterPoints(bridge, this.#ring.nextOf(bridge));
-    if (filtered === NEG_ONE) {
+    if (filtered === FLIPPED) {
       return outer;
     }
     return filtered;
@@ -191,7 +191,7 @@ class EarcutSolver {
     return (
       inBox &&
       pointInTriExceptFirst(tri, cx, cy) &&
-      this.#ring.area(this.#ring.prevOf(cur), cur, this.#ring.nextOf(cur)) >= ZERO
+      this.#ring.area(this.#ring.prevOf(cur), cur, this.#ring.nextOf(cur)) >= NOTHING
     );
   }
 
@@ -221,7 +221,7 @@ class EarcutSolver {
   #isEar(ear: number): boolean {
     const prev = this.#ring.prevOf(ear);
     const next = this.#ring.nextOf(ear);
-    if (this.#ring.area(prev, ear, next) >= ZERO) {
+    if (this.#ring.area(prev, ear, next) >= NOTHING) {
       return false;
     }
     return !this.#hasBlockingVertex(
@@ -267,8 +267,8 @@ class EarcutSolver {
   #middleInside(first: number, second: number): boolean {
     let cur = first;
     let inside = false;
-    const px = (this.#ring.vx(first) + this.#ring.vx(second)) / TWO;
-    const py = (this.#ring.vy(first) + this.#ring.vy(second)) / TWO;
+    const px = (this.#ring.vx(first) + this.#ring.vx(second)) / TWICE;
+    const py = (this.#ring.vy(first) + this.#ring.vy(second)) / TWICE;
     do {
       if (this.#rayCrossesEdge(cur, px, py)) {
         inside = !inside;
@@ -296,16 +296,16 @@ class EarcutSolver {
       return false;
     }
     return (
-      this.#ring.area(this.#ring.prevOf(first), first, this.#ring.prevOf(second)) !== ZERO ||
-      this.#ring.area(first, this.#ring.prevOf(second), second) !== ZERO
+      this.#ring.area(this.#ring.prevOf(first), first, this.#ring.prevOf(second)) !== NOTHING ||
+      this.#ring.area(first, this.#ring.prevOf(second), second) !== NOTHING
     );
   }
 
   #isTouchingReflexPair(first: number, second: number): boolean {
     return (
       this.#ring.samePt(first, second) &&
-      this.#ring.area(this.#ring.prevOf(first), first, this.#ring.nextOf(first)) > ZERO &&
-      this.#ring.area(this.#ring.prevOf(second), second, this.#ring.nextOf(second)) > ZERO
+      this.#ring.area(this.#ring.prevOf(first), first, this.#ring.nextOf(first)) > NOTHING &&
+      this.#ring.area(this.#ring.prevOf(second), second, this.#ring.nextOf(second)) > NOTHING
     );
   }
 
@@ -326,7 +326,7 @@ class EarcutSolver {
       this.#ring.locallyInside(prev, next) &&
       this.#ring.locallyInside(next, prev);
     if (!crosses) {
-      return NEG_ONE;
+      return FLIPPED;
     }
     this.#ring.pushFace(prev, cur, next);
     this.#ring.removeNode(cur);
@@ -339,7 +339,7 @@ class EarcutSolver {
     let entry = start;
     do {
       const cured = this.#tryCureAt(cur);
-      if (cured !== NEG_ONE) {
+      if (cured !== FLIPPED) {
         entry = cured;
         cur = cured;
       }
@@ -357,8 +357,8 @@ class EarcutSolver {
         this.#isValidDiagonal(first, second)
       ) {
         const split = this.#ring.splitPolygon(first, second);
-        this.#earcut(this.#ring.filterPoints(first, this.#ring.nextOf(first)), ZERO);
-        this.#earcut(this.#ring.filterPoints(split, this.#ring.nextOf(split)), ZERO);
+        this.#earcut(this.#ring.filterPoints(first, this.#ring.nextOf(first)), NOTHING);
+        this.#earcut(this.#ring.filterPoints(split, this.#ring.nextOf(split)), NOTHING);
         return true;
       }
       second = this.#ring.nextOf(second);
@@ -377,15 +377,15 @@ class EarcutSolver {
   }
 
   #handleStuck(ear: number, pass: number): void {
-    if (pass === ZERO) {
-      this.#earcut(this.#ring.filterPoints(ear), ONE);
+    if (pass === NOTHING) {
+      this.#earcut(this.#ring.filterPoints(ear), WHOLE);
       return;
     }
-    if (pass === ONE) {
-      this.#earcut(this.#cureLocal(ear), TWO);
+    if (pass === WHOLE) {
+      this.#earcut(this.#cureLocal(ear), VEC2_SIZE);
       return;
     }
-    if (pass === TWO) {
+    if (pass === VEC2_SIZE) {
       this.#splitEarcut(ear);
     }
   }
@@ -415,7 +415,7 @@ class EarcutSolver {
   }
 
   #earcut(start: number, pass: number): void {
-    if (start === NEG_ONE) {
+    if (start === FLIPPED) {
       return;
     }
     let state = { ear: start, stop: start, done: false };
@@ -429,10 +429,10 @@ class EarcutSolver {
     offset: number,
   ): Readonly<{ nextOffset: number; leftmost: number }> {
     const hole = trimDupEndPt(rawHole);
-    let leftmost = NEG_ONE;
-    if (hole.length >= THREE) {
+    let leftmost = -1;
+    if (hole.length >= TRIANGLE_CORNERS) {
       const list = this.#ring.buildRing(hole, offset, true);
-      if (list !== NEG_ONE) {
+      if (list !== FLIPPED) {
         leftmost = this.#ring.findLeftmost(list);
       }
     }
@@ -444,7 +444,7 @@ class EarcutSolver {
     let offset = initialOffset;
     for (const rawHole of holes) {
       const added = this.#addHoleRing(rawHole, offset);
-      if (added.leftmost !== NEG_ONE) {
+      if (added.leftmost !== FLIPPED) {
         queue.push(added.leftmost);
       }
       offset = added.nextOffset;
@@ -458,17 +458,17 @@ class EarcutSolver {
     holes: readonly (readonly Vec2[])[],
   ): readonly Face[] {
     const contour = trimDupEndPt(rawContour);
-    if (contour.length < THREE) {
+    if (contour.length < TRIANGLE_CORNERS) {
       return [];
     }
-    let outer = this.#ring.buildRing(contour, ZERO, false);
-    if (outer === NEG_ONE || this.#ring.nextOf(outer) === this.#ring.prevOf(outer)) {
+    let outer = this.#ring.buildRing(contour, NOTHING, false);
+    if (outer === FLIPPED || this.#ring.nextOf(outer) === this.#ring.prevOf(outer)) {
       return [];
     }
     for (const holeNode of this.#collectHoles(holes, contour.length)) {
       outer = this.#eliminateHole(holeNode, outer);
     }
-    this.#earcut(outer, ZERO);
+    this.#earcut(outer, NOTHING);
     return this.#ring.faces;
   }
 }

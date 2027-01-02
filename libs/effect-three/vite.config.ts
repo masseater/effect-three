@@ -3,25 +3,9 @@ import { lockedCache } from "@r_masseater/msch/locked-inputs";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  msch: {
+  presets: {
     oracles: true,
-    publish: { installSize: "0 B" },
-    devDependencies: {
-      "three and @types/three are used only for upstream parity harness and export coverage verification":
-        { dependencies: ["three", "@types/three"] },
-      "fast-check runs seeded differential parity harness tests against three@0.188.0": {
-        dependencies: ["fast-check"],
-      },
-      "naga-wasm validates WGSL and GLSL shaders in the parity harness test": {
-        dependencies: ["naga-wasm"],
-      },
-      "WebGPU type definitions are used only during declaration bundling and type-checking": {
-        dependencies: ["@webgpu/types"],
-      },
-      "Type definitions for optional peer dependency draco3dgltf during type-checking": {
-        dependencies: ["@types/draco3dgltf"],
-      },
-    },
+    "published-library": { installSize: "0 B" },
   },
   pack: await library({
     directory: import.meta.dirname,

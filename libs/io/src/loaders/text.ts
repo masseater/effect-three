@@ -1,11 +1,13 @@
 import { createShapePath } from "@effect-three/math/curves";
 import type { createShape } from "@effect-three/math/curves";
 import { vec2, vec2Add, vec2Scale } from "@effect-three/math/math";
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, TWICE, VEC2_SIZE } from "@effect-three/numbers";
 import { extrudeGeometry } from "@effect-three/spatial/geometry";
 import { Array as EffArray, Option, Record as EffRecord, String as Str, pipe } from "effect";
 
-import type { BufferGeometry, TypefaceFontDescriptor, Vec2 } from "#/types.ts";
+import type { BufferGeometry } from "#/types.ts";
+
+import type { TypefaceFontDescriptor, Vec2 } from "./contract.ts";
 
 /** @hime5 effect-three.io.text.defaults */
 const TEXT = { size: 100, depth: 50, bevelThickness: 10, bevelSize: 8 } as const;
@@ -87,22 +89,22 @@ interface GlyphStroke {
 
 const strokeSize = (action: string): number =>
   EffArray.findFirstIndex(STROKES_BY_SIZE, (letters) => Str.includes(action)(letters)).pipe(
-    Option.match({ onNone: () => ZERO, onSome: (index) => index + ONE }),
+    Option.match({ onNone: () => NOTHING, onSome: (index) => index + STEP }),
   );
 
 const readPoints = (tokens: readonly string[]): readonly Vec2[] =>
   EffArray.map(([x, y = "0"]: EffArray.NonEmptyReadonlyArray<string>) =>
     vec2(Number(x), Number(y)),
-  )(EffArray.chunksOf(tokens, TWO));
+  )(EffArray.chunksOf(tokens, VEC2_SIZE));
 
 const listStrokes = (outline: string): readonly GlyphStroke[] => {
   const tokens = Str.split(" ")(outline);
   const strokes: GlyphStroke[] = [];
-  let cursor = ZERO;
+  let cursor = 0;
   while (cursor < tokens.length) {
     const action = tokens[cursor] ?? "";
-    const end = cursor + ONE + strokeSize(action) * TWO;
-    strokes.push({ action, points: readPoints(tokens.slice(cursor + ONE, end)) });
+    const end = cursor + STEP + strokeSize(action) * TWICE;
+    strokes.push({ action, points: readPoints(tokens.slice(cursor + STEP, end)) });
     cursor = end;
   }
   return strokes;
@@ -135,7 +137,7 @@ const glyphOf = (
 ): TypefaceFontDescriptor["glyphs"][string] =>
   EffRecord.get(font.glyphs, letter).pipe(
     Option.orElse(() => EffRecord.get(font.glyphs, FALLBACK_GLYPH)),
-    Option.getOrElse(() => ({ ha: ZERO, outline: "" })),
+    Option.getOrElse(() => ({ ha: 0, outline: "" })),
   );
 
 const advanceOf = (
@@ -144,9 +146,9 @@ const advanceOf = (
   direction: TextDirection,
 ): Vec2 => {
   if (direction === "tb") {
-    return vec2(ZERO, font.ascender);
+    return vec2(NOTHING, font.ascender);
   }
-  return vec2(glyphOf(font, letter).ha, ZERO);
+  return vec2(glyphOf(font, letter).ha, NOTHING);
 };
 
 const lineHeightOf = ({ boundingBox, underlineThickness }: TypefaceFontDescriptor): number =>
@@ -162,7 +164,7 @@ export const textShapes = (
   let origin = vec2();
   for (const letter of orderLetters(text, direction)) {
     if (letter === "\n") {
-      origin = vec2(ZERO, origin.y - lineHeightOf(font) * scale);
+      origin = vec2(NOTHING, origin.y - lineHeightOf(font) * scale);
     } else {
       shapes.push(...drawGlyph(glyphOf(font, letter).outline, scale, origin).toShapes());
       origin = vec2Add(origin, vec2Scale(advanceOf(font, letter, direction), scale));

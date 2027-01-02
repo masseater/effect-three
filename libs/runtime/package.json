@@ -13,7 +13,7 @@
     "./interaction": "./src/interaction/index.ts",
     "./controls": "./src/controls/index.ts",
     "./audio": "./src/audio/index.ts",
-    "./helpers": "./src/helpers/index.ts"
+    "./helpers": "./src/scene-guides/index.ts"
   },
   "dependencies": {
     "@effect-three/math": "workspace:*",

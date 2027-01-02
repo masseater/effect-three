@@ -1,4 +1,14 @@
-import { BYTE_MOD, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/numbers";
+import {
+  BYTE_MOD,
+  HEX_RADIX,
+  MIDPOINT,
+  PAIR_SIZE,
+  SQUARED,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Array as EffArray, String as Str } from "effect";
 
 /** @hime5 effect-three.math.random.word */
@@ -20,27 +30,27 @@ const UUID_LAYOUT = /^(?<time>.{8})(?<middle>.{4})(?<version>.{4})(?<clock>.{4})
 const toWord = (value: number): number => ((value % WORD.size) + WORD.size) % WORD.size;
 
 const exclusiveOr = (first: number, second: number): number => {
-  let result = ZERO;
-  let place = ONE;
-  for (let bit = ZERO; bit < WORD.bits; bit += ONE) {
-    if (Math.floor(first / place) % TWO !== Math.floor(second / place) % TWO) {
+  let result = 0;
+  let place = 1;
+  for (let bit = 0; bit < WORD.bits; bit += STEP) {
+    if (Math.floor(first / place) % PAIR_SIZE !== Math.floor(second / place) % PAIR_SIZE) {
       result += place;
     }
-    place *= TWO;
+    place *= TWICE;
   }
   return result;
 };
 
 const inclusiveOr = (first: number, second: number): number =>
-  (first + second + exclusiveOr(first, second)) * HALF;
+  (first + second + exclusiveOr(first, second)) * MIDPOINT;
 
 const foldDown = (value: number, shift: number): number =>
-  exclusiveOr(value, Math.floor(value / TWO ** shift));
+  exclusiveOr(value, Math.floor(value / SQUARED ** shift));
 
 const multiplyWords = (first: number, second: number): number => toWord(Math.imul(first, second));
 
 const mulberry = (seed: number): number => {
-  const mixed = multiplyWords(foldDown(seed, MULBERRY.first), inclusiveOr(seed, ONE));
+  const mixed = multiplyWords(foldDown(seed, MULBERRY.first), inclusiveOr(seed, WHOLE));
   const product = multiplyWords(foldDown(mixed, MULBERRY.second), inclusiveOr(mixed, MULBERRY.odd));
   return foldDown(exclusiveOr(mixed, toWord(mixed + product)), MULBERRY.third) / WORD.size;
 };
@@ -57,10 +67,10 @@ export const randFloat = (low: number, high: number, random: () => number): numb
   low + random() * (high - low);
 
 export const randFloatSpread = (range: number, random: () => number): number =>
-  range * (HALF - random());
+  range * (MIDPOINT - random());
 
 export const randInt = (low: number, high: number, random: () => number): number =>
-  low + Math.floor(random() * (high - low + ONE));
+  low + Math.floor(random() * (high - low + STEP));
 
 const markByte = (byte: number, index: number): number => {
   for (const { index: marked, mark, keep } of [UUID.version, UUID.variant]) {
@@ -74,7 +84,7 @@ const markByte = (byte: number, index: number): number => {
 export const createUuid = (random: () => number): string => {
   const digits = EffArray.makeBy(UUID.bytes, (index) => {
     const byte = markByte(Math.floor(random() * BYTE_MOD), index);
-    return Str.padStart(TWO, "0")(byte.toString(SIXTEEN));
+    return Str.padStart(VEC2_SIZE, "0")(byte.toString(HEX_RADIX));
   });
   return Str.replace(
     UUID_LAYOUT,

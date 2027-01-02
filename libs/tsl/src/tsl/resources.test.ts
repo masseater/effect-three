@@ -6,6 +6,7 @@ import { parseGlsl, parseWgsl, validate } from "naga-wasm";
 import type { ShaderStage } from "naga-wasm";
 
 import type { TslBinding } from "./ast.ts";
+import type { TslComputeNode } from "./build-types.ts";
 import {
   compileGlsl300,
   compileGlslVulkan,
@@ -23,9 +24,9 @@ import {
   tslFloat,
   tslFn,
   tslGlobalId,
+  tslIVec2,
   tslIf,
   tslInt,
-  tslIVec2,
   tslLightPosition,
   tslLightShadowMatrix,
   tslModelViewProjection,
@@ -63,43 +64,18 @@ import {
   tslViewportLinearDepth,
   tslViewportTexture,
 } from "./index.ts";
-import type { TslComputeNode } from "./scope-state.ts";
 
-/** @hime5 effect-three.test.resources.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.resources.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.resources.one */
-const ONE = 1;
+/** @hime5 effect-three.test.resources.sample-table */
+const SAMPLE = { half: 0.5, n1: 1, n2: 2, n3: 3, n4: 4, n8: 8 } as const;
 
-/** @hime5 effect-three.test.resources.two */
-const TWO = 2;
+/** @hime5 effect-three.test.resources.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.resources.three */
-const THREE = 3;
-
-/** @hime5 effect-three.test.resources.four */
-const FOUR = 4;
-
-/** @hime5 effect-three.test.resources.five */
-const FIVE = 5;
-
-/** @hime5 effect-three.test.resources.six */
-const SIX = 6;
-
-/** @hime5 effect-three.test.resources.seven */
-const SEVEN = 7;
-
-/** @hime5 effect-three.test.resources.eight */
-const EIGHT = 8;
-
-/** @hime5 effect-three.test.resources.nine */
-const NINE = 9;
-
-/** @hime5 effect-three.test.resources.ten */
-const TEN = 10;
-
-/** @hime5 effect-three.test.resources.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.resources.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.resources.builtin-count */
 const BUILTIN_COUNT = 29;
@@ -111,7 +87,7 @@ const GRAD_STEP = 0.01;
 const RUNS = 100;
 
 /** @hime5 effect-three.test.resources.seeds */
-const SEEDS: readonly [number] = [ONE];
+const SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.resources.authority */
 const AUTHORITY =
@@ -126,9 +102,9 @@ interface ResourcePlan {
 
 /** @hime5 effect-three.test.resources.arb */
 const resourcePlanArb = record({
-  refDepth: double({ min: ZERO, max: ONE, noNaN: true }),
-  layer: integer({ min: ZERO, max: THREE }),
-  elemIdx: integer({ min: ZERO, max: THREE }),
+  refDepth: double({ min: 0, max: 1, noNaN: true }),
+  layer: integer({ min: 0, max: 3 }),
+  elemIdx: integer({ min: 0, max: 3 }),
 });
 
 const validateModule = (code: string, isGlsl: boolean, stage: ShaderStage): void => {
@@ -143,53 +119,57 @@ const validateModule = (code: string, isGlsl: boolean, stage: ShaderStage): void
 
 /** @hime5 effect-three.test.resources.tex-bindings */
 const TEXTURE_BINDINGS: readonly TslBinding[] = [
-  { name: "uArrTex", kind: "texture-array", type: "vec4", bindingIndex: THREE },
-  { name: "uArrTex_sampler", kind: "sampler", type: "float", bindingIndex: FOUR },
-  { name: "uDepthTex", kind: "texture-depth", type: "float", bindingIndex: FIVE },
-  { name: "uDepthTex_sampler", kind: "sampler-comparison", type: "float", bindingIndex: SIX },
-  { name: "uCubeTex", kind: "texture-cube", type: "vec4", bindingIndex: SEVEN },
-  { name: "uCubeTex_sampler", kind: "sampler", type: "float", bindingIndex: EIGHT },
-  { name: "uTex2d", kind: "texture", type: "vec4", bindingIndex: NINE },
-  { name: "uTex2d_sampler", kind: "sampler", type: "float", bindingIndex: TEN },
+  { name: "uArrTex", kind: "texture-array", type: "vec4", bindingIndex: 3 },
+  { name: "uArrTex_sampler", kind: "sampler", type: "float", bindingIndex: 4 },
+  { name: "uDepthTex", kind: "texture-depth", type: "float", bindingIndex: 5 },
+  { name: "uDepthTex_sampler", kind: "sampler-comparison", type: "float", bindingIndex: 6 },
+  { name: "uCubeTex", kind: "texture-cube", type: "vec4", bindingIndex: 7 },
+  { name: "uCubeTex_sampler", kind: "sampler", type: "float", bindingIndex: 8 },
+  { name: "uTex2d", kind: "texture", type: "vec4", bindingIndex: 9 },
+  { name: "uTex2d_sampler", kind: "sampler", type: "float", bindingIndex: 10 },
 ];
 
 const buildExtendedTextureProg = (plan: ResourcePlan): ReturnType<typeof shaderProgram> => {
-  const floatArr = tslUniformArray([ONE, TWO, THREE, FOUR], "float", "uWeights");
+  const floatArr = tslUniformArray(
+    [SAMPLE.n1, SAMPLE.n2, SAMPLE.n3, SAMPLE.n4],
+    "float",
+    "uWeights",
+  );
   const vec2Arr = tslUniformArray(
     [
-      [ZERO, ZERO],
-      [ONE, ONE],
-      [TWO, TWO],
-      [THREE, THREE],
+      [NOTHING, NOTHING],
+      [WHOLE, WHOLE],
+      [SAMPLE.n2, SAMPLE.n2],
+      [SAMPLE.n3, SAMPLE.n3],
     ],
     "vec2",
     "uOffsets",
   );
   const vec4Arr = tslUniformArray(
     [
-      [ONE, ZERO, ZERO, ONE],
-      [ZERO, ONE, ZERO, ONE],
+      [WHOLE, NOTHING, NOTHING, WHOLE],
+      [NOTHING, WHOLE, NOTHING, WHOLE],
     ],
     "vec4",
     "uColors",
   );
   const uv = vec2Arr.element(plan.elemIdx);
-  const dimsX = tslTextureSize("uTex2d", tslInt(ZERO)).x;
+  const dimsX = tslTextureSize("uTex2d", tslInt(NOTHING)).x;
   const sum = tslTexture("uArrTex", uv)
     .depth(plan.layer)
-    .level(ZERO)
+    .level(NOTHING)
     .x.add(tslTexture("uDepthTex", uv).compare(plan.refDepth))
-    .add(tslCubeTexture("uCubeTex", tslVec3(ZERO, ONE, ZERO)).level(ZERO).x)
-    .add(tslTexture("uTex2d", uv).grad(tslVec2(GRAD_STEP, ZERO), tslVec2(ZERO, GRAD_STEP)).x)
-    .add(tslTextureLoad("uTex2d", tslIVec2(ONE, TWO), tslInt(ZERO)).x)
+    .add(tslCubeTexture("uCubeTex", tslVec3(NOTHING, WHOLE, NOTHING)).level(NOTHING).x)
+    .add(tslTexture("uTex2d", uv).grad(tslVec2(GRAD_STEP, NOTHING), tslVec2(NOTHING, GRAD_STEP)).x)
+    .add(tslTextureLoad("uTex2d", tslIVec2(WHOLE, SAMPLE.n2), tslInt(NOTHING)).x)
     .add(tslFloat(dimsX))
     .add(floatArr.element(plan.elemIdx))
-    .add(vec4Arr.element(ZERO).x);
-  return shaderProgram("fragment", tslVec4(sum, tslScreenCoordinate().x, ZERO, ONE), {
+    .add(vec4Arr.element(X_OFFSET).x);
+  return shaderProgram("fragment", tslVec4(sum, tslScreenCoordinate().x, NOTHING, WHOLE), {
     bindings: [
-      floatArr.toBinding(ZERO),
-      vec2Arr.toBinding(ONE),
-      vec4Arr.toBinding(TWO),
+      floatArr.toBinding(NOTHING),
+      vec2Arr.toBinding(WHOLE),
+      vec4Arr.toBinding(SAMPLE.n2),
       ...TEXTURE_BINDINGS,
     ],
   });
@@ -198,22 +178,22 @@ const buildExtendedTextureProg = (plan: ResourcePlan): ReturnType<typeof shaderP
 const checkGatherWgsl = (elemIdx: number): boolean => {
   const vec2Arr = tslUniformArray(
     [
-      [ZERO, ZERO],
-      [ONE, ONE],
-      [TWO, TWO],
-      [THREE, THREE],
+      [NOTHING, NOTHING],
+      [WHOLE, WHOLE],
+      [SAMPLE.n2, SAMPLE.n2],
+      [SAMPLE.n3, SAMPLE.n3],
     ],
     "vec2",
     "uOffsets",
   );
   const gatherProg = shaderProgram(
     "fragment",
-    tslTexture("uTex2d", vec2Arr.element(elemIdx)).gather(THREE),
+    tslTexture("uTex2d", vec2Arr.element(elemIdx)).gather(SAMPLE.n3),
     {
       bindings: [
-        vec2Arr.toBinding(ZERO),
-        { name: "uTex2d", kind: "texture", type: "vec4", bindingIndex: ONE },
-        { name: "uTex2d_sampler", kind: "sampler", type: "float", bindingIndex: TWO },
+        vec2Arr.toBinding(NOTHING),
+        { name: "uTex2d", kind: "texture", type: "vec4", bindingIndex: 1 },
+        { name: "uTex2d_sampler", kind: "sampler", type: "float", bindingIndex: 2 },
       ],
     },
   );
@@ -248,18 +228,18 @@ const buildComputeStoreNode = (): Readonly<{ node: TslComputeNode; binding: TslB
     const dims = tslTextureSize(dst);
     const gid = tslGlobalId().xy;
     tslIf(gid.x.lessThan(dims.x).and(gid.y.lessThan(dims.y)), () => {
-      tslTextureStore(dst, gid, tslVec4(ONE, HALF, ZERO, ONE));
+      tslTextureStore(dst, gid, tslVec4(WHOLE, SAMPLE.half, NOTHING, WHOLE));
     });
   })();
   return {
-    node: kernelCall.compute([FOUR, FOUR, ONE], [EIGHT, EIGHT, ONE]),
-    binding: dst.toBinding(ZERO),
+    node: kernelCall.compute([SAMPLE.n4, SAMPLE.n4, SAMPLE.n1], [SAMPLE.n8, SAMPLE.n8, SAMPLE.n1]),
+    binding: dst.toBinding(NOTHING),
   };
 };
 
 const checkComputeTextureStore = (): boolean => {
   const { node, binding } = buildComputeStoreNode();
-  node.dispatchSize = [EIGHT, FOUR, ONE];
+  node.dispatchSize = [SAMPLE.n8, SAMPLE.n4, SAMPLE.n1];
   const prog = node.toProgram([binding]);
   const wgsl = compileWgsl(prog);
   const glslVulkan = compileGlslVulkan(prog);
@@ -268,7 +248,7 @@ const checkComputeTextureStore = (): boolean => {
   node.dispose();
   return (
     node.disposed &&
-    node.dispatchSize[ZERO] === EIGHT &&
+    node.dispatchSize[X_OFFSET] === SAMPLE.n8 &&
     EffString.includes("texture_storage_2d<rgba16float, write>")(wgsl) &&
     EffString.includes("@builtin(global_invocation_id) tsl_global_id: vec3<u32>")(wgsl) &&
     EffString.includes("textureStore(uDst")(wgsl) &&
@@ -323,18 +303,19 @@ const checkAllBuiltins = (): boolean => {
 };
 
 const checkLiveHandles = (): boolean => {
-  const uni = tslUniform(HALF, "float", "uExposure").setGroup(tslRenderGroup("frame"));
-  uni.value = TWO;
+  const exposure: number = SAMPLE.half;
+  const uni = tslUniform(exposure, "float", "uExposure").setGroup(tslRenderGroup("frame"));
+  uni.value = SAMPLE.n2;
   const varied = tslVarying(tslAttribute("aTint", "vec3"), "vTint");
   const tex = tslTexture({ name: "uAlbedo" });
   tex.value = { name: "uAlbedoNext" };
   const sampled = tslSample((coord) => tex.sample(coord).rgb).sample(tslUv());
   const mrtHandle = tslMrt({
     output: tslOutput(),
-    normal: tslVec4(tslNormalWorld(), ONE),
+    normal: tslVec4(tslNormalWorld(), WHOLE),
   }).setBlendMode("normal", "material");
   return (
-    uni.value === TWO &&
+    uni.value === SAMPLE.n2 &&
     Predicate.isNotUndefined(uni.group) &&
     uni.group.name === "frame" &&
     varied.name === "vTint" &&
@@ -358,11 +339,11 @@ const checkObs = (observations: readonly Observation[], expectedOk: boolean): Ve
 oracleProperty({
   id: "effect-three.tsl.resources-textures-compute-and-builtins",
   owns: [
-    "src/tsl/resources.ts#tslUniformArray",
-    "src/tsl/resources.ts#tslTexture",
-    "src/tsl/resources.ts#tslTextureStore",
-    "src/tsl/wgsl-dialect.ts#emitWgslBinding",
-    "src/tsl/glsl-dialect.ts#emitGlslBinding",
+    "src/tsl/resources/resources.ts#tslUniformArray",
+    "src/tsl/resources/resources.ts#tslTexture",
+    "src/tsl/resources/resources.ts#tslTextureStore",
+    "src/tsl/dialects/wgsl-dialect.ts#emitWgslBinding",
+    "src/tsl/dialects/glsl-dialect.ts#emitGlslBinding",
   ],
   law: {
     statement:

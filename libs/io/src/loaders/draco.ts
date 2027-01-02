@@ -1,4 +1,13 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  NO_ITEMS,
+  STEP,
+  VEC3_SIZE,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { bufferAttribute, bufferGeometry, withBounds } from "@effect-three/spatial/geometry";
 import type {
   Attribute,
@@ -44,7 +53,7 @@ const withDracoResource = <Resource, Output>(
 
 const copyDracoFloats = (dracoFloats: DracoFloat32Array, count: number): Float32Array => {
   const values = new Float32Array(count);
-  for (let idx = ZERO; idx < count; idx += ONE) {
+  for (let idx = 0; idx < count; idx += STEP) {
     values[idx] = dracoFloats.GetValue(idx);
   }
   return values;
@@ -78,7 +87,7 @@ const lookupSemanticAttribute = (
   Effect.try({
     try: () => {
       const attrId = ctx.decoder.GetAttributeId(pointCloud, attrType);
-      if (attrId < ZERO) {
+      if (attrId < NOTHING) {
         return Option.none<Attribute>();
       }
       return Option.some(ctx.decoder.GetAttribute(pointCloud, attrId));
@@ -86,22 +95,21 @@ const lookupSemanticAttribute = (
     catch: (cause) => dracoError(String(cause)),
   });
 
-const readSemanticAttribute = (
+const readSemanticAttribute = Effect.fn(function* readSemanticAttribute(
   ctx: DracoDecodeContext,
   pointCloud: PointCloud,
   attrType: number,
-): Effect.Effect<Option.Option<ReturnType<typeof bufferAttribute>>, IoFormatError> =>
-  Effect.gen(function* extractAttr() {
-    const attrOpt = yield* lookupSemanticAttribute(ctx, pointCloud, attrType);
-    if (Option.isNone(attrOpt)) {
-      return Option.none();
-    }
-    if (attrOpt.value.num_components() <= ZERO) {
-      return yield* dracoError("invalid attribute component count");
-    }
-    const decoded = yield* readFloatAttribute(ctx, pointCloud, attrOpt.value);
-    return Option.some(decoded);
-  });
+): Effect.fn.Return<Option.Option<ReturnType<typeof bufferAttribute>>, IoFormatError> {
+  const attrOpt = yield* lookupSemanticAttribute(ctx, pointCloud, attrType);
+  if (Option.isNone(attrOpt)) {
+    return Option.none();
+  }
+  if (attrOpt.value.num_components() <= NOTHING) {
+    return yield* dracoError("invalid attribute component count");
+  }
+  const decoded = yield* readFloatAttribute(ctx, pointCloud, attrOpt.value);
+  return Option.some(decoded);
+});
 
 const withOptionalAttr = (
   attrs: Readonly<Record<string, ReturnType<typeof bufferAttribute>>>,
@@ -114,26 +122,30 @@ const withOptionalAttr = (
   return attrs;
 };
 
-const extractAttributes = (
+const extractAttributes = Effect.fn(function* extractAttributes(
   ctx: DracoDecodeContext,
   pointCloud: PointCloud,
-): Effect.Effect<Readonly<Record<string, ReturnType<typeof bufferAttribute>>>, IoFormatError> =>
-  Effect.gen(function* readAllAttrs() {
-    const posOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.POSITION);
-    if (Option.isNone(posOpt)) {
-      return yield* dracoError("missing POSITION attribute");
-    }
-    const normOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.NORMAL);
-    const uvOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.TEX_COORD);
-    const withNorm = withOptionalAttr({ position: posOpt.value }, "normal", normOpt);
-    return withOptionalAttr(withNorm, "uv", uvOpt);
-  });
+): Effect.fn.Return<Readonly<Record<string, ReturnType<typeof bufferAttribute>>>, IoFormatError> {
+  const posOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.POSITION);
+  if (Option.isNone(posOpt)) {
+    return yield* dracoError("missing POSITION attribute");
+  }
+  const normOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.NORMAL);
+  const uvOpt = yield* readSemanticAttribute(ctx, pointCloud, ctx.mod.TEX_COORD);
+  const withNorm = withOptionalAttr({ position: posOpt.value }, "normal", normOpt);
+  return withOptionalAttr(withNorm, "uv", uvOpt);
+});
 
-const writeFaceTriple = (indices: Uint32Array, faceIdx: number, face: DracoInt32Array): void => {
-  const offset = faceIdx * THREE;
-  indices[offset] = face.GetValue(ZERO);
-  indices[offset + ONE] = face.GetValue(ONE);
-  indices[offset + TWO] = face.GetValue(TWO);
+const writeFaceTriple = (
+  indices: Uint32Array,
+  faceIdx: number,
+  face: DracoInt32Array,
+): Uint32Array => {
+  const offset = faceIdx * VEC3_SIZE;
+  indices[offset] = face.GetValue(X_OFFSET);
+  indices[offset + Y_OFFSET] = face.GetValue(Y_OFFSET);
+  indices[offset + Z_OFFSET] = face.GetValue(Z_OFFSET);
+  return indices;
 };
 
 const fillMeshIndices = (
@@ -142,8 +154,8 @@ const fillMeshIndices = (
   face: DracoInt32Array,
 ): Uint32Array => {
   const numFaces = mesh.num_faces();
-  const indices = new Uint32Array(numFaces * THREE);
-  for (let faceIdx = ZERO; faceIdx < numFaces; faceIdx += ONE) {
+  const indices = new Uint32Array(numFaces * VEC3_SIZE);
+  for (let faceIdx = 0; faceIdx < numFaces; faceIdx += STEP) {
     ctx.decoder.GetFaceFromMesh(mesh, faceIdx, face);
     writeFaceTriple(indices, faceIdx, face);
   }
@@ -159,7 +171,7 @@ const extractMeshIndices = (
     () => new ctx.mod.DracoInt32Array(),
     (face) =>
       Effect.try({
-        try: () => bufferAttribute(fillMeshIndices(ctx, mesh, face), ONE),
+        try: () => bufferAttribute(fillMeshIndices(ctx, mesh, face), WHOLE),
         catch: (cause) => dracoError(String(cause)),
       }),
   );
@@ -211,34 +223,33 @@ const decodePointCloudGeometry = (
     readIndex: () => Effect.succeedNone,
   });
 
-const decodeBufferWithContext = (
+const decodeBufferWithContext = Effect.fn(function* decodeBufferWithContext(
   ctx: DracoDecodeContext,
   buffer: DecoderBuffer,
   bytes: Uint8Array,
-): Effect.Effect<BufferGeometry, IoFormatError> =>
-  Effect.gen(function* decodeByType() {
-    const view = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const geoType = yield* Effect.try({
-      try: () => {
-        buffer.Init(view, bytes.byteLength);
-        return ctx.decoder.GetEncodedGeometryType(buffer);
-      },
-      catch: (cause) => dracoError(String(cause)),
-    });
-    if (geoType === ctx.mod.TRIANGULAR_MESH) {
-      return yield* decodeMeshGeometry(ctx, buffer);
-    }
-    if (geoType === ctx.mod.POINT_CLOUD) {
-      return yield* decodePointCloudGeometry(ctx, buffer);
-    }
-    return yield* dracoError("unsupported draco geometry type");
+): Effect.fn.Return<BufferGeometry, IoFormatError> {
+  const view = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const geoType = yield* Effect.try({
+    try: () => {
+      buffer.Init(view, bytes.byteLength);
+      return ctx.decoder.GetEncodedGeometryType(buffer);
+    },
+    catch: (cause) => dracoError(String(cause)),
   });
+  if (geoType === ctx.mod.TRIANGULAR_MESH) {
+    return yield* decodeMeshGeometry(ctx, buffer);
+  }
+  if (geoType === ctx.mod.POINT_CLOUD) {
+    return yield* decodePointCloudGeometry(ctx, buffer);
+  }
+  return yield* dracoError("unsupported draco geometry type");
+});
 
 export const decodeDracoWithModule = (
   mod: DecoderModule,
   bytes: Uint8Array,
 ): Effect.Effect<BufferGeometry, IoFormatError> => {
-  if (bytes.byteLength === ZERO) {
+  if (bytes.byteLength === NO_ITEMS) {
     return Effect.fail(dracoError("empty draco buffer"));
   }
   return withDracoResource(

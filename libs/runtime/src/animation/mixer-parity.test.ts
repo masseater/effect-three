@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, ZERO } from "@effect-three/numbers";
+import { LAST_OFFSET, NOTHING, WHOLE } from "@effect-three/numbers";
 import { createGroup, createMesh } from "@effect-three/spatial/scene";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
@@ -39,6 +39,9 @@ import {
   stringKeyframeTrack,
   vectorKeyframeTrack,
 } from "./index.ts";
+
+/** @hime5 effect-three.test.mixer-parity.sample-table */
+const SAMPLE = { n3: 3, n4: 4 } as const;
 
 /** @hime5 effect-three.test.mixer-parity.plan */
 const MIXER_PLAN = {
@@ -187,7 +190,7 @@ const channelValues = (plan: ClipPlan, from: number, size: number): readonly num
 const keyTimes = (plan: ClipPlan): readonly number[] => {
   let now = -FIRST_SEED;
   return EffArray.map((step: number) => {
-    now = Math.max(now + step, ZERO);
+    now = Math.max(now + step, NOTHING);
     return now;
   })(plan.steps);
 };
@@ -199,7 +202,7 @@ const tangentsFor = (
 ): readonly number[] => {
   const size = values.length / times.length;
   return EffArray.flatMap((value: number, index) => [
-    (times[Math.floor(index / size)] ?? ZERO) + lean,
+    (times[Math.floor(index / size)] ?? NOTHING) + lean,
     value + lean,
   ])(values);
 };
@@ -214,17 +217,17 @@ const trackSpecs = (plan: ClipPlan): TrackSpecs => {
       outTangents: tangentsFor(times, values, MIXER_PLAN.lean),
     };
   };
-  const opacity = curve(LAYOUT.opacity, ONE);
+  const opacity = curve(LAYOUT.opacity, WHOLE);
   return {
     times,
-    duration: (times[times.length - ONE] ?? ZERO) * plan.stretch,
-    position: curve(LAYOUT.position, THREE),
-    turn: curve(LAYOUT.turn, FOUR),
-    color: curve(LAYOUT.color, THREE),
+    duration: (times[times.length - LAST_OFFSET] ?? NOTHING) * plan.stretch,
+    position: curve(LAYOUT.position, SAMPLE.n3),
+    turn: curve(LAYOUT.turn, SAMPLE.n4),
+    color: curve(LAYOUT.color, SAMPLE.n3),
     opacity,
-    height: curve(LAYOUT.height, ONE),
-    flags: EffArray.map((value: number) => value > ZERO)(opacity.values),
-    labels: LABELS.slice(ZERO, times.length),
+    height: curve(LAYOUT.height, WHOLE),
+    flags: EffArray.map((value: number) => value > NOTHING)(opacity.values),
+    labels: LABELS.slice(NOTHING, times.length),
   };
 };
 
@@ -268,7 +271,10 @@ const upstreamClip = (plan: ClipPlan, name: string): AnimationClip => {
     { values, inTangents, outTangents }: CurveSpec,
   ): KeyframeTrack =>
     Object.assign(new UPSTREAM_TRACKS[kind](path, times, [...values], MODES[plan.interpolation]), {
-      settings: { inTangents, outTangents },
+      settings: {
+        inTangents: new Float32Array(inTangents),
+        outTangents: new Float32Array(outTangents),
+      },
     });
   return new AnimationClip(
     name,
@@ -299,8 +305,8 @@ const usageOf = ({
 
 const ownBody = (): Pick<OwnScene, "root" | "read"> => {
   const root = createGroup();
-  const color = { red: ONE, green: ONE, blue: ONE };
-  const material = { blending: "normal", needsUpdate: false, opacity: ONE, color };
+  const color = { red: 1, green: 1, blue: 1 };
+  const material = { blending: "normal", needsUpdate: false, opacity: 1, color };
   const arm = createMesh({}, material, { name: "arm" });
   arm.userData["label"] = "none";
   root.add(arm);

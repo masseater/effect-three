@@ -1,6 +1,6 @@
-import { ZERO } from "@effect-three/numbers";
+import type { DepthFuncMode, RgbColor } from "#/types.ts";
 
-import type { DepthFuncMode, RgbColor, StencilOpMode } from "#/types.ts";
+import type { StencilOpMode } from "./stencil-mode.ts";
 
 /** @hime5 effect-three.materials.raster.state */
 export interface MaterialRaster {
@@ -20,11 +20,11 @@ export interface MaterialRaster {
 /** @hime5 effect-three.materials.raster.defaults */
 const DEFAULTS: MaterialRaster = {
   colorWrite: true,
-  blendColor: { red: ZERO, green: ZERO, blue: ZERO },
-  blendAlpha: ZERO,
+  blendColor: { red: 0, green: 0, blue: 0 },
+  blendAlpha: 0,
   stencilWrite: false,
   stencilFunc: "always",
-  stencilRef: ZERO,
+  stencilRef: 0,
   stencilFuncMask: 255,
   stencilWriteMask: 255,
   stencilFail: "keep",

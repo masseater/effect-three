@@ -1,14 +1,13 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
+import type { ActionSettings, AnimationAction, AnimationMixerEvent } from "./action-types.ts";
 import type {
   AnimationBlendMode,
   AnimationClipDescriptor,
   AnimationLoopMode,
   KeyframeTrackDescriptor,
-} from "#/types.ts";
-
-import type { ActionSettings, AnimationAction, AnimationMixerEvent } from "./action-types.ts";
+} from "./contract.ts";
 import { controlRamp, isRampOver, sampleRamp } from "./fade.ts";
 import type { ControlRamp } from "./fade.ts";
 import { advanceLoop } from "./loop.ts";
@@ -21,9 +20,9 @@ import type { TrackEndings } from "./tracks.ts";
 const DEFAULTS: Omit<ActionSettings, "blendMode"> = {
   loopMode: "repeat",
   repetitions: Number.POSITIVE_INFINITY,
-  time: ZERO,
-  timeScale: ONE,
-  weight: ONE,
+  time: 0,
+  timeScale: 1,
+  weight: 1,
   paused: false,
   enabled: true,
   clampWhenFinished: false,
@@ -73,14 +72,14 @@ class ClipAction implements MixedAction {
   readonly #root: object;
   #settings: ActionSettings;
   #mixers: readonly PropertyMixer[] = [];
-  #loopCount = NEG_ONE;
+  #loopCount = FLIPPED;
   #endings: TrackEndings = {};
   #startTime = Option.none<number>();
   #fade = Option.none<ControlRamp>();
   #warp = Option.none<ControlRamp>();
   #restoredTimeScale = Option.none<number>();
-  #effectiveWeight = ONE;
-  #effectiveTimeScale = ONE;
+  #effectiveWeight = WHOLE;
+  #effectiveTimeScale = WHOLE;
 
   public constructor(
     host: (action: MixedAction) => ActionHost,
@@ -132,8 +131,8 @@ class ClipAction implements MixedAction {
   }
 
   public rewind(): void {
-    this.configure({ time: ZERO });
-    this.#loopCount = NEG_ONE;
+    this.configure({ time: 0 });
+    this.#loopCount = FLIPPED;
   }
 
   public reset(): this {
@@ -148,7 +147,7 @@ class ClipAction implements MixedAction {
     return (
       enabled &&
       !paused &&
-      timeScale !== ZERO &&
+      timeScale !== NOTHING &&
       Option.isNone(this.#startTime) &&
       this.#host.isActive()
     );
@@ -189,18 +188,18 @@ class ClipAction implements MixedAction {
 
   #startFade(duration: number, values: readonly [number, number]): this {
     if (Option.isNone(this.#fade)) {
-      this.#host.countRamp(ONE);
+      this.#host.countRamp(WHOLE);
     }
     this.#fade = Option.some(controlRamp(this.#host.now(), duration, values));
     return this;
   }
 
   public fadeIn(duration: number): this {
-    return this.#startFade(duration, [ZERO, ONE]);
+    return this.#startFade(duration, [NOTHING, WHOLE]);
   }
 
   public fadeOut(duration: number): this {
-    return this.#startFade(duration, [ONE, ZERO]);
+    return this.#startFade(duration, [WHOLE, NOTHING]);
   }
 
   public crossFadeFrom(fadeOutAction: AnimationAction, duration: number, warp = false): this {
@@ -209,8 +208,8 @@ class ClipAction implements MixedAction {
     if (warp) {
       const entering = this.#clip.duration;
       const leaving = fadeOutAction.getClip().duration;
-      fadeOutAction.warpAndRestore(ONE, leaving / entering, duration);
-      this.warpAndRestore(entering / leaving, ONE, duration);
+      fadeOutAction.warpAndRestore(WHOLE, leaving / entering, duration);
+      this.warpAndRestore(entering / leaving, WHOLE, duration);
     }
     return this;
   }
@@ -223,7 +222,7 @@ class ClipAction implements MixedAction {
   public stopFading(): this {
     if (Option.isSome(this.#fade)) {
       this.#fade = Option.none();
-      this.#host.countRamp(NEG_ONE);
+      this.#host.countRamp(FLIPPED);
     }
     return this;
   }
@@ -240,13 +239,13 @@ class ClipAction implements MixedAction {
   }
 
   public halt(duration: number): this {
-    return this.warp(this.#effectiveTimeScale, ZERO, duration);
+    return this.warp(this.#effectiveTimeScale, NOTHING, duration);
   }
 
   public warp(start: number, end: number, duration: number): this {
     const { timeScale } = this.#settings;
     if (Option.isNone(this.#warp)) {
-      this.#host.countRamp(ONE);
+      this.#host.countRamp(WHOLE);
     }
     this.#warp = Option.some(
       controlRamp(this.#host.now(), duration, [start / timeScale, end / timeScale]),
@@ -262,7 +261,7 @@ class ClipAction implements MixedAction {
   public stopWarping(): this {
     if (Option.isSome(this.#warp)) {
       this.#warp = Option.none();
-      this.#host.countRamp(NEG_ONE);
+      this.#host.countRamp(FLIPPED);
     }
     this.#restoredTimeScale = Option.none();
     return this;
@@ -273,8 +272,8 @@ class ClipAction implements MixedAction {
       return deltaTime;
     }
     const running = (time - this.#startTime.value) * direction;
-    if (running < ZERO || direction === ZERO) {
-      return ZERO;
+    if (running < NOTHING || direction === NOTHING) {
+      return NOTHING;
     }
     this.#startTime = Option.none();
     return direction * running;
@@ -288,7 +287,7 @@ class ClipAction implements MixedAction {
       weight *= faded;
       if (isRampOver(ramp, time)) {
         this.stopFading();
-        this.configure({ enabled: faded !== ZERO });
+        this.configure({ enabled: faded !== NOTHING });
       }
     }
     this.#effectiveWeight = weight;
@@ -297,7 +296,7 @@ class ClipAction implements MixedAction {
 
   #endWarp(reached: number): number {
     let timeScale = reached;
-    if (reached === ZERO) {
+    if (reached === NOTHING) {
       this.configure({ paused: true });
     } else {
       timeScale = Option.getOrElse(this.#restoredTimeScale, () => reached);
@@ -368,7 +367,7 @@ class ClipAction implements MixedAction {
     const delta = this.#scheduledDelta(tick);
     const clipTime = this.#updateTime(delta * this.#updateTimeScale(tick.time));
     const weight = this.#updateWeight(tick.time);
-    if (weight > ZERO) {
+    if (weight > NOTHING) {
       this.#mix(clipTime, weight);
     }
   }

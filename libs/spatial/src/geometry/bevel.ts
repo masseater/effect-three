@@ -7,7 +7,15 @@ import {
   vec2Scale,
   vec2Sub,
 } from "@effect-three/math/math";
-import { ONE, TWO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  LONE_ITEM,
+  SQUARED,
+  TWICE,
+  VEC2_SIZE,
+  WHOLE,
+  Y_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { Vec2 } from "#/types.ts";
@@ -29,7 +37,7 @@ const isOverlapping = (first: Vec2, second: Vec2): boolean => {
     Math.abs(second.x),
     Math.abs(second.y),
   );
-  return vec2DistanceSq(first, second) <= (OVERLAP * scale) ** TWO;
+  return vec2DistanceSq(first, second) <= (OVERLAP * scale) ** SQUARED;
 };
 
 export const mergeOverlaps = (ring: readonly Vec2[]): readonly Vec2[] => {
@@ -40,9 +48,9 @@ export const mergeOverlaps = (ring: readonly Vec2[]): readonly Vec2[] => {
     }
   }
   const [first = vec2()] = kept;
-  const last = kept[kept.length - ONE] ?? first;
-  if (kept.length > ONE && isOverlapping(last, first)) {
-    return kept.slice(ONE);
+  const last = kept[kept.length - LAST_OFFSET] ?? first;
+  if (kept.length > LONE_ITEM && isOverlapping(last, first)) {
+    return kept.slice(WHOLE);
   }
   return kept;
 };
@@ -62,10 +70,10 @@ const cornerPush = ({ previous, point, next }: Corner): Vec2 => {
   const along = vec2Cross(gap, outgoing) / vec2Cross(incoming, outgoing);
   const push = vec2Sub(vec2Add(start, vec2Scale(incoming, along)), point);
   const lengthSq = vec2LengthSq(push);
-  if (lengthSq <= TWO) {
+  if (lengthSq <= VEC2_SIZE) {
     return push;
   }
-  return shrink(push, Math.sqrt(lengthSq / TWO));
+  return shrink(push, Math.sqrt(lengthSq / TWICE));
 };
 
 const isStraight = (incoming: Vec2, outgoing: Vec2): boolean => {
@@ -80,13 +88,13 @@ const linePush = (incoming: Vec2, outgoing: Vec2): Vec2 => {
   if (isStraight(incoming, outgoing)) {
     return shrink(vec2(-incoming.y, incoming.x), Math.sqrt(lengthSq));
   }
-  return shrink(incoming, Math.sqrt(lengthSq / TWO));
+  return shrink(incoming, Math.sqrt(lengthSq / TWICE));
 };
 
 export const pushDirections = (ring: readonly Vec2[]): readonly Vec2[] =>
   EffArray.map((point: Vec2, index) => {
-    const previous = ring[(index + ring.length - ONE) % ring.length] ?? point;
-    const next = ring[(index + ONE) % ring.length] ?? point;
+    const previous = ring[(index + ring.length - LAST_OFFSET) % ring.length] ?? point;
+    const next = ring[(index + Y_OFFSET) % ring.length] ?? point;
     const incoming = vec2Sub(point, previous);
     const outgoing = vec2Sub(next, point);
     if (Math.abs(vec2Cross(incoming, outgoing)) > Number.EPSILON) {

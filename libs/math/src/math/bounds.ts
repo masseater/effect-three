@@ -1,4 +1,12 @@
-import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  FLIPPED,
+  MIDPOINT,
+  NOTHING,
+  VEC3_SIZE,
+  WHOLE,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { Box3, Plane, Sphere, Vec2, Vec3 } from "#/types.ts";
@@ -68,7 +76,7 @@ export const box2Center = (box: Box2): Vec2 => {
   if (box2IsEmpty(box)) {
     return vec2();
   }
-  return vec2Scale(vec2Add(box.min, box.max), HALF);
+  return vec2Scale(vec2Add(box.min, box.max), MIDPOINT);
 };
 
 export const box2Size = (box: Box2): Vec2 => {
@@ -104,16 +112,20 @@ export const box3FromPoints = (points: readonly Vec3[]): Box3 => {
 
 export const box3FromFloatArray = (source: Float32Array | readonly number[]): Box3 => {
   let result = box3Empty();
-  for (let idx = ZERO; idx + TWO < source.length; idx += THREE) {
+  for (let idx = 0; idx + Z_OFFSET < source.length; idx += VEC3_SIZE) {
     result = box3ExpandByPoint(
       result,
-      vec3(source[idx] ?? ZERO, source[idx + ONE] ?? ZERO, source[idx + TWO] ?? ZERO),
+      vec3(
+        source[idx] ?? NOTHING,
+        source[idx + Y_OFFSET] ?? NOTHING,
+        source[idx + Z_OFFSET] ?? NOTHING,
+      ),
     );
   }
   return result;
 };
 
-export const box3Center = (box: Box3): Vec3 => vec3Scale(vec3Add(box.min, box.max), HALF);
+export const box3Center = (box: Box3): Vec3 => vec3Scale(vec3Add(box.min, box.max), MIDPOINT);
 
 export const box3Size = (box: Box3): Vec3 => vec3Sub(box.max, box.min);
 
@@ -132,32 +144,32 @@ export const box3IntersectsBox = (first: Box3, second: Box3): boolean =>
     second.min.zz > first.max.zz
   );
 
-export const sphere = (center = vec3(), radius = NEG_ONE): Sphere => ({ center, radius });
+export const sphere = (center = vec3(), radius = FLIPPED): Sphere => ({ center, radius });
 
 export const sphereFromBox3 = (box: Box3): Sphere => {
   const center = box3Center(box);
-  const radius = vec3Length(box3Size(box)) * HALF;
+  const radius = vec3Length(box3Size(box)) * MIDPOINT;
   return { center, radius };
 };
 
-export const plane = (normal = vec3(ONE, ZERO, ZERO), constant = ZERO): Plane => ({
+export const plane = (normal = vec3(WHOLE, NOTHING, NOTHING), constant = NOTHING): Plane => ({
   normal,
   constant,
 });
 
 export const planeNormalize = (value: Plane): Plane => {
   const len = vec3Length(value.normal);
-  if (len === ZERO) {
+  if (len === NOTHING) {
     return value;
   }
-  const inv = ONE / len;
+  const inv = WHOLE / len;
   return { normal: vec3Scale(value.normal, inv), constant: value.constant * inv };
 };
 
 export const planeDistanceToPoint = (value: Plane, point: Vec3): number =>
   vec3Dot(value.normal, point) + value.constant;
 
-export const ray = (origin = vec3(), direction = vec3(ZERO, ZERO, NEG_ONE)): Ray => ({
+export const ray = (origin = vec3(), direction = vec3(NOTHING, NOTHING, FLIPPED)): Ray => ({
   origin,
   direction: vec3Normalize(direction),
 });
@@ -166,10 +178,10 @@ export const rayAt = (value: Ray, dist: number): Vec3 =>
   vec3Add(value.origin, vec3Scale(value.direction, dist));
 
 const pickRayHit = (t0: number, t1: number): Option.Option<number> => {
-  if (t1 < ZERO) {
+  if (t1 < NOTHING) {
     return Option.none();
   }
-  if (t0 < ZERO) {
+  if (t0 < NOTHING) {
     return Option.some(t1);
   }
   return Option.some(t0);
@@ -192,13 +204,13 @@ export const line3 = (start = vec3(), end = vec3()): Line3 => ({ start, end });
 export const line3ClosestPointToPoint = (line: Line3, point: Vec3, clampToLine = false): Vec3 => {
   const startEnd = vec3Sub(line.end, line.start);
   const startEndSq = vec3Dot(startEnd, startEnd);
-  if (startEndSq === ZERO) {
+  if (startEndSq === NOTHING) {
     return line.start;
   }
   const startToPoint = vec3Sub(point, line.start);
   let param = vec3Dot(startEnd, startToPoint) / startEndSq;
   if (clampToLine) {
-    param = clamp(param, ZERO, ONE);
+    param = clamp(param, NOTHING, WHOLE);
   }
   return vec3Add(line.start, vec3Scale(startEnd, param));
 };
@@ -207,4 +219,4 @@ export const triangleNormal = (tri: Triangle): Vec3 =>
   vec3Normalize(vec3Cross(vec3Sub(tri.third, tri.second), vec3Sub(tri.first, tri.second)));
 
 export const triangleArea = (tri: Triangle): number =>
-  vec3Length(vec3Cross(vec3Sub(tri.third, tri.second), vec3Sub(tri.first, tri.second))) * HALF;
+  vec3Length(vec3Cross(vec3Sub(tri.third, tri.second), vec3Sub(tri.first, tri.second))) * MIDPOINT;

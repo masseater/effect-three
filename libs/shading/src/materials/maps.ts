@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 
 import type { TextureDescriptor, Vec2 } from "#/types.ts";
 
@@ -51,7 +51,7 @@ export interface MaterialMapLevels {
 const DEFAULT_FILM_MINIMUM = 100;
 
 /** @hime5 effect-three.materials.maps.default-scale */
-const DEFAULT_SCALE: Vec2 = { x: ONE, y: ONE };
+const DEFAULT_SCALE: Vec2 = { x: 1, y: 1 };
 
 export const mapDefaults = (options: Partial<MaterialMaps>): MaterialMaps => ({
   map: options.map,
@@ -86,10 +86,10 @@ export const mapLevelDefaults = (options: Partial<MaterialMapLevels>): MaterialM
   normalMapType: options.normalMapType ?? "tangent-space",
   normalScale: options.normalScale ?? DEFAULT_SCALE,
   clearcoatNormalScale: options.clearcoatNormalScale ?? DEFAULT_SCALE,
-  bumpScale: options.bumpScale ?? ONE,
-  aoMapIntensity: options.aoMapIntensity ?? ONE,
-  lightMapIntensity: options.lightMapIntensity ?? ONE,
-  displacementScale: options.displacementScale ?? ONE,
-  displacementBias: options.displacementBias ?? ZERO,
+  bumpScale: options.bumpScale ?? WHOLE,
+  aoMapIntensity: options.aoMapIntensity ?? WHOLE,
+  lightMapIntensity: options.lightMapIntensity ?? WHOLE,
+  displacementScale: options.displacementScale ?? WHOLE,
+  displacementBias: options.displacementBias ?? NOTHING,
   iridescenceThicknessMinimum: options.iridescenceThicknessMinimum ?? DEFAULT_FILM_MINIMUM,
 });

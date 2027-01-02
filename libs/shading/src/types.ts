@@ -3,23 +3,14 @@ import type { emitWgslExpr, tslVec3 } from "@effect-three/tsl/tsl";
 import type { Option } from "effect";
 
 export type Vec2 = ReturnType<typeof vec2>;
+
 export type Mat3 = ReturnType<typeof mat3Identity>;
+
 export type Vec3 = ReturnType<typeof vec3>;
+
 export type RgbColor = ReturnType<typeof color>;
+
 export type TslAstRef = Parameters<typeof emitWgslExpr>[0];
-
-/** @hime5 effect-three.types.mutable-vec2 */
-export interface MutableVec2 {
-  x: number;
-  y: number;
-}
-
-/** @hime5 effect-three.types.mutable-vec3 */
-export interface MutableVec3 {
-  x: number;
-  y: number;
-  zz: number;
-}
 
 /** @hime5 effect-three.types.mutable-rgb-color */
 export interface MutableRgbColor {
@@ -51,20 +42,11 @@ export interface MaterialSetupContext {
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
-/** @hime5 effect-three.types.material-draw-context */
-export interface MaterialDrawContext {
-  readonly frameId: number;
-  readonly object?: unknown;
-}
-
 /** @hime5 effect-three.types.setup-position-hook */
 export type SetupPositionHook = (context?: MaterialSetupContext) => TslHookInput | undefined;
 
 /** @hime5 effect-three.types.setup-fog-hook */
 export type SetupFogHook = (context: MaterialSetupContext, output: TslHookInput) => TslHookInput;
-
-/** @hime5 effect-three.types.before-draw-hook */
-export type BeforeDrawHook = (context: MaterialDrawContext) => void;
 
 /** @hime5 effect-three.types.depth-func-mode */
 export type DepthFuncMode =
@@ -76,17 +58,6 @@ export type DepthFuncMode =
   | "greater-equal"
   | "greater"
   | "not-equal";
-
-/** @hime5 effect-three.types.stencil-op-mode */
-export type StencilOpMode =
-  | "keep"
-  | "zero"
-  | "replace"
-  | "invert"
-  | "increment-clamp"
-  | "decrement-clamp"
-  | "increment-wrap"
-  | "decrement-wrap";
 
 /** @hime5 effect-three.types.texture-wrap */
 export type TextureWrapMode = "repeat" | "clamp-to-edge" | "mirrored-repeat";
@@ -234,12 +205,6 @@ export interface TextureLevel {
   readonly data: TextureDataArray;
 }
 
-/** @hime5 effect-three.types.canvas-texture-source */
-export interface CanvasTextureSource {
-  readonly width: number;
-  readonly height: number;
-}
-
 /** @hime5 effect-three.types.texture-descriptor */
 export interface TextureDescriptor {
   readonly id: string;
@@ -280,53 +245,6 @@ export interface RenderTargetDescriptor {
   readonly isArray: boolean;
   readonly is3D: boolean;
 }
-
-/** @hime5 effect-three.types.material-side */
-export type MaterialSide = "front" | "back" | "double";
-
-/** @hime5 effect-three.types.blending-mode */
-export type BlendingMode = "none" | "normal" | "additive" | "subtractive" | "multiply" | "custom";
-
-/** @hime5 effect-three.types.blend-equation-mode */
-export type BlendEquationMode = "add" | "subtract" | "reverse-subtract" | "min" | "max";
-
-/** @hime5 effect-three.types.blend-factor-mode */
-export type BlendFactorMode =
-  | "zero"
-  | "one"
-  | "src-color"
-  | "one-minus-src-color"
-  | "src-alpha"
-  | "one-minus-src-alpha"
-  | "dst-alpha"
-  | "one-minus-dst-alpha"
-  | "dst-color"
-  | "one-minus-dst-color"
-  | "src-alpha-saturate"
-  | "constant-color"
-  | "one-minus-constant-color"
-  | "constant-alpha"
-  | "one-minus-constant-alpha";
-
-/** @hime5 effect-three.types.material-kind */
-export type MaterialKind =
-  | "basic"
-  | "lambert"
-  | "phong"
-  | "toon"
-  | "normal"
-  | "depth"
-  | "matcap"
-  | "shadow"
-  | "sprite"
-  | "points"
-  | "line-basic"
-  | "line-dashed"
-  | "standard"
-  | "physical"
-  | "shader"
-  | "raw-shader"
-  | "node";
 
 /** @hime5 effect-three.types.shadow-filter */
 export type ShadowFilterKind = "basic" | "pcf" | "vsm";

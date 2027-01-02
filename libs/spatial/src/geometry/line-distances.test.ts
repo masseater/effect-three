@@ -3,11 +3,11 @@ import type { Observation } from "@tanstack/oracles";
 import { Array as EffArray, Option, Record as EffRecord } from "effect";
 import { array, double, record, tuple } from "fast-check";
 import {
+  BufferGeometry as UpstreamGeometry,
   Float32BufferAttribute,
   Line,
   LineSegments,
   Sprite,
-  BufferGeometry as UpstreamGeometry,
 } from "three";
 
 import type { BufferGeometry } from "#/types.ts";
@@ -17,7 +17,6 @@ import { bufferAttribute, bufferGeometry, computeLineDistances, spriteGeometry }
 /** @hime5 effect-three.test.line-distances.limits */
 const LIMITS = { item: 3, reach: 50, pairs: 12, runs: 40 } as const;
 
-/** @hime5 effect-three.test.line-distances.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [LIMITS.item];
 
 /** @hime5 effect-three.test.line-distances.coordinate */

@@ -1,4 +1,3 @@
-export { toneMappedNode } from "./tone-node.ts";
 export {
   acesFilmicToneMapping,
   agxToneMapping,
@@ -8,3 +7,4 @@ export {
   neutralToneMapping,
   reinhardToneMapping,
 } from "./tone-mapping.ts";
+export { toneMappedNode } from "./tone-node.ts";

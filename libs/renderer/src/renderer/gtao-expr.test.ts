@@ -11,7 +11,7 @@ import type { MaterialInput, RendererHostLike } from "#/types.ts";
 import { compileMaterialShaders } from "./index.ts";
 
 /** @hime5 effect-three.test.gtao-expr.nums */
-const NUM = { zero: 0, one: 1, four: 4, eight: 8, nine: 9, twelve: 12 } as const;
+const PROBE = { zero: 0, one: 1, four: 4, eight: 8, nine: 9, twelve: 12 } as const;
 
 /** @hime5 effect-three.test.gtao-expr.authority */
 const AUTHORITY =
@@ -28,11 +28,11 @@ const validateWgsl = (wgsl: string): boolean => {
 
 const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => ({
   backend: "headless",
-  getDrawingBufferSize: Effect.succeed({ width: NUM.eight, height: NUM.eight }),
+  getDrawingBufferSize: Effect.succeed({ width: PROBE.eight, height: PROBE.eight }),
   getRenderTarget: Effect.succeedNone,
   setRenderTarget: () => Effect.void,
   setViewport: () => Effect.void,
-  updateFrame: () => Effect.succeed(NUM.one),
+  updateFrame: () => Effect.succeed(PROBE.one),
   compileAsync: () => Effect.never,
   getBackendInfo: Effect.succeed({
     backend: "headless",
@@ -45,10 +45,10 @@ const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => 
   getToneMapping: Effect.succeed("none"),
   renderScene: () =>
     Effect.succeed({
-      frame: NUM.one,
-      drawCalls: NUM.zero,
-      triangles: NUM.zero,
-      instances: NUM.zero,
+      frame: PROBE.one,
+      drawCalls: PROBE.zero,
+      triangles: PROBE.zero,
+      instances: PROBE.zero,
       backend: "headless",
     }),
   renderFullscreenQuad: (_target, mat) =>
@@ -60,14 +60,14 @@ const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => 
 const captureGtaoQuadMaterial = (): Option.Option<MaterialInput> => {
   const facingTex = tslTexture({ name: "uGtaoFacing" });
   const normalSampler = tslSample((uv) => tslUnpackRGBToNormal(facingTex.sample(uv).rgb));
-  const cam = perspectiveCamera({ position: { x: NUM.zero, y: NUM.zero, zz: NUM.four } });
+  const cam = perspectiveCamera({ position: { x: PROBE.zero, y: PROBE.zero, zz: PROBE.four } });
   const gtaoNode = tslGtao(tslTexture({ name: "uGtaoDepth" }), normalSampler, cam);
-  gtaoNode.samples.value = NUM.twelve;
+  gtaoNode.samples.value = PROBE.twelve;
   let captured: Option.Option<MaterialInput> = Option.none();
   const host = makeSpyHost((mat) => {
     captured = Option.some(mat);
   });
-  Effect.runSyncExit(gtaoNode.updateBefore({ renderer: host, frameId: NUM.one }));
+  Effect.runSyncExit(gtaoNode.updateBefore({ renderer: host, frameId: PROBE.one }));
   gtaoNode.dispose();
   return captured;
 };
@@ -80,7 +80,7 @@ const verifyGtaoSampleWgsl = (): boolean => {
   const compiled = compileMaterialShaders({ material: matOpt.value, fullscreenQuad: true });
   return (
     EffString.includes("uGtaoFacing")(compiled.fragmentWgsl) &&
-    compiled.userUniforms.length === NUM.nine &&
+    compiled.userUniforms.length === PROBE.nine &&
     validateWgsl(compiled.vertexWgsl) &&
     validateWgsl(compiled.fragmentWgsl)
   );

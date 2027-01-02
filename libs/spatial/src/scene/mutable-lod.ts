@@ -1,5 +1,5 @@
 import { createVec3 } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { LONE_ITEM, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option, pipe } from "effect";
 
 import type {
@@ -54,8 +54,8 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
   public transition: boolean;
   public onUpdate: Option.Option<LodUpdateHook>;
   readonly #levels: LodLevel[] = [];
-  #currentLevel = ZERO;
-  #transitionProgress = ZERO;
+  #currentLevel = NOTHING;
+  #transitionProgress = NOTHING;
 
   public constructor(options: LodOptions = {}) {
     super("lod", options);
@@ -68,14 +68,14 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
     return this.#levels;
   }
 
-  public addLevel(object: Object3DChildRef, distance = ZERO, hysteresis = ZERO): this {
+  public addLevel(object: Object3DChildRef, distance = NOTHING, hysteresis = NOTHING): this {
     const reach = Math.abs(distance);
     const place = pipe(
       this.#levels,
       EffArray.findFirstIndex((level) => reach < level.distance),
       Option.getOrElse(() => this.#levels.length),
     );
-    this.#levels.splice(place, ZERO, { object, distance: reach, hysteresis });
+    this.#levels.splice(place, NOTHING, { object, distance: reach, hysteresis });
     return this.add(object);
   }
 
@@ -87,7 +87,7 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
     if (Option.isNone(place)) {
       return false;
     }
-    for (const { object } of this.#levels.splice(place.value, ONE)) {
+    for (const { object } of this.#levels.splice(place.value, WHOLE)) {
       this.remove(object);
     }
     return true;
@@ -109,12 +109,12 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
   }
 
   #levelAt(distance: number): number {
-    let chosen = ZERO;
-    for (const level of this.#levels.slice(ONE)) {
+    let chosen = 0;
+    for (const level of this.#levels.slice(WHOLE)) {
       if (distance < this.#reachOf(level)) {
         break;
       }
-      chosen += ONE;
+      chosen += STEP;
     }
     return chosen;
   }
@@ -131,23 +131,23 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
   }
 
   #progressInto(next: Option.Option<LodLevel>, distance: number): number {
-    if (!this.transition || Option.isNone(next) || next.value.hysteresis <= ZERO) {
-      return ZERO;
+    if (!this.transition || Option.isNone(next) || next.value.hysteresis <= NOTHING) {
+      return NOTHING;
     }
     const end = next.value.distance;
-    const start = end * (ONE - Math.min(next.value.hysteresis, ONE));
-    return Math.max(ZERO, (distance - start) / (end - start));
+    const start = end * (WHOLE - Math.min(next.value.hysteresis, WHOLE));
+    return Math.max(NOTHING, (distance - start) / (end - start));
   }
 
   #show(distance: number): void {
     const current = this.#levelAt(distance);
     this.#currentLevel = current;
     this.#transitionProgress = this.#progressInto(
-      EffArray.get(this.#levels, current + ONE),
+      EffArray.get(this.#levels, current + STEP),
       distance,
     );
     for (const [index, { object }] of this.#levels.entries()) {
-      const isFadingIn = index === current + ONE && this.#transitionProgress > ZERO;
+      const isFadingIn = index === current + STEP && this.#transitionProgress > NOTHING;
       object.setVisible(index === current || isFadingIn);
     }
   }
@@ -157,10 +157,10 @@ class MutableLodImpl extends MutableObject3DBase implements MutableLod {
       this.onUpdate.value(camera);
       return this;
     }
-    if (this.#levels.length > ONE) {
+    if (this.#levels.length > LONE_ITEM) {
       const eye = createVec3().setFromMatrixPosition(camera.matrixWorld);
       const here = createVec3().setFromMatrixPosition(this.matrixWorld);
-      this.#show(eye.distanceTo(here) / (camera.zoom ?? ONE));
+      this.#show(eye.distanceTo(here) / (camera.zoom ?? WHOLE));
     }
     return this;
   }

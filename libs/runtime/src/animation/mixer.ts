@@ -1,8 +1,6 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, STEP, WHOLE } from "@effect-three/numbers";
 import { createEventDispatcher } from "@effect-three/spatial/events";
 import { Array as EffArray, Option } from "effect";
-
-import type { AnimationClipDescriptor } from "#/types.ts";
 
 import type {
   AnimationMixer,
@@ -12,6 +10,7 @@ import type {
 } from "./action-types.ts";
 import { createClipAction } from "./action.ts";
 import type { ActionHost, MixedAction } from "./action.ts";
+import type { AnimationClipDescriptor } from "./contract.ts";
 import { MixerBindings } from "./mixer-bindings.ts";
 import { Partition } from "./partition.ts";
 
@@ -27,8 +26,8 @@ class ClipMixer implements AnimationMixer {
   readonly #actions = new Partition<MixedAction>();
   readonly #actionsByClip = new Map<AnimationClipDescriptor, KnownActions>();
   readonly #bindings = new MixerBindings();
-  readonly #ramps = { total: ZERO, inUse: ZERO };
-  #time = ZERO;
+  readonly #ramps = { total: 0, inUse: 0 };
+  #time = NOTHING;
   #timeScale: number;
   public readonly addEventListener: AnimationMixer["addEventListener"] =
     this.#events.addEventListener;
@@ -161,7 +160,7 @@ class ClipMixer implements AnimationMixer {
   }
 
   public stopAllAction(): this {
-    const active = this.#actions.items.slice(ZERO, this.#actions.boundary);
+    const active = this.#actions.items.slice(NOTHING, this.#actions.boundary);
     for (const action of EffArray.reverse(active)) {
       action.stop();
     }
@@ -173,7 +172,7 @@ class ClipMixer implements AnimationMixer {
     this.#time += scaled;
     const tick = { time: this.#time, deltaTime: scaled, direction: Math.sign(scaled) };
     const count = this.#actions.boundary;
-    for (let index = ZERO; index < count; index += ONE) {
+    for (let index = 0; index < count; index += STEP) {
       const action = Option.fromUndefinedOr(this.#actions.items[index]);
       if (Option.isSome(action)) {
         action.value.update(tick);
@@ -184,7 +183,7 @@ class ClipMixer implements AnimationMixer {
   }
 
   public setTime(time: number): this {
-    this.#time = ZERO;
+    this.#time = NOTHING;
     for (const action of this.#actions.items) {
       action.rewind();
     }
@@ -214,7 +213,7 @@ class ClipMixer implements AnimationMixer {
       this.#forget(action.value);
       known.value.all.delete(action.value);
       known.value.byRoot.delete(root);
-      if (known.value.all.size === ZERO) {
+      if (known.value.all.size === NO_ITEMS) {
         this.#actionsByClip.delete(clip);
       }
     }
@@ -231,4 +230,4 @@ class ClipMixer implements AnimationMixer {
 export const createAnimationMixer = (
   root: object,
   options: Readonly<{ timeScale?: number }> = {},
-): AnimationMixer => new ClipMixer(root, options.timeScale ?? ONE);
+): AnimationMixer => new ClipMixer(root, options.timeScale ?? WHOLE);

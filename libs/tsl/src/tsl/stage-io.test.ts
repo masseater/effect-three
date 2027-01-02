@@ -36,17 +36,26 @@ import {
   vec4Node,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.stage-io.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.stage-io.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.stage-io.one */
-const ONE = 1;
+/** @hime5 effect-three.test.stage-io.sample-table */
+const SAMPLE = { n0: 0, n2: 2, n5: 5 } as const;
 
-/** @hime5 effect-three.test.stage-io.two */
-const TWO = 2;
+/** @hime5 effect-three.test.stage-io.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.stage-io.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.stage-io.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.stage-io.x-offset */
+const X_OFFSET = 0;
+
+/** @hime5 effect-three.test.stage-io.y-offset */
+const Y_OFFSET = 1;
+
+/** @hime5 effect-three.test.stage-io.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.stage-io.shadow */
 const SHADOW_VAL = 99;
@@ -67,7 +76,7 @@ const RUNS = 100;
 const TOL = 1e-5;
 
 /** @hime5 effect-three.test.stage-io.seeds */
-const SEEDS: readonly [number] = [ONE];
+const SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.stage-io.authority */
 const AUTHORITY =
@@ -82,7 +91,7 @@ interface StageIoPlan {
 /** @hime5 effect-three.test.stage-io.arb */
 const stageIoArb = record({
   base: double({ min: MIN_VAL, max: MAX_VAL, noNaN: true }),
-  gain: double({ min: ONE, max: FIVE, noNaN: true }),
+  gain: double({ min: 1, max: 5, noNaN: true }),
 });
 
 const validateStageModule = (wgsl: string, glsl: string, stage: ShaderStage): void => {
@@ -96,16 +105,16 @@ const buildVertexEarlyProgram = (): ReturnType<typeof shaderProgram> => {
   const posAttr = attributeNode("vec3", "position");
   const normAttr = attributeNode("vec3", "normal");
   const vNormRead = varyingNode("vec3", "vNorm");
-  const earlyPos = vec4FromVec3(vNormRead, floatNode(ONE));
+  const earlyPos = vec4FromVec3(vNormRead, floatNode(WHOLE));
   const fallbackPos = vec4FromVec3(posAttr, varRefNode("float", "normLen"));
-  const hasLen = gtNode(varRefNode("float", "normLen"), floatNode(ZERO));
+  const hasLen = gtNode(varRefNode("float", "normLen"), floatNode(NOTHING));
   const earlyBranch = ifStmt(hasLen, [returnStmt(earlyPos)]);
   return shaderProgram("vertex", fallbackPos, {
     attributes: [
-      { name: "position", type: "vec3", location: ZERO },
-      { name: "normal", type: "vec3", location: ONE },
+      { name: "position", type: "vec3", location: 0 },
+      { name: "normal", type: "vec3", location: 1 },
     ],
-    varyings: [{ name: "vNorm", type: "vec3", location: ZERO }],
+    varyings: [{ name: "vNorm", type: "vec3", location: 0 }],
     statements: [
       assignStmt("vNorm", normalizeNode(normAttr)),
       letStmt("normLen", lengthNode(vNormRead)),
@@ -115,7 +124,7 @@ const buildVertexEarlyProgram = (): ReturnType<typeof shaderProgram> => {
 };
 
 const buildHelperAndEarlyFragment = (): ReturnType<typeof shaderProgram> => {
-  const unitVec = vec4Node(ONE, ONE, { zz: ONE, ww: ONE });
+  const unitVec = vec4Node(WHOLE, WHOLE, { zz: 1, ww: 1 });
   const scaledExpr = mulNode(varRefNode("vec4", "color"), unitVec);
   const scaleHelper = fnNode(
     "scaleRgb",
@@ -126,43 +135,43 @@ const buildHelperAndEarlyFragment = (): ReturnType<typeof shaderProgram> => {
     { returnType: "vec4", body: [returnStmt(scaledExpr)] },
   );
   const scaled = callFnNode(scaleHelper, [
-    vec4Node(ONE, ZERO, { zz: ZERO, ww: ONE }),
-    floatNode(ONE),
+    vec4Node(WHOLE, NOTHING, { zz: 0, ww: 1 }),
+    floatNode(WHOLE),
   ]);
-  const earlyVec = composeVec4(floatNode(ONE), floatNode(ZERO), {
-    zz: floatNode(ONE),
-    ww: floatNode(ONE),
+  const earlyVec = composeVec4(floatNode(WHOLE), floatNode(NOTHING), {
+    zz: floatNode(WHOLE),
+    ww: floatNode(WHOLE),
   });
-  return shaderProgram("fragment", vec4Node(ZERO, ZERO, { zz: ZERO, ww: ONE }), {
+  return shaderProgram("fragment", vec4Node(NOTHING, NOTHING, { zz: 0, ww: 1 }), {
     helpers: [scaleHelper],
     statements: [letStmt("tinted", scaled), ifStmt(boolNode(true), [returnStmt(earlyVec)])],
   });
 };
 
 const buildEarlyComputeKernel = (): ReturnType<typeof computeKernel> => {
-  const stopEarly = returnStmt(floatNode(ZERO));
+  const stopEarly = returnStmt(floatNode(NOTHING));
   return computeKernel("main", {
     statements: [ifStmt(boolNode(true), [stopEarly])],
   });
 };
 
 const buildScopeBlockStmts = (plan: StageIoPlan): readonly ReturnType<typeof letStmt>[] => {
-  const incAcc = addNode(varRefNode("float", "acc"), floatNode(ONE));
+  const incAcc = addNode(varRefNode("float", "acc"), floatNode(WHOLE));
   const addIdx = addNode(varRefNode("float", "acc"), varRefNode("float", "loopIdx"));
   const shadowLet = letStmt("outerVal", floatNode(SHADOW_VAL));
   const leakLet = letStmt("innerOnly", floatNode(LEAK_VAL));
-  const loopTmp = letStmt("tmp", floatNode(FIVE));
+  const loopTmp = letStmt("tmp", floatNode(SAMPLE.n5));
   const caseLet = letStmt("caseLocal", floatNode(LEAK_VAL));
   const switched = switchStmt(
-    intNode(ONE),
-    [{ match: ONE, body: [caseLet, assignStmt("acc", incAcc)] }],
+    intNode(WHOLE),
+    [{ match: 1, body: [caseLet, assignStmt("acc", incAcc)] }],
     [],
   );
   return [
     letStmt("outerVal", floatNode(plan.base)),
-    letStmt("acc", floatNode(ZERO)),
+    letStmt("acc", floatNode(NOTHING)),
     ifStmt(boolNode(true), [shadowLet, leakLet, assignStmt("acc", incAcc)]),
-    loopStmt(TWO, "loopIdx", [loopTmp, assignStmt("acc", addIdx)]),
+    loopStmt(SAMPLE.n2, "loopIdx", [loopTmp, assignStmt("acc", addIdx)]),
     switched,
     assignStmt("vOut", floatNode(plan.gain)),
   ];
@@ -178,7 +187,7 @@ const buildScopeProgram = (plan: StageIoPlan): ReturnType<typeof shaderProgram> 
     ww: leakedSum,
   });
   return shaderProgram("vertex", output, {
-    varyings: [{ name: "vOut", type: "float", location: ZERO }],
+    varyings: [{ name: "vOut", type: "float", location: 0 }],
     statements: buildScopeBlockStmts(plan),
   });
 };
@@ -208,13 +217,16 @@ const checkVertexAndFragmentEmission = (): boolean => {
 const checkScopeEvaluation = (plan: StageIoPlan): boolean => {
   const scopeOut = evalProgram(buildScopeProgram(plan));
   const vertOut = evalProgram(buildVertexEarlyProgram(), {
-    attributes: { position: [ZERO, ZERO, ZERO], normal: [ZERO, FIVE, ZERO] },
+    attributes: {
+      position: [NOTHING, NOTHING, NOTHING],
+      normal: [SAMPLE.n0, SAMPLE.n5, SAMPLE.n0],
+    },
   });
-  const baseDelta = Math.abs((scopeOut[ZERO] ?? ZERO) - plan.base);
-  const accDelta = Math.abs((scopeOut[ONE] ?? ZERO) - (TWO + ONE));
-  const varyingDelta = Math.abs((scopeOut[TWO] ?? ZERO) - plan.gain);
-  const leakDelta = Math.abs(scopeOut[TWO + ONE] ?? ONE);
-  const vertNormDelta = Math.abs((vertOut[ONE] ?? ZERO) - ONE);
+  const baseDelta = Math.abs((scopeOut[X_OFFSET] ?? NOTHING) - plan.base);
+  const accDelta = Math.abs((scopeOut[Y_OFFSET] ?? NOTHING) - (SAMPLE.n2 + WHOLE));
+  const varyingDelta = Math.abs((scopeOut[Z_OFFSET] ?? NOTHING) - plan.gain);
+  const leakDelta = Math.abs(scopeOut[Z_OFFSET + Y_OFFSET] ?? WHOLE);
+  const vertNormDelta = Math.abs((vertOut[Y_OFFSET] ?? NOTHING) - STEP);
   return Math.max(baseDelta, accDelta, varyingDelta, leakDelta, vertNormDelta) <= TOL;
 };
 
@@ -232,10 +244,10 @@ const verifyStageIoObs = (observations: readonly Observation[], expectedOk: bool
 oracleProperty({
   id: "effect-three.tsl.stage-io-early-return-and-lexical-scope",
   owns: [
-    "src/tsl/glsl.ts#compileGlslVulkan",
-    "src/tsl/glsl.ts#compileGlsl300",
-    "src/tsl/wgsl.ts#compileWgsl",
-    "src/tsl/eval.ts#evalProgram",
+    "src/tsl/dialects/glsl.ts#compileGlslVulkan",
+    "src/tsl/dialects/glsl.ts#compileGlsl300",
+    "src/tsl/dialects/wgsl.ts#compileWgsl",
+    "src/tsl/eval/eval.ts#evalProgram",
   ],
   law: {
     statement:

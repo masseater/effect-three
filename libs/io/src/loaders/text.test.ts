@@ -8,7 +8,7 @@ import { Font } from "three/addons/loaders/FontLoader.js";
 
 import type { BufferGeometry } from "#/types.ts";
 
-import { createTextGeometry, parseTypefaceJson } from "./text.ts";
+import { createTextGeometry, parseTypefaceJson } from "./index.ts";
 
 /** @hime5 effect-three.test.text.plan */
 const TEXT_PLAN = {

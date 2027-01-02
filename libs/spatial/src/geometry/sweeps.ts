@@ -9,7 +9,15 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
-import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  STEP,
+  TWO_PI,
+  VEC2_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import type { BufferGeometry, Vec2, Vec3 } from "#/types.ts";
@@ -20,13 +28,21 @@ import { gridIndices, gridVertices, patchGeometry, splitQuad } from "./surface.t
 const LATHE = { segments: 12, phiStart: 0, phiLength: TWO_PI };
 
 /** @hime5 effect-three.geometry.sweeps.lathe-outline */
-const LATHE_OUTLINE: readonly Vec2[] = [vec2(ZERO, -HALF), vec2(HALF, ZERO), vec2(ZERO, HALF)];
+const LATHE_OUTLINE: readonly Vec2[] = [
+  vec2(NOTHING, -MIDPOINT),
+  vec2(MIDPOINT, NOTHING),
+  vec2(NOTHING, MIDPOINT),
+];
 
 /** @hime5 effect-three.geometry.sweeps.tube-defaults */
 const TUBE = { tubularSegments: 64, radius: 1, radialSegments: 8, closed: false };
 
 /** @hime5 effect-three.geometry.sweeps.tube-path */
-const TUBE_PATH = quadraticBezierCurve3(vec3(-ONE, -ONE), vec3(-ONE, ONE), vec3(ONE, ONE));
+const TUBE_PATH = quadraticBezierCurve3(
+  vec3(-WHOLE, -WHOLE),
+  vec3(-WHOLE, WHOLE),
+  vec3(WHOLE, WHOLE),
+);
 
 /** @hime5 effect-three.geometry.sweeps.knot-defaults */
 const KNOT = {
@@ -49,12 +65,12 @@ interface CrossSection {
 }
 
 const sideNormals = (outline: readonly Vec2[]): readonly Vec3[] =>
-  EffArray.zipWith(outline, outline.slice(ONE), (from, to) => vec3(to.y - from.y, from.x - to.x));
+  EffArray.zipWith(outline, outline.slice(WHOLE), (from, to) => vec3(to.y - from.y, from.x - to.x));
 
 const outlineNormals = (outline: readonly Vec2[]): readonly Vec3[] => {
   const sides = sideNormals(outline);
   return EffArray.map((_point: Vec2, index) =>
-    vec3Normalize(vec3Add(sides[index - ONE] ?? vec3(), sides[index] ?? vec3())),
+    vec3Normalize(vec3Add(sides[index - STEP] ?? vec3(), sides[index] ?? vec3())),
   )(outline);
 };
 
@@ -63,9 +79,9 @@ export const latheGeometry = (
   options: Readonly<Partial<typeof LATHE>> = {},
 ): BufferGeometry => {
   const lathe = { ...LATHE, ...options };
-  const sweep = clamp(lathe.phiLength, ZERO, TWO_PI);
+  const sweep = clamp(lathe.phiLength, NOTHING, TWO_PI);
   const normals = outlineNormals(outline);
-  const grid = { rows: Math.floor(lathe.segments), columns: outline.length - ONE };
+  const grid = { rows: Math.floor(lathe.segments), columns: outline.length - LAST_OFFSET };
   const vertices = gridVertices(grid, (row, column) => {
     const angle = lathe.phiStart + (row / grid.rows) * sweep;
     const turn = (point: Vec2): Vec3 =>
@@ -92,7 +108,7 @@ const sweepSections = (
   radius: number,
   radialSegments: number,
 ): BufferGeometry => {
-  const grid = { rows: sections.length - ONE, columns: radialSegments };
+  const grid = { rows: sections.length - LAST_OFFSET, columns: radialSegments };
   const vertices = gridVertices(grid, (row, column) => {
     const { center = vec3(), normal: outward = vec3(), binormal = vec3() } = sections[row] ?? {};
     const angle = (column / grid.columns) * TWO_PI;
@@ -132,15 +148,23 @@ export const tubeGeometry = (
   const sections = openSections(path, tubularSegments, closed);
   const [first] = sections;
   if (closed && Predicate.isNotUndefined(first)) {
-    return sweepSections([...sections.slice(ZERO, tubularSegments), first], radius, radialSegments);
+    return sweepSections(
+      [...sections.slice(NOTHING, tubularSegments), first],
+      radius,
+      radialSegments,
+    );
   }
   return sweepSections(sections, radius, radialSegments);
 };
 
 const knotPoint = ({ radius, windP, windQ }: Readonly<typeof KNOT>, angle: number): Vec3 => {
   const winding = (windQ / windP) * angle;
-  const reach = radius * (TWO + Math.cos(winding)) * HALF;
-  return vec3(reach * Math.cos(angle), reach * Math.sin(angle), radius * Math.sin(winding) * HALF);
+  const reach = radius * (VEC2_SIZE + Math.cos(winding)) * MIDPOINT;
+  return vec3(
+    reach * Math.cos(angle),
+    reach * Math.sin(angle),
+    radius * Math.sin(winding) * MIDPOINT,
+  );
 };
 
 const knotSection = (knot: Readonly<typeof KNOT>, angle: number): CrossSection => {
@@ -158,7 +182,7 @@ const knotSection = (knot: Readonly<typeof KNOT>, angle: number): CrossSection =
 export const torusKnotGeometry = (options: Readonly<Partial<typeof KNOT>> = {}): BufferGeometry => {
   const knot = { ...KNOT, ...options };
   const segments = Math.floor(knot.tubularSegments);
-  const sections = EffArray.makeBy(segments + ONE, (index) =>
+  const sections = EffArray.makeBy(segments + STEP, (index) =>
     knotSection(knot, (index / segments) * knot.windP * TWO_PI),
   );
   return sweepSections(sections, knot.tube, Math.floor(knot.radialSegments));

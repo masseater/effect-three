@@ -1,5 +1,13 @@
 import { createVec3, vec2 } from "@effect-three/math/math";
-import { DEG_TO_RAD, HALF, NEG_ONE, ONE, RAD_TO_DEG, TWO, ZERO } from "@effect-three/numbers";
+import {
+  DEG_TO_RAD,
+  FLIPPED,
+  MIDPOINT,
+  NOTHING,
+  RAD_TO_DEG,
+  TWICE,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { ObjectCopySource, Vec2 } from "#/types.ts";
@@ -68,48 +76,48 @@ export class MutablePerspectiveCameraImpl
   public constructor(options: PerspectiveCameraHandleOptions = {}) {
     super(options);
     this.fov = options.fov ?? DEFAULT_FOV;
-    this.aspect = options.aspect ?? ONE;
+    this.aspect = options.aspect ?? WHOLE;
     this.focus = options.focus ?? DEFAULT_FOCUS;
     this.filmGauge = options.filmGauge ?? DEFAULT_FILM_GAUGE;
-    this.filmOffset = options.filmOffset ?? ZERO;
+    this.filmOffset = options.filmOffset ?? NOTHING;
     this.updateMatrixWorld(true);
     this.updateProjectionMatrix();
   }
 
   public getFilmWidth(): number {
-    return this.filmGauge * Math.min(this.aspect, ONE);
+    return this.filmGauge * Math.min(this.aspect, WHOLE);
   }
 
   public getFilmHeight(): number {
-    return this.filmGauge / Math.max(this.aspect, ONE);
+    return this.filmGauge / Math.max(this.aspect, WHOLE);
   }
 
   public setFocalLength(focalLength: number): this {
-    const slope = (HALF * this.getFilmHeight()) / focalLength;
-    this.fov = RAD_TO_DEG * TWO * Math.atan(slope);
+    const slope = (MIDPOINT * this.getFilmHeight()) / focalLength;
+    this.fov = RAD_TO_DEG * TWICE * Math.atan(slope);
     return this.updateProjectionMatrix();
   }
 
   #halfSlope(): number {
-    return Math.tan(DEG_TO_RAD * HALF * this.fov);
+    return Math.tan(DEG_TO_RAD * MIDPOINT * this.fov);
   }
 
   public getFocalLength(): number {
-    return (HALF * this.getFilmHeight()) / this.#halfSlope();
+    return (MIDPOINT * this.getFilmHeight()) / this.#halfSlope();
   }
 
   public getEffectiveFov(): number {
-    return RAD_TO_DEG * TWO * Math.atan(this.#halfSlope() / this.zoom);
+    return RAD_TO_DEG * TWICE * Math.atan(this.#halfSlope() / this.zoom);
   }
 
   #viewCorner(side: number, distance: number): Vec2 {
-    const corner = createVec3(side, side, HALF).applyMatrix4(this.projectionMatrixInverse);
+    const corner = createVec3(side, side, MIDPOINT).applyMatrix4(this.projectionMatrixInverse);
     const reach = -distance / corner.zz;
     return vec2(corner.x * reach, corner.y * reach);
   }
 
   public getViewBounds(distance: number): ViewBounds {
-    return { min: this.#viewCorner(NEG_ONE, distance), max: this.#viewCorner(ONE, distance) };
+    return { min: this.#viewCorner(FLIPPED, distance), max: this.#viewCorner(WHOLE, distance) };
   }
 
   public getViewSize(distance: number): Vec2 {

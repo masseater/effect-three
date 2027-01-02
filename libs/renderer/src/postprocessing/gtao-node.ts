@@ -1,15 +1,11 @@
 import { mat4Identity, mat4Invert } from "@effect-three/math/math";
 import {
-  FIVE,
-  FOUR,
-  HALF,
-  ONE,
-  QUARTER,
-  SIX,
-  SIXTEEN,
-  THREE,
-  TWO,
-  ZERO,
+  CUBE_FACES,
+  MAT4_SIZE,
+  MIDPOINT,
+  NOTHING,
+  QUARTER_SHARE,
+  WHOLE,
 } from "@effect-three/numbers";
 import { tslTexture, tslUniform } from "@effect-three/tsl/tsl";
 
@@ -30,11 +26,20 @@ import type { OffscreenGraphNode, OffscreenTarget, PixelSize } from "./offscreen
 import { createQuadMat, registerNodeExtraDeps } from "./pass-target.ts";
 import type { TslFloatUniform, TslTexHandle } from "./texture-input.ts";
 
-/** @hime5 effect-three.post.gtao-node.turn-sixths */
-const TURN_SIXTHS = [ONE, FIVE, THREE, FOUR, TWO, ZERO] as const;
+/** @hime5 effect-three.post.gtao-node.turn-table */
+const TURN = { still: 0, sixth: 1, third: 2, half: 3, twoThirds: 4, fiveSixths: 5 } as const;
+
+const TURN_SIXTHS = [
+  TURN.sixth,
+  TURN.fiveSixths,
+  TURN.half,
+  TURN.twoThirds,
+  TURN.third,
+  TURN.still,
+] as const;
 
 /** @hime5 effect-three.post.gtao-node.step-offsets */
-const STEP_OFFSETS = [ZERO, HALF, QUARTER, HALF + QUARTER] as const;
+const STEP_OFFSETS = [NOTHING, MIDPOINT, QUARTER_SHARE, MIDPOINT + QUARTER_SHARE] as const;
 
 /** @hime5 effect-three.post.gtao-node.node */
 export interface GtaoGraphNode extends OffscreenGraphNode {
@@ -58,10 +63,10 @@ const makeUniforms = (parts: Readonly<GtaoParts>): GtaoUniforms => ({
   radius: parts.radius,
   thickness: parts.thickness,
   scale: parts.scale,
-  turn: tslUniform<number>(ZERO),
-  stepOffset: tslUniform<number>(ONE),
-  resolutionScale: tslUniform<number>(ONE),
-  resolution: tslUniform<readonly [number, number]>([ONE, ONE]),
+  turn: tslUniform<number>(NOTHING),
+  stepOffset: tslUniform<number>(WHOLE),
+  resolutionScale: tslUniform<number>(WHOLE),
+  resolution: tslUniform<readonly [number, number]>([WHOLE, WHOLE]),
   projection: tslUniform(identity16()),
   projectionInverse: tslUniform(identity16()),
 });
@@ -71,11 +76,11 @@ const syncFrameTurn = (
   node: Readonly<GtaoParts>,
   frameId: number,
 ): void => {
-  uniforms.turn.value = ZERO;
-  uniforms.stepOffset.value = ONE;
+  uniforms.turn.value = NOTHING;
+  uniforms.stepOffset.value = WHOLE;
   if (node.useTemporalFiltering) {
-    uniforms.turn.value = (TURN_SIXTHS[frameId % TURN_SIXTHS.length] ?? ZERO) / SIX;
-    uniforms.stepOffset.value = STEP_OFFSETS[frameId % STEP_OFFSETS.length] ?? ZERO;
+    uniforms.turn.value = (TURN_SIXTHS[frameId % TURN_SIXTHS.length] ?? NOTHING) / CUBE_FACES;
+    uniforms.stepOffset.value = STEP_OFFSETS[frameId % STEP_OFFSETS.length] ?? NOTHING;
   }
 };
 
@@ -135,17 +140,17 @@ export const tslGtao = (
     depthNode,
     normalNode,
     camera,
-    radius: tslUniform<number>(QUARTER),
-    thickness: tslUniform<number>(ONE),
-    scale: tslUniform<number>(ONE),
-    samples: tslUniform<number>(SIXTEEN),
-    resolutionScale: ONE,
+    radius: tslUniform<number>(QUARTER_SHARE),
+    thickness: tslUniform<number>(WHOLE),
+    scale: tslUniform<number>(WHOLE),
+    samples: tslUniform<number>(MAT4_SIZE),
+    resolutionScale: 1,
     useTemporalFiltering: false,
   };
   const uniforms = makeUniforms(parts);
   const materials = makeMaterialCache(output, parts, uniforms);
   const node: GtaoGraphNode = makeOffscreenNode(output, parts, {
-    render: ({ renderer, frameId = ZERO }, drawingSize) => {
+    render: ({ renderer, frameId = NOTHING }, drawingSize) => {
       const size = scaleSize(drawingSize, node.resolutionScale, Math.round);
       resizeOffscreen(output, size);
       syncUniforms(uniforms, node, { size, frameId });

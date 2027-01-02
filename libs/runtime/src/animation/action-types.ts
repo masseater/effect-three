@@ -1,7 +1,7 @@
 import type { createEventDispatcher } from "@effect-three/spatial/events";
 import type { Option } from "effect";
 
-import type { AnimationBlendMode, AnimationClipDescriptor, AnimationLoopMode } from "#/types.ts";
+import type { AnimationBlendMode, AnimationClipDescriptor, AnimationLoopMode } from "./contract.ts";
 
 /** @hime5 effect-three.runtime.action.settings */
 export interface ActionSettings {

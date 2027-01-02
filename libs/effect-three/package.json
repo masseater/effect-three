@@ -48,7 +48,7 @@
     "./renderer": "./src/renderer/index.ts",
     "./postprocessing": "./src/postprocessing/index.ts",
     "./animation": "./src/animation/index.ts",
-    "./helpers": "./src/helpers/index.ts",
+    "./helpers": "./src/scene-guides/index.ts",
     "./interaction": "./src/interaction/index.ts",
     "./controls": "./src/controls/index.ts",
     "./loaders": "./src/loaders/index.ts",

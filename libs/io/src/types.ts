@@ -1,12 +1,7 @@
-import type { vec2, vec3 } from "@effect-three/math/math";
-import type { texture2D } from "@effect-three/shading/textures";
 import type { boxGeometry } from "@effect-three/spatial/geometry";
 import { Schema } from "effect";
 
-export type Vec2 = ReturnType<typeof vec2>;
-export type Vec3 = ReturnType<typeof vec3>;
 export type BufferGeometry = ReturnType<typeof boxGeometry>;
-export type TextureDescriptor = ReturnType<typeof texture2D>;
 
 const taggedError = Schema.TaggedError;
 
@@ -14,16 +9,6 @@ export class IoFormatError extends taggedError<IoFormatError, { readonly brand: 
   "IoFormatError",
   { format: Schema.String, reason: Schema.String },
 ) {}
-
-/** @hime5 effect-three.io.types.mtl-material */
-export interface MtlMaterialDescriptor {
-  readonly name: string;
-  readonly diffuse: readonly [number, number, number];
-  readonly specular: readonly [number, number, number];
-  readonly ambient: readonly [number, number, number];
-  readonly shininess: number;
-  readonly opacity: number;
-}
 
 /** @hime5 effect-three.io.types.named-mesh */
 export interface NamedMeshSpec {
@@ -112,26 +97,3 @@ export const GltfDocSchema = Schema.Struct({
   bufferViews: Schema.Array(GltfBufferViewSchema),
   buffers: Schema.Array(GltfBufferSchema),
 }).pipe(Schema.fromJsonString);
-
-/** @hime5 effect-three.io.types.svg-segment */
-export interface SvgContour {
-  readonly points: readonly Vec2[];
-  readonly closed: boolean;
-}
-
-/** @hime5 effect-three.io.types.typeface-glyph */
-export interface TypefaceGlyph {
-  readonly ha: number;
-  readonly outline: string;
-}
-
-/** @hime5 effect-three.io.types.typeface-font */
-export interface TypefaceFontDescriptor {
-  readonly familyName: string;
-  readonly resolution: number;
-  readonly ascender: number;
-  readonly descender: number;
-  readonly underlineThickness: number;
-  readonly boundingBox: Readonly<{ xMin: number; xMax: number; yMin: number; yMax: number }>;
-  readonly glyphs: Readonly<Record<string, TypefaceGlyph>>;
-}

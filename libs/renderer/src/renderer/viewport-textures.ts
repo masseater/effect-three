@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/numbers";
+import { NO_ITEMS } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 /** @hime5 effect-three.renderer.viewport-textures.kind */
@@ -44,7 +44,7 @@ const neededKinds = (
 };
 
 export const readsViewport = (userTextures: readonly Readonly<{ name: string }>[]): boolean =>
-  neededKinds(userTextures).size > ZERO;
+  neededKinds(userTextures).size > NO_ITEMS;
 
 export class ViewportSnapshots {
   readonly #taken = new Set<ViewportTextureKind>();
@@ -68,7 +68,7 @@ export class ViewportSnapshots {
   ): readonly ViewportTextureKind[] {
     const wanted = this.#fresh(neededKinds(userTextures));
     const stale = this.stale();
-    if (EffArray.intersection(wanted, stale).length === ZERO) {
+    if (EffArray.intersection(wanted, stale).length === NO_ITEMS) {
       return wanted;
     }
     return EffArray.union(wanted, stale);

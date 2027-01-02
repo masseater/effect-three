@@ -1,4 +1,20 @@
-import { BYTE_MAX, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  BYTE_MAX,
+  NOTHING,
+  NO_ITEMS,
+  SQUARED,
+  STEP,
+  TRIANGLE_CORNERS,
+  TWICE,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+  WORD_BYTES,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Predicate, Schema } from "effect";
 import type * as Fflate from "fflate";
 
@@ -81,8 +97,8 @@ const encodeGltfDoc = Schema.encodeEffect(GltfDocSchema);
 
 const floatArrayToNumbers = (arr: Float32Array): readonly number[] => {
   const out: number[] = [];
-  for (let idx = ZERO; idx < arr.length; idx += ONE) {
-    out.push(arr[idx] ?? ZERO);
+  for (let idx = 0; idx < arr.length; idx += STEP) {
+    out.push(arr[idx] ?? NOTHING);
   }
   return out;
 };
@@ -96,9 +112,9 @@ const readFloatAttr = (geometry: BufferGeometry, key: string): readonly number[]
 };
 
 const sequentialIndices = (positionsLen: number): readonly number[] => {
-  const vertCount = Math.floor(positionsLen / THREE);
+  const vertCount = Math.floor(positionsLen / VEC3_SIZE);
   const out: number[] = [];
-  for (let idx = ZERO; idx < vertCount; idx += ONE) {
+  for (let idx = 0; idx < vertCount; idx += STEP) {
     out.push(idx);
   }
   return out;
@@ -109,8 +125,8 @@ const readMeshSpec = (spec: NamedMeshSpec): GltfDocument["meshes"][number] => {
   const normals = readFloatAttr(spec.geometry, "normal");
   if (Option.isSome(spec.geometry.index)) {
     const indices: number[] = [];
-    for (let idx = ZERO; idx < spec.geometry.index.value.count; idx += ONE) {
-      indices.push(spec.geometry.index.value.array[idx] ?? ZERO);
+    for (let idx = 0; idx < spec.geometry.index.value.count; idx += STEP) {
+      indices.push(spec.geometry.index.value.array[idx] ?? NOTHING);
     }
     return { name: spec.name, positions, normals, indices };
   }
@@ -118,13 +134,13 @@ const readMeshSpec = (spec: NamedMeshSpec): GltfDocument["meshes"][number] => {
 };
 
 const padToFour = (bytes: Uint8Array, fill: number): Uint8Array => {
-  const rem = bytes.length % FOUR;
-  if (rem === ZERO) {
+  const rem = bytes.length % WORD_BYTES;
+  if (rem === NOTHING) {
     return bytes;
   }
-  const padded = new Uint8Array(bytes.length + (FOUR - rem));
+  const padded = new Uint8Array(bytes.length + (WORD_BYTES - rem));
   padded.fill(fill);
-  padded.set(bytes, ZERO);
+  padded.set(bytes, NOTHING);
   return padded;
 };
 
@@ -136,29 +152,29 @@ interface Vec3Bounds {
 
 const expandBounds = (acc: Vec3Bounds, pt: readonly [number, number, number]): Vec3Bounds => ({
   min: [
-    Math.min(acc.min[ZERO], pt[ZERO]),
-    Math.min(acc.min[ONE], pt[ONE]),
-    Math.min(acc.min[TWO], pt[TWO]),
+    Math.min(acc.min[X_OFFSET], pt[X_OFFSET]),
+    Math.min(acc.min[Y_OFFSET], pt[Y_OFFSET]),
+    Math.min(acc.min[Z_OFFSET], pt[Z_OFFSET]),
   ],
   max: [
-    Math.max(acc.max[ZERO], pt[ZERO]),
-    Math.max(acc.max[ONE], pt[ONE]),
-    Math.max(acc.max[TWO], pt[TWO]),
+    Math.max(acc.max[X_OFFSET], pt[X_OFFSET]),
+    Math.max(acc.max[Y_OFFSET], pt[Y_OFFSET]),
+    Math.max(acc.max[Z_OFFSET], pt[Z_OFFSET]),
   ],
 });
 
 const computeVec3Bounds = (positions: readonly number[]): Vec3Bounds => {
   const first: readonly [number, number, number] = [
-    positions[ZERO] ?? ZERO,
-    positions[ONE] ?? ZERO,
-    positions[TWO] ?? ZERO,
+    positions[X_OFFSET] ?? NOTHING,
+    positions[Y_OFFSET] ?? NOTHING,
+    positions[Z_OFFSET] ?? NOTHING,
   ];
   let acc: Vec3Bounds = { min: first, max: first };
-  for (let idx = THREE; idx + TWO < positions.length; idx += THREE) {
+  for (let idx = 3; idx + Z_OFFSET < positions.length; idx += VEC3_SIZE) {
     acc = expandBounds(acc, [
-      positions[idx] ?? ZERO,
-      positions[idx + ONE] ?? ZERO,
-      positions[idx + TWO] ?? ZERO,
+      positions[idx] ?? NOTHING,
+      positions[idx + Y_OFFSET] ?? NOTHING,
+      positions[idx + Z_OFFSET] ?? NOTHING,
     ]);
   }
   return acc;
@@ -195,7 +211,7 @@ interface GltfPackState {
 
 const emptyPackState = (): GltfPackState => ({
   chunks: [],
-  byteOffset: ZERO,
+  byteOffset: 0,
   bufferViews: [],
   accessors: [],
   gltfMeshes: [],
@@ -208,7 +224,7 @@ const appendRawChunk = (
   target: number,
 ): Readonly<{ state: GltfPackState; viewIdx: number }> => {
   const viewIdx = state.bufferViews.length;
-  const view = { buffer: ZERO, byteOffset: state.byteOffset, byteLength: raw.byteLength, target };
+  const view = { buffer: 0, byteOffset: state.byteOffset, byteLength: raw.byteLength, target };
   return {
     viewIdx,
     state: {
@@ -233,11 +249,11 @@ const appendVec3Accessor = (
   const base = {
     bufferView: pushed.viewIdx,
     componentType: GLTF_FLOAT,
-    count: Math.floor(values.length / THREE),
+    count: Math.floor(values.length / VEC3_SIZE),
     type: "VEC3",
   };
   let accessor: GltfPackState["accessors"][number] = base;
-  if (withBounds && values.length >= THREE) {
+  if (withBounds && values.length >= TRIANGLE_CORNERS) {
     accessor = { ...base, ...computeVec3Bounds(values) };
   }
   return { accIdx, state: { ...pushed.state, accessors: [...pushed.state.accessors, accessor] } };
@@ -247,7 +263,7 @@ const appendOptionalNormals = (
   state: GltfPackState,
   normals: readonly number[],
 ): Readonly<{ state: GltfPackState; normalIdx: Option.Option<number> }> => {
-  if (normals.length < THREE) {
+  if (normals.length < TRIANGLE_CORNERS) {
     return { state, normalIdx: Option.none() };
   }
   const res = appendVec3Accessor(state, normals, false);
@@ -258,7 +274,7 @@ const appendOptionalIndices = (
   state: GltfPackState,
   indices: readonly number[],
 ): Readonly<{ state: GltfPackState; indicesIdx: Option.Option<number> }> => {
-  if (indices.length === ZERO) {
+  if (indices.length === NO_ITEMS) {
     return { state, indicesIdx: Option.none() };
   }
   const pushed = appendRawChunk(state, bytesOfTyped(new Uint32Array(indices)), GLTF_ELEMENT_BUFFER);
@@ -298,7 +314,7 @@ const packSingleMesh = (state: GltfPackState, spec: NamedMeshSpec): GltfPackStat
 
 const concatBytes = (chunks: readonly Uint8Array[], totalLen: number): Uint8Array => {
   const out = new Uint8Array(totalLen);
-  let cursor = ZERO;
+  let cursor = 0;
   for (const chunk of chunks) {
     out.set(chunk, cursor);
     cursor += chunk.byteLength;
@@ -311,7 +327,7 @@ const packGltfScene = (
 ): Readonly<{ state: GltfPackState; binBytes: Uint8Array; sceneNodes: readonly number[] }> => {
   let state = emptyPackState();
   const sceneNodes: number[] = [];
-  for (let idx = ZERO; idx < meshes.length; idx += ONE) {
+  for (let idx = 0; idx < meshes.length; idx += STEP) {
     const spec = meshes[idx];
     if (Predicate.isNotUndefined(spec)) {
       state = packSingleMesh(state, spec);
@@ -320,7 +336,7 @@ const packGltfScene = (
   }
   return {
     state,
-    binBytes: padToFour(concatBytes(state.chunks, state.byteOffset), ZERO),
+    binBytes: padToFour(concatBytes(state.chunks, state.byteOffset), NOTHING),
     sceneNodes,
   };
 };
@@ -333,21 +349,21 @@ const base64Char = (val: number, active: boolean): string => {
 };
 
 const encodeBase64Triplet = (bytes: Uint8Array, idx: number): string => {
-  const valid = Math.min(THREE, bytes.length - idx);
+  const valid = Math.min(VEC3_SIZE, bytes.length - idx);
   const triple =
-    (bytes[idx] ?? ZERO) * B64_SIXTEEN +
-    (bytes[idx + ONE] ?? ZERO) * B64_EIGHT +
-    (bytes[idx + TWO] ?? ZERO);
+    (bytes[idx] ?? NOTHING) * B64_SIXTEEN +
+    (bytes[idx + Y_OFFSET] ?? NOTHING) * B64_EIGHT +
+    (bytes[idx + Z_OFFSET] ?? NOTHING);
   const c0 = BASE64_CHARS[Math.floor(triple / B64_TOP) % B64_STEP] ?? "A";
   const c1 = BASE64_CHARS[Math.floor(triple / B64_MID) % B64_STEP] ?? "A";
-  const c2 = base64Char(Math.floor(triple / B64_STEP), valid >= TWO);
-  const c3 = base64Char(triple, valid >= THREE);
+  const c2 = base64Char(Math.floor(triple / B64_STEP), valid >= VEC2_SIZE);
+  const c3 = base64Char(triple, valid >= VEC3_SIZE);
   return `${c0}${c1}${c2}${c3}`;
 };
 
 const toBase64 = (bytes: Uint8Array): string => {
   let out = "";
-  for (let idx = ZERO; idx < bytes.length; idx += THREE) {
+  for (let idx = 0; idx < bytes.length; idx += VEC3_SIZE) {
     out += encodeBase64Triplet(bytes, idx);
   }
   return out;
@@ -358,7 +374,7 @@ const buildGltfPayload = (
   uri: Option.Option<string>,
 ): typeof GltfDocSchema.Type => ({
   asset: { version: "2.0", generator: "@r_masseater/effect-three" },
-  scene: ZERO,
+  scene: 0,
   scenes: [{ nodes: [...packed.sceneNodes] }],
   nodes: [...packed.state.nodes],
   meshes: [...packed.state.gltfMeshes],
@@ -382,12 +398,13 @@ export const exportGltfJson = (
   );
 };
 
-const writeGlbHeader = (view: DataView, totalLength: number, jsonLength: number): void => {
-  view.setUint32(ZERO, GLB_MAGIC, true);
-  view.setUint32(FOUR, GLB_VERSION, true);
-  view.setUint32(TWO * FOUR, totalLength, true);
+const writeGlbHeader = (view: DataView, totalLength: number, jsonLength: number): DataView => {
+  view.setUint32(NOTHING, GLB_MAGIC, true);
+  view.setUint32(WORD_BYTES, GLB_VERSION, true);
+  view.setUint32(TWICE * WORD_BYTES, totalLength, true);
   view.setUint32(GLB_HEADER_BYTES, jsonLength, true);
-  view.setUint32(GLB_HEADER_BYTES + FOUR, GLB_CHUNK_JSON, true);
+  view.setUint32(GLB_HEADER_BYTES + WORD_BYTES, GLB_CHUNK_JSON, true);
+  return view;
 };
 
 const assembleGlbBytes = (jsonChunk: Uint8Array, binChunk: Uint8Array): Uint8Array => {
@@ -398,7 +415,7 @@ const assembleGlbBytes = (jsonChunk: Uint8Array, binChunk: Uint8Array): Uint8Arr
   writeGlbHeader(view, out.length, jsonChunk.length);
   out.set(jsonChunk, GLB_HEADER_BYTES + CHUNK_HEADER_BYTES);
   view.setUint32(binHeaderOff, binChunk.length, true);
-  view.setUint32(binHeaderOff + FOUR, GLB_CHUNK_BIN, true);
+  view.setUint32(binHeaderOff + WORD_BYTES, GLB_CHUNK_BIN, true);
   out.set(binChunk, binDataOff);
   return out;
 };
@@ -418,9 +435,9 @@ export const exportGlbBinary = (
 
 const formatUsdaPoints = (positions: readonly number[]): readonly string[] => {
   const pts: string[] = [];
-  for (let idx = ZERO; idx + TWO < positions.length; idx += THREE) {
+  for (let idx = 0; idx + Z_OFFSET < positions.length; idx += VEC3_SIZE) {
     pts.push(
-      `(${String(positions[idx] ?? ZERO)}, ${String(positions[idx + ONE] ?? ZERO)}, ${String(positions[idx + TWO] ?? ZERO)})`,
+      `(${String(positions[idx] ?? NOTHING)}, ${String(positions[idx + Y_OFFSET] ?? NOTHING)}, ${String(positions[idx + Z_OFFSET] ?? NOTHING)})`,
     );
   }
   return pts;
@@ -437,8 +454,8 @@ const formatUsdaIndices = (indices: readonly number[]): readonly string[] => {
 const formatUsdaMesh = (spec: NamedMeshSpec): string => {
   const data = readMeshSpec(spec);
   const counts: string[] = [];
-  const faces = Math.floor(data.indices.length / THREE);
-  for (let face = ZERO; face < faces; face += ONE) {
+  const faces = Math.floor(data.indices.length / VEC3_SIZE);
+  for (let face = 0; face < faces; face += STEP) {
     counts.push("3");
   }
   return EffArray.join(
@@ -464,12 +481,12 @@ const buildUsdaBytes = (meshes: readonly NamedMeshSpec[]): Uint8Array => {
 
 const usdzZipEntryOptions = (filename: string): Fflate.AsyncZipOptions => {
   const fixedLen = ZIP_LOCAL_HEADER_BYTES + filename.length;
-  if (fixedLen % USDZ_ALIGN_BYTES === ZERO) {
-    return { level: ZERO };
+  if (fixedLen % USDZ_ALIGN_BYTES === NOTHING) {
+    return { level: 0 };
   }
-  const extraMod = (fixedLen + FOUR) % USDZ_ALIGN_BYTES;
+  const extraMod = (fixedLen + WORD_BYTES) % USDZ_ALIGN_BYTES;
   const padLen = (USDZ_ALIGN_BYTES - extraMod) % USDZ_ALIGN_BYTES;
-  return { level: ZERO, extra: { [ZIP_EXTRA_FIELD_ID]: new Uint8Array(padLen) } };
+  return { level: 0, extra: { [ZIP_EXTRA_FIELD_ID]: new Uint8Array(padLen) } };
 };
 
 const zipWithFflate = (
@@ -490,33 +507,32 @@ const zipWithFflate = (
     );
   });
 
-export const exportUsdzArchive = (
+export const exportUsdzArchive = Effect.fn(function* exportUsdzArchive(
   meshes: readonly NamedMeshSpec[],
-): Effect.Effect<Uint8Array, IoFormatError> =>
-  Effect.gen(function* buildUsdz() {
-    const fflateMod = yield* Effect.tryPromise({
-      try: () => import("fflate"),
-      catch: (cause) => IoFormatError.make({ format: "usdz", reason: String(cause) }),
-    });
-    return yield* zipWithFflate(fflateMod, buildUsdaBytes(meshes));
+): Effect.fn.Return<Uint8Array, IoFormatError> {
+  const fflateMod = yield* Effect.tryPromise({
+    try: () => import("fflate"),
+    catch: (cause) => IoFormatError.make({ format: "usdz", reason: String(cause) }),
   });
+  return yield* zipWithFflate(fflateMod, buildUsdaBytes(meshes));
+});
 
 const quantizeRgbe = (
   rgb: readonly [number, number, number],
   peak: number,
 ): readonly [number, number, number, number] => {
-  const biasedExp = Math.floor(Math.log2(peak)) + ONE + RGBE_BIAS;
-  if (biasedExp <= ZERO) {
-    return [ZERO, ZERO, ZERO, ZERO];
+  const biasedExp = Math.floor(Math.log2(peak)) + WHOLE + RGBE_BIAS;
+  if (biasedExp <= NOTHING) {
+    return [NOTHING, NOTHING, NOTHING, NOTHING];
   }
   if (biasedExp > BYTE_MAX) {
     return [BYTE_MAX, BYTE_MAX, BYTE_MAX, BYTE_MAX];
   }
-  const scale = TWO ** -(biasedExp - RGBE_BIAS) * BYTE_MAX;
+  const scale = SQUARED ** -(biasedExp - RGBE_BIAS) * BYTE_MAX;
   return [
-    Math.min(BYTE_MAX, Math.round(rgb[ZERO] * scale)),
-    Math.min(BYTE_MAX, Math.round(rgb[ONE] * scale)),
-    Math.min(BYTE_MAX, Math.round(rgb[TWO] * scale)),
+    Math.min(BYTE_MAX, Math.round(rgb[X_OFFSET] * scale)),
+    Math.min(BYTE_MAX, Math.round(rgb[Y_OFFSET] * scale)),
+    Math.min(BYTE_MAX, Math.round(rgb[Z_OFFSET] * scale)),
     biasedExp,
   ];
 };
@@ -525,15 +541,15 @@ const encodeRgbePixel = (
   rgbFloat: Float32Array,
   pixelIdx: number,
 ): readonly [number, number, number, number] => {
-  const srcOff = pixelIdx * THREE;
+  const srcOff = pixelIdx * VEC3_SIZE;
   const rgb: readonly [number, number, number] = [
-    Math.max(ZERO, rgbFloat[srcOff] ?? ZERO),
-    Math.max(ZERO, rgbFloat[srcOff + ONE] ?? ZERO),
-    Math.max(ZERO, rgbFloat[srcOff + TWO] ?? ZERO),
+    Math.max(NOTHING, rgbFloat[srcOff] ?? NOTHING),
+    Math.max(NOTHING, rgbFloat[srcOff + Y_OFFSET] ?? NOTHING),
+    Math.max(NOTHING, rgbFloat[srcOff + Z_OFFSET] ?? NOTHING),
   ];
-  const peak = Math.max(rgb[ZERO], rgb[ONE], rgb[TWO]);
+  const peak = Math.max(rgb[X_OFFSET], rgb[Y_OFFSET], rgb[Z_OFFSET]);
   if (peak < RGBE_EPS) {
-    return [ZERO, ZERO, ZERO, ZERO];
+    return [NOTHING, NOTHING, NOTHING, NOTHING];
   }
   return quantizeRgbe(rgb, peak);
 };
@@ -546,10 +562,10 @@ export const encodeRgbeHdr = (
   const header = `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${String(height)} +X ${String(width)}\n`;
   const headerBytes = new TextEncoder().encode(header);
   const pixelCount = width * height;
-  const out = new Uint8Array(headerBytes.length + pixelCount * FOUR);
-  out.set(headerBytes, ZERO);
-  for (let idx = ZERO; idx < pixelCount; idx += ONE) {
-    out.set(encodeRgbePixel(rgbFloat, idx), headerBytes.length + idx * FOUR);
+  const out = new Uint8Array(headerBytes.length + pixelCount * VEC4_SIZE);
+  out.set(headerBytes, NOTHING);
+  for (let idx = 0; idx < pixelCount; idx += STEP) {
+    out.set(encodeRgbePixel(rgbFloat, idx), headerBytes.length + idx * VEC4_SIZE);
   }
   return out;
 };

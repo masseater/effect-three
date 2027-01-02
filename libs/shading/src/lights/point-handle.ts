@@ -1,16 +1,16 @@
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, PHYSICAL_DECAY, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type {
   LightDescriptor,
   MaterialSetupContext,
   MutableRgbColor,
-  MutableVec3,
   RgbColor,
   TslHookInput,
   Vec3,
 } from "#/types.ts";
 
+import type { MutableVec3 } from "./contract.ts";
 import { pointLight } from "./descriptors.ts";
 import { cloneColor, cloneVec3 } from "./handles.ts";
 
@@ -62,23 +62,23 @@ export interface CustomPointLightHandle {
 
 const resolveInitialRangeSquared = (options: CustomPointLightOptions, distance: number): number => {
   if (Predicate.isNotUndefined(options.rangeSquared)) {
-    return Math.max(ZERO, options.rangeSquared);
+    return Math.max(NOTHING, options.rangeSquared);
   }
-  const intensity = options.intensity ?? ONE;
-  if (intensity > ZERO && distance > ZERO) {
+  const intensity = options.intensity ?? WHOLE;
+  if (intensity > NOTHING && distance > NOTHING) {
     return distance * distance;
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const resolveDescriptorDistance = (distance: number, rangeSquared: number): number => {
-  if (distance > ZERO) {
+  if (distance > NOTHING) {
     return distance;
   }
-  if (rangeSquared > ZERO) {
+  if (rangeSquared > NOTHING) {
     return Math.sqrt(rangeSquared);
   }
-  return ZERO;
+  return NOTHING;
 };
 
 class CustomPointLightCore implements CustomPointLightHandle {
@@ -98,13 +98,13 @@ class CustomPointLightCore implements CustomPointLightHandle {
   #disposed = false;
 
   public constructor(options: CustomPointLightOptions) {
-    const distance = Math.max(ZERO, options.distance ?? ZERO);
+    const distance = Math.max(NOTHING, options.distance ?? NOTHING);
     this.id = options.id ?? "custom-point-light";
-    this.color = cloneColor(options.color ?? { red: ONE, green: ONE, blue: ONE });
-    this.intensity = options.intensity ?? ONE;
-    this.position = cloneVec3(options.position ?? { x: ZERO, y: ZERO, zz: ZERO });
+    this.color = cloneColor(options.color ?? { red: 1, green: 1, blue: 1 });
+    this.intensity = options.intensity ?? WHOLE;
+    this.position = cloneVec3(options.position ?? { x: 0, y: 0, zz: 0 });
     this.distance = distance;
-    this.decay = options.decay ?? TWO;
+    this.decay = options.decay ?? PHYSICAL_DECAY;
     this.rangeSquared = resolveInitialRangeSquared(options, distance);
     this.#applyHooks(options);
   }

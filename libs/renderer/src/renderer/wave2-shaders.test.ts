@@ -46,11 +46,11 @@ import {
   createPrewarmController,
   extractVertexLayoutSchema,
 } from "./index.ts";
-import { packUserUniformsBuffer } from "./material-shader-chunks.ts";
-import { computeMaterialHooksKey } from "./material-tsl-aliases.ts";
+import { computeMaterialHooksKey } from "./material-program/index.ts";
+import { packUserUniformsBuffer } from "./surface-nodes/index.ts";
 
 /** @hime5 effect-three.test.wave2-shaders.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -71,6 +71,7 @@ const NUM = {
 } as const;
 
 type ShaderToneMode = NonNullable<Parameters<typeof compileMaterialShaders>[0]["toneMapping"]>;
+
 type GeomArg = Parameters<typeof extractVertexLayoutSchema>[0];
 
 /** @hime5 effect-three.test.wave2-shaders.authority */
@@ -104,21 +105,21 @@ class GlslVulkanLifter {
   readonly #out: string[] = [];
   readonly #ubo: string[] = [];
   readonly #samplers: { readonly name: string; readonly kind: string }[] = [];
-  #loc = NUM.zero;
-  #bind = NUM.one;
-  #uboLine: number = NUM.one;
+  #loc = PROBE.zero;
+  #bind = PROBE.one;
+  #uboLine: number = PROBE.one;
 
   #liftSampler(line: string): void {
     const clean = EffString.replaceAll("highp ", "")(line);
     const parts = EffString.split(" ")(EffString.replace(";", "")(clean));
-    const kind = parts[NUM.one] ?? "sampler2D";
-    const name = parts[NUM.two] ?? "tex";
+    const kind = parts[PROBE.one] ?? "sampler2D";
+    const name = parts[PROBE.two] ?? "tex";
     const [texType, sampType] = SAMPLER_LIFT_MAP[kind] ?? ["texture2D", "sampler"];
     this.#out.push(
       `layout(set = 0, binding = ${String(this.#bind)}) uniform ${texType} ${name};`,
-      `layout(set = 0, binding = ${String(this.#bind + NUM.one)}) uniform ${sampType} ${name}_s;`,
+      `layout(set = 0, binding = ${String(this.#bind + PROBE.one)}) uniform ${sampType} ${name}_s;`,
     );
-    this.#bind += NUM.two;
+    this.#bind += PROBE.two;
     this.#samplers.push({ name, kind });
   }
 
@@ -136,16 +137,16 @@ class GlslVulkanLifter {
     if (EffString.startsWith("#version")(line)) {
       this.#out.push("#version 450");
     } else if (EffString.startsWith("precision ")(line)) {
-      this.#loc += NUM.zero;
+      this.#loc += PROBE.zero;
     } else if (EffString.startsWith("uniform ")(line)) {
       if (EffString.includes("sampler")(line)) {
         this.#liftSampler(line);
       } else {
-        this.#ubo.push(`  ${EffString.slice(NUM.eight)(line)}`);
+        this.#ubo.push(`  ${EffString.slice(PROBE.eight)(line)}`);
       }
     } else if (isBareVaryingLine(line)) {
       this.#out.push(`layout(location = ${String(this.#loc)}) ${line}`);
-      this.#loc += NUM.one;
+      this.#loc += PROBE.one;
     } else {
       this.#out.push(this.#rewriteCalls(line));
     }
@@ -158,10 +159,10 @@ class GlslVulkanLifter {
         this.#uboLine = this.#out.length;
       }
     }
-    if (this.#ubo.length > NUM.zero) {
+    if (this.#ubo.length > PROBE.zero) {
       this.#out.splice(
         this.#uboLine,
-        NUM.zero,
+        PROBE.zero,
         "layout(set = 0, binding = 0) uniform _GlslUbo {",
         ...this.#ubo,
         "};",
@@ -216,14 +217,14 @@ const makeTestAttr = (
 
 const buildGeometryWithExtraAttrs = (): GeomArg => ({
   attributes: {
-    position: makeTestAttr(new Float32Array(NUM.three * NUM.three), NUM.three),
-    normal: makeTestAttr(new Float32Array(NUM.three * NUM.three), NUM.three),
-    uv: makeTestAttr(new Float32Array(NUM.three * NUM.two), NUM.two),
+    position: makeTestAttr(new Float32Array(PROBE.three * PROBE.three), PROBE.three),
+    normal: makeTestAttr(new Float32Array(PROBE.three * PROBE.three), PROBE.three),
+    uv: makeTestAttr(new Float32Array(PROBE.three * PROBE.two), PROBE.two),
   },
   extraAttributes: {
-    skinIndex: makeTestAttr(new Uint16Array(NUM.three * NUM.four), NUM.four),
-    skinWeight: makeTestAttr(new Float32Array(NUM.three * NUM.four), NUM.four),
-    aInstance: makeTestAttr(new Float32Array(NUM.four * NUM.three), NUM.three, "instance"),
+    skinIndex: makeTestAttr(new Uint16Array(PROBE.three * PROBE.four), PROBE.four),
+    skinWeight: makeTestAttr(new Float32Array(PROBE.three * PROBE.four), PROBE.four),
+    aInstance: makeTestAttr(new Float32Array(PROBE.four * PROBE.three), PROBE.three, "instance"),
   },
   index: Option.none(),
   groups: [],
@@ -232,11 +233,11 @@ const buildGeometryWithExtraAttrs = (): GeomArg => ({
 });
 
 const applyBaseSurfaceHooks = (mat: ReturnType<typeof createNodeMaterial>): void => {
-  mat.colorNode = tslVec3(NUM.high, NUM.half, NUM.quarter);
-  mat.emissiveNode = tslVec3(NUM.quarter, NUM.zero, NUM.quarter);
-  mat.opacityNode = tslFloat(NUM.high);
-  mat.roughnessNode = tslFloat(NUM.half);
-  mat.metalnessNode = tslFloat(NUM.quarter);
+  mat.colorNode = tslVec3(PROBE.high, PROBE.half, PROBE.quarter);
+  mat.emissiveNode = tslVec3(PROBE.quarter, PROBE.zero, PROBE.quarter);
+  mat.opacityNode = tslFloat(PROBE.high);
+  mat.roughnessNode = tslFloat(PROBE.half);
+  mat.metalnessNode = tslFloat(PROBE.quarter);
   mat.normalNode = tslNormalLocal();
   mat.positionNode = tslPositionLocal();
 };
@@ -244,10 +245,10 @@ const applyBaseSurfaceHooks = (mat: ReturnType<typeof createNodeMaterial>): void
 const buildFullyHookedMaterial = (): ReturnType<typeof createNodeMaterial> => {
   const mat = createMeshStandardNodeMaterial({ id: "wave2-hooked-mat", premultipliedAlpha: true });
   applyBaseSurfaceHooks(mat);
-  mat.maskNode = tslFloat(NUM.one).greaterThan(NUM.quarter);
-  mat.backdropNode = tslVec3(NUM.quarter, NUM.quarter, NUM.half);
-  mat.backdropAlphaNode = tslFloat(NUM.quarter);
-  mat.mrtNode = tslVec4(NUM.half, NUM.half, NUM.one, NUM.one);
+  mat.maskNode = tslFloat(PROBE.one).greaterThan(PROBE.quarter);
+  mat.backdropNode = tslVec3(PROBE.quarter, PROBE.quarter, PROBE.half);
+  mat.backdropAlphaNode = tslFloat(PROBE.quarter);
+  mat.mrtNode = tslVec4(PROBE.half, PROBE.half, PROBE.one, PROBE.one);
   mat.setupPosition = (): ReturnType<typeof tslPositionLocal> => tslPositionLocal();
   mat.setupPositionView = (): ReturnType<typeof tslPositionView> => tslPositionView();
   mat.setupFog = (_ctx, input): typeof input => input;
@@ -262,10 +263,10 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
     material: mat,
     toneMapping: mode,
     vertexLayout: layout,
-    mrtAttachmentCount: NUM.two,
+    mrtAttachmentCount: PROBE.two,
     hasInstanceMatrix: true,
-    lightShadowNodes: [{ slot: NUM.zero, node: tslShadow(sun) }],
-    sceneFogNode: tslVec3(NUM.quarter, NUM.quarter, NUM.quarter),
+    lightShadowNodes: [{ slot: PROBE.zero, node: tslShadow(sun) }],
+    sceneFogNode: tslVec3(PROBE.quarter, PROBE.quarter, PROBE.quarter),
   });
   const shadow = compileShadowMaterialShaders(mat.toDescriptor(), layout.extras, "webgpu");
   return (
@@ -283,38 +284,43 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
 
 const checkUserResPackedValues = (compiled: ReturnType<typeof compileMaterialShaders>): boolean => {
   const packed = new Float32Array(packUserUniformsBuffer(compiled.userUniforms));
-  const first = compiled.userUniforms[NUM.zero];
+  const first = compiled.userUniforms[PROBE.zero];
   if (Predicate.isNotUndefined(first) && Predicate.isNotUndefined(first.length)) {
     return (
-      Math.abs((packed[NUM.zero] ?? NUM.zero) - NUM.quarter) < NUM.eps &&
-      Math.abs((packed[NUM.four] ?? NUM.zero) - NUM.half) < NUM.eps &&
-      Math.abs((packed[NUM.sixteen] ?? NUM.zero) - NUM.threeHalf) < NUM.eps
+      Math.abs((packed[PROBE.zero] ?? PROBE.zero) - PROBE.quarter) < PROBE.eps &&
+      Math.abs((packed[PROBE.four] ?? PROBE.zero) - PROBE.half) < PROBE.eps &&
+      Math.abs((packed[PROBE.sixteen] ?? PROBE.zero) - PROBE.threeHalf) < PROBE.eps
     );
   }
-  return Math.abs((packed[NUM.zero] ?? NUM.zero) - NUM.threeHalf) < NUM.eps;
+  return Math.abs((packed[PROBE.zero] ?? PROBE.zero) - PROBE.threeHalf) < PROBE.eps;
 };
 
 const readDepths = (extra: ReturnType<typeof tslFloat>): ReturnType<typeof tslVec3> => {
-  const compared = createDepthTexture({ id: "tdcmp", width: NUM.two, height: NUM.two });
-  const sampled = createDepthTexture({ id: "tdsamp", width: NUM.two, height: NUM.two });
+  const compared = createDepthTexture({ id: "tdcmp", width: PROBE.two, height: PROBE.two });
+  const sampled = createDepthTexture({ id: "tdsamp", width: PROBE.two, height: PROBE.two });
   const mapUv = tslUv();
-  const shade = tslTexture(compared, mapUv).compare(NUM.half);
+  const shade = tslTexture(compared, mapUv).compare(PROBE.half);
   return tslVec3(shade, tslTexture(sampled, mapUv).x, extra);
 };
 
 const buildUserResourceMaterial = (
   uGain: ReturnType<typeof tslUniform<number>>,
 ): ReturnType<typeof createNodeMaterial> => {
-  const uArr = tslUniformArray([NUM.quarter, NUM.half, NUM.high, NUM.one], "float");
-  const tex2d = texture2D({ id: "t2d", width: NUM.two, height: NUM.two });
-  const texArr = dataArrayTexture({ id: "tarr", width: NUM.two, height: NUM.two, depth: NUM.two });
-  const texCube = cubeTexture({ id: "tcube", width: NUM.two, height: NUM.two });
+  const uArr = tslUniformArray([PROBE.quarter, PROBE.half, PROBE.high, PROBE.one], "float");
+  const tex2d = texture2D({ id: "t2d", width: PROBE.two, height: PROBE.two });
+  const texArr = dataArrayTexture({
+    id: "tarr",
+    width: PROBE.two,
+    height: PROBE.two,
+    depth: PROBE.two,
+  });
+  const texCube = cubeTexture({ id: "tcube", width: PROBE.two, height: PROBE.two });
   const mat = createNodeMaterial({ id: "wave2-user-res", toneMapped: false, fog: false });
   mat.positionNode = tslPositionLocal().add(tslAttribute("aOffset", "vec3"));
   mat.colorNode = tslTexture(tex2d)
-    .xyz.add(tslTexture(texArr).depth(NUM.zero).xyz)
+    .xyz.add(tslTexture(texArr).depth(PROBE.zero).xyz)
     .add(tslCubeTexture(texCube).xyz)
-    .add(readDepths(uArr.element(NUM.one)))
+    .add(readDepths(uArr.element(PROBE.one)))
     .add(tslVarying(tslAttribute("aTint", "vec3").mul(uGain), "vCustomTint"))
     .add(tslVec3(tslScreenUV(), tslScreenSize().x))
     .add(tslNormalView());
@@ -322,14 +328,14 @@ const buildUserResourceMaterial = (
 };
 
 const verifyUserResourcesAndPacking = (): boolean => {
-  const uGain = tslUniform<number>(NUM.twoHalf, "float");
+  const uGain = tslUniform<number>(PROBE.twoHalf, "float");
   const mat = buildUserResourceMaterial(uGain);
   const compiled = compileMaterialShaders({ material: mat, toneMapping: "none" });
-  uGain.value = NUM.threeHalf;
+  uGain.value = PROBE.threeHalf;
   return (
     validateShaderPair(compiled) &&
-    compiled.userUniforms.length === NUM.two &&
-    compiled.userTextures.length === NUM.five &&
+    compiled.userUniforms.length === PROBE.two &&
+    compiled.userTextures.length === PROBE.five &&
     checkUserResPackedValues(compiled) &&
     EffString.includes("var outColor = vec4<f32>(litColor, outAlpha);")(compiled.fragmentWgsl) &&
     EffString.includes("vec4 outColor = vec4(litColor, outAlpha);")(compiled.fragmentGlsl) &&
@@ -354,18 +360,21 @@ const hasStorageTextureBinding = (
 
 const verifyStorageTextureAndFullscreen = (): boolean => {
   const storeTex = tslStorageTexture(
-    texture2D({ id: "tstore", width: NUM.four, height: NUM.four }),
+    texture2D({ id: "tstore", width: PROBE.four, height: PROBE.four }),
     "rgba16float",
   );
   const storeMat = createNodeMaterial({ id: "store-mat", toneMapped: false, fog: false });
   const storeFn = tslFn(() => {
-    storeTex.store(tslUVec2(NUM.zero, NUM.zero), tslVec4(NUM.one, NUM.half, NUM.quarter, NUM.one));
-    return tslVec3(tslFloat(storeTex.size().x), NUM.zero, NUM.zero);
+    storeTex.store(
+      tslUVec2(PROBE.zero, PROBE.zero),
+      tslVec4(PROBE.one, PROBE.half, PROBE.quarter, PROBE.one),
+    );
+    return tslVec3(tslFloat(storeTex.size().x), PROBE.zero, PROBE.zero);
   });
   storeMat.colorNode = storeFn();
   const storeCompiled = compileMaterialShaders({ material: storeMat });
   const fsMat = createNodeMaterial({ id: "fs-mat", toneMapped: false, fog: false });
-  fsMat.outputNode = tslVec4(tslVec2(tslScreenUV()), NUM.half, NUM.one);
+  fsMat.outputNode = tslVec4(tslVec2(tslScreenUV()), PROBE.half, PROBE.one);
   const fsCompiled = compileMaterialShaders({ material: fsMat, fullscreenQuad: true });
   return (
     validateWgslClean(storeCompiled.vertexWgsl) &&
@@ -379,29 +388,30 @@ const verifyStorageTextureAndFullscreen = (): boolean => {
 
 const verifyDistinctSetupKeys = (): boolean => {
   const matA = createNodeMaterial({ id: "setup-a" });
-  matA.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(NUM.one));
+  matA.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(PROBE.one));
   matA.setupFog = (_ctx, inp): typeof inp => inp;
   const matB = createNodeMaterial({ id: "setup-b" });
-  matB.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(NUM.two));
-  matB.setupFog = (): ReturnType<typeof tslVec4> => tslVec4(NUM.zero, NUM.zero, NUM.zero, NUM.one);
+  matB.setupPosition = (): ReturnType<typeof tslVec3> => tslVec3(tslPositionLocal().add(PROBE.two));
+  matB.setupFog = (): ReturnType<typeof tslVec4> =>
+    tslVec4(PROBE.zero, PROBE.zero, PROBE.zero, PROBE.one);
   return computeMaterialHooksKey(matA) !== computeMaterialHooksKey(matB);
 };
 
 const verifyHookKeysAndExports = (): boolean => {
   const caster = createDirectionalShadowCaster({
     id: "sun",
-    mapSize: { width: NUM.sizeSmall, height: NUM.sizeSmall },
+    mapSize: { width: PROBE.sizeSmall, height: PROBE.sizeSmall },
   });
   const shadowMatrix = computeLightShadowMatrix(caster);
   const canvasTarget = createCanvasTarget(
-    { width: NUM.sizeSmall, height: NUM.sizeSmall, getContext: () => Option.none() },
-    { width: NUM.sizeSmall, height: NUM.sizeSmall, pixelRatio: NUM.one },
+    { width: PROBE.sizeSmall, height: PROBE.sizeSmall, getContext: () => Option.none() },
+    { width: PROBE.sizeSmall, height: PROBE.sizeSmall, pixelRatio: PROBE.one },
   );
   const prewarm = createPrewarmController();
   return (
     verifyDistinctSetupKeys() &&
-    Math.abs(shadowMatrix[NUM.twelve] - NUM.half) < NUM.eps &&
-    canvasTarget.width === NUM.sizeSmall &&
+    Math.abs(shadowMatrix[PROBE.twelve] - PROBE.half) < PROBE.eps &&
+    canvasTarget.width === PROBE.sizeSmall &&
     !prewarm.isPrewarming()
   );
 };
@@ -416,7 +426,7 @@ const verifyLayoutAndStandardFallback = (): boolean => {
   return (
     Predicate.isNotUndefined(skinIdx) &&
     Predicate.isNotUndefined(inst) &&
-    extras.length === NUM.three &&
+    extras.length === PROBE.three &&
     skinIdx.name === "skinIndex" &&
     skinIdx.gpuFormat === "uint32x4" &&
     skinIdx.wgslType === "vec4<u32>" &&
@@ -425,7 +435,7 @@ const verifyLayoutAndStandardFallback = (): boolean => {
     inst.name === "aInstance" &&
     inst.stepMode === "instance" &&
     validateShaderPair(stdCompiled) &&
-    stdCompiled.onObjectUpdates.length === NUM.zero
+    stdCompiled.onObjectUpdates.length === PROBE.zero
   );
 };
 
@@ -475,9 +485,9 @@ const checkAllShaderObs = (
 oracleProperty({
   id: "effect-three.renderer.wave2-shaders-validate-wgsl",
   owns: [
-    "src/renderer/material-shaders.ts#compileMaterialShaders",
-    "src/renderer/material-shadow-shaders.ts#compileShadowMaterialShaders",
-    "src/renderer/vertex-layout.ts#extractVertexLayoutSchema",
+    "src/renderer/material-program/material-shaders.ts#compileMaterialShaders",
+    "src/renderer/material-program/material-shadow-shaders.ts#compileShadowMaterialShaders",
+    "src/renderer/scene-input/vertex-layout.ts#extractVertexLayoutSchema",
   ],
   law: {
     statement: AUTHORITY,

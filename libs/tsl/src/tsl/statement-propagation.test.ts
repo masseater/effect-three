@@ -6,8 +6,8 @@ import {
   lookupTslResource,
   tslFloat,
   tslFn,
-  tslIf,
   tslIVec2,
+  tslIf,
   tslLightPosition,
   tslLightShadowMatrix,
   tslMix,
@@ -20,39 +20,41 @@ import {
 } from "./index.ts";
 
 /** @hime5 effect-three.test.stmt-prop.nums */
-const NUM = { zero: 0, one: 1, two: 2, half: 0.5, quarter: 0.25 } as const;
+const PROBE = { zero: 0, one: 1, two: 2, half: 0.5, quarter: 0.25 } as const;
 
 /** @hime5 effect-three.test.stmt-prop.authority */
 const AUTHORITY =
   "Top-level TSL composition preserves statements and onObjectUpdates, registers tslTextureLoad/tslTextureSize resources with WeakMap identity, and sanitizes keyed light identifiers.";
 
 const verifyTopLevelStatementPropagation = (): boolean => {
-  const hits = { count: NUM.zero };
+  const hits = { count: PROBE.zero };
   const baseFn = tslFn(() => {
     tslOnObjectUpdate(() => {
-      hits.count += NUM.one;
+      hits.count += PROBE.one;
     });
-    const acc = tslFloat(NUM.quarter).toVar();
-    tslIf(acc.lessThan(NUM.half), () => {
-      acc.assign(tslFloat(NUM.one));
+    const acc = tslFloat(PROBE.quarter).toVar();
+    tslIf(acc.lessThan(PROBE.half), () => {
+      acc.assign(tslFloat(PROBE.one));
     });
     return tslVec3(acc, acc, acc);
   });
   const mixed = tslMix(
-    baseFn().mul(NUM.half).add(NUM.quarter).xyz,
-    tslVec3(NUM.one, NUM.one, NUM.one),
-    NUM.half,
+    baseFn().mul(PROBE.half).add(PROBE.quarter).xyz,
+    tslVec3(PROBE.one, PROBE.one, PROBE.one),
+    PROBE.half,
   );
-  const composed = tslVec4(mixed, NUM.one);
-  const sampler = tslSample((uv) => tslVec4(baseFn().add(tslVec3(uv.x, uv.y, NUM.zero)), NUM.one));
-  const sampled = sampler.sample(tslVec4(NUM.half, NUM.half, NUM.zero, NUM.one).xy);
+  const composed = tslVec4(mixed, PROBE.one);
+  const sampler = tslSample((uv) =>
+    tslVec4(baseFn().add(tslVec3(uv.x, uv.y, PROBE.zero)), PROBE.one),
+  );
+  const sampled = sampler.sample(tslVec4(PROBE.half, PROBE.half, PROBE.zero, PROBE.one).xy);
   const hasComposedStmts =
-    Predicate.isNotUndefined(composed.statements) && composed.statements.length >= NUM.two;
+    Predicate.isNotUndefined(composed.statements) && composed.statements.length >= PROBE.two;
   const hasComposedUpdates =
     Predicate.isNotUndefined(composed.onObjectUpdates) &&
-    composed.onObjectUpdates.length === NUM.one;
+    composed.onObjectUpdates.length === PROBE.one;
   const hasSampledStmts =
-    Predicate.isNotUndefined(sampled.statements) && sampled.statements.length >= NUM.two;
+    Predicate.isNotUndefined(sampled.statements) && sampled.statements.length >= PROBE.two;
   return hasComposedStmts && hasComposedUpdates && hasSampledStmts;
 };
 
@@ -71,9 +73,9 @@ const extractTexNameAndTarget = (
 const verifyTextureLoadAndSizeIdentity = (): boolean => {
   const texA = { id: "data-texture", kind: "data" };
   const texB = { id: "data-texture", kind: "data" };
-  const loadA = extractTexNameAndTarget(tslTextureLoad(texA, tslIVec2(NUM.zero, NUM.zero)).ast);
+  const loadA = extractTexNameAndTarget(tslTextureLoad(texA, tslIVec2(PROBE.zero, PROBE.zero)).ast);
   const sizeA = extractTexNameAndTarget(tslTextureSize(texA).ast);
-  const loadB = extractTexNameAndTarget(tslTextureLoad(texB, tslIVec2(NUM.one, NUM.zero)).ast);
+  const loadB = extractTexNameAndTarget(tslTextureLoad(texB, tslIVec2(PROBE.one, PROBE.zero)).ast);
   if (Option.isNone(loadA) || Option.isNone(sizeA) || Option.isNone(loadB)) {
     return false;
   }
@@ -105,8 +107,14 @@ const noHyphensInKeys = (keys: readonly string[]): boolean => {
 };
 
 const verifySanitizedUniqueLightKeys = (): boolean => {
-  const lightA = { id: "custom-point-light", position: { x: NUM.one, y: NUM.zero, zz: NUM.zero } };
-  const lightB = { id: "custom-point-light", position: { x: NUM.two, y: NUM.zero, zz: NUM.zero } };
+  const lightA = {
+    id: "custom-point-light",
+    position: { x: PROBE.one, y: PROBE.zero, zz: PROBE.zero },
+  };
+  const lightB = {
+    id: "custom-point-light",
+    position: { x: PROBE.two, y: PROBE.zero, zz: PROBE.zero },
+  };
   const caster = { id: "directional-shadow-caster" };
   const posA1 = tslLightPosition(lightA);
   const keyA1 = readBuiltinKey(posA1.ast);
@@ -148,8 +156,8 @@ oracleProperty({
   id: "effect-three.tsl.statement-propagation-and-resource-identity",
   owns: [
     "src/tsl/scope-state.ts#attachExprDeps",
-    "src/tsl/resource-registry.ts#resolveTextureName",
-    "src/tsl/resource-registry.ts#resolveLightKey",
+    "src/tsl/resources/texture-names.ts#resolveTextureName",
+    "src/tsl/resources/light-key.ts#resolveLightKey",
   ],
   law: {
     statement: AUTHORITY,

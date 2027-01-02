@@ -25,6 +25,7 @@ import {
   createCanvasTarget,
   createPrewarmController,
   createRenderTarget,
+  detectGpuBackend,
   headlessBackendLive,
 } from "./renderer/index.ts";
 import { createBone, createMesh, createMultiDrawMesh, meshNode } from "./scene/index.ts";
@@ -38,14 +39,17 @@ import {
   tslVec4,
 } from "./tsl/index.ts";
 
-/** @hime5 effect-three.test.coverage-030.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.coverage-030.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.coverage-030.one */
-const ONE = 1;
+/** @hime5 effect-three.test.coverage-030.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.coverage-030.y-offset */
+const Y_OFFSET = 1;
 
 /** @hime5 effect-three.test.coverage-030.nums */
-const NUM = {
+const PROBE = {
   two: 2,
   three: 3,
   four: 4,
@@ -67,7 +71,7 @@ const NUM = {
 /** @hime5 effect-three.test.coverage-030.boundary-layer */
 const BOUNDARY_LAYER = Layer.mergeAll(
   nodeFsLayer,
-  headlessBackendLive({ width: NUM.sixteen, height: NUM.sixteen, toneMapping: "aces-filmic" }),
+  headlessBackendLive({ width: PROBE.sixteen, height: PROBE.sixteen, toneMapping: "aces-filmic" }),
 );
 
 /** @hime5 effect-three.test.coverage-030.runtime */
@@ -87,15 +91,14 @@ const runCheck = <TVal>(
     ),
   );
 
-const barrelContains = (
+const barrelContains = Effect.fn(function* barrelContains(
   relPath: string,
   symbol: string,
-): Effect.Effect<boolean, Error, FileSystem.FileSystem> =>
-  Effect.gen(function* readBarrel() {
-    const fs = yield* FileSystem.FileSystem;
-    const raw = yield* fs.readFileString(new URL(relPath, import.meta.url).pathname);
-    return Str.includes(symbol)(raw);
-  });
+): Effect.fn.Return<boolean, Error, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  const raw = yield* fs.readFileString(new URL(relPath, import.meta.url).pathname);
+  return Str.includes(symbol)(raw);
+});
 
 const rectContour = (min: number, max: number): readonly Readonly<{ x: number; y: number }>[] => [
   { x: min, y: min },
@@ -104,34 +107,35 @@ const rectContour = (min: number, max: number): readonly Readonly<{ x: number; y
   { x: min, y: max },
 ];
 
-const readResourceKind = (key: object | string): string =>
+const readResourceKind = (key: object): string =>
   Option.match(lookupTslResource(key), { onNone: () => "", onSome: (meta) => meta.kind });
 
 const probeTslSurface = Effect.fn(function* probeTslSurface() {
   const barrelHasLookup = yield* barrelContains("tsl/index.ts", "lookupTslResource");
-  const gain = tslUniform(NUM.two, "float", "u_gain_030");
+  const gain = tslUniform(PROBE.two, "float", "u_gain_030");
   const colorNode = tslFn(() =>
-    tslVec3(tslFloat(NUM.half), tslFloat(NUM.quarter), ONE).mul(gain),
+    tslVec3(tslFloat(PROBE.half), tslFloat(PROBE.quarter), WHOLE).mul(gain),
   )();
   const wgsl = compileWgsl(
-    shaderProgram("fragment", tslVec4(colorNode, ONE), { statements: colorNode.statements ?? [] }),
+    shaderProgram("fragment", tslVec4(colorNode, WHOLE), {
+      statements: colorNode.statements ?? [],
+    }),
   );
   return {
     barrelHasLookup,
     gainValue: gain.value,
     wgsl,
     astKind: readResourceKind(gain.ast),
-    nameKind: readResourceKind("u_gain_030"),
   };
 });
 
 const probeMathAndHoledShape = Effect.fn(function* probeMathAndHoledShape() {
   const barrelHasTriangulate = yield* barrelContains("curves/index.ts", "triangulateShape");
   const curves = yield* Effect.promise(() => import("./curves/index.ts"));
-  const mat = createMat4().makeTranslation(NUM.two, NUM.three, NUM.four);
-  const point = createVec3(ONE, NUM.two, ZERO).applyMatrix4(mat);
-  const faces = curves.triangulateShape(rectContour(ZERO, NUM.ten), [
-    rectContour(NUM.three, NUM.seven),
+  const mat = createMat4().makeTranslation(PROBE.two, PROBE.three, PROBE.four);
+  const point = createVec3(WHOLE, PROBE.two, NOTHING).applyMatrix4(mat);
+  const faces = curves.triangulateShape(rectContour(NOTHING, PROBE.ten), [
+    rectContour(PROBE.three, PROBE.seven),
   ]);
   return {
     barrelHasTriangulate,
@@ -144,20 +148,20 @@ const probeMathAndHoledShape = Effect.fn(function* probeMathAndHoledShape() {
 const probeSceneHandles = Effect.fn(function* probeSceneHandles() {
   const barrelHasMulti = yield* barrelContains("scene/index.ts", "createMultiDrawMesh");
   const rootBone = createBone({ name: "hip-030" });
-  rootBone.position.set(NUM.two, ZERO, ZERO);
+  rootBone.position.set(PROBE.two, NOTHING, NOTHING);
   const childMesh = createMesh(
-    boxGeometry({ width: ONE, height: ONE, depth: ONE }),
+    boxGeometry({ width: 1, height: 1, depth: 1 }),
     standardMaterial({ id: "scene-mat-030" }),
     { name: "torso-030" },
   );
-  childMesh.position.set(ONE, NUM.three, ZERO);
+  childMesh.position.set(WHOLE, PROBE.three, NOTHING);
   rootBone.add(childMesh);
   rootBone.updateMatrixWorld(true);
   const multi = createMultiDrawMesh(childMesh.geometry, childMesh.material, {
-    maxDraws: NUM.four,
+    maxDraws: PROBE.four,
     ranges: [
-      { start: ZERO, count: NUM.six },
-      { start: NUM.six, count: NUM.six },
+      { start: 0, count: PROBE.six },
+      { start: PROBE.six, count: PROBE.six },
     ],
   });
   const worldPos = createVec3().setFromMatrixPosition(childMesh.matrixWorld);
@@ -174,15 +178,15 @@ const probeLightHandles = Effect.fn(function* probeLightHandles() {
   const lights = yield* Effect.promise(() => import("./lights/index.ts"));
   const sun = lights.createDirectionalShadowCaster({
     id: "sun-030",
-    intensity: NUM.two,
-    position: vec3(NUM.two, NUM.four, NUM.three),
-    mapSize: NUM.sixteen,
+    intensity: PROBE.two,
+    position: vec3(PROBE.two, PROBE.four, PROBE.three),
+    mapSize: PROBE.sixteen,
   });
   const bulb = lights.createCustomPointLight({
     id: "bulb-030",
-    intensity: NUM.three,
-    distance: NUM.ten,
-    position: vec3(ZERO, NUM.two, NUM.two),
+    intensity: PROBE.three,
+    distance: PROBE.ten,
+    position: vec3(NOTHING, PROBE.two, PROBE.two),
   });
   const result = {
     sunKind: sun.kind,
@@ -198,23 +202,23 @@ const probeShadingHandles = Effect.fn(function* probeShadingHandles() {
   const textures = yield* Effect.promise(() => import("./textures/index.ts"));
   const phys = createMeshPhysicalNodeMaterial({
     id: "phys-030",
-    roughness: NUM.quarter,
-    metalness: NUM.half,
-    clearcoat: ONE,
+    roughness: PROBE.quarter,
+    metalness: PROBE.half,
+    clearcoat: 1,
   });
   const arrTex = textures.createDataArrayTexture({
-    width: NUM.four,
-    height: NUM.four,
-    layers: NUM.two,
-    data: new Uint8Array(NUM.four * NUM.four * NUM.two * NUM.four),
+    width: PROBE.four,
+    height: PROBE.four,
+    layers: PROBE.two,
+    data: new Uint8Array(PROBE.four * PROBE.four * PROBE.two * PROBE.four),
   });
-  arrTex.addLayerUpdate(ONE);
+  arrTex.addLayerUpdate(WHOLE);
   const lights = yield* probeLightHandles();
   const summary = {
     physKind: phys.kind,
     physClearcoat: phys.clearcoat,
     texLayers: arrTex.layers,
-    hasLayerUpdate: arrTex.layerUpdates.has(ONE),
+    hasLayerUpdate: arrTex.layerUpdates.has(WHOLE),
     ...lights,
   };
   arrTex.dispose();
@@ -229,17 +233,17 @@ const buildBoxScene = (
   scene: ReturnType<typeof sceneNode>;
   camera: ReturnType<typeof perspectiveCamera>;
 }> => {
-  const cube = boxGeometry({ width: size, height: size, depth: ONE });
+  const cube = boxGeometry({ width: size, height: size, depth: 1 });
   const scene = sceneNode({
     id,
     children: [meshNode({ id: `${id}-mesh`, geometry: cube, materialId })],
   });
   const camera = perspectiveCamera({
-    fovDegrees: NUM.fov,
-    aspect: ONE,
-    near: NUM.near,
-    far: NUM.far,
-    position: vec3(ZERO, ZERO, NUM.four),
+    fovDegrees: PROBE.fov,
+    aspect: 1,
+    near: PROBE.near,
+    far: PROBE.far,
+    position: vec3(NOTHING, NOTHING, PROBE.four),
   });
   return { scene, camera };
 };
@@ -252,61 +256,59 @@ const runPrewarmProbe = Effect.fn(function* runPrewarmProbe() {
   yield* prewarm.awaitAll;
   yield* prewarm.sketchPipelines(
     () => Effect.void,
-    () => Effect.succeed(ONE),
+    () => Effect.succeed(WHOLE),
   );
   yield* prewarm.drawAhead((drawn) =>
     Effect.sync(() => {
       drawnFlags.push(drawn);
     }),
   );
-  yield* prewarm.finishDraws(() => Effect.succeed(NUM.two));
+  yield* prewarm.finishDraws(() => Effect.succeed(PROBE.two));
   return { pendingBefore, pendingAfter: prewarm.isPending("pipe-030"), drawnFlags };
 });
 
-const runCanvasTargetProbe = (
+const runCanvasTargetProbe = Effect.fn(function* runCanvasTargetProbe(
   ren: Effect.Success<typeof GpuRenderer>,
-): Effect.Effect<Readonly<{ active: boolean; disposed: boolean }>> =>
-  Effect.gen(function* checkCanvas() {
-    const canvas = createCanvasTarget(
-      {
-        width: NUM.sixteen,
-        height: NUM.sixteen,
-        getContext: () => Option.getOrNull(Option.none()),
-      },
-      { width: NUM.sixteen, height: NUM.sixteen, pixelRatio: ONE },
-    );
-    yield* ren.setCanvasTarget(canvas);
-    const gotCanvas = yield* ren.getCanvasTarget;
-    const active = Option.isSome(gotCanvas);
-    canvas.dispose();
-    return { active, disposed: canvas.disposed };
-  });
+): Effect.fn.Return<Readonly<{ active: boolean; disposed: boolean }>> {
+  const canvas = createCanvasTarget(
+    {
+      width: PROBE.sixteen,
+      height: PROBE.sixteen,
+      getContext: () => Option.getOrNull(Option.none()),
+    },
+    { width: PROBE.sixteen, height: PROBE.sixteen, pixelRatio: 1 },
+  );
+  yield* ren.setCanvasTarget(canvas);
+  const gotCanvas = yield* ren.getCanvasTarget;
+  const active = Option.isSome(gotCanvas);
+  canvas.dispose();
+  return { active, disposed: canvas.disposed };
+});
 
-const runQuadAndPmremProbe = (
+const runQuadAndPmremProbe = Effect.fn(function* runQuadAndPmremProbe(
   ren: Effect.Success<typeof GpuRenderer>,
-): Effect.Effect<Readonly<{ quadByteLength: number; pmremWidth: number }>> =>
-  Effect.gen(function* checkQuadAndPmrem() {
-    const quadMat = standardMaterial({
-      id: "quad-mat-030",
-      color: { red: NUM.bright, green: NUM.half, blue: NUM.quarter },
-    });
-    const setup = buildBoxScene("probe-scene-030", "quad-mat-030", NUM.two);
-    const offTarget = createRenderTarget({
-      width: NUM.eight,
-      height: NUM.eight,
-      format: "rgba8unorm",
-    });
-    yield* ren.renderFullscreenQuad(offTarget, quadMat);
-    const quadBytes = yield* ren.readRenderTargetPixels(offTarget);
-    const pmrem = yield* ren.pmremFromScene(
-      { scene: setup.scene, camera: setup.camera, materials: { "quad-mat-030": quadMat } },
-      { size: NUM.eight },
-    );
-    const result = { quadByteLength: quadBytes.length, pmremWidth: pmrem.width };
-    pmrem.dispose();
-    offTarget.dispose();
-    return result;
+): Effect.fn.Return<Readonly<{ quadByteLength: number; pmremWidth: number }>> {
+  const quadMat = standardMaterial({
+    id: "quad-mat-030",
+    color: { red: PROBE.bright, green: PROBE.half, blue: PROBE.quarter },
   });
+  const setup = buildBoxScene("probe-scene-030", "quad-mat-030", PROBE.two);
+  const offTarget = createRenderTarget({
+    width: PROBE.eight,
+    height: PROBE.eight,
+    format: "rgba8unorm",
+  });
+  yield* ren.renderFullscreenQuad(offTarget, quadMat);
+  const quadBytes = yield* ren.readRenderTargetPixels(offTarget);
+  const pmrem = yield* ren.pmremFromScene(
+    { scene: setup.scene, camera: setup.camera, materials: { "quad-mat-030": quadMat } },
+    { size: PROBE.eight },
+  );
+  const result = { quadByteLength: quadBytes.length, pmremWidth: pmrem.width };
+  pmrem.dispose();
+  offTarget.dispose();
+  return result;
+});
 
 const runHeadlessRendererProbe = Effect.fn(function* runHeadlessRendererProbe() {
   const ren = yield* GpuRenderer;
@@ -318,9 +320,12 @@ const runHeadlessRendererProbe = Effect.fn(function* runHeadlessRendererProbe() 
 });
 
 const sumColorChannels = (bytes: Uint8Array): number => {
-  let total: number = ZERO;
-  for (let idx: number = ZERO; idx < bytes.length; idx += NUM.four) {
-    total += (bytes[idx] ?? ZERO) + (bytes[idx + ONE] ?? ZERO) + (bytes[idx + NUM.two] ?? ZERO);
+  let total = 0;
+  for (let idx = 0; idx < bytes.length; idx += PROBE.four) {
+    total +=
+      (bytes[idx] ?? NOTHING) +
+      (bytes[idx + Y_OFFSET] ?? NOTHING) +
+      (bytes[idx + PROBE.two] ?? NOTHING);
   }
   return total;
 };
@@ -335,18 +340,18 @@ const buildPostChain = (
 }> => {
   const material = basicMaterial({
     id: "post-mat-030",
-    color: { red: NUM.hdr, green: NUM.bright, blue: NUM.half },
+    color: { red: PROBE.hdr, green: PROBE.bright, blue: PROBE.half },
   });
-  const setup = buildBoxScene("post-scene-030", "post-mat-030", NUM.four);
+  const setup = buildBoxScene("post-scene-030", "post-mat-030", PROBE.four);
   const pass = tslPass(setup.scene, setup.camera, {
     format: "rgba16float",
     materials: { "post-mat-030": material },
   });
   const gtao = tslGtao(pass.getTextureNode("depth"), Option.getOrNull(Option.none()), pass.camera);
   const bloom = tslBloom(pass.getTextureNode("output"), {
-    strength: NUM.half,
-    radius: NUM.quarter,
-    threshold: NUM.quarter,
+    strength: PROBE.half,
+    radius: PROBE.quarter,
+    threshold: PROBE.quarter,
   });
   const output = tslRenderOutput(pass.add(bloom).mul(gtao.getTextureNode().red), {
     toneMapping: "neutral",
@@ -369,10 +374,10 @@ const runPostPipelineProbe = Effect.fn(function* runPostPipelineProbe() {
   const chain = buildPostChain(ren);
   yield* chain.pipeline.render;
   const pixels = yield* ren.readPixels({
-    x: ZERO,
-    y: ZERO,
-    width: NUM.sixteen,
-    height: NUM.sixteen,
+    x: 0,
+    y: 0,
+    width: PROBE.sixteen,
+    height: PROBE.sixteen,
   });
   for (const item of chain.disposables) {
     item.dispose();
@@ -392,27 +397,26 @@ describe("public 0.3.0 TSL, math, and scene surface", () => {
   it("exposes TSL builders, uniforms, functions, and resource lookup", () =>
     runCheck(probeTslSurface(), (res) => {
       expect(res.barrelHasLookup).toBe(true);
-      expect(res.gainValue).toBe(NUM.two);
+      expect(res.gainValue).toBe(PROBE.two);
       expect(res.wgsl).toContain("u_gain_030");
       expect(res.astKind).toBe("uniform");
-      expect(res.nameKind).toBe("uniform");
     }));
 
   it("exposes mutable math handles and shape triangulation with holes", () =>
     runCheck(probeMathAndHoledShape(), (res) => {
       expect(res.barrelHasTriangulate).toBe(true);
-      expect(res.point).toStrictEqual([NUM.three, NUM.five, NUM.four]);
-      expect(res.determinant).toBe(ONE);
-      expect(res.faceCount).toBe(NUM.eight);
+      expect(res.point).toStrictEqual([PROBE.three, PROBE.five, PROBE.four]);
+      expect(res.determinant).toBe(WHOLE);
+      expect(res.faceCount).toBe(PROBE.eight);
     }));
 
   it("exposes scene mesh, bone hierarchy, and multi-draw mesh handles", () =>
     runCheck(probeSceneHandles(), (res) => {
       expect(res.barrelHasMulti).toBe(true);
       expect(res.boneKind).toBe("bone");
-      expect(res.worldPos).toStrictEqual([NUM.three, NUM.three, ZERO]);
-      expect(res.multiDraws).toBe(NUM.four);
-      expect(res.multiRanges).toBe(NUM.two);
+      expect(res.worldPos).toStrictEqual([PROBE.three, PROBE.three, NOTHING]);
+      expect(res.multiDraws).toBe(PROBE.four);
+      expect(res.multiRanges).toBe(PROBE.two);
     }));
 });
 
@@ -420,20 +424,20 @@ describe("public 0.3.0 shading, renderer, and postprocessing surface", () => {
   it("exposes physical node material, data array texture, shadow caster, and custom point light", () =>
     runCheck(probeShadingHandles(), (res) => {
       expect(res.physKind).toBe("physical");
-      expect(res.physClearcoat).toBe(ONE);
-      expect(res.texLayers).toBe(NUM.two);
+      expect(res.physClearcoat).toBe(WHOLE);
+      expect(res.texLayers).toBe(PROBE.two);
       expect(res.hasLayerUpdate).toBe(true);
       expect(res.sunKind).toBe("directional");
-      expect(res.sunMapWidth).toBe(NUM.sixteen);
+      expect(res.sunMapWidth).toBe(PROBE.sixteen);
       expect(res.bulbKind).toBe("point");
-      expect(res.bulbRangeSq).toBe(NUM.ten * NUM.ten);
+      expect(res.bulbRangeSq).toBe(PROBE.ten * PROBE.ten);
     }));
 
   it("runs headless renderer pmremFromScene, renderFullscreenQuad, canvas target, and prewarm", () =>
     runCheck(runHeadlessRendererProbe(), (res) => {
       expect(res.barrelHasPrewarm).toBe(true);
-      expect(res.quadAndPmrem.quadByteLength).toBe(NUM.eight * NUM.eight * NUM.four);
-      expect(res.quadAndPmrem.pmremWidth).toBeGreaterThan(ZERO);
+      expect(res.quadAndPmrem.quadByteLength).toBe(PROBE.eight * PROBE.eight * PROBE.four);
+      expect(res.quadAndPmrem.pmremWidth).toBeGreaterThan(NOTHING);
       expect(res.canvasCheck.active).toBe(true);
       expect(res.canvasCheck.disposed).toBe(true);
       expect(res.prewarmCheck.pendingBefore).toBe(true);
@@ -441,10 +445,15 @@ describe("public 0.3.0 shading, renderer, and postprocessing surface", () => {
       expect(res.prewarmCheck.drawnFlags).toStrictEqual([false, true]);
     }));
 
+  it("names the headless backend where the page has neither WebGPU nor a document", () =>
+    runCheck(detectGpuBackend, (backend) => {
+      expect(backend).toBe("headless");
+    }));
+
   it("renders composed tslPass, tslBloom, tslGtao, tslRenderOutput, and tslFxaa pipeline", () =>
     runCheck(runPostPipelineProbe(), (res) => {
       expect(res.barrelHasPipeline).toBe(true);
-      expect(res.rgbSum).toBeGreaterThan(ZERO);
+      expect(res.rgbSum).toBeGreaterThan(NOTHING);
       expect(res.allDisposed).toBe(true);
     }));
 });

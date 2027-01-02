@@ -1,5 +1,5 @@
 import { quatFromEuler, vec3 } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Array as EffArray, Option, Predicate, pipe } from "effect";
@@ -108,6 +108,11 @@ const EVENT_TYPES = ["added", "removed", "childadded", "childremoved", "dispose"
 const nameOf = (node: Option.Option<Object3DChildRef>): string =>
   Option.match(node, { onNone: () => "none", onSome: (known) => known.getName() });
 
+const turnOf = (quaternion: readonly number[]): readonly number[] =>
+  EffArray.flatMap((left: number) => EffArray.map((right: number) => left * right)(quaternion))(
+    quaternion,
+  );
+
 const ownState = (node: OwnNode): readonly unknown[] => {
   const family: unknown[] = [];
   node.traverse((entry) => {
@@ -118,7 +123,7 @@ const ownState = (node: OwnNode): readonly unknown[] => {
     [...node.matrix.elements],
     family,
     [node.position.x, node.position.y, node.position.zz],
-    [node.quaternion.x, node.quaternion.y, node.quaternion.zz, node.quaternion.ww],
+    turnOf([node.quaternion.x, node.quaternion.y, node.quaternion.zz, node.quaternion.ww]),
     [Math.abs(turned.x), Math.abs(turned.y), Math.abs(turned.zz), Math.abs(turned.ww)],
     [node.scale.x, node.scale.y, node.scale.zz, node.rotation.order],
     [node.name, node.visible, node.matrixWorldNeedsUpdate, node.children.length],
@@ -158,7 +163,7 @@ const upstreamState = (node: Readonly<Object3D>): readonly unknown[] => {
     [...node.matrix.elements],
     family,
     node.position.toArray(),
-    node.quaternion.toArray(),
+    turnOf(node.quaternion.toArray()),
     EffArray.map((value: number) => Math.abs(value))(turned.toArray()),
     [...node.scale, node.rotation.order],
     [node.name, node.visible, node.matrixWorldNeedsUpdate, node.children.length],
@@ -205,10 +210,10 @@ const isInsideOf = (candidate: OwnNode, holder: Object3DChildRef): boolean => {
 };
 
 /** @hime5 effect-three.test.object-parity.upward */
-const UPWARD = vec3(ZERO, ONE, ZERO);
+const UPWARD = vec3(NOTHING, WHOLE, NOTHING);
 
 /** @hime5 effect-three.test.object-parity.upstream-upward */
-const UPSTREAM_UPWARD = new Vector3(ZERO, ONE, ZERO);
+const UPSTREAM_UPWARD = new Vector3(NOTHING, WHOLE, NOTHING);
 
 /** @hime5 effect-three.test.object-parity.operations */
 const OPERATIONS: Readonly<Record<string, (pair: TreePair, operation: Operation) => void>> = {
@@ -307,8 +312,8 @@ const OPERATIONS: Readonly<Record<string, (pair: TreePair, operation: Operation)
     upstream.node(target).matrixWorldAutoUpdate = flag;
   },
   copy: ({ own, upstream }, { other }) => {
-    own.node(ZERO).copy(own.node(other), false);
-    upstream.node(ZERO).copy(upstream.node(other), false);
+    own.node(NOTHING).copy(own.node(other), false);
+    upstream.node(NOTHING).copy(upstream.node(other), false);
   },
   clone: ({ own, upstream }, { target, other }) => {
     own.node(target).add(own.node(other).clone());
@@ -397,7 +402,7 @@ oracleProperty({
       "Placing, turning, reparenting, copying and updating nodes keeps every matrix, angle, parent and event as in three.",
     authority: "three@0.188.0 Object3D",
     limits:
-      "Five nodes, uniform scales and up to twenty-four operations; single precision matrices allow a relative gap of 0.002.",
+      "Five nodes, uniform scales and up to twenty-four operations; a quaternion and its negative count as the same turn; single precision matrices allow a relative gap of 0.002.",
   },
   histories: {
     arbitrary: array(operation, { minLength: 4, maxLength: OBJECT_PLAN.operations }),

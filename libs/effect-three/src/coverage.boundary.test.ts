@@ -42,15 +42,24 @@ import {
   vec4FromVec3,
 } from "./tsl/index.ts";
 
-/** @hime5 effect-three.test.coverage.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.coverage.last-offset */
+const LAST_OFFSET = 1;
+
+/** @hime5 effect-three.test.coverage.nothing */
+const NOTHING = 0;
+
+/** @hime5 effect-three.test.coverage.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.coverage.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.coverage.meshopt-b64 */
 const MESHOPT_ATTR_B64 =
   "oAEwAAAACAEwAAAACAEwAAAACAEwAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAgME";
 
 /** @hime5 effect-three.test.coverage.nums */
-const NUM = {
+const PROBE = {
   two: 2,
   three: 3,
   four: 4,
@@ -71,8 +80,8 @@ const NODE_LAYER = Layer.mergeAll(
   nodeFsLayer,
   nodePathLayer,
   headlessBackendLive({
-    width: NUM.sixteen,
-    height: NUM.sixteen,
+    width: PROBE.sixteen,
+    height: PROBE.sixteen,
     toneMapping: "aces-filmic",
   }),
 );
@@ -148,38 +157,36 @@ const isRuntimeSource = (name: string): boolean => {
   return !Str.endsWith(".test.fixture.ts")(name);
 };
 
-const scanEntry = (
+const scanEntry = Effect.fn(function* scanEntry(
   full: string,
   name: string,
   recurse: (
     dir: string,
   ) => Effect.Effect<readonly string[], Error, FileSystem.FileSystem | Path.Path>,
-): Effect.Effect<readonly string[], Error, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* check() {
-    const fs = yield* FileSystem.FileSystem;
-    const info = yield* fs.stat(full);
-    if (info.type === "Directory") {
-      return yield* recurse(full);
-    }
-    if (isRuntimeSource(name)) {
-      return [full];
-    }
-    return [];
-  });
+): Effect.fn.Return<readonly string[], Error, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const info = yield* fs.stat(full);
+  if (info.type === "Directory") {
+    return yield* recurse(full);
+  }
+  if (isRuntimeSource(name)) {
+    return [full];
+  }
+  return [];
+});
 
-const listSourceFiles = (
+const listSourceFiles = Effect.fn(function* scanDir(
   dir: string,
-): Effect.Effect<readonly string[], Error, FileSystem.FileSystem | Path.Path> =>
-  Effect.gen(function* scanDir() {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const entries = yield* fs.readDirectory(dir);
-    const results: string[] = [];
-    for (const name of entries) {
-      results.push(...(yield* scanEntry(path.join(dir, name), name, listSourceFiles)));
-    }
-    return results;
-  });
+): Effect.fn.Return<readonly string[], Error, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const entries = yield* fs.readDirectory(dir);
+  const results: string[] = [];
+  for (const name of entries) {
+    results.push(...(yield* scanEntry(path.join(dir, name), name, listSourceFiles)));
+  }
+  return results;
+});
 
 const listAllWorkspaceSources = Effect.fn(function* listAllWorkspaceSources() {
   const path = yield* Path.Path;
@@ -200,25 +207,21 @@ const importsThree = (content: string): boolean =>
 const hasDomainPlaceholder = (content: string): boolean =>
   Str.includes("Domain = {")(content) || Str.includes('domain: "')(content);
 
-/** @hime5 effect-three.test.coverage.one */
-const ONE = 1;
-
-const inspectFile = (
+const inspectFile = Effect.fn(function* inspectFile(
   file: string,
-): Effect.Effect<
+): Effect.fn.Return<
   Readonly<{ file: string; isThree: boolean; isPlaceholder: boolean }>,
   Error,
   FileSystem.FileSystem
-> =>
-  Effect.gen(function* readAndCheck() {
-    const fs = yield* FileSystem.FileSystem;
-    const content = yield* fs.readFileString(file);
-    return {
-      file,
-      isThree: importsThree(content),
-      isPlaceholder: hasDomainPlaceholder(content),
-    };
-  });
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const content = yield* fs.readFileString(file);
+  return {
+    file,
+    isThree: importsThree(content),
+    isPlaceholder: hasDomainPlaceholder(content),
+  };
+});
 
 const auditRuntimeSources = Effect.fn(function* auditRuntimeSources() {
   const files = yield* listAllWorkspaceSources();
@@ -265,7 +268,7 @@ const allExportsCallable = (): boolean => {
       return false;
     }
   }
-  return DOMAIN_EXPORTS.length === EXPECTED_SUBPATHS.length - ONE;
+  return DOMAIN_EXPORTS.length === EXPECTED_SUBPATHS.length - LAST_OFFSET;
 };
 
 const buildProbeTslResult = (): Readonly<{
@@ -275,13 +278,17 @@ const buildProbeTslResult = (): Readonly<{
   fullVertWgsl: string;
   flags: number;
 }> => {
-  const rgb = vec3Node(NUM.half, NUM.quarter, ONE);
-  const prog = shaderProgram("fragment", vec4FromVec3(varRefNode("vec3", "base"), floatNode(ONE)), {
-    statements: [letStmt("base", rgb)],
-  });
+  const rgb = vec3Node(PROBE.half, PROBE.quarter, WHOLE);
+  const prog = shaderProgram(
+    "fragment",
+    vec4FromVec3(varRefNode("vec3", "base"), floatNode(WHOLE)),
+    {
+      statements: [letStmt("base", rgb)],
+    },
+  );
   const mat = standardMaterial({
     id: "probe",
-    color: { red: NUM.bright, green: NUM.quarter, blue: NUM.quarter },
+    color: { red: PROBE.bright, green: PROBE.quarter, blue: PROBE.quarter },
   });
   const compiled = compileMaterialShaders({ material: mat, toneMapping: "aces-filmic" });
   return {
@@ -289,30 +296,30 @@ const buildProbeTslResult = (): Readonly<{
     vertexWgsl: compiled.vertexWgsl,
     fragmentGlsl: compiled.fragmentGlsl,
     fullVertWgsl: compileFullscreenVertexWgsl(),
-    flags: combineFlags([ONE, NUM.four]),
+    flags: combineFlags([WHOLE, PROBE.four]),
   };
 };
 
 const buildHeadlessRenderInput = (): Parameters<GpuRenderer["Service"]["renderScene"]>[0] => {
   const mat = standardMaterial({
     id: "box-mat",
-    color: { red: NUM.bright, green: NUM.quarter, blue: NUM.quarter },
+    color: { red: PROBE.bright, green: PROBE.quarter, blue: PROBE.quarter },
   });
-  const box = boxGeometry({ width: NUM.two, height: NUM.two, depth: NUM.two });
+  const box = boxGeometry({ width: PROBE.two, height: PROBE.two, depth: PROBE.two });
   const scene = sceneNode({
     id: "root",
     children: [meshNode({ id: "box", geometry: box, materialId: "box-mat" })],
   });
   const camera = perspectiveCamera({
-    fovDegrees: NUM.fov,
-    aspect: ONE,
-    near: NUM.near,
-    far: NUM.far,
-    position: vec3(ZERO, ZERO, NUM.four),
+    fovDegrees: PROBE.fov,
+    aspect: 1,
+    near: PROBE.near,
+    far: PROBE.far,
+    position: vec3(NOTHING, NOTHING, PROBE.four),
   });
   const sun = directionalLight({
-    position: vec3(NUM.two, NUM.three, NUM.four),
-    intensity: NUM.intensity,
+    position: vec3(PROBE.two, PROBE.three, PROBE.four),
+    intensity: PROBE.intensity,
   });
   return { scene, camera, materials: { "box-mat": mat }, lights: [sun] };
 };
@@ -323,21 +330,24 @@ const runHeadlessAndMeshoptProbe = Effect.fn(function* runHeadlessAndMeshoptProb
   const tslEntry = yield* fs.readFileString(path.resolve(import.meta.dirname, "tsl/index.ts"));
   const renderer = yield* GpuRenderer;
   const stats = yield* renderer.renderScene(buildHeadlessRenderInput());
-  const pixel = yield* renderer.readPixels({ x: NUM.eight, y: NUM.eight, width: ONE, height: ONE });
+  const pixel = yield* renderer.readPixels({ x: PROBE.eight, y: PROBE.eight, width: 1, height: 1 });
   const decoded = yield* decodeMeshoptBytes({
     source: Uint8Array.from(Buffer.from(MESHOPT_ATTR_B64, "base64")),
-    count: NUM.two,
-    stride: NUM.four,
+    count: PROBE.two,
+    stride: PROBE.four,
   });
   return {
     hasTslExport: Str.includes("vec4FromVec3")(tslEntry),
     triangles: stats.triangles,
-    centerRed: pixel[ZERO] ?? ZERO,
+    centerRed: pixel[X_OFFSET] ?? NOTHING,
     decodedLen: decoded.byteLength,
-    firstByte: decoded[ZERO] ?? ZERO,
+    firstByte: decoded[X_OFFSET] ?? NOTHING,
     syncProbe: buildProbeTslResult(),
   };
 });
+
+/** @hime5 effect-three.test.coverage.evaluated-color */
+const EVALUATED_COLOR = [PROBE.half, PROBE.quarter, WHOLE, WHOLE] as const;
 
 describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () => {
   it("never imports three or @types/three and contains zero *Domain placeholders across libs/*/src", () =>
@@ -345,7 +355,7 @@ describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () =
       auditRuntimeSources().pipe(
         Effect.tap((audit) =>
           Effect.sync(() => {
-            expect(audit.fileCount).toBeGreaterThan(ZERO);
+            expect(audit.fileCount).toBeGreaterThan(NOTHING);
             expect(audit.threeOffenders).toStrictEqual([]);
             expect(audit.placeholderOffenders).toStrictEqual([]);
           }),
@@ -361,7 +371,7 @@ describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () =
             expect(ledger.hasVersion).toBe(true);
             expect(ledger.missingSubpaths).toStrictEqual([]);
             expect(allExportsCallable()).toBe(true);
-            expect(vec3().x).toBe(ZERO);
+            expect(vec3().x).toBe(NOTHING);
           }),
         ),
       ),
@@ -373,15 +383,15 @@ describe("three@0.188.0 runtime isolation and 12-domain capability ledger", () =
         Effect.tap((probe) =>
           Effect.sync(() => {
             expect(probe.hasTslExport).toBe(true);
-            expect(probe.syncProbe.evaluated).toStrictEqual([NUM.half, NUM.quarter, ONE, ONE]);
+            expect(probe.syncProbe.evaluated).toStrictEqual(EVALUATED_COLOR);
             expect(probe.syncProbe.vertexWgsl).toContain("@vertex");
             expect(probe.syncProbe.fragmentGlsl).toContain("#version 300 es");
             expect(probe.syncProbe.fullVertWgsl).toContain("@vertex");
-            expect(probe.syncProbe.flags).toBe(NUM.five);
-            expect(probe.triangles).toBeGreaterThan(ZERO);
-            expect(probe.centerRed).toBeGreaterThan(ZERO);
-            expect(probe.decodedLen).toBe(NUM.eight);
-            expect(probe.firstByte).toBe(ONE);
+            expect(probe.syncProbe.flags).toBe(PROBE.five);
+            expect(probe.triangles).toBeGreaterThan(NOTHING);
+            expect(probe.centerRed).toBeGreaterThan(NOTHING);
+            expect(probe.decodedLen).toBe(PROBE.eight);
+            expect(probe.firstByte).toBe(WHOLE);
           }),
         ),
       ),

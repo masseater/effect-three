@@ -1,5 +1,5 @@
 import { mat3FromRowMajor, mat3Identity } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { Mat3, Vec2 } from "#/types.ts";
@@ -25,9 +25,9 @@ export const uvMatrixOf = ({ offset, repeat, center, rotation }: UvPlacement): M
     -repeat.y * sin,
     repeat.y * cos,
     -repeat.y * (cos * center.y - sin * center.x) + center.y + offset.y,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ]);
 };
 
@@ -37,9 +37,9 @@ export const placeUv = ({ offset, repeat, center, rotation }: Partial<UvPlacemen
     return UNTOUCHED;
   }
   return uvMatrixOf({
-    offset: offset ?? { x: ZERO, y: ZERO },
-    repeat: repeat ?? { x: ONE, y: ONE },
-    center: center ?? { x: ZERO, y: ZERO },
-    rotation: rotation ?? ZERO,
+    offset: offset ?? { x: 0, y: 0 },
+    repeat: repeat ?? { x: 1, y: 1 },
+    center: center ?? { x: 0, y: 0 },
+    rotation: rotation ?? NOTHING,
   });
 };

@@ -3,12 +3,11 @@ import { Array as EffArray, Option } from "effect";
 import { double } from "fast-check";
 import { DataUtils } from "three";
 
-import { fromHalfFloat, toHalfFloat } from "./index.ts";
+import { fromHalfFloat, toHalfFloat } from "./half-float.ts";
 
 /** @hime5 effect-three.test.half-float.sampling */
 const SAMPLING = { one: 1, largest: 65_504, runs: 500 } as const;
 
-/** @hime5 effect-three.test.half-float.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [SAMPLING.one];
 
 oracleProperty({

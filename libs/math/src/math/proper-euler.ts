@@ -1,7 +1,6 @@
-import { HALF } from "@effect-three/numbers";
+import { MIDPOINT } from "@effect-three/numbers";
 
-import type { Quat } from "#/types.ts";
-
+import type { Quat } from "./contract.ts";
 import { quat } from "./rotation.ts";
 
 /** @hime5 effect-three.math.proper-euler.layouts */
@@ -20,10 +19,10 @@ export const quatFromProperEuler = (
 ): Quat => {
   const [first, middle, last] = angles;
   const { around, near, far, flip } = LAYOUTS[order];
-  const tilt = Math.sin(middle * HALF);
-  const upright = Math.cos(middle * HALF);
-  const sum = (first + last) * HALF;
-  const difference = (first - last) * HALF;
+  const tilt = Math.sin(middle * MIDPOINT);
+  const upright = Math.cos(middle * MIDPOINT);
+  const sum = (first + last) * MIDPOINT;
+  const difference = (first - last) * MIDPOINT;
   return {
     ...quat(),
     [around]: upright * Math.sin(sum),

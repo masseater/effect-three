@@ -1,55 +1,6 @@
-import type {
-  box3Empty,
-  mat4Identity,
-  plane,
-  quatIdentity,
-  sphere,
-  vec3,
-} from "@effect-three/math/math";
-import type { boxGeometry } from "@effect-three/spatial/geometry";
+import type { vec3 } from "@effect-three/math/math";
 
 export type Vec3 = ReturnType<typeof vec3>;
-export type Quat = ReturnType<typeof quatIdentity>;
-export type Mat4 = ReturnType<typeof mat4Identity>;
-export type Box3 = ReturnType<typeof box3Empty>;
-export type Sphere = ReturnType<typeof sphere>;
-export type Plane = ReturnType<typeof plane>;
-export type BufferGeometry = ReturnType<typeof boxGeometry>;
-
-/** @hime5 effect-three.runtime.types.interpolation-mode */
-export type InterpolationMode = "discrete" | "linear" | "smooth" | "bezier" | "cubic-spline";
-
-/** @hime5 effect-three.runtime.types.track-kind */
-export type KeyframeTrackKind = "number" | "vector" | "quaternion" | "color" | "boolean" | "string";
-
-/** @hime5 effect-three.runtime.types.keyframe-track */
-export interface KeyframeTrackDescriptor {
-  readonly name: string;
-  readonly kind: KeyframeTrackKind;
-  readonly times: readonly number[];
-  readonly values: readonly number[];
-  readonly stringValues: readonly string[];
-  readonly valueSize: number;
-  readonly interpolation: InterpolationMode;
-  readonly inTangents: readonly number[];
-  readonly outTangents: readonly number[];
-}
-
-/** @hime5 effect-three.runtime.types.blend-mode */
-export type AnimationBlendMode = "normal" | "additive";
-
-/** @hime5 effect-three.runtime.types.animation-clip */
-export interface AnimationClipDescriptor {
-  readonly name: string;
-  readonly duration: number;
-  readonly tracks: readonly KeyframeTrackDescriptor[];
-  readonly blendMode: AnimationBlendMode;
-  readonly uuid: string;
-  readonly userData: Readonly<Record<string, unknown>>;
-}
-
-/** @hime5 effect-three.runtime.types.loop-mode */
-export type AnimationLoopMode = "once" | "repeat" | "pingpong";
 
 /** @hime5 effect-three.runtime.types.ray */
 export interface RayDescriptor {
@@ -65,12 +16,3 @@ export interface RaycastHit {
   readonly faceIndex: number;
   readonly instanceId: number;
 }
-
-/** @hime5 effect-three.runtime.types.distance-model */
-export type AudioDistanceModel = "linear" | "inverse" | "exponential";
-
-/** @hime5 effect-three.runtime.types.gizmo-mode */
-export type TransformGizmoMode = "translate" | "rotate" | "scale";
-
-/** @hime5 effect-three.runtime.types.gizmo-axis */
-export type TransformGizmoAxis = "x" | "y" | "zz" | "xyz";

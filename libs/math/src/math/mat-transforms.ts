@@ -1,24 +1,28 @@
 import {
-  EIGHT,
-  ELEVEN,
-  FIFTEEN,
-  FIVE,
-  FOUR,
-  FOURTEEN,
-  NINE,
-  ONE,
-  SEVEN,
-  SIX,
-  TEN,
-  THIRTEEN,
-  THREE,
-  TWELVE,
-  TWO,
-  ZERO,
+  COLUMN_W_ROW_W,
+  COLUMN_W_ROW_X,
+  COLUMN_W_ROW_Y,
+  COLUMN_W_ROW_Z,
+  COLUMN_Y_ROW_W,
+  COLUMN_Y_ROW_X,
+  COLUMN_Y_ROW_Y,
+  COLUMN_Y_ROW_Z,
+  COLUMN_Z_ROW_W,
+  COLUMN_Z_ROW_X,
+  COLUMN_Z_ROW_Y,
+  COLUMN_Z_ROW_Z,
+  NOTHING,
+  VEC4_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
 } from "@effect-three/numbers";
 
-import type { Mat3, Mat4, Quat, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
 
+import type { Mat3, Mat4, Quat } from "./contract.ts";
 import { mat4Compose, mat4Multiply, vec3ApplyMat4 } from "./mat.ts";
 import { quatFromAxisAngle, vec3ApplyQuat } from "./rotation.ts";
 import { clamp } from "./utils.ts";
@@ -38,75 +42,75 @@ export type RowMajorMat3 = readonly [
 ];
 
 export const mat3FromRowMajor = (rows: RowMajorMat3): Mat3 => [
-  rows[ZERO],
-  rows[THREE],
-  rows[SIX],
-  rows[ONE],
-  rows[FOUR],
-  rows[SEVEN],
-  rows[TWO],
-  rows[FIVE],
-  rows[EIGHT],
+  rows[X_OFFSET],
+  rows[W_OFFSET],
+  rows[COLUMN_Y_ROW_Z],
+  rows[Y_OFFSET],
+  rows[COLUMN_Y_ROW_X],
+  rows[COLUMN_Y_ROW_W],
+  rows[Z_OFFSET],
+  rows[COLUMN_Y_ROW_Y],
+  rows[COLUMN_Z_ROW_X],
 ];
 
 export const mat4MakeTranslation = (offset: Vec3): Mat4 => [
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
   offset.x,
   offset.y,
   offset.zz,
-  ONE,
+  WHOLE,
 ];
 
 export const mat4MakeScale = (scale: Vec3): Mat4 => [
   scale.x,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
   scale.y,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
   scale.zz,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
 ];
 
 export const mat4MakeRotationX = (rad: number): Mat4 => {
   const cosVal = Math.cos(rad);
   const sinVal = Math.sin(rad);
   return [
-    ONE,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
+    WHOLE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
     cosVal,
     sinVal,
-    ZERO,
-    ZERO,
+    NOTHING,
+    NOTHING,
     -sinVal,
     cosVal,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ];
 };
 
@@ -115,21 +119,21 @@ export const mat4MakeRotationY = (rad: number): Mat4 => {
   const sinVal = Math.sin(rad);
   return [
     cosVal,
-    ZERO,
+    NOTHING,
     -sinVal,
-    ZERO,
-    ZERO,
-    ONE,
-    ZERO,
-    ZERO,
+    NOTHING,
+    NOTHING,
+    WHOLE,
+    NOTHING,
+    NOTHING,
     sinVal,
-    ZERO,
+    NOTHING,
     cosVal,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ];
 };
 
@@ -139,27 +143,27 @@ export const mat4MakeRotationZ = (rad: number): Mat4 => {
   return [
     cosVal,
     sinVal,
-    ZERO,
-    ZERO,
+    NOTHING,
+    NOTHING,
     -sinVal,
     cosVal,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ];
 };
 
 export const mat4MakeRotationAxis = (axis: Vec3, rad: number): Mat4 => {
   const cosVal = Math.cos(rad);
   const sinVal = Math.sin(rad);
-  const oneMinusCos = ONE - cosVal;
+  const oneMinusCos = WHOLE - cosVal;
   const { x, y, zz } = axis;
   const tx = oneMinusCos * x;
   const ty = oneMinusCos * y;
@@ -167,61 +171,61 @@ export const mat4MakeRotationAxis = (axis: Vec3, rad: number): Mat4 => {
     tx * x + cosVal,
     tx * y + sinVal * zz,
     tx * zz - sinVal * y,
-    ZERO,
+    NOTHING,
     tx * y - sinVal * zz,
     ty * y + cosVal,
     ty * zz + sinVal * x,
-    ZERO,
+    NOTHING,
     tx * zz + sinVal * y,
     ty * zz - sinVal * x,
     oneMinusCos * zz * zz + cosVal,
-    ZERO,
-    ZERO,
-    ZERO,
-    ZERO,
-    ONE,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    WHOLE,
   ];
 };
 
 export const mat4MakeRotationFromQuat = (rotation: Quat): Mat4 =>
-  mat4Compose(vec3(), rotation, vec3(ONE, ONE, ONE));
+  mat4Compose(vec3(), rotation, vec3(WHOLE, WHOLE, WHOLE));
 
 export const mat4MakeBasis = (xAxis: Vec3, yAxis: Vec3, zAxis: Vec3): Mat4 => [
   xAxis.x,
   xAxis.y,
   xAxis.zz,
-  ZERO,
+  NOTHING,
   yAxis.x,
   yAxis.y,
   yAxis.zz,
-  ZERO,
+  NOTHING,
   zAxis.x,
   zAxis.y,
   zAxis.zz,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
 ];
 
 export const mat4SetPosition = (mat: Mat4, pos: Vec3): Mat4 => [
-  mat[ZERO],
-  mat[ONE],
-  mat[TWO],
-  mat[THREE],
-  mat[FOUR],
-  mat[FIVE],
-  mat[SIX],
-  mat[SEVEN],
-  mat[EIGHT],
-  mat[NINE],
-  mat[TEN],
-  mat[ELEVEN],
+  mat[X_OFFSET],
+  mat[Y_OFFSET],
+  mat[Z_OFFSET],
+  mat[W_OFFSET],
+  mat[COLUMN_Y_ROW_X],
+  mat[COLUMN_Y_ROW_Y],
+  mat[COLUMN_Y_ROW_Z],
+  mat[COLUMN_Y_ROW_W],
+  mat[COLUMN_Z_ROW_X],
+  mat[COLUMN_Z_ROW_Y],
+  mat[COLUMN_Z_ROW_Z],
+  mat[COLUMN_Z_ROW_W],
   pos.x,
   pos.y,
   pos.zz,
-  mat[FIFTEEN],
+  mat[COLUMN_W_ROW_W],
 ];
 
 export const mat4Premultiply = (first: Mat4, second: Mat4): Mat4 => mat4Multiply(second, first);
@@ -229,9 +233,9 @@ export const mat4Premultiply = (first: Mat4, second: Mat4): Mat4 => mat4Multiply
 export const vec3TransformDirection = (vector: Vec3, mat: Mat4): Vec3 =>
   vec3Normalize(
     vec3(
-      mat[ZERO] * vector.x + mat[FOUR] * vector.y + mat[EIGHT] * vector.zz,
-      mat[ONE] * vector.x + mat[FIVE] * vector.y + mat[NINE] * vector.zz,
-      mat[TWO] * vector.x + mat[SIX] * vector.y + mat[TEN] * vector.zz,
+      mat[X_OFFSET] * vector.x + mat[COLUMN_Y_ROW_X] * vector.y + mat[COLUMN_Z_ROW_X] * vector.zz,
+      mat[Y_OFFSET] * vector.x + mat[COLUMN_Y_ROW_Y] * vector.y + mat[COLUMN_Z_ROW_Y] * vector.zz,
+      mat[Z_OFFSET] * vector.x + mat[COLUMN_Y_ROW_Z] * vector.y + mat[COLUMN_Z_ROW_Z] * vector.zz,
     ),
   );
 
@@ -246,7 +250,7 @@ export const vec3ClampLength = (
   bounds: Readonly<{ min: number; max: number }>,
 ): Vec3 => {
   const current = vec3Length(vector);
-  if (current === ZERO) {
+  if (current === NOTHING) {
     return vec3();
   }
   const target = clamp(current, bounds.min, bounds.max);
@@ -259,9 +263,9 @@ export const vec3Project = (
 ): Vec3 => vec3ApplyMat4(vec3ApplyMat4(vector, camera.matrixWorldInverse), camera.projectionMatrix);
 
 export const vec3FromMatrixPosition = (mat: Mat4): Vec3 =>
-  vec3(mat[TWELVE], mat[THIRTEEN], mat[FOURTEEN]);
+  vec3(mat[COLUMN_W_ROW_X], mat[COLUMN_W_ROW_Y], mat[COLUMN_W_ROW_Z]);
 
 export const vec3FromMatrixColumn = (mat: Mat4, index: number): Vec3 => {
-  const off = index * FOUR;
-  return vec3(mat[off] ?? ZERO, mat[off + ONE] ?? ZERO, mat[off + TWO] ?? ZERO);
+  const off = index * VEC4_SIZE;
+  return vec3(mat[off] ?? NOTHING, mat[off + Y_OFFSET] ?? NOTHING, mat[off + Z_OFFSET] ?? NOTHING);
 };

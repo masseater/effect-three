@@ -1,5 +1,3 @@
-import { HALF } from "@effect-three/numbers";
-
 import { spriteGeometry } from "#/geometry/index.ts";
 import type { FrustumTest, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";
 
@@ -14,7 +12,7 @@ export interface MutableSprite extends MutableMesh {
 }
 
 class MutableSpriteImpl extends MutableMeshImpl implements MutableSprite {
-  public readonly center = { x: HALF, y: HALF };
+  public readonly center = { x: 0.5, y: 0.5 };
 
   public constructor(material: unknown, options: SceneNodeBaseOptions) {
     super({ kind: "sprite", geometry: spriteGeometry(), material, options });

@@ -1,5 +1,5 @@
 import { createMat4, createSphere, vec3 } from "@effect-three/math/math";
-import { ZERO } from "@effect-three/numbers";
+import { NO_ITEMS } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as EffArray, Equal, Option } from "effect";
 import { array, boolean, integer, record } from "fast-check";
@@ -165,7 +165,7 @@ const ownAnswers = (plan: ViewCase): readonly boolean[] => {
     views.intersectsBox({ min: center, max: corner }),
     views.containsPoint(center),
     Option.isSome(views.getFrustum(plan.crowd.length)),
-    camera.clone().cameras.length > ZERO,
+    camera.clone().cameras.length > NO_ITEMS,
   ];
 };
 
@@ -182,7 +182,7 @@ const upstreamAnswers = (plan: ViewCase): readonly boolean[] => {
     views.intersectsBox(new Box3(center, corner)),
     views.containsPoint(center),
     Option.isSome(Option.fromNullishOr(views.getFrustum(plan.crowd.length))),
-    new ArrayCamera().copy(camera).cameras.length > ZERO,
+    new ArrayCamera().copy(camera).cameras.length > NO_ITEMS,
   ];
 };
 

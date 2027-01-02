@@ -1,3 +1,4 @@
+export { clipToJson, parseClipJson } from "./clip-json.ts";
 export {
   animationClip,
   clipFromMorphSequence,
@@ -11,7 +12,6 @@ export {
   trimClip,
   validateClip,
 } from "./clips.ts";
-export { clipToJson, parseClipJson } from "./clip-json.ts";
 export { createAnimationMixer } from "./mixer.ts";
 export { evaluateMorphTargets } from "./morph.ts";
 export { createAnimationObjectGroup } from "./object-group.ts";

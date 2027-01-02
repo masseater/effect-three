@@ -10,7 +10,13 @@ import {
   vec3ApplyQuat,
   vec3Sub,
 } from "@effect-three/math/math";
-import { ONE, THIRTEEN, TWELVE, FOURTEEN, ZERO } from "@effect-three/numbers";
+import {
+  COLUMN_W_ROW_X,
+  COLUMN_W_ROW_Y,
+  COLUMN_W_ROW_Z,
+  NOTHING,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
@@ -26,9 +32,9 @@ import type {
 
 /** @hime5 effect-three.scene.object-pose.axis */
 const AXIS = {
-  x: vec3(ONE, ZERO, ZERO),
-  y: vec3(ZERO, ONE, ZERO),
-  zz: vec3(ZERO, ZERO, ONE),
+  x: vec3(WHOLE, NOTHING, NOTHING),
+  y: vec3(NOTHING, WHOLE, NOTHING),
+  zz: vec3(NOTHING, NOTHING, WHOLE),
 } as const;
 
 export class ObjectPose {
@@ -49,8 +55,8 @@ export class ObjectPose {
     this.rotation = linked.rotation;
     this.quaternion = linked.quaternion;
     this.quaternion.copy(options.quaternion ?? this.quaternion);
-    this.position = createVec3().copy(options.position ?? vec3(ZERO, ZERO, ZERO));
-    this.scale = createVec3().copy(options.scale ?? vec3(ONE, ONE, ONE));
+    this.position = createVec3().copy(options.position ?? vec3(NOTHING, NOTHING, NOTHING));
+    this.scale = createVec3().copy(options.scale ?? vec3(WHOLE, WHOLE, WHOLE));
     this.up = createVec3().copy(options.up ?? AXIS.y);
     this.pivot = Option.fromUndefinedOr(options.pivot);
     this.matrixAutoUpdate = options.matrixAutoUpdate ?? true;
@@ -61,9 +67,9 @@ export class ObjectPose {
     const turned = vec3ApplyMat3(pivot, mat3FromMat4(this.matrix.toImmutable()));
     const shift = vec3Sub(pivot, turned);
     const cells = this.matrix.elements;
-    cells[TWELVE] = (cells[TWELVE] ?? ZERO) + shift.x;
-    cells[THIRTEEN] = (cells[THIRTEEN] ?? ZERO) + shift.y;
-    cells[FOURTEEN] = (cells[FOURTEEN] ?? ZERO) + shift.zz;
+    cells[COLUMN_W_ROW_X] = (cells[COLUMN_W_ROW_X] ?? NOTHING) + shift.x;
+    cells[COLUMN_W_ROW_Y] = (cells[COLUMN_W_ROW_Y] ?? NOTHING) + shift.y;
+    cells[COLUMN_W_ROW_Z] = (cells[COLUMN_W_ROW_Z] ?? NOTHING) + shift.zz;
   }
 
   public updateMatrix(): void {
