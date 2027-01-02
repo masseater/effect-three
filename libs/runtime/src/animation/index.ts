@@ -1,18 +1,38 @@
 export {
-  animationAction,
   animationClip,
-  createAnimationMixer,
-  crossFadeActions,
+  clipFromMorphSequence,
+  clipsFromMorphSequences,
   evaluateClipAt,
-  evaluateMorphTargets,
-  stepAnimationMixer,
+  findClip,
+  makeClipAdditive,
+  optimizeClip,
+  resetClipDuration,
+  subclip,
   trimClip,
-} from "./mixer.ts";
+  validateClip,
+} from "./clips.ts";
+export { clipToJson, parseClipJson } from "./clip-json.ts";
+export { createAnimationMixer } from "./mixer.ts";
+export { evaluateMorphTargets } from "./morph.ts";
+export { createAnimationObjectGroup } from "./object-group.ts";
+export { createPropertyBinding, findNode } from "./property-binding.ts";
+export { createPropertyMixer } from "./property-mixer.ts";
+export {
+  keyframeOrder,
+  optimizeTrack,
+  scaleTrack,
+  shiftTrack,
+  sortKeyframes,
+  trimTrack,
+  validateTrack,
+} from "./track-edits.ts";
+export { parseTrackPath, sanitizeNodeName } from "./track-path.ts";
 export {
   booleanKeyframeTrack,
   colorKeyframeTrack,
   evaluateKeyframeTrackAt,
   evaluateStringTrackAt,
+  keyframeTrack,
   numberKeyframeTrack,
   quaternionKeyframeTrack,
   stringKeyframeTrack,
