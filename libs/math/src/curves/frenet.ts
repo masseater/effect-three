@@ -1,19 +1,16 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
-import { Number as EffNumber } from "effect";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
+import { Array as EffArray, Number as EffNumber } from "effect";
 
 import {
   vec3,
   vec3Add,
   vec3Cross,
+  vec3Dot,
   vec3Length,
   vec3Normalize,
   vec3Scale,
-  vec3Sub,
 } from "#/math/index.ts";
 import type { Vec3 } from "#/types.ts";
-
-/** @hime5 effect-three.curves.frenet.tangent-delta */
-const TANGENT_DELTA = 1e-4;
 
 /** @hime5 effect-three.curves.frenet.frames */
 interface FrenetFrames {
@@ -22,144 +19,74 @@ interface FrenetFrames {
   readonly binormals: readonly Vec3[];
 }
 
-const initialFrenetNormal = (tangent: Vec3): Vec3 => {
-  const tx = Math.abs(tangent.x);
-  const ty = Math.abs(tangent.y);
-  const tz = Math.abs(tangent.zz);
-  let axis = vec3(ZERO, ZERO, ONE);
-  if (tx <= ty && tx <= tz) {
-    axis = vec3(ONE, ZERO, ZERO);
-  } else if (ty <= tz) {
-    axis = vec3(ZERO, ONE, ZERO);
+const flattestAxis = (tangent: Vec3): Vec3 => {
+  const along = { x: Math.abs(tangent.x), y: Math.abs(tangent.y), zz: Math.abs(tangent.zz) };
+  if (along.zz <= along.x && along.zz <= along.y) {
+    return vec3(ZERO, ZERO, ONE);
   }
-  return vec3Normalize(vec3Cross(tangent, axis));
-};
-
-const rodriguesStep = (prevN: Vec3, unitAxis: Vec3, cosA: number): Vec3 => {
-  const sinA = Math.sqrt(ONE - cosA * cosA);
-  const align =
-    (unitAxis.x * prevN.x + unitAxis.y * prevN.y + unitAxis.zz * prevN.zz) * (ONE - cosA);
-  const blended = vec3Add(vec3Scale(prevN, cosA), vec3Scale(vec3Cross(unitAxis, prevN), sinA));
-  return vec3Normalize(vec3Add(blended, vec3Scale(unitAxis, align)));
-};
-
-const transportNormal = (prevN: Vec3, prevT: Vec3, curT: Vec3): Vec3 => {
-  const axis = vec3Cross(prevT, curT);
-  const axisLen = vec3Length(axis);
-  if (axisLen <= Number.EPSILON) {
-    return prevN;
+  if (along.y <= along.x) {
+    return vec3(ZERO, ONE, ZERO);
   }
-  const rawDot = prevT.x * curT.x + prevT.y * curT.y + prevT.zz * curT.zz;
-  const cosA = EffNumber.clamp(rawDot, { minimum: -ONE, maximum: ONE });
-  return rodriguesStep(prevN, vec3Scale(axis, ONE / axisLen), cosA);
+  return vec3(ONE, ZERO, ZERO);
 };
 
-const tangentWindow = (param: number, closed: boolean): readonly [number, number] => {
+const startingNormal = (tangent: Vec3): Vec3 => {
+  const side = vec3Cross(tangent, flattestAxis(tangent));
+  return vec3Cross(tangent, vec3Normalize(side));
+};
+
+const turnAround = (value: Vec3, axis: Vec3, angle: number): Vec3 => {
+  const cosine = Math.cos(angle);
+  const along = vec3Scale(axis, vec3Dot(axis, value) * (ONE - cosine));
+  const across = vec3Scale(vec3Cross(axis, value), Math.sin(angle));
+  return vec3Add(vec3Add(vec3Scale(value, cosine), across), along);
+};
+
+const angleBetween = (first: Vec3, second: Vec3): number =>
+  Math.acos(EffNumber.clamp(vec3Dot(first, second), { minimum: NEG_ONE, maximum: ONE }));
+
+const carryNormal = (normal: Vec3, from: Vec3, to: Vec3): Vec3 => {
+  const axis = vec3Cross(from, to);
+  if (vec3Length(axis) <= Number.EPSILON) {
+    return normal;
+  }
+  return turnAround(normal, vec3Normalize(axis), angleBetween(from, to));
+};
+
+const carryNormals = (tangents: readonly Vec3[]): readonly Vec3[] => {
+  const [first = vec3()] = tangents;
+  const normals: Vec3[] = [];
+  let previous = first;
+  let normal = startingNormal(first);
+  for (const tangent of tangents) {
+    normal = carryNormal(normal, previous, tangent);
+    normals.push(normal);
+    previous = tangent;
+  }
+  return normals;
+};
+
+const closingTwist = (tangents: readonly Vec3[], normals: readonly Vec3[]): number => {
+  const first = normals[ZERO] ?? vec3();
+  const last = normals[normals.length - ONE] ?? first;
+  const step = angleBetween(first, last) / Math.max(ONE, normals.length - ONE);
+  if (vec3Dot(tangents[ZERO] ?? vec3(), vec3Cross(first, last)) > ZERO) {
+    return -step;
+  }
+  return step;
+};
+
+const closeNormals = (tangents: readonly Vec3[], normals: readonly Vec3[]): readonly Vec3[] => {
+  const twist = closingTwist(tangents, normals);
+  return EffArray.map((normal: Vec3, index) =>
+    turnAround(normal, tangents[index] ?? vec3(), twist * index),
+  )(normals);
+};
+
+export const curveFrenetFrames = (tangents: readonly Vec3[], closed = false): FrenetFrames => {
+  let normals = carryNormals(tangents);
   if (closed) {
-    return [(param - TANGENT_DELTA + ONE) % ONE, (param + TANGENT_DELTA) % ONE];
+    normals = closeNormals(tangents, normals);
   }
-  return [Math.max(ZERO, param - TANGENT_DELTA), Math.min(ONE, param + TANGENT_DELTA)];
-};
-
-const sampleTangents = (
-  sample: (param: number) => Vec3,
-  segments: number,
-  closed: boolean,
-): readonly Vec3[] => {
-  const tangents: Vec3[] = [];
-  for (let step = ZERO; step <= segments; step += ONE) {
-    const [tLow, tHigh] = tangentWindow(step / segments, closed);
-    const diff = vec3Sub(sample(tHigh), sample(tLow));
-    tangents.push(vec3Normalize(diff));
-  }
-  return tangents;
-};
-
-const rotateAroundTangent = (normal: Vec3, tangent: Vec3, angle: number): Vec3 => {
-  const partA = vec3Scale(normal, Math.cos(angle));
-  const crossed = vec3Cross(tangent, normal);
-  const partB = vec3Scale(crossed, Math.sin(angle));
-  return vec3Normalize(vec3Add(partA, partB));
-};
-
-const dotVec3 = (first: Vec3, second: Vec3): number =>
-  first.x * second.x + first.y * second.y + first.zz * second.zz;
-
-const twistAngle = (frames: FrenetFrames, segments: number): number => {
-  const firstTan = frames.tangents[ZERO] ?? vec3(ZERO, ZERO, ONE);
-  const firstN = frames.normals[ZERO] ?? vec3(ONE, ZERO, ZERO);
-  const lastN = frames.normals[segments] ?? firstN;
-  const theta =
-    Math.acos(EffNumber.clamp(dotVec3(firstN, lastN), { minimum: -ONE, maximum: ONE })) / segments;
-  if (theta <= Number.EPSILON) {
-    return ZERO;
-  }
-  if (dotVec3(firstTan, vec3Cross(firstN, lastN)) > ZERO) {
-    return -theta;
-  }
-  return theta;
-};
-
-const applyTwist = (frames: FrenetFrames, segments: number, stepAngle: number): FrenetFrames => {
-  const firstTan = frames.tangents[ZERO] ?? vec3(ZERO, ZERO, ONE);
-  const firstN = frames.normals[ZERO] ?? vec3(ONE, ZERO, ZERO);
-  const nextNormals: Vec3[] = [firstN];
-  const nextBinormals: Vec3[] = [
-    frames.binormals[ZERO] ?? vec3Normalize(vec3Cross(firstTan, firstN)),
-  ];
-  for (let step = ONE; step <= segments; step += ONE) {
-    const curT = frames.tangents[step] ?? firstTan;
-    const rotN = rotateAroundTangent(frames.normals[step] ?? firstN, curT, stepAngle * step);
-    nextNormals.push(rotN);
-    nextBinormals.push(vec3Normalize(vec3Cross(curT, rotN)));
-  }
-  return { tangents: frames.tangents, normals: nextNormals, binormals: nextBinormals };
-};
-
-const twistClosedFrames = (frames: FrenetFrames, segments: number): FrenetFrames => {
-  if (segments <= ZERO) {
-    return frames;
-  }
-  const stepAngle = twistAngle(frames, segments);
-  if (stepAngle === ZERO) {
-    return frames;
-  }
-  return applyTwist(frames, segments, stepAngle);
-};
-
-const nextFrenetStep = (
-  tangents: readonly Vec3[],
-  normals: readonly Vec3[],
-  step: number,
-): Readonly<{ normal: Vec3; binormal: Vec3 }> => {
-  const firstTan = tangents[ZERO] ?? vec3(ZERO, ZERO, ONE);
-  const prevT = tangents[step - ONE] ?? firstTan;
-  const curT = tangents[step] ?? prevT;
-  const nextN = transportNormal(normals[step - ONE] ?? initialFrenetNormal(firstTan), prevT, curT);
-  return { normal: nextN, binormal: vec3Normalize(vec3Cross(curT, nextN)) };
-};
-
-const propagateFrames = (tangents: readonly Vec3[], segments: number): FrenetFrames => {
-  const firstTan = tangents[ZERO] ?? vec3(ZERO, ZERO, ONE);
-  const firstNorm = initialFrenetNormal(firstTan);
-  const normals: Vec3[] = [firstNorm];
-  const binormals: Vec3[] = [vec3Normalize(vec3Cross(firstTan, firstNorm))];
-  for (let step = ONE; step <= segments; step += ONE) {
-    const next = nextFrenetStep(tangents, normals, step);
-    normals.push(next.normal);
-    binormals.push(next.binormal);
-  }
-  return { tangents, normals, binormals };
-};
-
-export const curveFrenetFrames = (
-  sample: (param: number) => Vec3,
-  segments: number,
-  closed = false,
-): FrenetFrames => {
-  const frames = propagateFrames(sampleTangents(sample, segments, closed), segments);
-  if (closed) {
-    return twistClosedFrames(frames, segments);
-  }
-  return frames;
+  return { tangents, normals, binormals: EffArray.zipWith(tangents, normals, vec3Cross) };
 };

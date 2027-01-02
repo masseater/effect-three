@@ -1,7 +1,7 @@
 import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
 import { Number as EffNumber } from "effect";
 
-import { vec2, vec3, vec3Add, vec3Distance, vec3Sub } from "#/math/index.ts";
+import { vec2, vec3, vec3Add, vec3Sub } from "#/math/index.ts";
 import type { Vec2, Vec3 } from "#/types.ts";
 
 /** @hime5 effect-three.curves.curves.catmull-alpha */
@@ -9,9 +9,6 @@ const CENTRIPETAL_ALPHA = 0.5;
 
 /** @hime5 effect-three.curves.curves.catmull-eps */
 const CATMULL_EPS = 1e-4;
-
-/** @hime5 effect-three.curves.curves.default-divisions */
-const DEFAULT_DIVISIONS = 200;
 
 /** @hime5 effect-three.curves.curves.scalar-quad */
 type ScalarQuad = readonly [number, number, number, number];
@@ -37,10 +34,10 @@ const nonUniformCatmull = (
   return cubicPoly([p1, t1, c2, c3], param);
 };
 
-const catmullRomValue = (vals: ScalarQuad, param: number): number => {
+const catmullRomValue = (vals: ScalarQuad, param: number, tension = HALF): number => {
   const [p0, p1, p2, p3] = vals;
-  const v0 = (p2 - p0) * HALF;
-  const v1 = (p3 - p1) * HALF;
+  const v0 = (p2 - p0) * tension;
+  const v1 = (p3 - p1) * tension;
   const w2 = param * param;
   const w3 = w2 * param;
   return (
@@ -51,16 +48,26 @@ const catmullRomValue = (vals: ScalarQuad, param: number): number => {
   );
 };
 
-export const lineCurve2Point = (start: Vec2, end: Vec2, param: number): Vec2 => ({
-  x: start.x + (end.x - start.x) * param,
-  y: start.y + (end.y - start.y) * param,
-});
+export const lineCurve2Point = (start: Vec2, end: Vec2, param: number): Vec2 => {
+  if (param === ONE) {
+    return vec2(end.x, end.y);
+  }
+  return {
+    x: start.x + (end.x - start.x) * param,
+    y: start.y + (end.y - start.y) * param,
+  };
+};
 
-export const lineCurve3Point = (start: Vec3, end: Vec3, param: number): Vec3 => ({
-  x: start.x + (end.x - start.x) * param,
-  y: start.y + (end.y - start.y) * param,
-  zz: start.zz + (end.zz - start.zz) * param,
-});
+export const lineCurve3Point = (start: Vec3, end: Vec3, param: number): Vec3 => {
+  if (param === ONE) {
+    return end;
+  }
+  return {
+    x: start.x + (end.x - start.x) * param,
+    y: start.y + (end.y - start.y) * param,
+    zz: start.zz + (end.zz - start.zz) * param,
+  };
+};
 
 const quadBezier = (param: number, vals: readonly [number, number, number]): number => {
   const [p0, p1, p2] = vals;
@@ -291,17 +298,24 @@ const resolveCatmullSegment = (
 /** @hime5 effect-three.curves.curves.catmull-curve-type */
 type CatmullCurveType = "centripetal" | "chordal" | "catmullrom";
 
+/** @hime5 effect-three.curves.curves.catmull-options */
+interface CatmullOptions {
+  readonly closed?: boolean;
+  readonly curveType?: CatmullCurveType;
+  readonly tension?: number;
+}
+
 const evalCatmullVec3 = (
   ctrl: readonly [Vec3, Vec3, Vec3, Vec3],
   weight: number,
-  curveType: CatmullCurveType,
+  { curveType = "centripetal", tension = HALF }: CatmullOptions,
 ): Vec3 => {
   const [p0, p1, p2, p3] = ctrl;
   if (curveType === "catmullrom") {
     return vec3(
-      catmullRomValue([p0.x, p1.x, p2.x, p3.x], weight),
-      catmullRomValue([p0.y, p1.y, p2.y, p3.y], weight),
-      catmullRomValue([p0.zz, p1.zz, p2.zz, p3.zz], weight),
+      catmullRomValue([p0.x, p1.x, p2.x, p3.x], weight, tension),
+      catmullRomValue([p0.y, p1.y, p2.y, p3.y], weight, tension),
+      catmullRomValue([p0.zz, p1.zz, p2.zz, p3.zz], weight, tension),
     );
   }
   let pow = CENTRIPETAL_ALPHA * HALF;
@@ -319,10 +333,7 @@ const evalCatmullVec3 = (
 export const catmullRomCurve3Point = (
   points: readonly Vec3[],
   param: number,
-  options: Readonly<{
-    closed?: boolean;
-    curveType?: CatmullCurveType;
-  }> = {},
+  options: CatmullOptions = {},
 ): Vec3 => {
   const count = points.length;
   if (count === ZERO) {
@@ -336,21 +347,5 @@ export const catmullRomCurve3Point = (
     pickCurvePoint(points, index + ONE, closed),
     pickCurvePoint(points, index + TWO, closed),
   ];
-  return evalCatmullVec3(ctrl, weight, options.curveType ?? "centripetal");
-};
-
-export const curveArcLengths = (
-  sample: (param: number) => Vec3,
-  divisions = DEFAULT_DIVISIONS,
-): readonly number[] => {
-  const lengths: number[] = [ZERO];
-  let last = sample(ZERO);
-  let total = ZERO;
-  for (let step = ONE; step <= divisions; step += ONE) {
-    const current = sample(step / divisions);
-    total += vec3Distance(current, last);
-    lengths.push(total);
-    last = current;
-  }
-  return lengths;
+  return evalCatmullVec3(ctrl, weight, options);
 };

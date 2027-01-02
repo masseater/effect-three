@@ -1,14 +1,4 @@
-import {
-  DEG_TO_RAD,
-  HALF,
-  LCG_MOD,
-  LCG_MULT,
-  ONE,
-  RAD_TO_DEG,
-  THREE,
-  TWO,
-  ZERO,
-} from "@effect-three/core/numbers";
+import { DEG_TO_RAD, ONE, RAD_TO_DEG, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 
 /** @hime5 effect-three.math.utils.smooth-six */
 const SMOOTH_SIX = 6;
@@ -86,29 +76,8 @@ export const degToRad = (degrees: number): number => degrees * DEG_TO_RAD;
 export const radToDeg = (radians: number): number => radians * RAD_TO_DEG;
 
 export const isPowerOfTwo = (value: number): boolean =>
-  value > ZERO && Number.isInteger(Math.log2(value));
+  value > ZERO && Number.isInteger(value) && TWO ** Math.round(Math.log2(value)) === value;
 
 export const ceilPowerOfTwo = (value: number): number => TWO ** Math.ceil(Math.log2(value));
 
 export const floorPowerOfTwo = (value: number): number => TWO ** Math.floor(Math.log2(value));
-
-export const createSeededRandom = (initialSeed: number): (() => number) => {
-  const positiveSeed = Math.floor(Math.abs(initialSeed)) % LCG_MOD;
-  let state = positiveSeed;
-  if (state === ZERO) {
-    state = ONE;
-  }
-  return (): number => {
-    state = (state * LCG_MULT) % LCG_MOD;
-    return (state - ONE) / (LCG_MOD - ONE);
-  };
-};
-
-export const randFloat = (low: number, high: number, random: () => number): number =>
-  low + random() * (high - low);
-
-export const randFloatSpread = (range: number, random: () => number): number =>
-  range * (HALF - random());
-
-export const randInt = (low: number, high: number, random: () => number): number =>
-  low + Math.floor(random() * (high - low + ONE));

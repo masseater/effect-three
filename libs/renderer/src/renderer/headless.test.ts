@@ -75,7 +75,7 @@ const buildHeadlessScene = (): Readonly<{
     children: [
       meshNode({
         id: "front-sphere",
-        geometry: sphereGeometry(NUM.sphereRadius),
+        geometry: sphereGeometry({ radius: NUM.sphereRadius }),
         materialId: "red-sphere",
         position: { x: NUM.zero, y: NUM.zero, zz: NUM.zero },
       }),

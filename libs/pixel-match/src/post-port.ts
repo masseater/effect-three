@@ -40,7 +40,7 @@ const makePass = (): ReturnType<typeof tslPass> => {
     }),
     meshNode({
       id: "ball",
-      geometry: sphereGeometry(ball.radius, ball.widthSegments, ball.heightSegments),
+      geometry: sphereGeometry(ball),
       materialId: "plain",
       position: { x: ball.x, y: ZERO, zz: ZERO },
     }),

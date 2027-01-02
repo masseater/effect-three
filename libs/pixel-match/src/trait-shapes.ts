@@ -64,7 +64,8 @@ const waveColors = (count: number, size: ColorSize): Float32Array => {
   return new Float32Array(EffArray.makeBy(count, at).flat());
 };
 
-export const ball = (): PortGeometry => sphereGeometry(BALL.radius, BALL.width, BALL.height);
+export const ball = (): PortGeometry =>
+  sphereGeometry({ radius: BALL.radius, widthSegments: BALL.width, heightSegments: BALL.height });
 
 export const painted = (size: ColorSize): PortGeometry => {
   const geometry = ball();

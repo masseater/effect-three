@@ -188,7 +188,14 @@ const upstreamBall = (material: Material): Mesh =>
   new Mesh(new SphereGeometry(BALL.radius, BALL.width, BALL.height), material);
 
 const portBall: MarkRecipe["port"] = (drawn) =>
-  meshNode({ ...drawn, geometry: sphereGeometry(BALL.radius, BALL.width, BALL.height) });
+  meshNode({
+    ...drawn,
+    geometry: sphereGeometry({
+      radius: BALL.radius,
+      widthSegments: BALL.width,
+      heightSegments: BALL.height,
+    }),
+  });
 
 /** @hime5 effect-three.pixel-match.mark-wires */
 const WIRES: readonly SurfaceCase[] = [
@@ -221,7 +228,7 @@ const DOTS: readonly SurfaceCase[] = [
       port: (id) => pointsMaterial({ id, color: TINT, size: 8 }),
     },
     upstream: (material) => new Points(new SphereGeometry(BALL.radius), material),
-    port: (drawn) => pointsNode({ ...drawn, geometry: sphereGeometry(BALL.radius) }),
+    port: (drawn) => pointsNode({ ...drawn, geometry: sphereGeometry({ radius: BALL.radius }) }),
   }),
 ];
 

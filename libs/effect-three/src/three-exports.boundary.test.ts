@@ -132,9 +132,9 @@ const recordedNames = (ledger: Ledger): ExportTable => {
 
 const isOwnExport = Effect.fn(function* isOwnExport(target: string) {
   const path = yield* Path.Path;
-  const [subpath, name] = Str.split("#")(target);
+  const [subpath, wanted = ""] = Str.split("#")(target);
   const names = yield* exportedNames(path.join(import.meta.dirname, subpath, "index.ts"));
-  return Predicate.isNotUndefined(name) && EffArray.contains(name)(names);
+  return EffArray.every(Str.split(",")(wanted), (name) => EffArray.contains(name)(names));
 });
 
 const findDanglingTargets = Effect.fn(function* findDanglingTargets(ledger: Ledger) {

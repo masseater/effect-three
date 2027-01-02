@@ -210,7 +210,11 @@ export const FOG_CASES: readonly SurfaceCase[] = [
           position: { x: 0, y: 0, zz: POSE.zz },
           scale: { x: POSE.scale, y: POSE.scale, zz: POSE.scale },
         });
-        const geometry = sphereGeometry(HALF, REACH.fine, REACH.coarse);
+        const geometry = sphereGeometry({
+          radius: HALF,
+          widthSegments: REACH.fine,
+          heightSegments: REACH.coarse,
+        });
         scene.add(sprite, createMesh(geometry, basicMaterial({ id: "white" })));
         return { scene, materials: {} };
       },

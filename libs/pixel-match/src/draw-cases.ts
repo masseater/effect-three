@@ -123,7 +123,7 @@ export const BEFORE_WALL: SceneSource = {
     const ball = meshNode({
       id: "ball",
       materialId: "veil",
-      geometry: sphereGeometry(radius, widthSegments, heightSegments),
+      geometry: sphereGeometry({ radius, widthSegments, heightSegments }),
     });
     return {
       scene: sceneNode({ id: "root", children: [wall, ball] }),
@@ -293,7 +293,7 @@ const MULTI_DRAW_CASE: SurfaceCase = {
     port: (material) => {
       const { radius, widthSegments, heightSegments } = VIEW.ball;
       const scene = createSceneHandle();
-      const geometry = sphereGeometry(radius, widthSegments, heightSegments);
+      const geometry = sphereGeometry({ radius, widthSegments, heightSegments });
       scene.add(createMultiDrawMesh(geometry, material, { maxDraws: SPANS.length, ranges: SPANS }));
       return { scene, materials: {} };
     },

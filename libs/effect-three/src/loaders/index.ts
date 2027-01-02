@@ -18,5 +18,6 @@ export {
   parseStl,
   parseSvgPathData,
   parseTypefaceJson,
+  textShapes,
   parseUncompressedExr,
 } from "@effect-three/io/loaders";

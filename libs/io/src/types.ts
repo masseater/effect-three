@@ -131,5 +131,7 @@ export interface TypefaceFontDescriptor {
   readonly resolution: number;
   readonly ascender: number;
   readonly descender: number;
+  readonly underlineThickness: number;
+  readonly boundingBox: Readonly<{ xMin: number; xMax: number; yMin: number; yMax: number }>;
   readonly glyphs: Readonly<Record<string, TypefaceGlyph>>;
 }

@@ -7,12 +7,7 @@ export {
   parseKtx2Container,
 } from "./codecs.ts";
 export { createLoadingManager } from "./manager.ts";
-export {
-  createTextGeometry,
-  parseRgbeHdr,
-  parseTypefaceJson,
-  parseUncompressedExr,
-} from "./media.ts";
+export { parseRgbeHdr, parseUncompressedExr } from "./media.ts";
 export { parseMtl, parseObj, parsePly, parseStl } from "./mesh.ts";
 export {
   parseColladaXml,
@@ -21,3 +16,4 @@ export {
   parseGltfJson,
   parseSvgPathData,
 } from "./scene-formats.ts";
+export { createTextGeometry, parseTypefaceJson, textShapes } from "./text.ts";

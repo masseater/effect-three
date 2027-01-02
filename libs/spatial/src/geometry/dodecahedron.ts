@@ -22,7 +22,7 @@ import {
 
 import type { BufferGeometry } from "#/types.ts";
 
-import { polyhedronGeometry } from "./polyhedra.ts";
+import { polyhedronGeometry } from "./polyhedron.ts";
 
 /** @hime5 effect-three.geometry.dodecahedron.golden */
 const PHI = (ONE + Math.sqrt(THREE + TWO)) * HALF;

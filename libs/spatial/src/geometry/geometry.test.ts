@@ -162,7 +162,11 @@ const buildOwnGeometries = (
     widthSegments: plan.segs,
     heightSegments: plan.segs,
   }),
-  sphere: sphereGeometry(plan.width, plan.segs, plan.segs),
+  sphere: sphereGeometry({
+    radius: plan.width,
+    widthSegments: plan.segs,
+    heightSegments: plan.segs,
+  }),
   cyl: cylinderGeometry({
     radiusTop: plan.width,
     radiusBottom: plan.height,
@@ -233,9 +237,9 @@ oracleProperty({
   owns: [
     "src/geometry/primitives.ts#boxGeometry",
     "src/geometry/primitives.ts#planeGeometry",
-    "src/geometry/primitives.ts#sphereGeometry",
-    "src/geometry/primitives.ts#cylinderGeometry",
-    "src/geometry/primitives.ts#torusGeometry",
+    "src/geometry/rounds.ts#sphereGeometry",
+    "src/geometry/solids.ts#cylinderGeometry",
+    "src/geometry/rounds.ts#torusGeometry",
     "src/geometry/polyhedra.ts#icosahedronGeometry",
   ],
   law: {

@@ -96,9 +96,3 @@ export const SRGB_SCALE = 1.055;
 
 /** @hime5 effect-three.math.numbers.srgb-gamma */
 export const SRGB_GAMMA = 2.4;
-
-/** @hime5 effect-three.math.numbers.lcg-mult */
-export const LCG_MULT = 16_807;
-
-/** @hime5 effect-three.math.numbers.lcg-mod */
-export const LCG_MOD = 2_147_483_647;

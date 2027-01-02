@@ -1,13 +1,14 @@
-import { curveFrenetFrames } from "@effect-three/math/curves";
+import { createShape, spatialCurve } from "@effect-three/math/curves";
 import {
   frustumFromProjection,
   mat4LookAt,
   perspectiveWebGpu,
+  vec2,
   vec3,
 } from "@effect-three/math/math";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
-import { Option, Predicate, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 import {
   CatmullRomCurve3,
   CylinderGeometry,
@@ -99,23 +100,29 @@ const triVolume = (pos: NumericTypedArray, indices: readonly [number, number, nu
   );
 };
 
-const triIndexAt = (array: NumericTypedArray, offset: number): number =>
+const triIndexAt = (array: ArrayLike<number>, offset: number): number =>
   (array[offset] ?? ZERO) * THREE;
+
+const cornerOrderOf = ({ index }: BufferGeometry, count: number): ArrayLike<number> =>
+  Option.match(index, {
+    onNone: () => EffArray.makeBy(count, (corner) => corner),
+    onSome: ({ array }) => array,
+  });
 
 const signedVolumeOf = (geom: BufferGeometry): number => {
   const posOpt = EffRecord.get(geom.attributes, "position");
-  if (Option.isNone(posOpt) || Option.isNone(geom.index)) {
+  if (Option.isNone(posOpt)) {
     return ZERO;
   }
-  const idx = geom.index.value;
-  const tris = Math.floor(idx.count / THREE);
+  const order = cornerOrderOf(geom, posOpt.value.count);
+  const tris = Math.floor(order.length / THREE);
   let sum = ZERO;
   for (let tri = ZERO; tri < tris; tri += ONE) {
     const base = tri * THREE;
     sum += triVolume(posOpt.value.array, [
-      triIndexAt(idx.array, base),
-      triIndexAt(idx.array, base + ONE),
-      triIndexAt(idx.array, base + TWO),
+      triIndexAt(order, base),
+      triIndexAt(order, base + ONE),
+      triIndexAt(order, base + TWO),
     ]);
   }
   return sum / SIX;
@@ -167,11 +174,9 @@ const checkLookAtAndFrenet = (): boolean => {
     true,
   );
   const refFrenet = circle.computeFrenetFrames(SEGS, true);
-  const ownFrenet = curveFrenetFrames(
-    (param) => vec3(Math.cos(param * Math.PI * TWO), Math.sin(param * Math.PI * TWO), ZERO),
-    SEGS,
-    true,
-  );
+  const ownFrenet = spatialCurve((param) =>
+    vec3(Math.cos(param * Math.PI * TWO), Math.sin(param * Math.PI * TWO), ZERO),
+  ).computeFrenetFrames(SEGS, true);
   const ownZ = Option.match(Option.fromUndefinedOr(ownFrenet.normals[ZERO]), {
     onNone: () => ZERO,
     onSome: (item) => item.zz,
@@ -202,7 +207,9 @@ const checkKnotAndSphere = (): boolean => {
     onNone: () => ZERO,
     onSome: (sphere) => sphere.radius,
   });
-  const ownRadius = computeBoundingSphere(sphereGeometry(ONE, SEGS, SEGS)).radius;
+  const ownRadius = computeBoundingSphere(
+    sphereGeometry({ radius: ONE, widthSegments: SEGS, heightSegments: SEGS }),
+  ).radius;
   return (
     Math.abs(knotMaxY - refKnotMaxY) <= KNOT_TOL && Math.abs(ownRadius - refSphereRadius) <= TOL
   );
@@ -230,16 +237,16 @@ const checkSplitAndTangents = (): boolean => {
 
 const checkGeometryRegressions = (): boolean => {
   const cwExtrude = extrudeGeometry(
-    [vec3(ZERO, ZERO, ZERO), vec3(ZERO, ONE, ZERO), vec3(ONE, ONE, ZERO), vec3(ONE, ZERO, ZERO)],
-    ONE,
+    createShape([vec2(ZERO, ZERO), vec2(ZERO, ONE), vec2(ONE, ONE), vec2(ONE, ZERO)]),
+    { bevelEnabled: false },
   );
   return checkKnotAndSphere() && signedVolumeOf(cwExtrude) > ZERO && checkSplitAndTangents();
 };
 
 const checkGuardsAndCylinder = (): boolean => {
   const zeroNaNs =
-    hasNaN(attrOf(circleGeometry(ZERO), "uv")) ||
-    hasNaN(attrOf(ringGeometry(ZERO, ZERO), "uv")) ||
+    hasNaN(attrOf(circleGeometry({ radius: ZERO }), "uv")) ||
+    hasNaN(attrOf(ringGeometry({ innerRadius: ZERO, outerRadius: ZERO }), "uv")) ||
     hasNaN(attrOf(cylinderGeometry({ radiusTop: ONE, radiusBottom: ONE, height: ZERO }), "normal"));
   const cylOk =
     cylinderGeometry().groups.length === new CylinderGeometry(ONE, ONE, ONE).groups.length;
@@ -258,9 +265,9 @@ const readRegObs = (observations: readonly Observation[], key: string): unknown 
 oracleProperty({
   id: "effect-three.wave-a.matches-stage5-review-regressions",
   owns: [
-    "src/geometry/swept.ts#torusKnotGeometry",
-    "src/geometry/advanced.ts#extrudeGeometry",
-    "src/geometry/advanced.ts#edgeSplitGeometry",
+    "src/geometry/sweeps.ts#torusKnotGeometry",
+    "src/geometry/extrude.ts#extrudeGeometry",
+    "src/geometry/edge-split.ts#edgeSplitGeometry",
     "src/geometry/attributes.ts#computeTangents",
     "src/geometry/mesh-helpers.ts#computeBoundingSphere",
   ],
