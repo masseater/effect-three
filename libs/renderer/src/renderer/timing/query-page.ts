@@ -70,7 +70,7 @@ const mapCopy = (buffer: GPUBuffer, release: () => void): MappedCopy => {
   };
   return {
     ready: buffer.mapAsync(MAP_FOR_READING),
-    words: () => {
+    words: (): Uint32Array => {
       const words = Option.getOrElse(kept, read);
       kept = Option.some(words);
       return words;

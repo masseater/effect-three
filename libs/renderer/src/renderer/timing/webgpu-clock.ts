@@ -6,6 +6,7 @@ import type { GpuClock, GpuSpan } from "./gpu-clock.ts";
 import { makeQueryPage } from "./query-page.ts";
 import type { PassTimes, QueryPage } from "./query-page.ts";
 
+/** @hime5 effect-three.renderer.timing.pass-reading */
 type PassReading = Effect.Effect<Option.Option<PassTimes>>;
 
 /** @hime5 effect-three.renderer.timing.webgpu-clock */
