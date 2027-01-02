@@ -13,6 +13,7 @@ import type {
   ProfileResult,
   RenderInspector,
 } from "#/renderer/contract.ts";
+import type { GpuClock } from "#/renderer/timing/index.ts";
 import type {
   BackendInfo,
   BackendKind,
@@ -308,6 +309,7 @@ export interface WebGpuDeviceLike {
     isFallbackAdapter?: boolean;
   }>;
   readonly hasTimestampQueries?: boolean;
+  readonly clock?: Option.Option<GpuClock>;
 }
 
 /** @hime5 effect-three.renderer.scene-types.frame-copy-texture */
@@ -404,6 +406,7 @@ export interface CubeFaceWrite {
 
 /** @hime5 effect-three.renderer.backends.service */
 export interface GpuRendererService {
+  readonly gpuClock: Option.Option<GpuClock>;
   readonly backend: BackendKind;
   readonly domElement: Option.Option<HTMLCanvasElement | OffscreenCanvas | CanvasSurface>;
   readonly renderBundle: (bundle: RenderBundleDescriptor) => Effect.Effect<RenderStats>;

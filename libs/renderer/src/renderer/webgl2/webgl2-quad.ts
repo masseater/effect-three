@@ -12,7 +12,7 @@ import type {
 } from "#/types.ts";
 
 import { hasGlMethod, quadMaterialFor } from "./webgl2-acquire.ts";
-import type { GlExtensions, GlTimerQueryExt, PixelReadRegion } from "./webgl2-acquire.ts";
+import type { GlExtensions, PixelReadRegion } from "./webgl2-acquire.ts";
 import { runGlPostChain } from "./webgl2-fbo.ts";
 import type { GlPostTargets, collectEnabledPasses } from "./webgl2-fbo.ts";
 import type { GlMaterialProgramEntry, WebGl2ResourceTracker } from "./webgl2-resources.ts";
@@ -51,7 +51,7 @@ export interface PendingGlTimerQuery {
 export interface GlTimerHost {
   readonly gl: WebGL2RenderingContext;
   readonly state: RendererRuntimeState;
-  readonly timerQuery: Option.Option<GlTimerQueryExt>;
+  readonly extensions: GlExtensions;
   readonly pushTimer: (item: PendingGlTimerQuery) => void;
   readonly drainTimers: () => readonly PendingGlTimerQuery[];
 }
@@ -59,15 +59,17 @@ export interface GlTimerHost {
 /** @hime5 effect-three.renderer.webgl2-quad.ctx */
 export interface GlPassHelperContext extends GlTimerHost {
   readonly tracker: WebGl2ResourceTracker;
-  readonly extensions: GlExtensions;
   readonly getSize: () => Readonly<{ width: number; height: number }>;
   readonly presentToCanvasTarget: () => void;
 }
 
-const beginGlTimer = (
-  gl: WebGL2RenderingContext,
-  extOpt: Option.Option<GlTimerQueryExt>,
-): Option.Option<WebGLQuery> => {
+const beginGlTimer = ({
+  gl,
+  extensions: { timerQuery: extOpt, gpuClock },
+}: GlTimerHost): Option.Option<WebGLQuery> => {
+  if (Option.exists(gpuClock, (clock) => clock.isRunning())) {
+    return Option.none();
+  }
   if (Option.isNone(extOpt) || !hasGlMethod(gl, "createQuery")) {
     return Option.none();
   }
@@ -84,8 +86,8 @@ const finishGlTimer = (
   queryOpt: Option.Option<WebGLQuery>,
   spec: Readonly<{ name: string; width: number; height: number; startMs: number }>,
 ): void => {
-  if (Option.isSome(host.timerQuery) && Option.isSome(queryOpt)) {
-    host.gl.endQuery(host.timerQuery.value.TIME_ELAPSED_EXT);
+  if (Option.isSome(host.extensions.timerQuery) && Option.isSome(queryOpt)) {
+    host.gl.endQuery(host.extensions.timerQuery.value.TIME_ELAPSED_EXT);
   }
   const passIndex = host.state.recordPassEntry({
     name: spec.name,
@@ -107,7 +109,7 @@ export const runTimedGlPass = <TVal>(
   if (!host.state.isProfiling()) {
     return run();
   }
-  const queryOpt = beginGlTimer(host.gl, host.timerQuery);
+  const queryOpt = beginGlTimer(host);
   const startMs = host.state.timestampMs();
   const result = run();
   finishGlTimer(host, queryOpt, { ...spec, startMs });
@@ -130,13 +132,13 @@ const applySingleTimerResult = (
 
 export const resolvePendingGlTimers = (host: GlTimerHost): void => {
   const entries = host.drainTimers();
-  if (entries.length === NO_ITEMS || Option.isNone(host.timerQuery)) {
+  if (entries.length === NO_ITEMS || Option.isNone(host.extensions.timerQuery)) {
     return;
   }
   if (hasGlMethod(host.gl, "finish")) {
     host.gl.finish();
   }
-  const disjoint = host.gl.getParameter(host.timerQuery.value.GPU_DISJOINT_EXT) === true;
+  const disjoint = host.gl.getParameter(host.extensions.timerQuery.value.GPU_DISJOINT_EXT) === true;
   for (const item of entries) {
     applySingleTimerResult(host, item, disjoint);
   }

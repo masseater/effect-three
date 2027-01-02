@@ -100,6 +100,7 @@ export interface BackendOps {
     material: MaterialInput,
   ) => Effect.Effect<void>;
   readonly resolvePassTimings?: Effect.Effect<void>;
+  readonly gpuClock?: GpuRendererService["gpuClock"];
   readonly getBackendInfo?: () => BackendInfo;
   readonly waitForGpuIdle?: Effect.Effect<void>;
   readonly onDeviceLost?: (handler: (info: DeviceLostInfo) => void) => () => void;
@@ -479,6 +480,7 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
   const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(NOTHING);
   return {
     backend: ops.backend,
+    gpuClock: ops.gpuClock ?? Option.none(),
     ...buildCanvasControls(ops),
     ...makeClearControls(ops, paint),
     setDrawOrder: (order) =>

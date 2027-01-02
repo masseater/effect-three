@@ -5,6 +5,8 @@ import type { DeviceLostInfo } from "#/renderer/contract.ts";
 import { RendererError } from "#/renderer/scene-input/index.ts";
 import type { CanvasSurface, RendererConfig } from "#/renderer/scene-input/index.ts";
 import { detectEmulatedRenderer } from "#/renderer/targets/index.ts";
+import { makeWebGl2Clock } from "#/renderer/timing/index.ts";
+import type { GpuClock } from "#/renderer/timing/index.ts";
 import type { BackendInfo } from "#/types.ts";
 
 export {
@@ -43,6 +45,7 @@ export interface GlExtensions {
   readonly textureFloatLinear: boolean;
   readonly clipDistance: boolean;
   readonly timerQuery: Option.Option<GlTimerQueryExt>;
+  readonly gpuClock: Option.Option<GpuClock>;
   readonly parallelCompile: Option.Option<GlParallelCompileExt>;
   readonly drawBuffersIndexed: Option.Option<GlDrawBuffersIndexedExt>;
 }
@@ -113,14 +116,18 @@ const readDrawBuffersIndexedExt = (
   return Option.none();
 };
 
-const enableGlExtensions = (gl: WebGL2RenderingContext): GlExtensions => ({
-  colorBufferFloat: Predicate.isNotNullish(safeGetExtension(gl, "EXT_color_buffer_float")),
-  textureFloatLinear: Predicate.isNotNullish(safeGetExtension(gl, "OES_texture_float_linear")),
-  clipDistance: Predicate.isNotNullish(safeGetExtension(gl, "WEBGL_clip_cull_distance")),
-  timerQuery: readTimerQueryExt(gl),
-  parallelCompile: readParallelCompileExt(gl),
-  drawBuffersIndexed: readDrawBuffersIndexedExt(gl),
-});
+const enableGlExtensions = (gl: WebGL2RenderingContext): GlExtensions => {
+  const timerQuery = readTimerQueryExt(gl);
+  return {
+    colorBufferFloat: Predicate.isNotNullish(safeGetExtension(gl, "EXT_color_buffer_float")),
+    textureFloatLinear: Predicate.isNotNullish(safeGetExtension(gl, "OES_texture_float_linear")),
+    clipDistance: Predicate.isNotNullish(safeGetExtension(gl, "WEBGL_clip_cull_distance")),
+    timerQuery,
+    gpuClock: timerQuery.pipe(Option.map((extension) => makeWebGl2Clock(gl, extension))),
+    parallelCompile: readParallelCompileExt(gl),
+    drawBuffersIndexed: readDrawBuffersIndexedExt(gl),
+  };
+};
 
 const configureCanvasSize = (
   canvas: HTMLCanvasElement | OffscreenCanvas | CanvasSurface,

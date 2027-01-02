@@ -1,12 +1,10 @@
 import { NOTHING, VEC4_SIZE, WHOLE } from "@effect-three/numbers";
-import type { detectGpuBackend } from "@effect-three/renderer/renderer";
-import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three/renderer/renderer";
+import { GpuRenderer } from "@effect-three/renderer/renderer";
 import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
-import type { Context, Scope } from "effect";
+import { Array as EffArray, Effect, Option, Predicate } from "effect";
 import {
   BoxGeometry,
   Color,
@@ -18,12 +16,12 @@ import {
   RenderTarget,
   Scene,
   SphereGeometry,
-  WebGPURenderer,
 } from "three/webgpu";
-import type { Light, Material, Object3D, PerspectiveCamera } from "three/webgpu";
+import type { Light, Material, Object3D, PerspectiveCamera, WebGPURenderer } from "three/webgpu";
 
 import { paintClassic, viewCenter } from "./classic-painter.ts";
-import { FRAME_SIZE, encodeTexels, readCanvas } from "./pixels.ts";
+import { FRAME_SIZE, acquirePort, encodeTexels, makeUpstream, readCanvas } from "./screens.ts";
+import type { PixelBackend } from "./screens.ts";
 
 type PortLight = NonNullable<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["lights"]
@@ -43,8 +41,6 @@ type PortScene = Pick<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0],
   "scene" | "materials"
 >;
-
-export type PixelBackend = Exclude<Effect.Success<typeof detectGpuBackend>, "headless">;
 
 /** @hime5 effect-three.pixel-match.light-pair */
 export interface LightPair {
@@ -113,30 +109,6 @@ const VIEW = {
   floor: { width: 5, height: 0.2, depth: 5 },
   floorPosition: { x: 0, y: -1.1, zz: 0 },
 } as const;
-
-/** @hime5 effect-three.pixel-match.screen-wants */
-interface ScreenWants {
-  readonly antialias: boolean;
-  readonly stencil: boolean;
-}
-
-const makeUpstream = (
-  backend: PixelBackend,
-  wants: ScreenWants,
-): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.gen(function* start() {
-      const renderer = new WebGPURenderer({
-        forceWebGL: backend === "webgl2",
-        ...wants,
-      });
-      renderer.setSize(FRAME_SIZE, FRAME_SIZE, false);
-      renderer.setClearColor(NOTHING, WHOLE);
-      yield* Effect.promise(() => renderer.init());
-      return renderer;
-    }),
-    (renderer) => Effect.promise(() => Promise.resolve(renderer.dispose())),
-  );
 
 const upstreamFloor = (material: Material): Mesh => {
   const { width, height, depth } = VIEW.floor;
@@ -294,27 +266,6 @@ const renderUpstream = (
   return paintUpstream(renderer, backend, { ...surface, scene, camera });
 };
 
-const portLayer = (
-  canvas: HTMLCanvasElement,
-  backend: PixelBackend,
-  wants: ScreenWants,
-): ReturnType<typeof webGpuBackendLive> => {
-  canvas.width = FRAME_SIZE;
-  canvas.height = FRAME_SIZE;
-  const options = {
-    canvas,
-    width: FRAME_SIZE,
-    height: FRAME_SIZE,
-    toneMapping: "none",
-    preserveDrawingBuffer: true,
-    ...wants,
-  } as const;
-  if (backend === "webgl2") {
-    return webGl2BackendLive(options);
-  }
-  return webGpuBackendLive(options);
-};
-
 const portCamera = ({ camera }: SurfaceCase): PortCamera => {
   if (Predicate.isNotUndefined(camera)) {
     return camera.port();
@@ -443,24 +394,6 @@ export interface FramePair {
   readonly upstream: ArrayLike<number>;
   readonly port: ArrayLike<number>;
 }
-
-const acquirePort = Effect.fn(function* acquirePort(
-  backend: PixelBackend,
-  wants: ScreenWants,
-): Effect.fn.Return<
-  Readonly<{ canvas: HTMLCanvasElement; context: Context.Context<GpuRenderer> }>,
-  never,
-  Scope.Scope
-> {
-  const canvas = yield* Effect.sync(() => document.createElement("canvas"));
-  const layer = portLayer(canvas, backend, wants);
-  const runtime = yield* Effect.acquireRelease(
-    Effect.sync(() => ManagedRuntime.make(layer)),
-    (made) => made.disposeEffect,
-  );
-  const context = yield* Effect.orDie(runtime.contextEffect);
-  return { canvas, context };
-});
 
 const wantsStencil = ({ hasStencil = false }: SurfaceCase): boolean => hasStencil;
 

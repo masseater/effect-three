@@ -322,9 +322,11 @@ const resolveNativeColorAttachments = (
   return [toNativeColorAtt(primary, spec.clearColor, loadOp)];
 };
 
+export type PassTiming = Pick<GPURenderPassDescriptor, "timestampWrites">;
+
 export const beginNativeRenderPass = (
   enc: GPUCommandEncoder,
-  spec: WebGpuRenderPassSpec,
+  { nextTiming, ...spec }: WebGpuRenderPassSpec & Readonly<{ nextTiming: () => PassTiming }>,
   tables: NativeHandleTables,
 ): WebGpuRenderPassLike => {
   const colorAttachments = resolveNativeColorAttachments(spec, tables);
@@ -333,13 +335,16 @@ export const beginNativeRenderPass = (
     return createNoopRenderPass();
   }
   if (Predicate.isUndefined(depthView)) {
-    return wrapRenderPass(enc.beginRenderPass({ colorAttachments }), tables);
+    return wrapRenderPass(enc.beginRenderPass({ colorAttachments, ...nextTiming() }), tables);
   }
   const depthStencilAttachment = {
     ...toNativeDepthAtt(depthView, spec),
     ...toNativeStencilAtt(tables.stencilViews.has(depthView), spec),
   };
-  return wrapRenderPass(enc.beginRenderPass({ colorAttachments, depthStencilAttachment }), tables);
+  return wrapRenderPass(
+    enc.beginRenderPass({ colorAttachments, ...nextTiming(), depthStencilAttachment }),
+    tables,
+  );
 };
 
 const toNativeVertexBuffers = (

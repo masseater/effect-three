@@ -17,6 +17,7 @@ export {
   createComputePass,
   createDrawCommand,
   createFrameClock,
+  createGpuTimer,
   createGpuQuery,
   createInstancedCommand,
   createPrewarmController,

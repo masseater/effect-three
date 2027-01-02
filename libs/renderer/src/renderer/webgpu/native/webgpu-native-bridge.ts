@@ -19,6 +19,8 @@ import type {
   WebGpuTextureDescriptor,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
+import { makeWebGpuClock } from "#/renderer/timing/index.ts";
+import type { WebGpuClock } from "#/renderer/timing/index.ts";
 
 import {
   beginNativeRenderPass,
@@ -31,7 +33,7 @@ import {
   wrapQueue,
   wrapTexture,
 } from "./webgpu-native-helpers.ts";
-import type { NativeHandleTables } from "./webgpu-native-helpers.ts";
+import type { NativeHandleTables, PassTiming } from "./webgpu-native-helpers.ts";
 
 const deviceHasTimestampQuery = (device: GPUDevice): boolean =>
   "features" in device &&
@@ -64,6 +66,7 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
   readonly #tables: NativeHandleTables;
   public readonly queue: WebGpuQueueLike;
   public readonly hasTimestampQueries: boolean;
+  public readonly clock: Option.Option<WebGpuClock>;
   public readonly lost: Promise<DeviceLostInfo> | undefined;
 
   public constructor(device: GPUDevice) {
@@ -71,6 +74,9 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
     this.#tables = makeTables();
     this.queue = wrapQueue(device, this.#tables);
     this.hasTimestampQueries = deviceHasTimestampQuery(device);
+    this.clock = Option.liftPredicate(device, deviceHasTimestampQuery).pipe(
+      Option.map(makeWebGpuClock),
+    );
     this.lost = device.lost;
   }
 
@@ -199,10 +205,19 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
   public createCommandEncoder(): WebGpuCommandEncoderLike {
     const enc = this.#device.createCommandEncoder();
     const tables = this.#tables;
+    const nextTiming = (): PassTiming =>
+      this.clock.pipe(
+        Option.flatMap((clock) => clock.nextPass()),
+        Option.match({
+          onNone: () => ({}),
+          onSome: (timestampWrites) => ({ timestampWrites }),
+        }),
+      );
     return {
-      beginRenderPass: (spec): WebGpuRenderPassLike => beginNativeRenderPass(enc, spec, tables),
+      beginRenderPass: (spec): WebGpuRenderPassLike =>
+        beginNativeRenderPass(enc, { ...spec, nextTiming }, tables),
       beginComputePass: (): WebGpuComputePassLike =>
-        wrapComputePass(enc.beginComputePass(), tables),
+        wrapComputePass(enc.beginComputePass(nextTiming()), tables),
       copyTextureToBuffer: (source, destination, copySize): void => {
         const nativeTex = tables.textures.get(source.texture);
         const nativeBuf = tables.buffers.get(destination.buffer);
