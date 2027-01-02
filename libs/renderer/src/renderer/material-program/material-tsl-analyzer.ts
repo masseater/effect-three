@@ -7,7 +7,6 @@ import { lightingModelNodes } from "#/renderer/lighting/index.ts";
 import {
   extractAttachedStatements,
   extractHookAstNode,
-  extractMrtNormalHookInput,
   isAstNode,
   readsIntegers,
   resolveFogHookOption,
@@ -35,6 +34,7 @@ import {
   resolveAttrVaryingSpec,
   resolveExplicitVaryingSpec,
   viewportKindOf,
+  writtenNodes,
 } from "./material-tsl-aliases.ts";
 import type {
   CustomVaryingSpec,
@@ -93,6 +93,7 @@ export interface MaterialAnalyzeSpec {
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
+  readonly outputs?: Parameters<typeof writtenNodes>[1];
 }
 
 const emptyTexGetter = (): unknown => Option.getOrUndefined(Option.none());
@@ -446,7 +447,7 @@ const collectFragHookSlots = (
   material.hooks.outputNode,
   resolveFogHookOption(material, spec.sceneFogNode, coord),
   material.hooks.fragmentNode,
-  extractMrtNormalHookInput(material.hooks.mrtNode),
+  ...writtenNodes(material, spec.outputs),
   material.hooks.maskShadowNode,
   material.hooks.castShadowNode,
   ...lightingModelNodes(material),

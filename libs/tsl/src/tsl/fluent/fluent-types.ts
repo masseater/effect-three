@@ -175,13 +175,60 @@ export interface TslSampleHandle {
   readonly sample: (uv: TslInput) => TslExpr<TslTypeTag>;
 }
 
+/** @hime5 effect-three.types.blending-mode */
+type BlendingMode = "none" | "normal" | "additive" | "subtractive" | "multiply" | "custom";
+
+/** @hime5 effect-three.types.blend-equation-mode */
+type BlendEquationMode = "add" | "subtract" | "reverse-subtract" | "min" | "max";
+
+/** @hime5 effect-three.types.blend-factor-mode */
+type BlendFactorMode =
+  | "zero"
+  | "one"
+  | "src-color"
+  | "one-minus-src-color"
+  | "src-alpha"
+  | "one-minus-src-alpha"
+  | "dst-alpha"
+  | "one-minus-dst-alpha"
+  | "dst-color"
+  | "one-minus-dst-color"
+  | "src-alpha-saturate"
+  | "constant-color"
+  | "one-minus-constant-color"
+  | "constant-alpha"
+  | "one-minus-constant-alpha";
+
+/** @hime5 effect-three.tsl.fluent-types.blend-mode */
+export interface TslBlendMode {
+  readonly blending: BlendingMode;
+  readonly blendSrc: BlendFactorMode;
+  readonly blendDst: BlendFactorMode;
+  readonly blendEquation: BlendEquationMode;
+  readonly blendSrcAlpha: BlendFactorMode;
+  readonly blendDstAlpha: BlendFactorMode;
+  readonly blendEquationAlpha: BlendEquationMode;
+  readonly premultipliedAlpha: boolean;
+}
+
+/** @hime5 effect-three.tsl.fluent-types.output-blend */
+type OutputBlend = "material" | Exclude<BlendingMode, "custom"> | TslBlendMode;
+
 /** @hime5 effect-three.tsl.fluent-types.mrt-handle */
 export interface TslMrtHandle {
   readonly kind: "mrt";
   readonly attachments: Readonly<Record<string, TslExpr<TslTypeTag>>>;
-  readonly blendModes: Readonly<Record<string, unknown>>;
-  readonly setBlendMode: (name: string, mode: unknown) => TslMrtHandle;
+  readonly blendModes: Readonly<Record<string, OutputBlend>>;
+  readonly clearColors: Readonly<Record<string, readonly [number, number, number, number]>>;
+  readonly setBlendMode: (name: string, mode: OutputBlend) => TslMrtHandle;
+  readonly setClearColor: (
+    name: string,
+    color: Readonly<{ red: number; green: number; blue: number }>,
+    alpha?: number,
+  ) => TslMrtHandle;
+  readonly has: (name: string) => boolean;
   readonly get: (name: string) => TslExpr<TslTypeTag> | undefined;
+  readonly merge: (other: TslMrtHandle) => TslMrtHandle;
 }
 
 /** @hime5 effect-three.tsl.fluent-types.if-handle */

@@ -1,4 +1,4 @@
-import { WHOLE } from "@effect-three/numbers";
+import { LONE_ITEM, WHOLE, X_OFFSET } from "@effect-three/numbers";
 import { Array as EffArray, pipe } from "effect";
 
 import { combineFlags } from "#/renderer/flag-bits.ts";
@@ -22,14 +22,24 @@ const clearBits = (
   return EffArray.map(({ bit }: Readonly<{ bit: number }>) => bit)(chosen);
 };
 
+const clearOutputs = (gl: WebGL2RenderingContext, colors: SurfaceOpening["colors"]): void => {
+  for (const [index, color] of colors.entries()) {
+    gl.clearBufferfv(gl.COLOR, index, color);
+  }
+};
+
 export const openGlSurface = (
   gl: WebGL2RenderingContext,
-  { rgba, depth, stencil, parts }: SurfaceOpening,
+  { rgba, colors, depth, stencil, parts }: SurfaceOpening,
 ): void => {
   openGlWrites(gl);
-  gl.clearColor(...rgba);
+  gl.clearColor(...(colors[X_OFFSET] ?? rgba));
   gl.clearDepth(depth);
   gl.clearStencil(stencil);
-  gl.clear(combineFlags(clearBits(gl, parts)));
+  const isSplit = colors.length > LONE_ITEM && parts.color;
+  gl.clear(combineFlags(clearBits(gl, { ...parts, color: parts.color && !isSplit })));
   gl.clearDepth(WHOLE);
+  if (isSplit) {
+    clearOutputs(gl, colors);
+  }
 };

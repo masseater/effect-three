@@ -26,6 +26,7 @@ import type {
   perspectiveCamera,
 } from "@effect-three/spatial/cameras";
 import type { createObject3D, createSceneHandle, sceneNode } from "@effect-three/spatial/scene";
+import type { tslMrt } from "@effect-three/tsl/tsl";
 import type { Effect, Fiber, Option } from "effect";
 
 export type Mat3 = ReturnType<typeof mat3Identity>;
@@ -219,8 +220,9 @@ export interface ViewportRect {
   readonly height: number;
 }
 
-/** @hime5 effect-three.types.mrt-blend-mode */
-export type MrtAttachmentBlendMode = "material" | Exclude<MaterialDescriptor["blending"], "custom">;
+export type MrtHandle = ReturnType<typeof tslMrt>;
+
+export type MrtAttachmentBlendMode = MrtHandle["blendModes"][string];
 
 /** @hime5 effect-three.types.mrt-attachment-spec */
 export interface MrtAttachmentSpec {
@@ -337,6 +339,8 @@ export interface RendererHostLike {
   readonly backend: BackendKind;
   readonly setRenderTarget: (target: RenderTargetHandle | null) => Effect.Effect<void>;
   readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
+  readonly setMrt: (mrt: MrtHandle | null) => Effect.Effect<void>;
+  readonly getMrt: Effect.Effect<Option.Option<MrtHandle>>;
   readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;
   readonly renderFullscreenQuad: (
     target: RenderTargetHandle | null,

@@ -276,6 +276,7 @@ export {
   tslModelNormalMatrix,
   tslModelViewProjection,
   tslModelWorldMatrix,
+  tslBlendMode,
   tslMrt,
   tslNegateOnBackSide,
   tslNormalGeometry,

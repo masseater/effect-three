@@ -32,6 +32,8 @@ const makeSpyHost = (onQuad: (mat: MaterialInput) => void): RendererHostLike => 
   getDrawingBufferSize: Effect.succeed({ width: PROBE.eight, height: PROBE.eight }),
   getRenderTarget: Effect.succeedNone,
   setRenderTarget: () => Effect.void,
+  getMrt: Effect.succeedNone,
+  setMrt: () => Effect.void,
   setViewport: () => Effect.void,
   updateFrame: () => Effect.succeed(PROBE.one),
   compileAsync: () => Effect.never,

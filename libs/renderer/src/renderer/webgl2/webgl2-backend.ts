@@ -102,7 +102,7 @@ interface GlSceneFrame {
   readonly customLightNodes: readonly CustomLightNodeEntry[];
   readonly shadowNodes: readonly CustomLightNodeEntry[];
   readonly snapSession: GlViewportSnapSession;
-  readonly mrtCount: number;
+  readonly outputs: GlBoundSceneTarget["outputs"];
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly size: Readonly<{ width: number; height: number }>;
 }
@@ -252,7 +252,7 @@ const drawSingleGlItem = (
     input: frame.input,
     shadowNodes: frame.shadowNodes,
     customLightNodes: frame.customLightNodes,
-    mrtCount: frame.mrtCount,
+    outputs: frame.outputs,
     layout: vaoEntry.value.schema,
   });
   if (Option.isNone(progEntry)) {
@@ -345,7 +345,7 @@ const buildGlSceneFrame = (
     customLightNodes: spec.customLightNodes,
     shadowNodes: spec.shadowNodes,
     snapSession: createGlViewportSnapSession(helperCtx.gl, helperCtx.tracker, spec.bound),
-    mrtCount: spec.bound.mrtCount,
+    outputs: spec.bound.outputs,
     attachments: spec.bound.attachments,
     size: spec.size,
   };

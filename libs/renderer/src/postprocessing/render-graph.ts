@@ -9,9 +9,9 @@ import type {
   DirectionalShadowCasterHandle,
   LightInput,
   MaterialInput,
-  MrtAttachmentBlendMode,
   NodeMaterialHandle,
   RenderStats,
+  MrtHandle,
   RenderTargetHandle,
   RendererHostLike,
   RgbColor,
@@ -64,12 +64,6 @@ export interface TslPassOptions {
   readonly clearAlpha?: number;
 }
 
-/** @hime5 effect-three.post.render-graph.pass-mrt-input */
-export interface PassMrtInput {
-  readonly attachments: Readonly<Record<string, unknown>>;
-  readonly blendModes?: Readonly<Record<string, unknown>>;
-}
-
 /** @hime5 effect-three.post.render-graph.pass-node */
 export interface PassGraphNode extends TslVec4Expr {
   readonly id: string;
@@ -78,7 +72,7 @@ export interface PassGraphNode extends TslVec4Expr {
   readonly camera: CameraInput;
   readonly renderTarget: RenderTargetHandle;
   readonly disposed: boolean;
-  readonly setMRT: (mrt: PassMrtInput) => PassGraphNode;
+  readonly setMRT: (mrt: MrtHandle) => PassGraphNode;
   readonly getTexture: (name?: string) => Option.Option<TextureDescriptor>;
   readonly getTextureNode: (name?: string) => TslTexHandle;
   readonly getViewZNode: () => TslFloatExpr;
@@ -108,26 +102,10 @@ export interface RenderPipelineHandle {
   readonly dispose: () => void;
 }
 
-const resolveBlendMode = (name: string, raw: unknown): MrtAttachmentBlendMode => {
-  if (raw === "none" || raw === "normal" || raw === "material") {
-    return raw;
-  }
-  if (name === "output") {
-    return "material";
-  }
-  return "none";
-};
-
-const applyMrtToTarget = (rt: RenderTargetHandle, mrt: PassMrtInput): void => {
-  const blends = mrt.blendModes ?? {};
+const addOutputs = (rt: RenderTargetHandle, mrt: MrtHandle): void => {
   for (const name of EffRecord.keys(mrt.attachments)) {
-    const mode = resolveBlendMode(name, blends[name]);
-    if (name === "output") {
-      rt.setAttachmentBlendMode("output", mode);
-    } else if (name === "normal") {
-      rt.addAttachment({ name, format: "rgba8unorm", filter: "nearest", blendMode: mode });
-    } else {
-      rt.addAttachment({ name, format: rt.format, filter: "linear", blendMode: mode });
+    if (name !== "output" && name !== "depth") {
+      rt.addAttachment({ name, format: rt.format, filter: "linear" });
     }
   }
 };
@@ -151,6 +129,7 @@ interface DrawablePass {
   readonly scale: number;
   readonly samples?: number | undefined;
   readonly viewport: Option.Option<ViewportRect>;
+  readonly mrt: Option.Option<MrtHandle>;
   readonly syncTextures: () => void;
 }
 
@@ -165,18 +144,33 @@ const fitPass = Effect.fn(function* fitPass(pass: DrawablePass, renderer: Render
   pass.syncTextures();
 });
 
+/** @hime5 effect-three.renderer.render-graph.held-outputs */
+interface HeldOutputs {
+  readonly rt: Option.Option<RenderTargetHandle>;
+  readonly mrt: Option.Option<MrtHandle>;
+}
+
+const heldOutputs = (renderer: RendererHostLike): Effect.Effect<HeldOutputs> =>
+  Effect.all({ rt: renderer.getRenderTarget, mrt: renderer.getMrt }, { concurrency: 1 });
+
+const chooseOutputs = (renderer: RendererHostLike, { rt, mrt }: HeldOutputs): Effect.Effect<void> =>
+  Effect.andThen(
+    renderer.setRenderTarget(Option.getOrNull(rt)),
+    renderer.setMrt(Option.getOrNull(mrt)),
+  );
+
 const drawScenePass = Effect.fn(function* drawScenePass(
   pass: DrawablePass,
   { renderer }: NodeFrameContext,
   sceneInput: RenderSceneArg,
 ): Effect.fn.Return<RenderStats> {
   yield* fitPass(pass, renderer);
-  const prevRt = yield* renderer.getRenderTarget;
-  yield* renderer.setRenderTarget(pass.rt);
+  const before = yield* heldOutputs(renderer);
+  yield* chooseOutputs(renderer, { rt: Option.some(pass.rt), mrt: pass.mrt });
   yield* renderer.setViewport(Option.getOrNull(pass.viewport));
   const stats = yield* renderer.renderScene(sceneInput);
   yield* renderer.setViewport(Option.getOrNull(Option.none()));
-  yield* renderer.setRenderTarget(Option.getOrNull(prevRt));
+  yield* chooseOutputs(renderer, before);
   return stats;
 });
 
@@ -185,6 +179,7 @@ class PassNodeState {
   public scale: number;
   public readonly samples: number | undefined;
   public viewport: Option.Option<ViewportRect> = Option.none();
+  public mrt: Option.Option<MrtHandle> = Option.none();
   public disposed = false;
   readonly #texNodes = new Map<string, TslTexHandle>();
   #ownerOpt: Option.Option<PassGraphNode> = Option.none();
@@ -304,7 +299,8 @@ export const tslPass = (
       return state.disposed;
     },
     setMRT: (mrt): PassGraphNode => {
-      applyMrtToTarget(state.rt, mrt);
+      state.mrt = Option.some(mrt);
+      addOutputs(state.rt, mrt);
       state.syncTextures();
       return node;
     },

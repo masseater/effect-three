@@ -1,8 +1,7 @@
-import { LONE_ITEM } from "@effect-three/numbers";
-import { Option, Predicate } from "effect";
+import { Predicate } from "effect";
 
 import { lightLayoutFor } from "#/renderer/frame-state/index.ts";
-import type { LightLayout } from "#/renderer/frame-state/index.ts";
+import type { LightLayout, OutputPlan } from "#/renderer/frame-state/index.ts";
 import type { CoordinateSystemKind, MaterialInput, ToneMappingKind } from "#/types.ts";
 
 import { buildMaterialFragmentGlsl, buildMaterialVertexGlsl } from "./material-glsl-builder.ts";
@@ -14,6 +13,7 @@ import type { ExtraVertexAttribute, VertexLayoutSchema } from "./material-tsl-al
 import { analyzeMaterialTsl } from "./material-tsl-analyzer.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-analyzer.ts";
 import { buildMaterialFragmentWgsl, buildMaterialVertexWgsl } from "./material-wgsl-builder.ts";
+import { withWrittenDepth, writtenOutputs } from "./written-outputs.ts";
 
 /** @hime5 effect-three.renderer.material-shaders.spec */
 export interface MaterialShaderSpec {
@@ -21,7 +21,7 @@ export interface MaterialShaderSpec {
   readonly toneMapping?: ToneMappingKind;
   readonly lightLayout?: LightLayout;
   readonly vertexLayout?: VertexLayoutSchema;
-  readonly mrtAttachmentCount?: number;
+  readonly outputs?: OutputPlan | undefined;
   readonly sceneFogNode?: TslHookInput;
   readonly coordinateSystem?: CoordinateSystemKind;
   readonly hasInstanceMatrix?: boolean;
@@ -43,7 +43,6 @@ export interface CompiledMaterialShaders {
   readonly userUniforms: readonly UserUniformBinding[];
   readonly userTextures: readonly UserTextureBinding[];
   readonly onObjectUpdates: ReturnType<typeof collectMaterialObjectUpdates>;
-  readonly hasMrtNormal: boolean;
 }
 
 const resolveExtraAttrs = (layout?: VertexLayoutSchema): readonly ExtraVertexAttribute[] => {
@@ -71,13 +70,10 @@ const buildFragContext = (
 };
 
 export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMaterialShaders => {
-  const material = normalizeMaterialInput(spec.material);
+  const material = withWrittenDepth(normalizeMaterialInput(spec.material), spec.outputs);
   const toneMapping = spec.toneMapping ?? "none";
   const coord = spec.coordinateSystem ?? "webgpu";
   const resources = analyzeMaterialTsl(material, spec, resolveExtraAttrs(spec.vertexLayout));
-  const hasMrtNormal =
-    Option.isSome(material.hooks.mrtNode) ||
-    (Predicate.isNotUndefined(spec.mrtAttachmentCount) && spec.mrtAttachmentCount > LONE_ITEM);
   const vertCtx = {
     material,
     coord,
@@ -89,7 +85,7 @@ export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMateri
     material,
     toneMapping,
     lightLayout: spec.lightLayout ?? lightLayoutFor(),
-    hasMrtNormal,
+    outputs: writtenOutputs(material, spec.outputs),
     coord,
     resources,
   });
@@ -108,6 +104,5 @@ export const compileMaterialShaders = (spec: MaterialShaderSpec): CompiledMateri
     userUniforms: resources.userUniforms,
     userTextures: resources.userTextures,
     onObjectUpdates: collectMaterialObjectUpdates(material, spec),
-    hasMrtNormal,
   };
 };

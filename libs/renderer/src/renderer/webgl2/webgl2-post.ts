@@ -10,6 +10,7 @@ import { readsViewport } from "#/renderer/viewport-textures.ts";
 import { bindGlInstanceMatrices, unbindGlInstanceMatrices } from "./webgl2-instance-matrices.ts";
 import {
   NO_SURROUNDINGS,
+  PLAIN_OUTPUT,
   bindGlProgramUserResources,
   bindGlSceneFramebuffer,
   invokeGlMaterialHooks,
@@ -336,7 +337,7 @@ export const resolveGlMatProgram = (
     input: SceneRenderInput;
     shadowNodes: readonly CustomLightNodeEntry[];
     customLightNodes: readonly CustomLightNodeEntry[];
-    mrtCount: number;
+    outputs: GlBoundSceneTarget["outputs"];
     layout: GlMaterialProgramReq["layout"];
   }>,
 ): Option.Option<GlMaterialProgramEntry> =>
@@ -344,7 +345,7 @@ export const resolveGlMatProgram = (
     material: spec.item.material,
     toneMapping: ctx.state.getToneMapping(),
     layout: spec.layout,
-    mrtAttachmentCount: spec.mrtCount,
+    outputs: spec.outputs,
     hasInstanceMatrix: Predicate.isNotUndefined(spec.item.instanceMatrices),
     ...sceneNodesFor(spec, ctx.state.liveFog),
   });
@@ -364,7 +365,7 @@ const drawsNeedDefaultViewportTarget = (
       const prog = resolveGlMatProgram(ctx, {
         item,
         ...spec,
-        mrtCount: 1,
+        outputs: PLAIN_OUTPUT,
         layout: vao.value.schema,
       });
       if (Option.isSome(prog)) {

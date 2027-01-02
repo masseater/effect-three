@@ -1,5 +1,11 @@
 import { astTypeOf, exprOf, shareRepeatedExprs, tslOutput } from "@effect-three/tsl/tsl";
-import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
+import {
+  Array as EffArray,
+  Option,
+  Predicate,
+  Record as EffRecord,
+  String as EffString,
+} from "effect";
 
 import type { TslHookInput } from "#/renderer/contract.ts";
 import type { CoordinateSystemKind, MaterialDescriptor } from "#/types.ts";
@@ -276,33 +282,23 @@ const hasAttachmentsRecord = Predicate.compose(
     "attachments" in val && Predicate.isObject(val.attachments),
 );
 
-const extractNormalProp = (rec: Readonly<{ normal?: unknown }>): Option.Option<TslHookInput> => {
-  if (isTslHookValue(rec.normal)) {
-    return Option.some(rec.normal);
-  }
-  return Option.none();
-};
+const nodesIn = EffRecord.filter(isTslHookValue);
 
-export const extractMrtNormalHookInput = (
-  mrtOpt: MaterialDescriptor["hooks"]["mrtNode"],
-): Option.Option<TslHookInput> => {
-  if (Option.isNone(mrtOpt)) {
-    return Option.none();
+export const materialOutputNodes = (
+  mrtNode: MaterialDescriptor["hooks"]["mrtNode"],
+): Readonly<Record<string, TslHookInput>> => {
+  if (Option.isNone(mrtNode)) {
+    return {};
   }
-  const raw = mrtOpt.value;
+  const raw = mrtNode.value;
   if (hasAttachmentsRecord(raw)) {
-    return extractNormalProp(raw.attachments);
+    return nodesIn(raw.attachments);
   }
   if (isTslHookValue(raw)) {
-    return Option.some(raw);
+    return { normal: raw };
   }
-  return extractNormalProp(raw);
+  return nodesIn({ ...raw });
 };
-
-export const extractMrtNormalHook = (
-  mrtOpt: MaterialDescriptor["hooks"]["mrtNode"],
-  dialect: ShaderDialect,
-): Option.Option<CompiledHookExpr> => compileHookInput(extractMrtNormalHookInput(mrtOpt), dialect);
 
 export const resolveSetupHookOption = (
   setupOpt: MaterialDescriptor["hooks"]["setupPosition"],

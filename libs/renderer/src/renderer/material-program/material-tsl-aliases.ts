@@ -10,6 +10,7 @@ export { hasShaderIdent } from "#/renderer/surface-nodes/index.ts";
 export { normalizeMaterialInput } from "#/renderer/targets/index.ts";
 export type { ExtraVertexAttribute, VertexLayoutSchema } from "#/renderer/scene-input/index.ts";
 export { buildMergedExtraAttrs } from "#/renderer/scene-input/index.ts";
+export { writtenNodes } from "./written-outputs.ts";
 export { viewportKindOf } from "#/renderer/viewport-textures.ts";
 
 /** @hime5 effect-three.renderer.material-aliases.custom-varying */

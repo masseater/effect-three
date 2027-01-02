@@ -20,6 +20,7 @@ import type {
   MaterialInput,
   RenderBundleDescriptor,
   RenderStats,
+  MrtHandle,
   RenderTargetHandle,
   RgbColor,
   StencilOpMode,
@@ -431,6 +432,8 @@ export interface GpuRendererService {
   readonly getNativeDevice: Effect.Effect<Option.Option<GPUDevice | WebGL2RenderingContext>>;
   readonly setRenderTarget: (target: RenderTargetHandle | null) => Effect.Effect<void>;
   readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
+  readonly setMrt: (mrt: MrtHandle | null) => Effect.Effect<void>;
+  readonly getMrt: Effect.Effect<Option.Option<MrtHandle>>;
   readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;
   readonly readRenderTargetPixels: (
     target: RenderTargetHandle,

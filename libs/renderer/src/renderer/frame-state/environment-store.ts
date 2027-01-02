@@ -6,6 +6,8 @@ import type { CubeTextureHandle } from "#/types.ts";
 import { environmentTexture } from "./material-environment.ts";
 import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 
+export type { DrawnOutputs } from "./drawn-outputs.ts";
+export { createDrawnOutputs } from "./drawn-outputs.ts";
 export { createClearing } from "./surface-opening.ts";
 export { createDrawOrdering } from "./draw-ordering.ts";
 export type { DrawOrdering } from "./draw-ordering.ts";

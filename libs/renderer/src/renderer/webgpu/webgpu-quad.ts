@@ -37,7 +37,8 @@ const buildQuadTargetReq = (
   const withRt: GpuPipelineRequest = {
     ...base,
     colorFormat,
-    attachments: target.attachments,
+    attachments: host.state.outputs.attachments(Option.some(target)),
+    outputs: host.state.outputs.plan(Option.some(target)),
     hasDepth: Option.isSome(rtGpu.depthTexture),
     samples: rtGpu.samples,
   };

@@ -7,7 +7,7 @@ import {
   VEC3_SIZE,
   VEC4_SIZE,
 } from "@effect-three/numbers";
-import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import { attributeNode, exprOf, uniformNode, varyingNode } from "#/tsl/ast.ts";
 import type { Expr, TslAst, TslBinding, TslStatement } from "#/tsl/ast.ts";
@@ -16,7 +16,6 @@ import { coerceAst, isExprInput } from "#/tsl/coerce.ts";
 import type { TslInput } from "#/tsl/coerce.ts";
 import type {
   TslExpr,
-  TslMrtHandle,
   TslSampleHandle,
   TslStorageTextureHandle,
   TslTextureHandle,
@@ -418,26 +417,3 @@ export const tslSample = (
     return tslExpr(attachExprDeps(sampled, [uvArg, sampled]));
   },
 });
-
-export const tslMrt = (
-  attachments: Readonly<Record<string, TslExpr<TslTypeTag>>>,
-): TslMrtHandle => {
-  const blends: Record<string, unknown> = {};
-  const normalized: Record<string, TslExpr<TslTypeTag>> = {};
-  for (const [key, val] of EffRecord.toEntries(attachments)) {
-    if (isExprInput(val)) {
-      normalized[key] = val;
-    }
-  }
-  const handle: TslMrtHandle = {
-    kind: "mrt",
-    attachments: normalized,
-    blendModes: blends,
-    setBlendMode: (name: string, mode: unknown): TslMrtHandle => {
-      blends[name] = mode;
-      return handle;
-    },
-    get: (name: string): TslExpr<TslTypeTag> | undefined => normalized[name],
-  };
-  return handle;
-};

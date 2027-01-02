@@ -7,7 +7,7 @@ import type {
   CompiledMaterialShaders,
   compileMaterialShaders,
 } from "#/renderer/material-program/index.ts";
-import { computeMaterialHooksKey } from "#/renderer/material-program/index.ts";
+import { computeMaterialHooksKey, outputPlanKey } from "#/renderer/material-program/index.ts";
 import type { VertexLayoutSchema } from "#/renderer/scene-input/index.ts";
 import { serializeCustomLightNodesKey, serializeLightLayout } from "#/renderer/shadow/index.ts";
 import type { CustomLightNodeEntry } from "#/renderer/shadow/index.ts";
@@ -48,7 +48,7 @@ export interface GlMaterialProgramReq {
   readonly material: MaterialDescriptor;
   readonly toneMapping: ToneMappingKind;
   readonly layout: VertexLayoutSchema;
-  readonly mrtAttachmentCount: number;
+  readonly outputs: NonNullable<Parameters<typeof compileMaterialShaders>[0]["outputs"]>;
   readonly sceneFogNode?: TslHookInput;
   readonly hasInstanceMatrix?: boolean;
   readonly fullscreenQuad?: boolean;
@@ -255,7 +255,7 @@ export const buildGlMatShaderSpec = (
     material: req.material,
     toneMapping: req.toneMapping,
     vertexLayout: req.layout,
-    mrtAttachmentCount: req.mrtAttachmentCount,
+    outputs: req.outputs,
     coordinateSystem: "webgl2",
     hasInstanceMatrix: req.hasInstanceMatrix === true,
     fullscreenQuad: req.fullscreenQuad === true,
@@ -276,7 +276,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeLightLayout(req.lightLayout)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
+  `${shadingVariantKey(req.material)}:${req.toneMapping}:${outputPlanKey(req.outputs)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeLightLayout(req.lightLayout)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

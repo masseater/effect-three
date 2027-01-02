@@ -20,8 +20,18 @@ import type {
   ViewportRect,
 } from "#/types.ts";
 
-import { createClearing, createDrawOrdering, createEnvironmentStore } from "./environment-store.ts";
-import type { DrawOrdering, Clearing, EnvironmentStore } from "./environment-store.ts";
+import {
+  createClearing,
+  createDrawOrdering,
+  createDrawnOutputs,
+  createEnvironmentStore,
+} from "./environment-store.ts";
+import type {
+  DrawOrdering,
+  DrawnOutputs,
+  Clearing,
+  EnvironmentStore,
+} from "./environment-store.ts";
 import { createShadowTargetStore } from "./shadow-store.ts";
 import type { ShadowTargetStore } from "./shadow-store.ts";
 import { createLiveSpots } from "./spot-projection.ts";
@@ -67,6 +77,7 @@ export interface RendererRuntimeState {
   readonly liveSpots: LiveSpots;
   readonly clearing: Clearing;
   readonly ordering: DrawOrdering;
+  readonly outputs: DrawnOutputs;
   readonly hasStencil: boolean;
   readonly samples: number;
   readonly depthFormat: ReturnType<typeof screenDepthFormat>;
@@ -122,8 +133,11 @@ const wholeSize = ({
   height: Math.max(WHOLE, Math.trunc(height)),
 });
 
-const clearingFor = ({ alpha = true, backend }: RuntimeStateInit): Clearing =>
-  createClearing({ isTransparent: alpha, premultiplies: alpha || backend === "webgl2" });
+const clearingFor = (
+  { alpha = true, backend }: RuntimeStateInit,
+  outputs: DrawnOutputs,
+): Clearing =>
+  createClearing({ isTransparent: alpha, premultiplies: alpha || backend === "webgl2" }, outputs);
 
 class RuntimeStateCore implements RendererRuntimeState {
   public readonly backend: BackendKind;
@@ -134,6 +148,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly liveSpots: LiveSpots = createLiveSpots();
   public readonly clearing: Clearing;
   public readonly ordering: DrawOrdering = createDrawOrdering();
+  public readonly outputs: DrawnOutputs = createDrawnOutputs();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;
   public readonly samples: number;
@@ -159,7 +174,7 @@ class RuntimeStateCore implements RendererRuntimeState {
     this.backend = init.backend;
     this.hasStencil = init.stencil === true;
     this.samples = screenSamples(init.sampling);
-    this.clearing = clearingFor(init);
+    this.clearing = clearingFor(init, this.outputs);
     ({ width: this.#width, height: this.#height } = wholeSize(init));
     this.#pixelRatio = Math.max(Number.EPSILON, init.pixelRatio);
     this.#toneMapping = init.toneMapping;

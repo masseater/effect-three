@@ -19,6 +19,7 @@ import type { CoordinateSystemKind, MaterialDescriptor, ToneMappingKind } from "
 
 import { TSL_TO_GLSL_TYPE, TSL_TO_WGSL_TYPE, hasShaderIdent } from "./material-tsl-aliases.ts";
 import type { MaterialTslResources } from "./material-tsl-aliases.ts";
+import type { WrittenOutput } from "./written-outputs.ts";
 
 export { finishGlslBody, finishWgslBody } from "#/renderer/material-hooks/index.ts";
 
@@ -36,7 +37,7 @@ export interface FragCompileContext {
   readonly material: MaterialDescriptor;
   readonly toneMapping: ToneMappingKind;
   readonly lightLayout: LightLayout;
-  readonly hasMrtNormal: boolean;
+  readonly outputs: readonly WrittenOutput[];
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];

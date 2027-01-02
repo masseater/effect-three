@@ -1,11 +1,19 @@
 import { NO_ITEMS, WHOLE } from "@effect-three/numbers";
-import { Array as EffArray, Effect, Option, Predicate, String as EffString } from "effect";
+import {
+  Array as EffArray,
+  Effect,
+  Option,
+  Predicate,
+  Record as EffRecord,
+  String as EffString,
+} from "effect";
 
 import type { DrawPrimitiveTopology, TslHookInput } from "#/renderer/contract.ts";
 import { shadingVariantKey } from "#/renderer/lighting/index.ts";
 import {
   compileMaterialShaders,
   computeMaterialHooksKey,
+  outputPlanKey,
 } from "#/renderer/material-program/index.ts";
 import type {
   CompiledMaterialShaders,
@@ -49,6 +57,7 @@ export interface GpuPipelineRequest {
   readonly layout: VertexLayoutSchema;
   readonly topology: DrawPrimitiveTopology;
   readonly attachments?: readonly MrtAttachmentSpec[];
+  readonly outputs?: MaterialShaderSpec["outputs"];
   readonly sceneFogNode?: TslHookInput;
   readonly lightLayout?: MaterialShaderSpec["lightLayout"];
   readonly lightShadowNodes?: readonly CustomLightNodeEntry[];
@@ -234,13 +243,20 @@ const buildGpuPipelineDescriptor = (spec: GpuPipelineDescInput): WebGpuRenderPip
     spec,
   );
 
+const blendKey = ({ blendMode = "material" }: MrtAttachmentSpec): string => {
+  if (Predicate.isString(blendMode)) {
+    return blendMode;
+  }
+  return EffArray.join(EffArray.map(EffRecord.values(blendMode), String), "-");
+};
+
 const serializeMrt = (attachments?: readonly MrtAttachmentSpec[]): string => {
   if (Predicate.isUndefined(attachments) || attachments.length === NO_ITEMS) {
     return "";
   }
   const parts: string[] = [];
   for (const att of attachments) {
-    parts.push(`${att.name}:${att.format}:${att.blendMode ?? "material"}`);
+    parts.push(`${att.name}:${att.format}:${blendKey(att)}`);
   }
   return EffArray.join(parts, ",");
 };
@@ -288,6 +304,7 @@ export const pipelineCacheKey = (req: GpuPipelineRequest): string => {
       req.topology,
       req.layout.key,
       serializeMrt(req.attachments),
+      outputPlanKey(req.outputs),
       computeMaterialHooksKey(material, req.sceneFogNode),
       serializeLightLayout(req.lightLayout),
       serializeCustomLightNodesKey(req.lightShadowNodes),
@@ -327,24 +344,19 @@ const attachOptionalShaderHooks = (
   return out;
 };
 
-const buildShaderSpecForGpu = (req: GpuPipelineRequest): MaterialShaderSpec => {
-  let mrtCount = 1;
-  if (Predicate.isNotUndefined(req.attachments)) {
-    mrtCount = req.attachments.length;
-  }
-  return attachOptionalShaderHooks(
+const buildShaderSpecForGpu = (req: GpuPipelineRequest): MaterialShaderSpec =>
+  attachOptionalShaderHooks(
     {
       material: req.material,
       toneMapping: req.toneMapping,
       vertexLayout: req.layout,
-      mrtAttachmentCount: mrtCount,
+      outputs: req.outputs,
       coordinateSystem: "webgpu",
       hasInstanceMatrix: req.hasInstanceMatrix === true,
       fullscreenQuad: req.fullscreenQuad === true,
     },
     req,
   );
-};
 
 const toPipelineDescInput = (
   vertModule: object,

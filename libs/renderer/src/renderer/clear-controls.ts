@@ -7,6 +7,7 @@ import type { ClearParts } from "./contract.ts";
 import { storeCubeFace } from "./environment/index.ts";
 import { EVERY_PART } from "./frame-state/index.ts";
 import type { RendererRuntimeState } from "./frame-state/index.ts";
+import { makeOutputControls } from "./output-controls.ts";
 import type { GpuRendererService, SceneRenderInput } from "./scene-input/index.ts";
 import { sliceRenderTarget } from "./targets/index.ts";
 
@@ -16,10 +17,12 @@ type ClearControls = Pick<
   GpuRendererService,
   | "clear"
   | "clearCubeTarget"
+  | "getMrt"
   | "setAutoClear"
   | "setClearColor"
   | "setClearDepth"
   | "setClearStencil"
+  | "setMrt"
 >;
 
 /** @hime5 effect-three.renderer.clear-controls.host */
@@ -119,6 +122,7 @@ export const makeClearControls = (
   const { clearing } = host.state;
   const clear = makeClearer(host, draw);
   return {
+    ...makeOutputControls(host.state),
     clear,
     clearCubeTarget: makeCubeClearer(host.state, clear),
     setAutoClear: (parts) =>

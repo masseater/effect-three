@@ -1,13 +1,9 @@
-import { MIDPOINT, NOTHING, WHOLE } from "@effect-three/numbers";
+import { NOTHING, X_OFFSET } from "@effect-three/numbers";
 import { tslVec4 } from "@effect-three/tsl/tsl";
-import { Option } from "effect";
+import { Array as EffArray, Option, pipe } from "effect";
 
 import { toneMappedNode } from "#/output-color/index.ts";
-import {
-  extractMrtNormalHookInput,
-  isRawHook,
-  resolveFogHookOption,
-} from "#/renderer/material-hooks/index.ts";
+import { isRawHook, resolveFogHookOption } from "#/renderer/material-hooks/index.ts";
 import {
   inlineColorHook,
   inlineHook,
@@ -69,14 +65,30 @@ export const overrideBlock = (ctx: FragCompileContext): void => {
   }
 };
 
-const writeNormal = ({ material }: FragCompileContext): void => {
-  const packed = namedNode("vec3", "vNormal").normalize().mul(MIDPOINT).add(MIDPOINT);
-  const written = material.hooks.mrtNode.pipe(
-    extractMrtNormalHookInput,
-    Option.map((hook) => inlineHook(hook, "vec4")),
-    Option.getOrElse(() => tslVec4(packed, WHOLE)),
-  );
-  written.toVar("outNormal");
+const unwritten = (index: number, shaded: SurfaceNode): SurfaceNode => {
+  if (index === X_OFFSET) {
+    return shaded;
+  }
+  return tslVec4(NOTHING, NOTHING, NOTHING, NOTHING);
+};
+
+const writeOutputs = ({ outputs }: FragCompileContext, color: SurfaceNode): void => {
+  const shaded = tslVec4(color, outAlpha()).toVar("outColor");
+  if (
+    pipe(
+      outputs,
+      EffArray.some(({ node }) => Option.isSome(node)),
+    )
+  ) {
+    namedNode("vec4", "tsl_output").assign(shaded);
+  }
+  for (const [index, { variable, node }] of outputs.entries()) {
+    const written = Option.match(node, {
+      onNone: () => unwritten(index, shaded),
+      onSome: (hook) => shapeNode(inlineColorHook(hook), "vec4"),
+    });
+    written.toVar(variable);
+  }
 };
 
 export const finishBlock = (ctx: FragCompileContext): void => {
@@ -85,10 +97,7 @@ export const finishBlock = (ctx: FragCompileContext): void => {
   if (material.toneMapped) {
     color = toneMappedNode(ctx.toneMapping, color, surfaceInput("exposure"));
   }
-  tslVec4(color, outAlpha()).toVar("outColor");
-  if (ctx.hasMrtNormal) {
-    writeNormal(ctx);
-  }
+  writeOutputs(ctx, color);
   if (Option.isSome(material.hooks.depthNode)) {
     inlineHook(material.hooks.depthNode.value, "float").toVar("outDepth");
   }
