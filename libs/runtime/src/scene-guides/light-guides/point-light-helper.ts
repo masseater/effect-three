@@ -4,8 +4,10 @@ import { sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshClass } from "@effect-three/spatial/scene";
 import type { createMesh } from "@effect-three/spatial/scene";
 
-import { chosenTint } from "./parts.ts";
-import type { HelperColor, WatchedLight } from "./parts.ts";
+import { chosenTint } from "#/scene-guides/parts.ts";
+import type { HelperColor } from "#/scene-guides/parts.ts";
+
+import type { WatchedLight } from "./watched-light.ts";
 
 /** @hime5 effect-three.helpers.point-light.options */
 interface PointOptions {

@@ -18,7 +18,7 @@ export {
   createInstancedBufferAttribute,
   wrapBufferAttribute,
 } from "./mutable-attribute.ts";
-export { arrayFormatOf, makeArray } from "./typed-arrays.ts";
+export { arrayFormatOf, makeArray, makeEmptyArray } from "./typed-arrays.ts";
 export {
   createFloat16BufferAttribute,
   createFloat32BufferAttribute,

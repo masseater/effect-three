@@ -5,8 +5,10 @@ import { createBufferGeometryHandle, octahedronGeometry } from "@effect-three/sp
 import { createMesh, objectClass } from "@effect-three/spatial/scene";
 import { Option, Predicate } from "effect";
 
-import { chosenTint, paintGeometry, tintOf } from "./parts.ts";
-import type { HelperColor, NodeHandle, WatchedLight } from "./parts.ts";
+import { chosenTint, paintGeometry, tintOf } from "#/scene-guides/parts.ts";
+import type { HelperColor, NodeHandle } from "#/scene-guides/parts.ts";
+
+import type { WatchedLight } from "./watched-light.ts";
 
 /** @hime5 effect-three.helpers.hemisphere-light.options */
 interface HemisphereOptions {

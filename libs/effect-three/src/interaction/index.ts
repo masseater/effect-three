@@ -18,4 +18,5 @@ export {
   raycastLine,
   raycastMesh,
   raycastPoints,
+  selectInBox,
 } from "@effect-three/runtime/interaction";

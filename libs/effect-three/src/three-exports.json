@@ -1364,12 +1364,17 @@
     ]
   },
   "three/addons/animation/AnimationClipCreator.js": {
-    "ported": {},
-    "missing": ["AnimationClipCreator"]
+    "ported": {
+      "AnimationClipCreator": "./animation#rotationClip"
+    },
+    "missing": []
   },
   "three/addons/animation/CCDIKSolver.js": {
-    "ported": {},
-    "missing": ["CCDIKHelper", "CCDIKSolver"]
+    "ported": {
+      "CCDIKHelper": "./helpers#createIkHelper",
+      "CCDIKSolver": "./animation#createIkSolver"
+    },
+    "missing": []
   },
   "three/addons/capabilities/WebGL.js": {
     "ported": {},
@@ -1454,50 +1459,56 @@
     "missing": ["CSMShadowNode"]
   },
   "three/addons/curves/CurveExtras.js": {
-    "ported": {},
-    "missing": [
-      "CinquefoilKnot",
-      "DecoratedTorusKnot4a",
-      "DecoratedTorusKnot4b",
-      "DecoratedTorusKnot5a",
-      "DecoratedTorusKnot5c",
-      "FigureEightPolynomialKnot",
-      "GrannyKnot",
-      "HeartCurve",
-      "HelixCurve",
-      "KnotCurve",
-      "TorusKnot",
-      "TrefoilKnot",
-      "TrefoilPolynomialKnot",
-      "VivianiCurve"
-    ]
+    "ported": {
+      "CinquefoilKnot": "./curves#cinquefoilKnot",
+      "DecoratedTorusKnot4a": "./curves#decoratedTorusKnot4a",
+      "DecoratedTorusKnot4b": "./curves#decoratedTorusKnot4b",
+      "DecoratedTorusKnot5a": "./curves#decoratedTorusKnot5a",
+      "DecoratedTorusKnot5c": "./curves#decoratedTorusKnot5c",
+      "FigureEightPolynomialKnot": "./curves#figureEightPolynomialKnot",
+      "GrannyKnot": "./curves#grannyKnot",
+      "HeartCurve": "./curves#heartCurve",
+      "HelixCurve": "./curves#helixCurve",
+      "KnotCurve": "./curves#knotCurve",
+      "TorusKnot": "./curves#torusKnot",
+      "TrefoilKnot": "./curves#trefoilKnot",
+      "TrefoilPolynomialKnot": "./curves#trefoilPolynomialKnot",
+      "VivianiCurve": "./curves#vivianiCurve"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSCurve.js": {
-    "ported": {},
-    "missing": ["NURBSCurve"]
+    "ported": {
+      "NURBSCurve": "./curves#createNurbsCurve"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSSurface.js": {
-    "ported": {},
-    "missing": ["NURBSSurface"]
+    "ported": {
+      "NURBSSurface": "./curves#createNurbsSurface"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSUtils.js": {
-    "ported": {},
-    "missing": [
-      "calcBSplineDerivatives",
-      "calcBSplinePoint",
-      "calcBasisFunctionDerivatives",
-      "calcBasisFunctions",
-      "calcKoverI",
-      "calcNURBSDerivatives",
-      "calcRationalCurveDerivatives",
-      "calcSurfacePoint",
-      "calcVolumePoint",
-      "findSpan"
-    ]
+    "ported": {
+      "calcBSplineDerivatives": "./curves#calcBSplineDerivatives",
+      "calcBSplinePoint": "./curves#calcBSplinePoint",
+      "calcBasisFunctionDerivatives": "./curves#calcBasisFunctionDerivatives",
+      "calcBasisFunctions": "./curves#calcBasisFunctions",
+      "calcKoverI": "./curves#calcKoverI",
+      "calcNURBSDerivatives": "./curves#calcNURBSDerivatives",
+      "calcRationalCurveDerivatives": "./curves#calcRationalCurveDerivatives",
+      "calcSurfacePoint": "./curves#calcSurfacePoint",
+      "calcVolumePoint": "./curves#calcVolumePoint",
+      "findSpan": "./curves#findSpan"
+    },
+    "missing": []
   },
   "three/addons/curves/NURBSVolume.js": {
-    "ported": {},
-    "missing": ["NURBSVolume"]
+    "ported": {
+      "NURBSVolume": "./curves#createNurbsVolume"
+    },
+    "missing": []
   },
   "three/addons/effects/AnaglyphEffect.js": {
     "ported": {},
@@ -1597,24 +1608,37 @@
     "missing": ["TreeGenerator", "createTreeMaterial"]
   },
   "three/addons/geometries/BoxLineGeometry.js": {
-    "ported": {},
-    "missing": ["BoxLineGeometry"]
+    "ported": {
+      "BoxLineGeometry": "./geometry#boxLineGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/ConvexGeometry.js": {
-    "ported": {},
-    "missing": ["ConvexGeometry"]
+    "ported": {
+      "ConvexGeometry": "./geometry#convexGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/DecalGeometry.js": {
-    "ported": {},
-    "missing": ["DecalGeometry", "DecalVertex"]
+    "ported": {
+      "DecalGeometry": "./geometry#decalGeometry"
+    },
+    "missing": ["DecalVertex"]
   },
   "three/addons/geometries/LoftGeometry.js": {
-    "ported": {},
-    "missing": ["LoftGeometry"]
+    "ported": {
+      "LoftGeometry": "./geometry#loftGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/ParametricFunctions.js": {
-    "ported": {},
-    "missing": ["klein", "mobius", "mobius3d", "plane"]
+    "ported": {
+      "klein": "./geometry#kleinSurface",
+      "mobius": "./geometry#mobiusSurface",
+      "mobius3d": "./geometry#mobius3dSurface",
+      "plane": "./geometry#planeSurface"
+    },
+    "missing": []
   },
   "three/addons/geometries/ParametricGeometry.js": {
     "ported": {
@@ -1629,8 +1653,10 @@
     "missing": []
   },
   "three/addons/geometries/TeapotGeometry.js": {
-    "ported": {},
-    "missing": ["TeapotGeometry"]
+    "ported": {
+      "TeapotGeometry": "./geometry#teapotGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/TextGeometry.js": {
     "ported": {
@@ -1651,8 +1677,10 @@
     "missing": ["PrefixSum"]
   },
   "three/addons/helpers/AnimationPathHelper.js": {
-    "ported": {},
-    "missing": ["AnimationPathHelper"]
+    "ported": {
+      "AnimationPathHelper": "./helpers#createAnimationPathHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/LightProbeGridHelper.js": {
     "ported": {},
@@ -1671,20 +1699,28 @@
     "missing": ["LightProbeHelper"]
   },
   "three/addons/helpers/OctreeHelper.js": {
-    "ported": {},
-    "missing": ["OctreeHelper"]
+    "ported": {
+      "OctreeHelper": "./helpers#createOctreeHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/PositionalAudioHelper.js": {
-    "ported": {},
-    "missing": ["PositionalAudioHelper"]
+    "ported": {
+      "PositionalAudioHelper": "./helpers#createSoundConeHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/RapierHelper.js": {
-    "ported": {},
-    "missing": ["RapierHelper"]
+    "ported": {
+      "RapierHelper": "./helpers#createPhysicsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/RectAreaLightHelper.js": {
-    "ported": {},
-    "missing": ["RectAreaLightHelper"]
+    "ported": {
+      "RectAreaLightHelper": "./helpers#createRectAreaLightHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/TextureHelper.js": {
     "ported": {},
@@ -1695,12 +1731,16 @@
     "missing": ["TextureHelper"]
   },
   "three/addons/helpers/VertexNormalsHelper.js": {
-    "ported": {},
-    "missing": ["VertexNormalsHelper"]
+    "ported": {
+      "VertexNormalsHelper": "./helpers#createVertexNormalsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/VertexTangentsHelper.js": {
-    "ported": {},
-    "missing": ["VertexTangentsHelper"]
+    "ported": {
+      "VertexTangentsHelper": "./helpers#createVertexTangentsHelper"
+    },
+    "missing": []
   },
   "three/addons/helpers/ViewHelper.js": {
     "ported": {},
@@ -1735,8 +1775,10 @@
     "missing": ["InteractiveGroup"]
   },
   "three/addons/interactive/SelectionBox.js": {
-    "ported": {},
-    "missing": ["SelectionBox"]
+    "ported": {
+      "SelectionBox": "./interaction#selectInBox"
+    },
+    "missing": []
   },
   "three/addons/interactive/SelectionHelper.js": {
     "ported": {},
@@ -1809,8 +1851,10 @@
     "missing": ["Line2"]
   },
   "three/addons/lines/LineGeometry.js": {
-    "ported": {},
-    "missing": ["LineGeometry"]
+    "ported": {
+      "LineGeometry": "./geometry#lineGeometry"
+    },
+    "missing": []
   },
   "three/addons/lines/LineMaterial.js": {
     "ported": {},
@@ -1821,16 +1865,20 @@
     "missing": ["LineSegments2"]
   },
   "three/addons/lines/LineSegmentsGeometry.js": {
-    "ported": {},
-    "missing": ["LineSegmentsGeometry"]
+    "ported": {
+      "LineSegmentsGeometry": "./geometry#lineSegmentsGeometry"
+    },
+    "missing": []
   },
   "three/addons/lines/Wireframe.js": {
     "ported": {},
     "missing": ["Wireframe"]
   },
   "three/addons/lines/WireframeGeometry2.js": {
-    "ported": {},
-    "missing": ["WireframeGeometry2"]
+    "ported": {
+      "WireframeGeometry2": "./geometry#wireframeLineGeometry"
+    },
+    "missing": []
   },
   "three/addons/loaders/3DMLoader.js": {
     "ported": {},
@@ -2080,12 +2128,16 @@
     "missing": ["Finishes", "GetWoodPreset", "WoodGenuses", "WoodNodeMaterial"]
   },
   "three/addons/math/Capsule.js": {
-    "ported": {},
-    "missing": ["Capsule"]
+    "ported": {
+      "Capsule": "./math#capsule"
+    },
+    "missing": []
   },
   "three/addons/math/ColorConverter.js": {
-    "ported": {},
-    "missing": ["ColorConverter"]
+    "ported": {
+      "ColorConverter": "./math#colorFromHsv"
+    },
+    "missing": []
   },
   "three/addons/math/ColorSpaces.js": {
     "ported": {},
@@ -2101,36 +2153,54 @@
     ]
   },
   "three/addons/math/ConvexHull.js": {
-    "ported": {},
-    "missing": ["ConvexHull", "Face", "HalfEdge", "VertexList", "VertexNode"]
+    "ported": {
+      "ConvexHull": "./math#createConvexHull",
+      "Face": "./math#convexHullFace",
+      "HalfEdge": "./math#convexHullEdges"
+    },
+    "missing": ["VertexList", "VertexNode"]
   },
   "three/addons/math/Halton.js": {
-    "ported": {},
-    "missing": ["halton", "haltonSequence"]
+    "ported": {
+      "halton": "./math#halton",
+      "haltonSequence": "./math#haltonSequence"
+    },
+    "missing": []
   },
   "three/addons/math/ImprovedNoise.js": {
-    "ported": {},
-    "missing": ["ImprovedNoise"]
+    "ported": {
+      "ImprovedNoise": "./math#improvedNoise"
+    },
+    "missing": []
   },
   "three/addons/math/Lut.js": {
-    "ported": {},
-    "missing": ["ColorMapKeywords", "Lut"]
+    "ported": {
+      "ColorMapKeywords": "./math#colorMapStops",
+      "Lut": "./math#createLut"
+    },
+    "missing": []
   },
   "three/addons/math/MeshSurfaceSampler.js": {
     "ported": {},
     "missing": ["MeshSurfaceSampler"]
   },
   "three/addons/math/OBB.js": {
-    "ported": {},
-    "missing": ["OBB"]
+    "ported": {
+      "OBB": "./math#obb"
+    },
+    "missing": []
   },
   "three/addons/math/Octree.js": {
-    "ported": {},
-    "missing": ["Octree"]
+    "ported": {
+      "Octree": "./math#createOctree"
+    },
+    "missing": []
   },
   "three/addons/math/SimplexNoise.js": {
-    "ported": {},
-    "missing": ["SimplexNoise"]
+    "ported": {
+      "SimplexNoise": "./math#createSimplexNoise"
+    },
+    "missing": []
   },
   "three/addons/misc/ConvexObjectBreaker.js": {
     "ported": {},
@@ -2244,16 +2314,20 @@
     "missing": ["Flow"]
   },
   "three/addons/modifiers/EdgeSplitModifier.js": {
-    "ported": {},
-    "missing": ["EdgeSplitModifier"]
+    "ported": {
+      "EdgeSplitModifier": "./geometry#edgeSplitGeometry"
+    },
+    "missing": []
   },
   "three/addons/modifiers/SimplifyModifier.js": {
     "ported": {},
     "missing": ["SimplifyModifier"]
   },
   "three/addons/modifiers/TessellateModifier.js": {
-    "ported": {},
-    "missing": ["TessellateModifier"]
+    "ported": {
+      "TessellateModifier": "./geometry#tessellateGeometry"
+    },
+    "missing": []
   },
   "three/addons/objects/GaussianSplat.js": {
     "ported": {},
@@ -2688,56 +2762,66 @@
   },
   "three/addons/utils/BufferGeometryUtils.js": {
     "ported": {
-      "mergeGeometries": "./geometry#mergeGeometries"
+      "computeMikkTSpaceTangents": "./geometry#computeMikkTangents",
+      "computeMorphedAttributes": "./geometry#computeMorphedAttributes",
+      "deepCloneAttribute": "./geometry#deepCloneAttribute",
+      "deinterleaveAttribute": "./geometry#deinterleaveAttribute",
+      "deinterleaveGeometry": "./geometry#deinterleaveGeometry",
+      "estimateBytesUsed": "./geometry#estimateBytesUsed",
+      "interleaveAttributes": "./geometry#interleaveAttributes",
+      "mergeAttributes": "./geometry#mergeAttributes",
+      "mergeGeometries": "./geometry#mergeGeometries",
+      "mergeGroups": "./geometry#mergeGroups",
+      "mergeVertices": "./geometry#mergeVertices",
+      "remapAttribute": "./geometry#remapAttribute",
+      "toCreasedNormals": "./geometry#toCreasedNormals",
+      "toTrianglesDrawMode": "./geometry#triangleStripToTriangles"
     },
-    "missing": [
-      "computeMikkTSpaceTangents",
-      "computeMorphedAttributes",
-      "deepCloneAttribute",
-      "deinterleaveAttribute",
-      "deinterleaveGeometry",
-      "estimateBytesUsed",
-      "interleaveAttributes",
-      "mergeAttributes",
-      "mergeGroups",
-      "mergeVertices",
-      "remapAttribute",
-      "toCreasedNormals",
-      "toTrianglesDrawMode"
-    ]
+    "missing": []
   },
   "three/addons/utils/CameraUtils.js": {
-    "ported": {},
-    "missing": ["frameCorners"]
+    "ported": {
+      "frameCorners": "./cameras#frameCorners"
+    },
+    "missing": []
   },
   "three/addons/utils/ColorUtils.js": {
-    "ported": {},
-    "missing": ["setKelvin"]
+    "ported": {
+      "setKelvin": "./math#colorFromKelvin"
+    },
+    "missing": []
   },
   "three/addons/utils/GaussianSplatUtils.js": {
-    "ported": {},
-    "missing": [
-      "SH_BAND_COMPONENTS",
-      "SH_BAND_WORDS",
-      "SH_C0",
-      "createGaussianSplatGeometry",
-      "createPackedSphericalHarmonicsBand",
-      "getSphericalHarmonicsDegree",
-      "linearToSH0",
-      "sh0ToLinear",
-      "sigmoid",
-      "writeColorBytes",
-      "writeColorBytesFromSH0",
-      "writeCovariance"
-    ]
+    "ported": {
+      "SH_BAND_COMPONENTS": "./geometry#harmonicsBand",
+      "SH_BAND_WORDS": "./geometry#harmonicsBand",
+      "SH_C0": "./geometry#colorFromHarmonics",
+      "createGaussianSplatGeometry": "./geometry#splatGeometry",
+      "createPackedSphericalHarmonicsBand": "./geometry#createPackedHarmonics",
+      "getSphericalHarmonicsDegree": "./geometry#splatHarmonicsDegree",
+      "linearToSH0": "./geometry#harmonicsFromColor",
+      "sh0ToLinear": "./geometry#colorFromHarmonics",
+      "sigmoid": "./geometry#sigmoid",
+      "writeColorBytesFromSH0": "./geometry#splatColorBytes",
+      "writeCovariance": "./geometry#splatCovariance"
+    },
+    "missing": ["writeColorBytes"]
   },
   "three/addons/utils/GeometryCompressionUtils.js": {
-    "ported": {},
-    "missing": ["compressNormals", "compressPositions", "compressUvs"]
+    "ported": {
+      "compressNormals": "./geometry#compressNormals",
+      "compressPositions": "./geometry#compressPositions",
+      "compressUvs": "./geometry#compressUvs"
+    },
+    "missing": []
   },
   "three/addons/utils/GeometryUtils.js": {
-    "ported": {},
-    "missing": ["gosper", "hilbert2D", "hilbert3D"]
+    "ported": {
+      "gosper": "./curves#gosper",
+      "hilbert2D": "./curves#hilbert2D",
+      "hilbert3D": "./curves#hilbert3D"
+    },
+    "missing": []
   },
   "three/addons/utils/GutterFillGenerator.js": {
     "ported": {},
@@ -2764,17 +2848,17 @@
     "missing": ["SceneOptimizer"]
   },
   "three/addons/utils/SceneUtils.js": {
-    "ported": {},
-    "missing": [
-      "createMeshesFromInstancedMesh",
-      "createMeshesFromMultiMaterialMesh",
-      "createMultiMaterialObject",
-      "reduceVertices",
-      "sortInstancedMesh",
-      "traverseAncestorsGenerator",
-      "traverseGenerator",
-      "traverseVisibleGenerator"
-    ]
+    "ported": {
+      "createMeshesFromInstancedMesh": "./scene#createMeshesFromInstancedMesh",
+      "createMeshesFromMultiMaterialMesh": "./scene#createMeshesFromMultiMaterialMesh",
+      "createMultiMaterialObject": "./scene#createMultiMaterialObject",
+      "reduceVertices": "./scene#reduceVertices",
+      "sortInstancedMesh": "./scene#sortInstancedMesh",
+      "traverseAncestorsGenerator": "./scene#walkAncestors",
+      "traverseGenerator": "./scene#walkObjects",
+      "traverseVisibleGenerator": "./scene#walkVisibleObjects"
+    },
+    "missing": []
   },
   "three/addons/utils/SeamStitchGenerator.js": {
     "ported": {},
@@ -2789,12 +2873,17 @@
     "missing": ["ShadowMapViewer"]
   },
   "three/addons/utils/SkeletonUtils.js": {
-    "ported": {},
-    "missing": ["clone", "retarget", "retargetClip"]
+    "ported": {
+      "retarget": "./animation#retargetPose",
+      "retargetClip": "./animation#retargetClip"
+    },
+    "missing": ["clone"]
   },
   "three/addons/utils/SortUtils.js": {
-    "ported": {},
-    "missing": ["radixSort"]
+    "ported": {
+      "radixSort": "./math#radixSort"
+    },
+    "missing": []
   },
   "three/addons/utils/UVsDebug.js": {
     "ported": {},

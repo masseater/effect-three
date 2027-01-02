@@ -285,7 +285,7 @@ oracleProperty({
   owns: [
     "src/geometry/sweeps.ts#torusKnotGeometry",
     "src/geometry/extrude.ts#extrudeGeometry",
-    "src/geometry/edge-split.ts#edgeSplitGeometry",
+    "src/geometry/rework/edge-split.ts#edgeSplitGeometry",
     "src/geometry/attributes.ts#computeTangents",
     "src/geometry/mesh-helpers.ts#computeBoundingSphere",
   ],

@@ -1,4 +1,12 @@
 export {
+  createIkHelper,
+  createAnimationPathHelper,
+  createOctreeHelper,
+  createPhysicsHelper,
+  createRectAreaLightHelper,
+  createSoundConeHelper,
+  createVertexNormalsHelper,
+  createVertexTangentsHelper,
   createArrowHelper,
   createAxesHelper,
   createBox3Helper,

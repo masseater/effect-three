@@ -153,6 +153,7 @@ export interface Object3DChildRef {
   readonly isLight: boolean;
   readonly visible: boolean;
   readonly matrixWorld: Readonly<{ elements: Float32Array }>;
+  readonly children: readonly Object3DChildRef[];
   readonly getName: () => string;
   readonly getParent: () => Option.Option<Object3DChildRef>;
   readonly setParent: (parent: Option.Option<Object3DChildRef>) => void;

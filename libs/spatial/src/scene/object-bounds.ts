@@ -1,8 +1,14 @@
 import { createBox3, createMat4, createVec3 } from "@effect-three/math/math";
-import { STEP } from "@effect-three/numbers";
-import { Option, Predicate } from "effect";
+import { NOTHING, STEP } from "@effect-three/numbers";
+import { Array as EffArray, Option, Predicate } from "effect";
 
-import type { Mat4Like, MutableBox3, MutableBufferGeometry, Object3DChildRef } from "#/types.ts";
+import type {
+  Mat4Like,
+  MutableBox3,
+  MutableBufferGeometry,
+  MutableVec3,
+  Object3DChildRef,
+} from "#/types.ts";
 
 import type { MutableInstancedMesh } from "./mutable-instanced-mesh.ts";
 
@@ -55,14 +61,23 @@ const looseBox = (node: Object3DChildRef & ShapedNode): MutableBox3 => {
   return box;
 };
 
-const vertexBox = ({ geometry, matrixWorld }: Object3DChildRef & ShapedNode): MutableBox3 => {
+export const worldVerticesOf = (node: Object3DChildRef): readonly MutableVec3[] => {
+  if (!isShaped(node)) {
+    return [];
+  }
+  return Option.match(node.geometry.getAttribute("position"), {
+    onNone: () => [],
+    onSome: (positions) =>
+      EffArray.makeBy(positions.count, (index) =>
+        createVec3().fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld),
+      ).slice(NOTHING, positions.count),
+  });
+};
+
+const vertexBox = (node: Object3DChildRef): MutableBox3 => {
   const total = createBox3();
-  const positions = geometry.getAttribute("position");
-  if (Option.isSome(positions)) {
-    for (let index = 0; index < positions.value.count; index += STEP) {
-      const vertex = createVec3().fromBufferAttribute(positions.value, index);
-      total.expandByPoint(vertex.applyMatrix4(matrixWorld));
-    }
+  for (const vertex of worldVerticesOf(node)) {
+    total.expandByPoint(vertex);
   }
   return total;
 };

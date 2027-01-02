@@ -61,7 +61,7 @@ const FLAT: PointSpace<Vec2> = {
 };
 
 /** @hime5 effect-three.curves.formula-curve.solid */
-const SOLID: PointSpace<Vec3> = {
+export const SOLID: PointSpace<Vec3> = {
   origin: vec3(),
   distance: vec3Distance,
   isSame: vec3Equals,

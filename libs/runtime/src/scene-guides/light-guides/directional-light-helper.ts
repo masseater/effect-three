@@ -2,8 +2,10 @@ import { createVec3, vec3 } from "@effect-three/math/math";
 import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { createLine, objectClass } from "@effect-three/spatial/scene";
 
-import { chosenTint, helperGeometry, plainLine } from "./parts.ts";
-import type { HelperColor, HelperGeometry, LineHandle, NodeHandle, WatchedLight } from "./parts.ts";
+import { chosenTint, helperGeometry, plainLine } from "#/scene-guides/parts.ts";
+import type { HelperColor, HelperGeometry, LineHandle, NodeHandle } from "#/scene-guides/parts.ts";
+
+import type { WatchedLight } from "./watched-light.ts";
 
 /** @hime5 effect-three.helpers.directional-light.options */
 interface DirectionalOptions {
