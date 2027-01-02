@@ -28,7 +28,6 @@ export {
   toNonIndexed,
   translateGeometry,
 } from "./attributes.ts";
-export { edgeSplitGeometry } from "./edge-split.ts";
 export { edgesGeometry, wireframeGeometry } from "./edges.ts";
 export { extrudeGeometry } from "./extrude.ts";
 export { computeLineDistances } from "./line-distances.ts";
@@ -51,7 +50,7 @@ export { boxGeometry, planeGeometry, spriteGeometry } from "./primitives.ts";
 export { circleGeometry, ringGeometry, sphereGeometry, torusGeometry } from "./rounds.ts";
 export { capsuleGeometry, coneGeometry, cylinderGeometry } from "./solids.ts";
 export { latheGeometry, torusKnotGeometry, tubeGeometry } from "./sweeps.ts";
-export { tessellateGeometry } from "./tessellate.ts";
+
 export {
   boxLineGeometry,
   convexGeometry,
@@ -65,3 +64,21 @@ export {
   roundedBoxGeometry,
   teapotGeometry,
 } from "./shapes/index.ts";
+export {
+  computeMikkTangents,
+  computeMorphedAttributes,
+  deepCloneAttribute,
+  deinterleaveAttribute,
+  deinterleaveGeometry,
+  edgeSplitGeometry,
+  estimateBytesUsed,
+  interleaveAttributes,
+  mergeAttributes,
+  mergeGroups,
+  mergeVertices,
+  remapAttribute,
+  tessellateGeometry,
+  toCreasedNormals,
+  triangleFanToTriangles,
+  triangleStripToTriangles,
+} from "./rework/index.ts";

@@ -2287,16 +2287,20 @@
     "missing": ["Flow"]
   },
   "three/addons/modifiers/EdgeSplitModifier.js": {
-    "ported": {},
-    "missing": ["EdgeSplitModifier"]
+    "ported": {
+      "EdgeSplitModifier": "./geometry#edgeSplitGeometry"
+    },
+    "missing": []
   },
   "three/addons/modifiers/SimplifyModifier.js": {
     "ported": {},
     "missing": ["SimplifyModifier"]
   },
   "three/addons/modifiers/TessellateModifier.js": {
-    "ported": {},
-    "missing": ["TessellateModifier"]
+    "ported": {
+      "TessellateModifier": "./geometry#tessellateGeometry"
+    },
+    "missing": []
   },
   "three/addons/objects/GaussianSplat.js": {
     "ported": {},
@@ -2731,23 +2735,22 @@
   },
   "three/addons/utils/BufferGeometryUtils.js": {
     "ported": {
-      "mergeGeometries": "./geometry#mergeGeometries"
+      "computeMikkTSpaceTangents": "./geometry#computeMikkTangents",
+      "computeMorphedAttributes": "./geometry#computeMorphedAttributes",
+      "deepCloneAttribute": "./geometry#deepCloneAttribute",
+      "deinterleaveAttribute": "./geometry#deinterleaveAttribute",
+      "deinterleaveGeometry": "./geometry#deinterleaveGeometry",
+      "estimateBytesUsed": "./geometry#estimateBytesUsed",
+      "interleaveAttributes": "./geometry#interleaveAttributes",
+      "mergeAttributes": "./geometry#mergeAttributes",
+      "mergeGeometries": "./geometry#mergeGeometries",
+      "mergeGroups": "./geometry#mergeGroups",
+      "mergeVertices": "./geometry#mergeVertices",
+      "remapAttribute": "./geometry#remapAttribute",
+      "toCreasedNormals": "./geometry#toCreasedNormals",
+      "toTrianglesDrawMode": "./geometry#triangleStripToTriangles"
     },
-    "missing": [
-      "computeMikkTSpaceTangents",
-      "computeMorphedAttributes",
-      "deepCloneAttribute",
-      "deinterleaveAttribute",
-      "deinterleaveGeometry",
-      "estimateBytesUsed",
-      "interleaveAttributes",
-      "mergeAttributes",
-      "mergeGroups",
-      "mergeVertices",
-      "remapAttribute",
-      "toCreasedNormals",
-      "toTrianglesDrawMode"
-    ]
+    "missing": []
   },
   "three/addons/utils/CameraUtils.js": {
     "ported": {},
