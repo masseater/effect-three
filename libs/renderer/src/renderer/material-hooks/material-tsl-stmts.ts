@@ -364,18 +364,6 @@ interface GlslVertAttrRef {
   readonly stored?: Readonly<{ glslType: string; glslRead: string }>;
 }
 
-/** @hime5 effect-three.renderer.material-stmts.varying-source-kind */
-export type VaryingSourceKind = "attribute" | "varying";
-
-/** @hime5 effect-three.renderer.material-stmts.glsl-varying-ref */
-interface GlslVaryingRef {
-  readonly name: string;
-  readonly glslType: string;
-  readonly isInteger: boolean;
-  readonly sourceKind: VaryingSourceKind;
-  readonly glslSourceExpr: string;
-}
-
 const glslAttrLines = (attr: GlslVertAttrRef): readonly string[] => {
   const { location, glslType, name, fallback, stored } = attr;
   if (Predicate.isNotUndefined(fallback)) {
@@ -398,59 +386,6 @@ export const glslExtraVertInputs = (
   }
   if (hasInstanceMatrix) {
     out.push(...GLSL_INSTANCE_MATRIX_INPUTS);
-  }
-  return out;
-};
-
-const glslVaryingName = (item: GlslVaryingRef): string => {
-  if (item.sourceKind === "attribute") {
-    return `_v_attr_${item.name}`;
-  }
-  return item.name;
-};
-
-export const glslVaryingDecls = (
-  varyings: readonly GlslVaryingRef[],
-  isOutput: boolean,
-): readonly string[] => {
-  let dir = "in";
-  if (isOutput) {
-    dir = "out";
-  }
-  const out: string[] = [
-    `${dir} vec3 vWorldPos;`,
-    `${dir} vec3 vNormal;`,
-    `${dir} vec2 vUv;`,
-    `${dir} vec3 vLocalPos;`,
-  ];
-  for (const item of varyings) {
-    let qual = "";
-    if (item.isInteger) {
-      qual = "flat ";
-    }
-    out.push(`${qual}${dir} ${item.glslType} ${glslVaryingName(item)};`);
-  }
-  return out;
-};
-
-export const glslVertVaryingAssignLines = (
-  varyings: readonly GlslVaryingRef[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const item of varyings) {
-    out.push(`  ${glslVaryingName(item)} = ${item.glslSourceExpr};`);
-  }
-  return out;
-};
-
-export const glslFragAttrVaryingLocals = (
-  varyings: readonly GlslVaryingRef[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const item of varyings) {
-    if (item.sourceKind === "attribute") {
-      out.push(`  ${item.glslType} ${item.name} = ${glslVaryingName(item)};`);
-    }
   }
   return out;
 };

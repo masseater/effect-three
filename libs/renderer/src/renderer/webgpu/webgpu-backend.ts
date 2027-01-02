@@ -300,13 +300,15 @@ const executeGpuFrame = (
   ctx: GpuRenderContext,
   input: SceneRenderInput,
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
+  const target = ctx.state.getActiveRenderTarget();
   const draws = collectSceneDrawItems(input, {
-    linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+    linearOutput: Option.isSome(target),
     samples: activeSamples(ctx.state),
     cutsInHardware: Option.exists(ctx.nativeDevice, ({ features }) =>
       features.has("clip-distances"),
     ),
     order: ctx.state.ordering.current(),
+    recordings: ctx.state.recordings.of(target, input.camera),
   });
   const lights = packSceneLights(input.lights);
   const triangles = encodeAndSubmitScene(ctx, { draws, input, lights });

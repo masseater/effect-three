@@ -2,6 +2,7 @@ import { createNodeMaterial } from "@effect-three/shading/materials";
 import { tslScreenUV, tslTexture } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Effect, Option, Predicate } from "effect";
 
+import { toneKey } from "#/output-color/index.ts";
 import { tslRenderOutput } from "#/postprocessing/index.ts";
 import type { RendererRuntimeState } from "#/renderer/frame-state/index.ts";
 import type { SceneRenderInput } from "#/renderer/scene-input/index.ts";
@@ -60,7 +61,7 @@ const makeOutput = (
 ): NodeMaterialHandle => {
   const frame = tslTexture(target, tslScreenUV());
   return createNodeMaterial({
-    id: `screen-output-${toneMapping}`,
+    id: `screen-output-${toneKey(toneMapping)}`,
     toneMapped: false,
     depthTest: false,
     depthWrite: false,

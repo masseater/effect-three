@@ -212,11 +212,13 @@ export interface SceneRenderInput {
   readonly environment?: SceneEnvironment;
   readonly clearColor?: RgbColor;
   readonly clearAlpha?: number;
+  readonly clearsAlways?: boolean;
   readonly postPipeline?: ReturnType<typeof createPipeline>;
   readonly cameraLayers?: number;
   readonly fog?: FogDescriptor;
   readonly sceneFogNode?: TslHookInput;
   readonly shadowCasters?: readonly DirectionalShadowCasterHandle[];
+  readonly backdrop?: SceneDrawItem;
 }
 
 /** @hime5 effect-three.renderer.scene-types.pixel-read-region */
@@ -269,6 +271,7 @@ export interface SceneDrawItem {
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
   readonly sourceObject?: unknown;
+  readonly bundle?: object;
 }
 
 /** @hime5 effect-three.renderer.scene-collect.instance-color */
@@ -300,6 +303,20 @@ export interface MutableVisitContext {
   readonly frustum: Option.Option<FrustumTest>;
   readonly groupOrder: number;
   readonly clipping: ClipPlanes;
+  readonly recordings: Option.Option<DrawRecordings>;
+}
+
+/** @hime5 effect-three.renderer.scene-collect.draw-record */
+export interface DrawRecord {
+  readonly version: number;
+  readonly draws: readonly SceneDrawItem[];
+  readonly reread: () => readonly SceneDrawItem[];
+}
+
+/** @hime5 effect-three.renderer.scene-collect.draw-recordings */
+export interface DrawRecordings {
+  readonly recall: (bundle: object) => Option.Option<DrawRecord>;
+  readonly keep: (bundle: object, record: DrawRecord) => void;
 }
 
 /** @hime5 effect-three.renderer.scene-collect.node-probe */
@@ -321,6 +338,9 @@ export interface MutableNodeProbe {
   readonly ranges?: unknown;
   readonly isGroup?: unknown;
   readonly isClippingGroup?: unknown;
+  readonly isBundleGroup?: unknown;
+  readonly isStatic?: unknown;
+  readonly version?: unknown;
   readonly clippingPlanes?: unknown;
   readonly enabled?: unknown;
   readonly clipIntersection?: unknown;

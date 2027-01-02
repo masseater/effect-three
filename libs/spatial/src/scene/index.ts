@@ -1,4 +1,5 @@
 export { createFrustumArray, cullingFrustum, viewFrustum } from "./frustum-array.ts";
+export { createBundleGroup } from "./mutable-bundle-group.ts";
 export { createClippingGroup } from "./mutable-clipping-group.ts";
 export {
   createLine,
@@ -48,4 +49,4 @@ export {
   traverseScene,
   updateWorldMatrices,
 } from "./nodes.ts";
-export { boundingBoxOfObject } from "./object-bounds.ts";
+export { boundingBoxOfObject, worldVerticesOf } from "./object-bounds.ts";

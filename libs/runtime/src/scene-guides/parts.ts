@@ -1,6 +1,5 @@
 import { createColor } from "@effect-three/math/math";
 import type { vec3 } from "@effect-three/math/math";
-import type { createPointLight } from "@effect-three/shading/lights";
 import { lineBasicMaterial } from "@effect-three/shading/materials";
 import { createBufferGeometryHandle } from "@effect-three/spatial/geometry";
 import type { createLine, createObject3D } from "@effect-three/spatial/scene";
@@ -19,8 +18,6 @@ export type HelperGeometry = ReturnType<typeof createBufferGeometryHandle>;
 type MaterialOptions = NonNullable<Parameters<typeof lineBasicMaterial>[0]>;
 
 export type HelperMaterial = ReturnType<typeof lineBasicMaterial>;
-
-export type WatchedLight = ReturnType<typeof createPointLight>;
 
 type Tint = ReturnType<ReturnType<typeof createColor>["toImmutable"]>;
 

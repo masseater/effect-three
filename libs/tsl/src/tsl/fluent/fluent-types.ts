@@ -2,6 +2,7 @@ import type { Expr, TslAst, TslBinding, TslStatement } from "#/tsl/ast.ts";
 import type { TslComputeNode, TslObjectUpdateCallback, TslRenderGroup } from "#/tsl/build-types.ts";
 import type { TslInput } from "#/tsl/coerce.ts";
 import type { TslNumericScalarTag, TslTypeTag } from "#/tsl/contract.ts";
+import type { VaryingInterpolation } from "#/tsl/resource-registry.ts";
 
 export type TslVec2Tag = Extract<TslTypeTag, "vec2" | "ivec2" | "uvec2">;
 
@@ -148,6 +149,10 @@ export interface TslUniformArrayHandle<TTag extends TslTypeTag, TVal> {
 export interface TslVaryingHandle<TTag extends TslTypeTag> extends TslExpr<TTag> {
   readonly name: string;
   readonly source: TslAst;
+  readonly setInterpolation: (
+    kind: VaryingInterpolation["kind"],
+    sampling?: VaryingInterpolation["sampling"],
+  ) => TslVaryingHandle<TTag>;
 }
 
 /** @hime5 effect-three.tsl.fluent-types.texture-handle */

@@ -29,6 +29,9 @@ import { clamp, euclideanModulo } from "./utils.ts";
 /** @hime5 effect-three.math.color.hex-pattern */
 const CSS_HEX_PATTERN = /^#?(?<digits>[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/u;
 
+/** @hime5 effect-three.math.color.srgb-encode-power */
+const SRGB_ENCODE_POWER = 0.41666;
+
 /** @hime5 effect-three.math.color.hsl-third */
 const HSL_THIRD = WHOLE / VEC3_SIZE;
 
@@ -126,7 +129,7 @@ export const linearToSrgb = (channel: number): number => {
   if (channel < LINEAR_TO_SRGB_THRESHOLD) {
     return channel * SRGB_SLOPE;
   }
-  return SRGB_SCALE * channel ** (WHOLE / SRGB_GAMMA) - SRGB_OFFSET;
+  return SRGB_SCALE * channel ** SRGB_ENCODE_POWER - SRGB_OFFSET;
 };
 
 export const colorFromHex = (hex: number): Color => {

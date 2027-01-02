@@ -10,6 +10,8 @@ import { resolveMutableMaterial } from "#/renderer/scene-collect/index.ts";
 import type { SceneRenderInput } from "#/renderer/scene-input/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
+import { makeBackdropBlurs } from "./backdrop-blur.ts";
+import { backdropNeed, makeBackdrops } from "./backdrop.ts";
 import { sceneEnvironment } from "./environment.ts";
 import { executeCubeFromMap, executePmremFromMap } from "./pmrem-pass.ts";
 import type { PmremRenderHost } from "./pmrem-pass.ts";
@@ -62,12 +64,21 @@ const environmentUse = ({ kind }: MaterialDescriptor): Option.Option<Environment
 const materialNeed = (material: MaterialDescriptor): Option.Option<EnvironmentNeed> =>
   Option.all({ map: environmentSource(material).map, use: environmentUse(material) });
 
-const collectNeeds = (input: SceneRenderInput): readonly EnvironmentNeed[] => {
+const sceneNeeds = (input: SceneRenderInput): EnvironmentNeed[] => {
   const needs: EnvironmentNeed[] = [];
   const around = sceneEnvironment(input);
   if (Option.isSome(around)) {
     needs.push({ map: around.value.map, use: "light" });
   }
+  const backdrop = backdropNeed(input);
+  if (Option.isSome(backdrop) && !backdrop.value.isBlurred) {
+    needs.push({ map: backdrop.value.map, use: "mirror" });
+  }
+  return needs;
+};
+
+const collectNeeds = (input: SceneRenderInput): readonly EnvironmentNeed[] => {
+  const needs = sceneNeeds(input);
   for (const raw of [...EffRecord.values(input.materials), ...attachedMaterials(input.scene)]) {
     const need = resolveMutableMaterial(raw, input.materials).pipe(Option.flatMap(materialNeed));
     if (Option.isSome(need)) {
@@ -97,10 +108,12 @@ export const makeScenePreparer = (
   { state, renderFullscreenQuad }: ConvertingBackend,
   host: PmremRenderHost,
 ): ((given: SceneRenderInput) => Effect.Effect<SceneRenderInput>) => {
-  if (Predicate.isUndefined(renderFullscreenQuad)) {
-    return (given) => Effect.sync(() => prepareSceneInput(given));
-  }
   const { environments } = state;
+  const blurs = makeBackdropBlurs(host);
+  const withBackdrop = makeBackdrops({ environments, blurred: blurs.lookup });
+  if (Predicate.isUndefined(renderFullscreenQuad)) {
+    return (given) => Effect.sync(() => withBackdrop(prepareSceneInput(given)));
+  }
   const prepare = (need: EnvironmentNeed): Effect.Effect<void> =>
     Effect.suspend(() => {
       if (Option.isSome(environments.lookup(need.map, need.use))) {
@@ -114,12 +127,20 @@ export const makeScenePreparer = (
         ),
       );
     });
+  const prepareBlur = (input: SceneRenderInput): Effect.Effect<void> =>
+    backdropNeed(input).pipe(
+      Option.filter(({ isBlurred }) => isBlurred),
+      Option.match({ onNone: () => Effect.void, onSome: blurs.prepare }),
+    );
   return (given) =>
     Effect.suspend(() => {
       const input = prepareSceneInput(given);
       return Effect.forEach(collectNeeds(input), prepare, {
         concurrency: 1,
         discard: true,
-      }).pipe(Effect.as(input));
+      }).pipe(
+        Effect.andThen(prepareBlur(input)),
+        Effect.andThen(Effect.sync(() => withBackdrop(input))),
+      );
     });
 };

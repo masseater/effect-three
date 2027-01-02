@@ -1,4 +1,4 @@
-import type { sampleCubic } from "@effect-three/math/math";
+import type { createColorManagement, sampleCubic } from "@effect-three/math/math";
 import type { createRenderTarget, defaultRendererConfig } from "@effect-three/renderer/renderer";
 import type { createAnimationMixer, numberKeyframeTrack } from "@effect-three/runtime/animation";
 import type { createCubeCamera } from "@effect-three/spatial/cameras";
@@ -27,6 +27,7 @@ type Track = ReturnType<typeof numberKeyframeTrack>;
 type Action = ReturnType<ReturnType<typeof createAnimationMixer>["clipAction"]>;
 type FormatOptions = NonNullable<Parameters<typeof textureFormat>[0]>;
 type NormalPacking = NonNullable<NonNullable<Parameters<typeof tslNormalMap>[1]>["packing"]>;
+type Transfer = ReturnType<ReturnType<typeof createColorManagement>["getTransfer"]>;
 type Loop = Parameters<Action["setLoop"]>[0];
 type Ending = NonNullable<Parameters<typeof sampleCubic>[0]["endingStart"]>;
 type Attribute = ReturnType<typeof createBufferAttribute>;
@@ -118,6 +119,9 @@ const THREE_CONSTANTS = {
     FrontSide: "front",
     BackSide: "back",
     DoubleSide: "double",
+    CullFaceBack: "front",
+    CullFaceFront: "back",
+    CullFaceNone: "double",
   } satisfies Record<string, Material["side"]>,
   "./materials#standardMaterial.combine": {
     MultiplyOperation: "multiply",
@@ -183,6 +187,10 @@ const THREE_CONSTANTS = {
     InterpolateSmooth: "smooth",
     InterpolateBezier: "bezier",
   } satisfies Record<string, Track["interpolation"]>,
+  "./math#createColorManagement.getTransfer": {
+    LinearTransfer: "linear",
+    SRGBTransfer: "srgb",
+  } satisfies Record<string, Transfer>,
   "./math#sampleCubic.endingStart": {
     ZeroCurvatureEnding: "zero-curvature",
     ZeroSlopeEnding: "zero-slope",

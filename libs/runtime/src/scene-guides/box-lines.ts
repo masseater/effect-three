@@ -1,3 +1,4 @@
+import { WHOLE } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
 import { helperGeometry } from "./parts.ts";
@@ -35,6 +36,14 @@ export const boxCorners = ({ min, max }: Bounds): readonly Point[] =>
     { x: min.x, y: min.y, zz },
     { x: max.x, y: min.y, zz },
   ])([max.zz, min.zz]);
+
+export const boxEdgeEnds = (bounds: Bounds): readonly Point[] => {
+  const corners = boxCorners(bounds);
+  return EffArray.flatMap(({ from, to }: (typeof EDGES)[number]) => [
+    ...corners.slice(from, from + WHOLE),
+    ...corners.slice(to, to + WHOLE),
+  ])(EDGES);
+};
 
 export const boxLineGeometry = (bounds: Bounds): HelperGeometry => {
   const geometry = helperGeometry(boxCorners(bounds));

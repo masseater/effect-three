@@ -1,5 +1,5 @@
 import { MAT4_SIZE, MIDPOINT, NOTHING, NO_ITEMS, WHOLE, X_OFFSET } from "@effect-three/numbers";
-import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
+import { Array as EffArray, Option, Predicate, Record as EffRecord, flow } from "effect";
 
 import { isMutableCamera } from "#/camera/index.ts";
 import type { BufferAttribute, BufferGeometry } from "#/renderer/contract.ts";
@@ -23,7 +23,8 @@ import {
   extractGeometryDescriptor,
   isDescriptorCarrier,
 } from "./live-geometry.ts";
-import { asNumberOr, enterGroup, isOnLayers } from "./visit-group.ts";
+import { asNumberOr, enterGroup, isOnLayers, recordedDraws } from "./recorded-draws.ts";
+import type { DrawSource } from "./recorded-draws.ts";
 
 export { coveredDraw, dressDraw } from "./draw-traits.ts";
 export { overriddenBy } from "./override-material.ts";
@@ -356,36 +357,61 @@ export const withGroupOrder =
   (groupOrder: number) =>
   (item: SceneDrawItem): SceneDrawItem => ({ ...item, groupOrder });
 
-const ownMutableDraws = (
-  node: MutableNodeProbe,
-  ctx: MutableVisitContext,
-): readonly SceneDrawItem[] => {
-  if (!shouldEmitMutableNode(node, ctx)) {
-    return [];
+const childrenOf = ({ children }: MutableNodeProbe): readonly unknown[] => {
+  if (EffArray.isArray(children)) {
+    return children;
   }
+  return [];
+};
+
+const mutableDraws = ({ node, ctx }: DrawSource): readonly SceneDrawItem[] => {
   const { groupOrder, clipping } = ctx;
   return EffArray.map((item: SceneDrawItem) => ({ ...item, groupOrder, clipping }))(
     buildMutableMeshDraw(node, ctx),
   );
 };
 
-const visitMutableNode = (
+interface NodeVisitor<TFound> {
+  readonly own: (source: DrawSource) => readonly TFound[];
+  readonly whole: (source: DrawSource) => Option.Option<readonly TFound[]>;
+}
+
+const visitNode = <TFound>(
   rawNode: unknown,
   parent: MutableVisitContext,
-): readonly SceneDrawItem[] => {
+  visitor: NodeVisitor<TFound>,
+): readonly TFound[] => {
   if (!isNodeProbe(rawNode) || rawNode.visible === false) {
     return [];
   }
-  const ctx = enterGroup(rawNode, parent);
-  invokeNodeLifecycle(rawNode, ctx);
-  const out = [...ownMutableDraws(rawNode, ctx)];
-  if (EffArray.isArray(rawNode.children)) {
-    for (const child of rawNode.children) {
-      out.push(...visitMutableNode(child, ctx));
+  const source = { node: rawNode, ctx: enterGroup(rawNode, parent) };
+  invokeNodeLifecycle(rawNode, source.ctx);
+  return Option.getOrElse(visitor.whole(source), () => {
+    const out = [...visitor.own(source)];
+    for (const child of childrenOf(rawNode)) {
+      out.push(...visitNode(child, source.ctx, visitor));
     }
-  }
-  return out;
+    return out;
+  });
 };
+
+const ownSource = (source: DrawSource): readonly DrawSource[] => {
+  if (shouldEmitMutableNode(source.node, source.ctx)) {
+    return [source];
+  }
+  return [];
+};
+
+const sourcesWithin = ({ node, ctx }: DrawSource): readonly DrawSource[] =>
+  EffArray.flatMap((child: unknown) =>
+    visitNode(child, ctx, { own: ownSource, whole: () => Option.none() }),
+  )(childrenOf(node));
+
+const visitMutableNode = (root: unknown, ctx: MutableVisitContext): readonly SceneDrawItem[] =>
+  visitNode(root, ctx, {
+    own: flow(ownSource, EffArray.flatMap(mutableDraws)),
+    whole: recordedDraws({ sources: sourcesWithin, draw: mutableDraws }),
+  });
 
 export const collectMutableSceneDraws = (
   root: MutableObject3D,

@@ -9,6 +9,8 @@ import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.
 export type { DrawnOutputs } from "./drawn-outputs.ts";
 export { createDrawnOutputs } from "./drawn-outputs.ts";
 export { createClearing } from "./surface-opening.ts";
+export { createRecordingShelf } from "./draw-recordings.ts";
+export type { RecordingShelf } from "./draw-recordings.ts";
 export { createDrawOrdering } from "./draw-ordering.ts";
 export type { DrawOrdering } from "./draw-ordering.ts";
 export type { Clearing } from "./surface-opening.ts";
@@ -39,6 +41,9 @@ export const markPrefiltered = (cube: CubeTextureHandle): CubeTextureHandle => {
 
 const isCubeHandle = (texture: EnvironmentTexture): texture is CubeTextureHandle =>
   texture.kind === "cube" && "faces" in texture;
+
+export const isPrefiltered = (texture: EnvironmentTexture): boolean =>
+  isCubeHandle(texture) && PREFILTERED.has(texture);
 
 const versionOf = (texture: EnvironmentTexture): number => {
   if ("version" in texture && Predicate.isNumber(texture.version)) {

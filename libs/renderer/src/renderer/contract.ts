@@ -67,6 +67,7 @@ export interface ProfileResult {
 
 /** @hime5 effect-three.renderer.contract.clear-parts */
 export interface ClearParts {
+  readonly isPaused?: boolean;
   readonly color: boolean;
   readonly depth: boolean;
   readonly stencil: boolean;

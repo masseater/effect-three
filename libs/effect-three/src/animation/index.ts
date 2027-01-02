@@ -1,4 +1,13 @@
 export {
+  materialColorClip,
+  pulsationClip,
+  rotationClip,
+  scaleAxisClip,
+  shakeClip,
+  visibilityClip,
+  createIkSolver,
+  retargetClip,
+  retargetPose,
   animationClip,
   booleanKeyframeTrack,
   clipFromMorphSequence,

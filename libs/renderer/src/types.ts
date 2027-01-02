@@ -26,7 +26,7 @@ import type {
   perspectiveCamera,
 } from "@effect-three/spatial/cameras";
 import type { createObject3D, createSceneHandle, sceneNode } from "@effect-three/spatial/scene";
-import type { tslMrt } from "@effect-three/tsl/tsl";
+import type { tslLinearToneMapping, tslMrt } from "@effect-three/tsl/tsl";
 import type { Effect, Fiber, Option } from "effect";
 
 export type Mat3 = ReturnType<typeof mat3Identity>;
@@ -141,8 +141,8 @@ export type BackendKind = "webgpu" | "webgl2" | "headless";
 
 export type CoordinateSystemKind = Exclude<BackendKind, "headless">;
 
-/** @hime5 effect-three.types.tone-mapping-kind */
-export type ToneMappingKind =
+/** @hime5 effect-three.types.built-in-tone */
+export type BuiltInTone =
   | "none"
   | "linear"
   | "reinhard"
@@ -150,6 +150,17 @@ export type ToneMappingKind =
   | "aces-filmic"
   | "agx"
   | "neutral";
+
+type ToneCurve = typeof tslLinearToneMapping;
+
+/** @hime5 effect-three.types.custom-tone */
+export interface CustomTone {
+  readonly id: string;
+  readonly curve: ToneCurve;
+}
+
+/** @hime5 effect-three.types.tone-mapping-kind */
+export type ToneMappingKind = BuiltInTone | CustomTone;
 
 /** @hime5 effect-three.types.render-stats */
 export interface RenderStats {

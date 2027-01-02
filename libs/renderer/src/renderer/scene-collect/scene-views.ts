@@ -15,7 +15,11 @@ import { isScreen } from "./screen-frame.ts";
 
 export { sortDrawItems, splitSides } from "./draw-order.ts";
 export type { DrawOrder } from "#/renderer/contract.ts";
-export type { PixelReadRegion, SceneRenderInput } from "#/renderer/scene-input/index.ts";
+export type {
+  DrawRecordings,
+  PixelReadRegion,
+  SceneRenderInput,
+} from "#/renderer/scene-input/index.ts";
 
 type LiveCamera = Exclude<CameraInput, CameraState>;
 

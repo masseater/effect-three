@@ -21,3 +21,5 @@ export {
   raycastMesh,
   raycastPoints,
 } from "./raycast.ts";
+export { selectInBox } from "./selection-box.ts";
+export { createXrController } from "./xr/index.ts";

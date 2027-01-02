@@ -26,7 +26,7 @@ export interface PixelDifference {
   readonly litPixels: number;
 }
 
-const encodeSrgbByte = (linear: number): number => {
+export const encodeSrgbByte = (linear: number): number => {
   const value = EffNumber.clamp(linear, UNIT_RANGE);
   if (value <= LINEAR_TO_SRGB_THRESHOLD) {
     return Math.round(value * SRGB_SLOPE * BYTE_MAX);

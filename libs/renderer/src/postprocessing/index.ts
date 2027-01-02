@@ -31,6 +31,7 @@ export {
 } from "./pipeline.ts";
 export { createRenderPipeline, tslPass } from "./render-graph.ts";
 export { tslRenderOutput } from "./render-output.ts";
+export { resolveVec4TslExpr } from "./texture-input.ts";
 export { tslConvertToTexture, tslRtt } from "./render-to-texture.ts";
 export {
   compileFullscreenVertexGlsl,

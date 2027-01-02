@@ -3,6 +3,7 @@ export {
   canvasTexture,
   compressedTexture,
   createCanvasTexture,
+  createHtmlTexture,
   createCompressedArrayTexture,
   createCompressedCubeTexture,
   createCompressedTexture,

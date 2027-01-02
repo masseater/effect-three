@@ -6,6 +6,8 @@ export { createImageBitmapLoader } from "./image-bitmap-loader.ts";
 export { createImageLoader } from "./image-loader.ts";
 export { createLoader } from "./loader.ts";
 export { createLoadingManager, defaultLoadingManager } from "./manager.ts";
+export { createMaterialLoader } from "./material-loader.ts";
+export { createObjectLoader } from "./object-loader.ts";
 export { createAudioLoader } from "./sound-loader.ts";
 export {
   createCompressedTextureLoader,

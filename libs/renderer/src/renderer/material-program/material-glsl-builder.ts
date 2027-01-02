@@ -3,7 +3,7 @@ import { Array as EffArray, Option } from "effect";
 import {
   finishGlslBody,
   glslExtraVertInputs,
-  glslFragAttrVaryingLocals,
+  glslFragVaryingLocals,
   glslVaryingDecls,
   glslVertVaryingAssignLines,
   resolveStageHook,
@@ -20,7 +20,7 @@ import { surfaceFragment } from "./surface-blocks.ts";
 import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
 import type { WrittenOutput } from "./written-outputs.ts";
 
-export { glslFragAttrVaryingLocals, glslVaryingDecls } from "#/renderer/material-hooks/index.ts";
+export { glslFragVaryingLocals, glslVaryingDecls } from "#/renderer/material-hooks/index.ts";
 
 const glslVertexHeader = (
   resources: VertCompileContext["resources"],
@@ -208,7 +208,7 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
       [
         ...glslFragmentHeader(ctx),
         "void main() {",
-        ...glslFragAttrVaryingLocals(ctx.resources.varyings),
+        ...glslFragVaryingLocals(ctx.resources.varyings),
         ...surfaceFragment(ctx, "glsl", hook.inlineLines).lines,
         ...glslReturnLines(ctx),
         "}",
