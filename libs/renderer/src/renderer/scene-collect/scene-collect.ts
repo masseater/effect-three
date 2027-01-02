@@ -1,5 +1,4 @@
 import { MAT4_SIZE, MIDPOINT, NOTHING, NO_ITEMS, WHOLE, X_OFFSET } from "@effect-three/numbers";
-import { layerTest } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import { isMutableCamera } from "#/camera/index.ts";
@@ -24,8 +23,10 @@ import {
   extractGeometryDescriptor,
   isDescriptorCarrier,
 } from "./live-geometry.ts";
+import { asNumberOr, enterGroup, isOnLayers } from "./visit-group.ts";
 
 export { dressDraw } from "./draw-traits.ts";
+export { overriddenBy } from "./override-material.ts";
 export {
   followsCasterRule,
   isMutableSceneGraph,
@@ -59,24 +60,6 @@ export const resolveMutableMaterial = (
     }
   }
   return Option.none();
-};
-
-const readNodeLayerMask = (node: MutableNodeProbe): number => {
-  const { layers } = node;
-  if (Predicate.isNumber(layers)) {
-    return layers;
-  }
-  if (Predicate.isObject(layers) && Predicate.isNumber(layers["mask"])) {
-    return layers["mask"];
-  }
-  return WHOLE;
-};
-
-const asNumberOr = (val: unknown, fallback: number): number => {
-  if (Predicate.isNumber(val)) {
-    return val;
-  }
-  return fallback;
 };
 
 const asStringOr = (val: unknown, fallback: string): string => {
@@ -364,17 +347,10 @@ const isCulledAway = (node: MutableNodeProbe, { frustum }: MutableVisitContext):
   node.intersectsFrustum(frustum.value) === false;
 
 const shouldEmitMutableNode = (node: MutableNodeProbe, ctx: MutableVisitContext): boolean =>
-  layerTest(readNodeLayerMask(node), ctx.layersMask) &&
+  isOnLayers(node, ctx) &&
   followsCasterRule(ctx.casters, node) &&
   isDrawableMutableNode(node) &&
   !isCulledAway(node, ctx);
-
-const enterGroup = (node: MutableNodeProbe, ctx: MutableVisitContext): MutableVisitContext => {
-  if (node.isGroup !== true || !layerTest(readNodeLayerMask(node), ctx.layersMask)) {
-    return ctx;
-  }
-  return { ...ctx, groupOrder: asNumberOr(node.renderOrder, NOTHING) };
-};
 
 export const withGroupOrder =
   (groupOrder: number) =>
@@ -387,7 +363,10 @@ const ownMutableDraws = (
   if (!shouldEmitMutableNode(node, ctx)) {
     return [];
   }
-  return EffArray.map(withGroupOrder(ctx.groupOrder))(buildMutableMeshDraw(node, ctx));
+  const { groupOrder, clipping } = ctx;
+  return EffArray.map((item: SceneDrawItem) => ({ ...item, groupOrder, clipping }))(
+    buildMutableMeshDraw(node, ctx),
+  );
 };
 
 const visitMutableNode = (

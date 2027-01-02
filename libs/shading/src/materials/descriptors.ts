@@ -23,12 +23,12 @@ import type { LayerNodeHooks } from "./layer-hooks.ts";
 import type { LightingModel } from "./lighting-model.ts";
 import { mapDefaults, mapLevelDefaults } from "./maps.ts";
 import type { MaterialMapLevels, MaterialMaps } from "./maps.ts";
-import { markDefaults } from "./marks.ts";
-import type { MaterialMarks } from "./marks.ts";
 import { rasterDefaults } from "./raster.ts";
 import type { MaterialRaster } from "./raster.ts";
 import { reflectionDefaults } from "./reflection.ts";
 import type { MaterialReflection } from "./reflection.ts";
+import { traitDefaults } from "./traits.ts";
+import type { MaterialTraits } from "./traits.ts";
 
 /** @hime5 effect-three.materials.descriptors.node-hooks */
 export interface NodeMaterialHooks extends LayerNodeHooks {
@@ -61,7 +61,7 @@ export interface NodeMaterialHooks extends LayerNodeHooks {
 
 /** @hime5 effect-three.materials.descriptors.material */
 export interface MaterialDescriptor
-  extends MaterialMaps, MaterialMapLevels, MaterialReflection, MaterialMarks, MaterialRaster {
+  extends MaterialMaps, MaterialMapLevels, MaterialReflection, MaterialRaster, MaterialTraits {
   readonly id: string;
   readonly kind: MaterialKind;
   readonly color: RgbColor;
@@ -370,8 +370,8 @@ export const makeMaterial = (
   ...mapDefaults(options),
   ...mapLevelDefaults(options),
   ...reflectionDefaults(options),
-  ...markDefaults(options),
   ...rasterDefaults(options),
+  ...traitDefaults(options),
 });
 
 export const basicMaterial = (options: Partial<MaterialDescriptor> = {}): MaterialDescriptor =>

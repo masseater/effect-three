@@ -34,7 +34,7 @@ import {
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type { Vec3 } from "#/renderer/contract.ts";
-import { isMirrored } from "#/renderer/scene-collect/index.ts";
+import { isMirrored, isUncut } from "#/renderer/scene-collect/index.ts";
 import type { ExtractedGeometry } from "#/renderer/scene-collect/index.ts";
 import { multiplyInstanceMatrix } from "#/renderer/scene-input/index.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
@@ -123,6 +123,7 @@ export type HeadlessTslFragmentEval = (
 interface TriangleDrawMeta {
   readonly material: MaterialDescriptor;
   readonly winding: number;
+  readonly clipping: SceneDrawItem["clipping"];
   readonly albedoTex: Option.Option<TextureDescriptor>;
   readonly evalTslFragment?: HeadlessTslFragmentEval;
 }
@@ -189,7 +190,7 @@ const projectVertex = (
   const localNorm = readAttrVec3(geom.normals, index, WHOLE);
   return Option.some({
     sx: (clip.value.ndcX * MIDPOINT + MIDPOINT) * xform.width,
-    sy: (clip.value.ndcY * MIDPOINT + MIDPOINT) * xform.height,
+    sy: (MIDPOINT - clip.value.ndcY * MIDPOINT) * xform.height,
     depth: clip.value.depth,
     invW: clip.value.invW,
     world,
@@ -263,7 +264,10 @@ const commitFragment = (
   ctx: Readonly<{ draw: TriangleDrawMeta; target: RasterTarget }>,
 ): void => {
   const pixelIdx = coord.py * ctx.target.width + coord.px;
-  if (!passesDepthTest(interp.depth, ctx.target.depthBuf[pixelIdx], ctx.draw.material.depthTest)) {
+  if (
+    !isUncut(ctx.draw.clipping, interp.worldPos) ||
+    !passesDepthTest(interp.depth, ctx.target.depthBuf[pixelIdx], ctx.draw.material.depthTest)
+  ) {
     return;
   }
   if (ctx.target.depthOnly === true) {
@@ -283,7 +287,7 @@ const commitFragment = (
 
 const rasterizePixel = (
   tri: readonly [ProjectedVertex, ProjectedVertex, ProjectedVertex],
-  pixel: Readonly<{ px: number; py: number; sign: number; invArea: number }>,
+  pixel: Readonly<{ px: number; py: number; sign: number; facing: number; invArea: number }>,
   ctx: Readonly<{ draw: TriangleDrawMeta; target: RasterTarget }>,
 ): void => {
   const pt = { x: pixel.px + MIDPOINT, y: pixel.py + MIDPOINT };
@@ -296,7 +300,7 @@ const rasterizePixel = (
   const interp = interpFrag(
     tri,
     [e0 * pixel.invArea, e1 * pixel.invArea, e2 * pixel.invArea],
-    pixel.sign,
+    pixel.facing,
   );
   commitFragment(interp, { px: pixel.px, py: pixel.py }, ctx);
 };
@@ -342,15 +346,15 @@ const rasterizeTriangle = (
   target: RasterTarget,
 ): void => {
   const area = edgeFn(tri[X_OFFSET], tri[Y_OFFSET], { x: tri[Z_OFFSET].sx, y: tri[Z_OFFSET].sy });
-  const signOpt = triangleSign(area * draw.winding, draw.material.side);
-  if (Option.isNone(signOpt)) {
+  const facing = triangleSign(-area * draw.winding, draw.material.side);
+  if (Option.isNone(facing)) {
     return;
   }
-  const invArea = WHOLE / Math.abs(area);
+  const spread = { sign: Math.sign(area), facing: facing.value, invArea: WHOLE / Math.abs(area) };
   const bounds = triBounds(tri, target);
   for (let py = bounds.minY; py <= bounds.maxY; py += STEP) {
     for (let px = bounds.minX; px <= bounds.maxX; px += STEP) {
-      rasterizePixel(tri, { px, py, sign: signOpt.value, invArea }, { draw, target });
+      rasterizePixel(tri, { px, py, ...spread }, { draw, target });
     }
   }
 };
@@ -402,6 +406,7 @@ const rasterizeSingleRange = (
       { start: range.start, end, topology: range.topology },
       {
         projectAt: (indexPos) => projectVertAt(geom, indexPos, spec.xform),
+        isKept: (point) => isUncut(spec.draw.clipping, point),
         material: spec.draw.material,
         target: spec.target,
       },
@@ -473,12 +478,12 @@ const makeTriangleDrawMeta = (
   albedoTex: Option.Option<TextureDescriptor>,
   evalTslFragment?: HeadlessTslFragmentEval,
 ): TriangleDrawMeta => {
-  const { material } = item;
+  const { material, clipping } = item;
   const winding = WHOLE - TWICE * Number(isMirrored(item));
   if (Predicate.isNotUndefined(evalTslFragment)) {
-    return { material, winding, albedoTex, evalTslFragment };
+    return { material, clipping, winding, albedoTex, evalTslFragment };
   }
-  return { material, winding, albedoTex };
+  return { material, clipping, winding, albedoTex };
 };
 
 export const rasterizeDrawItem = (

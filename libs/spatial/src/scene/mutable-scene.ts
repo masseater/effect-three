@@ -20,6 +20,7 @@ export interface SceneHandleOptions extends SceneNodeBaseOptions {
   readonly environmentRotation?: EnvironmentRotation;
   readonly fog?: unknown;
   readonly fogNode?: unknown;
+  readonly overrideMaterial?: unknown;
 }
 
 /** @hime5 effect-three.scene.mutable-scene.handle */
@@ -30,6 +31,7 @@ export interface MutableScene extends MutableObject3D {
   environmentRotation: EnvironmentRotation;
   fog: Option.Option<unknown>;
   fogNode: Option.Option<unknown>;
+  overrideMaterial: Option.Option<unknown>;
   readonly clone: (recursive?: boolean) => MutableScene;
 }
 
@@ -40,6 +42,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
   public environmentRotation: EnvironmentRotation;
   public fog: Option.Option<unknown>;
   public fogNode: Option.Option<unknown>;
+  public overrideMaterial: Option.Option<unknown>;
 
   public constructor(options: SceneHandleOptions = {}) {
     super("scene", options);
@@ -49,6 +52,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
     this.environmentRotation = options.environmentRotation ?? NO_TURN;
     this.fog = Option.fromUndefinedOr(options.fog);
     this.fogNode = Option.fromUndefinedOr(options.fogNode);
+    this.overrideMaterial = Option.fromUndefinedOr(options.overrideMaterial);
   }
 
   public override copy(source: ObjectCopySource, recursive = true): this {
@@ -60,6 +64,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
       this.environmentRotation = source.environmentRotation;
       this.fog = source.fog;
       this.fogNode = source.fogNode;
+      this.overrideMaterial = source.overrideMaterial;
     }
     return this;
   }

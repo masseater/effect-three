@@ -12,7 +12,7 @@ import {
   tslVec3,
   tslVec4,
 } from "@effect-three/tsl/tsl";
-import { Option } from "effect";
+import { Array as EffArray, Option } from "effect";
 
 import { isOpaqueMaterial as isOpaqueSurface } from "#/renderer/material-blend.ts";
 import { isSingleChannelTexture } from "#/renderer/material-hooks/index.ts";
@@ -95,11 +95,14 @@ const settleAlpha = (material: MaterialDescriptor): void => {
   }
 };
 
-export const baseBlock = (material: MaterialDescriptor): void => {
-  const { maskNode } = material.hooks;
-  if (Option.isSome(maskNode)) {
-    tslIf(inlineHook(maskNode.value, "bool").not(), tslDiscard);
+const keepMasked = ({ hooks }: MaterialDescriptor): void => {
+  for (const kept of EffArray.getSomes([hooks.clipNode, hooks.maskNode])) {
+    tslIf(inlineHook(kept, "bool").not(), tslDiscard);
   }
+};
+
+export const baseBlock = (material: MaterialDescriptor): void => {
+  keepMasked(material);
   cutDashes(material);
   paintSurface(material);
   tintByVertex(material);

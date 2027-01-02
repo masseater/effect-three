@@ -301,6 +301,7 @@ const executeGpuFrame = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const draws = collectSceneDrawItems(input, {
     linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+    order: ctx.state.ordering.current(),
   });
   const lights = packSceneLights(input.lights);
   const triangles = encodeAndSubmitScene(ctx, { draws, input, lights });

@@ -2,6 +2,9 @@ import type { vec3 } from "@effect-three/math/math";
 import type { fog } from "@effect-three/shading/lights";
 import type { normalizeTslHook } from "@effect-three/shading/materials";
 import type { boxGeometry } from "@effect-three/spatial/geometry";
+import type { tslUniform } from "@effect-three/tsl/tsl";
+
+import type { MaterialDescriptor } from "#/types.ts";
 
 export type { CubeRenderTargetHandle } from "#/types.ts";
 
@@ -67,4 +70,31 @@ export interface ClearParts {
   readonly color: boolean;
   readonly depth: boolean;
   readonly stencil: boolean;
+}
+
+/** @hime5 effect-three.renderer.contract.sorted-draw */
+export interface SortedDraw {
+  readonly groupOrder: number;
+  readonly renderOrder: number;
+  readonly depth: number;
+  readonly object: unknown;
+  readonly material: MaterialDescriptor;
+}
+
+/** @hime5 effect-three.renderer.contract.draw-sort */
+export type DrawSort = (left: SortedDraw, right: SortedDraw) => number;
+
+/** @hime5 effect-three.renderer.contract.draw-order */
+export interface DrawOrder {
+  readonly isSorted?: boolean;
+  readonly solid?: DrawSort;
+  readonly blended?: DrawSort;
+}
+
+export type ClipCut = ReturnType<typeof tslUniform<readonly [number, number, number, number]>>;
+
+/** @hime5 effect-three.renderer.contract.clip-planes */
+export interface ClipPlanes {
+  readonly unions: readonly ClipCut[];
+  readonly intersections: readonly ClipCut[];
 }

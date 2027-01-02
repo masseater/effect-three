@@ -14,6 +14,7 @@ import type { CameraInput, CameraState, ViewportRect } from "#/types.ts";
 import { drawsToScreen } from "./screen-frame.ts";
 
 export { sortDrawItems, splitSides } from "./draw-order.ts";
+export type { DrawOrder } from "#/renderer/contract.ts";
 export type { PixelReadRegion, SceneRenderInput } from "#/renderer/scene-input/index.ts";
 
 type LiveCamera = Exclude<CameraInput, CameraState>;

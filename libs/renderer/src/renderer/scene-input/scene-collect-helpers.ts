@@ -30,6 +30,7 @@ import type { createPipeline } from "#/postprocessing/index.ts";
 import type {
   BufferAttribute,
   BufferGeometry,
+  ClipPlanes,
   CubeRenderTargetHandle,
   DrawPrimitiveTopology,
   FogDescriptor,
@@ -264,6 +265,7 @@ export interface SceneDrawItem {
   readonly center?: Readonly<{ x: number; y: number }>;
   readonly renderOrder: number;
   readonly groupOrder?: number;
+  readonly clipping?: ClipPlanes;
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
   readonly sourceObject?: unknown;
@@ -297,6 +299,7 @@ export interface MutableVisitContext {
   readonly sceneRoot: unknown;
   readonly frustum: Option.Option<FrustumTest>;
   readonly groupOrder: number;
+  readonly clipping: ClipPlanes;
 }
 
 /** @hime5 effect-three.renderer.scene-collect.node-probe */
@@ -317,6 +320,11 @@ export interface MutableNodeProbe {
   readonly instanceColor?: unknown;
   readonly ranges?: unknown;
   readonly isGroup?: unknown;
+  readonly isClippingGroup?: unknown;
+  readonly clippingPlanes?: unknown;
+  readonly enabled?: unknown;
+  readonly clipIntersection?: unknown;
+  readonly clipShadows?: unknown;
   readonly isMesh?: unknown;
   readonly isLineSegments?: unknown;
   readonly isInstancedMesh?: unknown;

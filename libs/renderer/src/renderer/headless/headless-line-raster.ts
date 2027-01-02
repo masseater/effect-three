@@ -11,6 +11,7 @@ import {
 } from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
+import type { Vec3 } from "#/renderer/contract.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
 export const normalizeClipDepth = (ndcZ: number, isWebGlDepth: boolean): number => {
@@ -24,6 +25,8 @@ export const normalizeClipDepth = (ndcZ: number, isWebGlDepth: boolean): number 
 export interface HeadlessLinePoint {
   readonly sx: number;
   readonly sy: number;
+  readonly invW: number;
+  readonly world: Vec3;
 }
 
 /** @hime5 effect-three.renderer.headless-line.target */
@@ -53,21 +56,42 @@ const writeLinePixel = (
   );
 };
 
+/** @hime5 effect-three.renderer.headless-line.brush */
+interface LineBrush {
+  readonly isKept: (point: Vec3) => boolean;
+  readonly material: MaterialDescriptor;
+  readonly target: HeadlessLineTarget;
+}
+
+const pointAlong = (
+  [first, second]: readonly [HeadlessLinePoint, HeadlessLinePoint],
+  frac: number,
+): Vec3 => {
+  const near = first.invW * (WHOLE - frac);
+  const far = second.invW * frac;
+  const share = far / (near + far);
+  return {
+    x: first.world.x + (second.world.x - first.world.x) * share,
+    y: first.world.y + (second.world.y - first.world.y) * share,
+    zz: first.world.zz + (second.world.zz - first.world.zz) * share,
+  };
+};
+
 const rasterizeLineSegment = (
   ends: readonly [HeadlessLinePoint, HeadlessLinePoint],
-  material: MaterialDescriptor,
-  target: HeadlessLineTarget,
+  { isKept, material, target }: LineBrush,
 ): void => {
   const [first, second] = ends;
   const dx = second.sx - first.sx;
   const dy = second.sy - first.sy;
-  const span = Math.max(Math.abs(dx), Math.abs(dy));
-  const steps = Math.max(WHOLE, Math.ceil(span));
+  const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), WHOLE));
   for (let step = 0; step <= steps; step += STEP) {
     const frac = step / steps;
     const px = Math.round(first.sx + dx * frac);
     const py = Math.round(first.sy + dy * frac);
-    writeLinePixel({ x: px, y: py }, material, target);
+    if (isKept(pointAlong(ends, frac))) {
+      writeLinePixel({ x: px, y: py }, material, target);
+    }
   }
 };
 
@@ -141,9 +165,8 @@ export const rasterizeLineRange = (
   range: Readonly<{ start: number; end: number; topology: keyof typeof LINE_WALKS }>,
   spec: Readonly<{
     projectAt: (indexPos: number) => Option.Option<HeadlessLinePoint>;
-    material: MaterialDescriptor;
-    target: HeadlessLineTarget;
-  }>,
+  }> &
+    LineBrush,
 ): number => {
   const { step, reach } = LINE_WALKS[range.topology];
   let lines = 0;
@@ -151,7 +174,7 @@ export const rasterizeLineRange = (
     const p0 = spec.projectAt(idx);
     const p1 = spec.projectAt(idx + reach);
     if (Option.isSome(p0) && Option.isSome(p1)) {
-      rasterizeLineSegment([p0.value, p1.value], spec.material, spec.target);
+      rasterizeLineSegment([p0.value, p1.value], spec);
       lines += STEP;
     }
   }

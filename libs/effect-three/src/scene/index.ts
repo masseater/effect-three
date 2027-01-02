@@ -5,6 +5,7 @@ export {
   boundingBoxOfNode,
   boundingBoxOfObject,
   createBone,
+  createClippingGroup,
   createFrustumArray,
   createGroup,
   createInstancedMeshHandle,

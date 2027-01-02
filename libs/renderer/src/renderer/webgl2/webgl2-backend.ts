@@ -366,6 +366,7 @@ const prepareGlFrameSetup = (
   const size = currentGlSize(ctx);
   const draws = collectSceneDrawItems(input, {
     linearOutput: Option.isSome(ctx.state.getActiveRenderTarget()),
+    order: ctx.state.ordering.current(),
   });
   const customLightNodes = collectCustomLightNodes(input.lights, ctx.state.liveSpots);
   const bound = bindFrameSceneTarget(helperCtx, {

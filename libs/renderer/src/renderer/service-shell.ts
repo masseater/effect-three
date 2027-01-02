@@ -480,6 +480,10 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
     backend: ops.backend,
     ...buildCanvasControls(ops),
     ...makeClearControls(ops, paint),
+    setDrawOrder: (order) =>
+      Effect.sync(() => {
+        ops.state.ordering.choose(order);
+      }),
     renderBundle: (bundle: RenderBundleDescriptor): Effect.Effect<RenderStats> =>
       Ref.updateAndGet(statsRef, (prev) => ({
         frame: prev.frame + STEP,
