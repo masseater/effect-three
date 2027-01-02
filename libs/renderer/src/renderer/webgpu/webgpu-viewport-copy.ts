@@ -1,7 +1,10 @@
-import { LONE_ITEM, NO_ITEMS, X_OFFSET } from "@effect-three/numbers";
+import { LONE_ITEM, NOTHING, NO_ITEMS, X_OFFSET } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
+import { frameCopyRegion } from "#/renderer/scene-collect/index.ts";
 import type {
+  FrameCopyTexture,
+  PixelReadRegion,
   WebGpuCommandEncoderLike,
   WebGpuLoadOp,
   WebGpuRenderPassLike,
@@ -9,7 +12,7 @@ import type {
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
 import type { ViewportTextureKind } from "#/renderer/viewport-textures.ts";
-import { ViewportSnapshots } from "#/renderer/viewport-textures.ts";
+import { ViewportSnapshots, frameCopyKind } from "#/renderer/viewport-textures.ts";
 import type { RenderTargetHandle } from "#/types.ts";
 
 import { applyGpuViewportIfSet, buildColorAttachmentViews } from "./webgpu-draw.ts";
@@ -284,6 +287,54 @@ class GpuScenePassSessionImpl implements GpuScenePassSession {
     this.#copy(this.#snapshots.stale());
   }
 }
+
+const encodeFrameCopy = (
+  encoder: WebGpuCommandEncoderLike,
+  host: GpuPassHelperHost,
+  spec: Readonly<{
+    from: WebGpuTextureLike;
+    format: WebGpuTextureFormat;
+    slot: ReturnType<GpuPassHelperHost["tracker"]["ensureFrameCopy"]>;
+    region: ReturnType<typeof frameCopyRegion>;
+  }>,
+): void => {
+  const { from, format, slot, region } = spec;
+  const { x, y, width, height } = region;
+  const { texture: tex, mipLevelCount } = slot;
+  if (Predicate.isNotUndefined(encoder.copyTextureToTexture)) {
+    const source = { texture: from, origin: [x, y, NOTHING] } as const;
+    encoder.copyTextureToTexture(
+      source,
+      { texture: tex },
+      { width, height, depthOrArrayLayers: 1 },
+    );
+  }
+  if (mipLevelCount > LONE_ITEM) {
+    encodeGpuMipChain(host.device, encoder, { tex, format, mipLevelCount, layer: 0 });
+  }
+};
+
+export const copyGpuFrameToTexture = (
+  host: GpuPassHelperHost,
+  into: FrameCopyTexture,
+  region: PixelReadRegion,
+): void => {
+  const target = host.state.getActiveRenderTarget();
+  const source = resolveGpuViewportCopySource(host, target, Option.none());
+  const { texture, format } = copiedSurface(frameCopyKind(into), source);
+  if (Option.isNone(texture)) {
+    return;
+  }
+  const slot = host.tracker.ensureFrameCopy(into, format);
+  const encoder = host.device.createCommandEncoder();
+  encodeFrameCopy(encoder, host, {
+    from: texture.value,
+    format,
+    slot,
+    region: frameCopyRegion(region, source, slot),
+  });
+  host.device.queue.submit([encoder.finish()]);
+};
 
 export const beginGpuSceneSession = (
   encoder: WebGpuCommandEncoderLike,

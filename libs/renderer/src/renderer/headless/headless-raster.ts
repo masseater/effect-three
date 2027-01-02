@@ -58,8 +58,13 @@ export {
   resolveAlbedoTexture,
 } from "#/renderer/scene-collect/index.ts";
 export { drawnGeometry } from "./drawn-geometry.ts";
+export { cutFrame } from "./frame-cut.ts";
 export { faceCamera } from "./headless-sprite.ts";
-export type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
+export type {
+  FrameCopyTexture,
+  PixelReadRegion,
+  SceneDrawItem,
+} from "#/renderer/scene-input/index.ts";
 
 /** @hime5 effect-three.renderer.headless-raster.min-w */
 const MIN_CLIP_W = 1e-5;

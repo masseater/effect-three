@@ -1,7 +1,8 @@
-import { NOTHING, NO_ITEMS, STEP } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, STEP, WHOLE } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type {
+  FrameCopyTexture,
   WebGpuBufferLike,
   WebGpuDeviceLike,
   WebGpuPipelineLike,
@@ -59,12 +60,14 @@ import type {
   WebGpuRtStore,
 } from "./webgpu-rt-store.ts";
 import {
+  borrowGpuTexture,
   createGpuTextureWithMeta,
   resolveGpuMipCount,
   textureDepthLayers,
   uploadGpuTextureData,
   writeGpuTextureRegion,
 } from "./webgpu-textures.ts";
+import type { CreatedGpuTexture } from "./webgpu-textures.ts";
 
 export type {
   CachedGpuPipeline,
@@ -78,6 +81,8 @@ interface SizedGpuBuf {
   readonly capacity: number;
 }
 
+export type FrameCopySlot = Pick<TrackedGpuTex, "texture" | "width" | "height" | "mipLevelCount">;
+
 /** @hime5 effect-three.renderer.webgpu-res.tracker */
 export interface WebGpuResourceTracker {
   readonly computePipelines: ComputePipelineStore;
@@ -87,6 +92,7 @@ export interface WebGpuResourceTracker {
   readonly getTexture: (input: TextureInput) => WebGpuTextureLike;
   readonly initTexture: (input: TextureInput) => WebGpuTextureLike;
   readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
+  readonly ensureFrameCopy: (input: FrameCopyTexture, format: WebGpuTextureFormat) => FrameCopySlot;
   readonly getWhiteTexture: () => WebGpuTextureLike;
   readonly getFallbackTexture: (kind: GpuUserTextureKind) => WebGpuTextureLike;
   readonly getSampler: (desc?: TextureDescriptor) => object;
@@ -111,6 +117,9 @@ export interface WebGpuResourceTracker {
   readonly dispose: () => void;
 }
 
+const isLentAnew = (entry: TrackedGpuTex, input: TextureInput): boolean =>
+  isTextureHandle(input) && input.kind === "external" && input.version !== entry.getVersion();
+
 class GpuResourcePool implements WebGpuResourceTracker {
   public readonly computePipelines: ComputePipelineStore;
   readonly #device: WebGpuDeviceLike;
@@ -122,6 +131,7 @@ class GpuResourcePool implements WebGpuResourceTracker {
   readonly #geoms = new WeakMap<object, GpuGeomBuffers>();
   readonly #texMap = new WeakMap<object, TrackedGpuTex>();
   readonly #texById = new Map<string, WebGpuTextureLike>();
+  readonly #copyFormats = new WeakMap<object, WebGpuTextureFormat>();
   readonly #samplers = new Map<string, object>();
   readonly #fallbacks = new Map<string, WebGpuTextureLike>();
   readonly #hooked = new WeakSet<object>();
@@ -233,8 +243,9 @@ class GpuResourcePool implements WebGpuResourceTracker {
   #destroyTrackedTex(entry: TrackedGpuTex, input: TextureInput): void {
     if (!entry.isDestroyed()) {
       entry.markDestroyed();
-      entry.texture.destroy();
-      this.#liveTextures.delete(entry.texture);
+      if (this.#liveTextures.delete(entry.texture)) {
+        entry.texture.destroy();
+      }
     }
     this.#texMap.delete(input);
     if (this.#texById.get(entry.id) === entry.texture) {
@@ -253,9 +264,27 @@ class GpuResourcePool implements WebGpuResourceTracker {
     });
   }
 
+  #makeTexture(input: TextureInput, minMipLevels: number | undefined): CreatedGpuTexture {
+    const made = createGpuTextureWithMeta(this.#device, input, {
+      minMipLevels,
+      ...this.#copyFormat(input),
+    });
+    this.#liveTextures.add(made.texture);
+    return made;
+  }
+
+  #copyFormat(input: TextureInput): Readonly<{ format?: WebGpuTextureFormat }> {
+    const format = this.#copyFormats.get(input);
+    if (Predicate.isUndefined(format)) {
+      return {};
+    }
+    return { format };
+  }
+
   #createTrackedTex(input: TextureInput, desc: TextureDescriptor, minMips?: number): TrackedGpuTex {
-    const meta = createGpuTextureWithMeta(this.#device, input, minMips);
-    this.#liveTextures.add(meta.texture);
+    const meta = borrowGpuTexture(this.#device, input).pipe(
+      Option.getOrElse(() => this.#makeTexture(input, minMips)),
+    );
     const entry = makeTrackedGpuTex(meta, desc, NOTHING);
     this.#texMap.set(input, entry);
     this.#texById.set(desc.id, meta.texture);
@@ -294,7 +323,10 @@ class GpuResourcePool implements WebGpuResourceTracker {
   ): WebGpuTextureLike {
     const depth = textureDepthLayers(spec.desc);
     const desiredMips = resolveGpuMipCount(spec.desc, spec.input, spec.minMips);
-    if (needsGpuTexRecreate(existing, spec.desc, { depth, desiredMips })) {
+    if (
+      isLentAnew(existing, spec.input) ||
+      needsGpuTexRecreate(existing, spec.desc, { depth, desiredMips })
+    ) {
       this.#destroyTrackedTex(existing, spec.input);
       return this.#createTrackedTex(spec.input, spec.desc, spec.minMips).texture;
     }
@@ -340,6 +372,21 @@ class GpuResourcePool implements WebGpuResourceTracker {
 
   public readonly getTexture = (input: TextureInput): WebGpuTextureLike =>
     this.#ensureTexture(input);
+
+  public readonly ensureFrameCopy = (
+    input: FrameCopyTexture,
+    format: WebGpuTextureFormat,
+  ): FrameCopySlot => {
+    const existing = this.#texMap.get(input);
+    if (Predicate.isNotUndefined(existing) && this.#copyFormats.get(input) !== format) {
+      this.#destroyTrackedTex(existing, input);
+    }
+    this.#copyFormats.set(input, format);
+    const texture = this.#ensureTexture(input);
+    const { width, height } = input;
+    const { mipLevelCount = WHOLE } = this.#texMap.get(input) ?? {};
+    return { texture, width, height, mipLevelCount };
+  };
 
   public readonly uploadTextureRegion = (
     input: TextureInput,

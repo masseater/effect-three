@@ -119,6 +119,10 @@ export class GlRtTargetStore {
     this.#targetTextures.add(texture.value);
   }
 
+  public markTargetTexture(texture: WebGLTexture): void {
+    this.#targetTextures.add(texture);
+  }
+
   public isTargetTexture(texture: WebGLTexture): boolean {
     return this.#targetTextures.has(texture);
   }

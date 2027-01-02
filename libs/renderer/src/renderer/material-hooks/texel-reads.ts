@@ -11,6 +11,7 @@ const SCALARS = { float: "f", uint: "u", sint: "i" } as const;
 export interface TexelRead {
   readonly scalar: (typeof SCALARS)[keyof typeof SCALARS];
   readonly spread: "" | ".xxxx";
+  readonly isEncoded: boolean;
   readonly wrapS: TextureWrapMode;
   readonly wrapT: TextureWrapMode;
 }
@@ -23,7 +24,9 @@ export interface ReadTexture {
   readonly read?: Option.Option<TexelRead>;
 }
 
-type Described = Pick<TextureDescriptor, "format" | "wrapS" | "wrapT">;
+/** @hime5 renderer.renderer.material-hooks.texel-reads.described */
+type Described = Pick<TextureDescriptor, "format" | "wrapS" | "wrapT"> &
+  Partial<Pick<TextureDescriptor, "kind" | "colorSpace">>;
 
 const isDescribed = Predicate.compose(
   Predicate.isObject,
@@ -34,6 +37,7 @@ const isDescribed = Predicate.compose(
 const DEPTH_READ: TexelRead = {
   scalar: SCALARS.float,
   spread: ".xxxx",
+  isEncoded: false,
   wrapS: "clamp-to-edge",
   wrapT: "clamp-to-edge",
 };
@@ -56,17 +60,22 @@ const spreadFor = (format: TextureDescriptor["format"]): TexelRead["spread"] => 
   return "";
 };
 
-const describedRead = ({ format, wrapS, wrapT }: Described): Option.Option<TexelRead> => {
+const isEncodedVideo = ({ kind, colorSpace }: Described): boolean =>
+  kind === "video" && colorSpace === "srgb";
+
+const describedRead = (described: Described): Option.Option<TexelRead> => {
+  const { format, wrapS, wrapT } = described;
   const { sampling } = texelFormat(format);
   if (sampling === "depth") {
     return Option.none();
   }
   const scalar = SCALARS[sampling];
   const spread = spreadFor(format);
-  if (scalar === SCALARS.float && spread === "") {
+  const isEncoded = isEncodedVideo(described);
+  if (scalar === SCALARS.float && spread === "" && !isEncoded) {
     return Option.none();
   }
-  return Option.some({ scalar, spread, wrapS, wrapT });
+  return Option.some({ scalar, spread, isEncoded, wrapS, wrapT });
 };
 
 export const texelRead = (raw: unknown, isDepthSampled: boolean): Option.Option<TexelRead> => {
@@ -83,6 +92,9 @@ export const readsIntegers = (read: Option.Option<TexelRead>): boolean =>
   Option.isSome(read) && read.value.scalar !== SCALARS.float;
 
 const readOf = ({ read = Option.none() }: ReadTexture): Option.Option<TexelRead> => read;
+
+const gpuReadOf = (texture: ReadTexture): Option.Option<TexelRead> =>
+  readOf(texture).pipe(Option.filter(({ isEncoded }) => !isEncoded));
 
 /** @hime5 effect-three.renderer.texel-reads.wgsl-wraps */
 const WGSL_WRAPS: Readonly<Record<TextureWrapMode, (axis: string) => string>> = {
@@ -133,7 +145,7 @@ const SHAPES: Readonly<Record<string, ReadShape>> = {
 const shapeOf = ({ kind }: ReadTexture): ReadShape => SHAPES[kind] ?? FLAT;
 
 export const wgslReadType = (texture: ReadTexture): Option.Option<string> =>
-  Option.map(readOf(texture), ({ scalar }) => `${shapeOf(texture).wgsl}<${scalar}32>`);
+  Option.map(gpuReadOf(texture), ({ scalar }) => `${shapeOf(texture).wgsl}<${scalar}32>`);
 
 const wgslIntegerSample = (
   texture: ReadTexture,
@@ -186,7 +198,7 @@ const wgslLoad = (texture: ReadTexture, { spread }: TexelRead): readonly string[
 };
 
 export const wgslReadHelpers = (texture: ReadTexture, hasSampler: boolean): readonly string[] =>
-  Option.match(readOf(texture), {
+  Option.match(gpuReadOf(texture), {
     onNone: () => [],
     onSome: (read) => [...wgslSamples(texture, { read, hasSampler }), ...wgslLoad(texture, read)],
   });
@@ -203,19 +215,40 @@ export const glslReadType = (texture: ReadTexture): Option.Option<string> =>
     ({ scalar }) => `highp ${GLSL_PREFIXES.get(scalar) ?? ""}${shapeOf(texture).sampler}`,
   );
 
-const glslHelpers = (texture: ReadTexture, { spread }: TexelRead): readonly string[] => {
+const glslSeen = (name: string, { spread, isEncoded }: TexelRead, sampled: string): string => {
+  if (isEncoded) {
+    return `_readEncoded_${name}(${sampled})`;
+  }
+  return `vec4(${sampled})${spread}`;
+};
+
+const glslDecoder = (name: string, { isEncoded }: TexelRead): readonly string[] => {
+  if (!isEncoded) {
+    return [];
+  }
+  const curve = "pow(texel.rgb * 0.9478672986 + vec3(0.0521327014), vec3(2.4))";
+  const line = "texel.rgb * 0.0773993808";
+  const isLow = "vec3(lessThanEqual(texel.rgb, vec3(0.04045)))";
+  return [
+    `vec4 _readEncoded_${name}(vec4 texel) { return vec4(mix(${curve}, ${line}, ${isLow}), texel.a); }`,
+  ];
+};
+
+const glslHelpers = (texture: ReadTexture, read: TexelRead): readonly string[] => {
   const { name, kind } = texture;
   const { glslCoord: coord } = shapeOf(texture);
+  const seen = (sampled: string): string => glslSeen(name, read, sampled);
   const samples = [
-    `vec4 _read_${name}(${coord} uv) { return vec4(texture(${name}, uv))${spread}; }`,
-    `vec4 _readLod_${name}(${coord} uv, float lod) { return vec4(textureLod(${name}, uv, lod))${spread}; }`,
+    ...glslDecoder(name, read),
+    `vec4 _read_${name}(${coord} uv) { return ${seen(`texture(${name}, uv)`)}; }`,
+    `vec4 _readLod_${name}(${coord} uv, float lod) { return ${seen(`textureLod(${name}, uv, lod)`)}; }`,
   ];
   if (kind === "cube") {
     return samples;
   }
   return [
     ...samples,
-    `vec4 _readTexel_${name}(i${coord} texel, int lod) { return vec4(texelFetch(${name}, texel, lod))${spread}; }`,
+    `vec4 _readTexel_${name}(i${coord} texel, int lod) { return ${seen(`texelFetch(${name}, texel, lod)`)}; }`,
   ];
 };
 
@@ -249,10 +282,10 @@ const isReadHelper = (line: string): boolean =>
   EffString.startsWith("vec4 _read")(line) || EffString.startsWith("fn _read")(line);
 
 const rewriteReads =
-  (replacementsFor: (texture: ReadTexture) => readonly Replacement[]) =>
+  (replacementsFor: (texture: ReadTexture) => readonly Replacement[], readFor: typeof readOf) =>
   (lines: readonly string[], textures: readonly ReadTexture[]): readonly string[] => {
     const pairs = EffArray.flatMap((texture: ReadTexture) => {
-      if (Option.isNone(readOf(texture))) {
+      if (Option.isNone(readFor(texture))) {
         return [];
       }
       return replacementsFor(texture);
@@ -269,6 +302,6 @@ const rewriteReads =
     })(lines);
   };
 
-export const readGlslTexels = rewriteReads(glslReplacements);
+export const readGlslTexels = rewriteReads(glslReplacements, readOf);
 
-export const readWgslTexels = rewriteReads(wgslReplacements);
+export const readWgslTexels = rewriteReads(wgslReplacements, gpuReadOf);

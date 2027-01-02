@@ -42,6 +42,7 @@ import {
   buildScenePipelineReq,
   collectCustomLightNodes,
   collectSceneDrawItems,
+  copyGpuFrameToTexture,
   countDrawItemInstances,
   createWebGpuTracker,
   emitGpuIndexedOrMultiDraw,
@@ -388,6 +389,11 @@ const buildGpuOpsCore = (
     Effect.sync(() => {
       runGpuFullscreenQuad(makePassHost(ctx), target, material);
     }),
+  copyFramebufferToTexture: (texture, region) =>
+    Effect.sync(() => {
+      copyGpuFrameToTexture(makePassHost(ctx), texture, region);
+    }),
+  nativeDevice: ctx.nativeDevice,
   writeCubeFace: (target, face) =>
     Effect.sync(() => {
       writeGpuCubeFace(ctx, target, face);

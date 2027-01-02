@@ -12,15 +12,28 @@ import {
   Z_OFFSET,
 } from "@effect-three/numbers";
 import { levelLayout, mipLevelCount, texelFormat } from "@effect-three/shading/textures";
-import { Array as EffArray, Number as EffNumber, Predicate, String as EffString } from "effect";
+import {
+  Array as EffArray,
+  Number as EffNumber,
+  Option,
+  Predicate,
+  String as EffString,
+} from "effect";
 
 import { combineFlags } from "#/renderer/flag-bits.ts";
-import type { WebGpuDeviceLike, WebGpuTextureLike } from "#/renderer/scene-input/index.ts";
+import type {
+  WebGpuDeviceLike,
+  WebGpuTextureFormat,
+  WebGpuTextureLike,
+} from "#/renderer/scene-input/index.ts";
 import {
   DEPTH_FORMATS,
+  borrowedTexture,
   canDownsample,
   givenLevelCount,
   hasGivenLevels,
+  isFilledByOthers,
+  isPictureKind,
   isTextureHandle,
   normalizeTextureInput,
   placedImages,
@@ -131,6 +144,9 @@ export const resolveGpuMipCount = (
   if (hasGivenLevels(source)) {
     return givenLevelCount(source);
   }
+  if (isFilledByOthers(desc) && !desc.mipmaps) {
+    return WHOLE;
+  }
   if (desc.kind === "storage" || DEPTH_FORMATS.has(desc.format)) {
     return WHOLE;
   }
@@ -152,7 +168,8 @@ const isCaptured = (input: TextureInput): boolean =>
 
 const isDrawnInto = (desc: TextureDescriptor, input: TextureInput): boolean =>
   DEPTH_FORMATS.has(desc.format) ||
-  desc.kind === "canvas" ||
+  isPictureKind(desc) ||
+  desc.kind === "framebuffer" ||
   isCaptured(input) ||
   EffArray.isReadonlyArrayNonEmpty(placedImages(input));
 
@@ -327,7 +344,10 @@ export const uploadGpuTextureData = (
   spec: TextureUploadSpec,
 ): void => {
   const { kind, format } = spec.desc;
-  if (uploadImages(device, tex, spec) || kind === "storage" || DEPTH_FORMATS.has(format)) {
+  if (isFilledByOthers(spec.desc) || uploadImages(device, tex, spec)) {
+    return;
+  }
+  if (kind === "storage" || DEPTH_FORMATS.has(format)) {
     return;
   }
   uploadSlices(device, tex, spec);
@@ -354,10 +374,33 @@ const gpuTextureSize = ({
 const heldMipCount = (source: SliceSource, wanted: number): number =>
   Math.min(wanted, mipLevelCount(source.desc.width, source.desc.height));
 
+/** @hime5 effect-three.renderer.webgpu-tex.wish */
+interface GpuTextureWish {
+  readonly minMipLevels?: number | undefined;
+  readonly format?: WebGpuTextureFormat;
+}
+
+export const borrowGpuTexture = (
+  device: WebGpuDeviceLike,
+  input: TextureInput,
+): Option.Option<CreatedGpuTexture> =>
+  borrowedTexture(input).pipe(
+    Option.flatMap((native) => {
+      if (Predicate.isUndefined(device.borrowTexture)) {
+        return Option.none();
+      }
+      return device.borrowTexture(native);
+    }),
+    Option.map((texture) => {
+      const { width, height } = normalizeTextureInput(input);
+      return { texture, width, height, depth: WHOLE, mipLevelCount: WHOLE };
+    }),
+  );
+
 export const createGpuTextureWithMeta = (
   device: WebGpuDeviceLike,
   input: TextureInput,
-  minMipLevels?: number,
+  { minMipLevels, format }: GpuTextureWish = {},
 ): CreatedGpuTexture => {
   const desc = normalizeTextureInput(input);
   const count = resolveGpuMipCount(desc, input, minMipLevels);
@@ -366,7 +409,7 @@ export const createGpuTextureWithMeta = (
     size: gpuTextureSize(source),
     dimension: resolveGpuTexDimension(desc.kind),
     mipLevelCount: heldMipCount(source, count),
-    format: resolveGpuTexelFormat(source.desc),
+    format: format ?? resolveGpuTexelFormat(source.desc),
     usage: textureUsageFlags(source.desc, input, count),
   });
   uploadGpuTextureData(device, texture, { desc, input, mipLevelCount: count });

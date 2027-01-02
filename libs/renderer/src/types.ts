@@ -7,6 +7,10 @@ import type {
 import type { createNodeMaterial, standardMaterial } from "@effect-three/shading/materials";
 import type {
   createCanvasTexture,
+  createCompressedTexture,
+  createExternalTexture,
+  createVideoFrameTexture,
+  createFramebufferTexture,
   createCubeTextureHandle,
   createDataArrayTexture,
   createDataTextureHandle,
@@ -90,6 +94,14 @@ export type DepthTextureHandle = ReturnType<typeof createDepthTexture>;
 
 export type CanvasTextureHandle = ReturnType<typeof createCanvasTexture>;
 
+export type CompressedTextureHandle = ReturnType<typeof createCompressedTexture>;
+
+export type ExternalTextureHandle = ReturnType<typeof createExternalTexture>;
+
+export type VideoTextureHandle = ReturnType<typeof createVideoFrameTexture>;
+
+export type FramebufferTextureHandle = ReturnType<typeof createFramebufferTexture>;
+
 export type CubeTextureHandle = ReturnType<typeof createCubeTextureHandle>;
 
 /** @hime5 effect-three.types.mutable-texture-union */
@@ -99,6 +111,10 @@ export type TextureHandleLike =
   | StorageTextureHandle
   | DepthTextureHandle
   | CanvasTextureHandle
+  | CompressedTextureHandle
+  | ExternalTextureHandle
+  | FramebufferTextureHandle
+  | VideoTextureHandle
   | CubeTextureHandle;
 
 /** @hime5 effect-three.types.texture-input */

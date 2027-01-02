@@ -7,6 +7,8 @@ import {
   canGenerateGlMipmapForFormat,
   givenLevelCount,
   hasGivenLevels,
+  isFilledByOthers,
+  isPictureKind,
   normalizeTextureInput,
   placedImages,
   resolveGlDepthFunc,
@@ -169,7 +171,7 @@ interface GlUploadOptions {
 }
 
 const hasPixels = ({ desc, faces }: SliceSource): boolean =>
-  desc.kind === "canvas" || givenLevelCount({ desc, faces }) > NOTHING;
+  isPictureKind(desc) || givenLevelCount({ desc, faces }) > NOTHING;
 
 const canFillMips = (source: SliceSource, extensions?: GlExtensions): boolean =>
   source.desc.mipmaps &&
@@ -181,6 +183,9 @@ const fillTexture = (
   input: TextureInput,
   { made, options }: Readonly<{ made: GlTextureSource; options: GlUploadOptions }>,
 ): void => {
+  if (isFilledByOthers(input)) {
+    return;
+  }
   const { source } = made;
   const images = placedImages(input);
   const hasImages = EffArray.isReadonlyArrayNonEmpty(images);
@@ -279,7 +284,7 @@ const storeTexture = (
   const { desc } = made.source;
   const target = resolveGlTextureTarget(gl, desc.kind);
   gl.bindTexture(target, tex);
-  if (desc.kind !== "canvas" || !EffArray.isReadonlyArrayNonEmpty(placedImages(input))) {
+  if (!isPictureKind(desc) || !EffArray.isReadonlyArrayNonEmpty(placedImages(input))) {
     allocateStorage(gl, target, made);
   }
   fillTexture(gl, input, { made, options: { extensions } });

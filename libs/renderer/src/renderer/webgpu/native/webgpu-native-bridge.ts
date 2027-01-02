@@ -78,6 +78,12 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
     return this.#device.features.has(name);
   }
 
+  public borrowTexture(native: object): Option.Option<WebGpuTextureLike> {
+    return Option.liftPredicate(native, isNativeGpuTexture).pipe(
+      Option.map((texture) => wrapTexture(texture, this.#tables)),
+    );
+  }
+
   public registerExternalTexture(tex: WebGpuTextureLike): WebGpuTextureLike {
     if (isNativeGpuTexture(tex)) {
       return wrapTexture(tex, this.#tables);

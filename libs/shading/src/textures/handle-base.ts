@@ -1,4 +1,5 @@
 import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
+import { freshName } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 
 import type {
@@ -15,9 +16,10 @@ import type {
   TextureWrapMode,
 } from "#/types.ts";
 
-import type { CanvasTextureSource, MutableVec2 } from "./contract.ts";
+import type { MutableVec2, PictureSource } from "./contract.ts";
 import { clampPositiveInt, defaultFlipYForKind, defaultMappingForKind } from "./descriptors.ts";
 import type { TextureOptions } from "./descriptors.ts";
+import { pictureSize } from "./picture-size.ts";
 import { uvMatrixOf } from "./uv-matrix.ts";
 
 /** @hime5 effect-three.textures.handles.options */
@@ -26,7 +28,7 @@ export interface TextureHandleOptions extends Omit<TextureOptions, "data" | "com
   readonly data?: TextureDataArray | undefined;
   readonly dataReady?: boolean;
   readonly compareFunction?: DepthFuncMode | undefined;
-  readonly source?: CanvasTextureSource | undefined;
+  readonly source?: PictureSource | undefined;
 }
 
 /** @hime5 effect-three.textures.handles.base */
@@ -93,7 +95,7 @@ export interface DepthTextureHandle extends MutableTextureHandle {
 /** @hime5 effect-three.textures.handles.canvas */
 export interface CanvasTextureHandle extends MutableTextureHandle {
   readonly kind: "canvas";
-  source: CanvasTextureSource | undefined;
+  source: PictureSource | undefined;
 }
 
 export class MutableTextureCore<TKind extends TextureKind> implements MutableTextureHandle {
@@ -122,7 +124,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public levels: readonly TextureLevel[] = [];
   public dataReady = true;
   public compareFunction: DepthFuncMode | undefined;
-  public source: CanvasTextureSource | undefined;
+  public source: PictureSource | undefined;
 
   #width: number;
   #height: number;
@@ -132,7 +134,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   #disposed = false;
 
   public constructor(kind: TKind, options: TextureHandleOptions) {
-    this.id = options.id ?? `${kind}-texture`;
+    this.id = options.id ?? freshName(`${kind}-texture`);
     this.kind = kind;
     this.#width = clampPositiveInt(options.width ?? WHOLE);
     this.#height = clampPositiveInt(options.height ?? WHOLE);
@@ -283,14 +285,14 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
 
 const resolveCanvasExtent = (
   explicit: number | undefined,
-  source: CanvasTextureSource | undefined,
+  source: PictureSource | undefined,
   axis: "width" | "height",
 ): number => {
   if (Predicate.isNotUndefined(explicit)) {
     return clampPositiveInt(explicit);
   }
   if (Predicate.isNotUndefined(source)) {
-    return clampPositiveInt(source[axis]);
+    return clampPositiveInt(pictureSize(source)[axis]);
   }
   return WHOLE;
 };

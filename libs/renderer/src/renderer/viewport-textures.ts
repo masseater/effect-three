@@ -1,6 +1,8 @@
 import { NO_ITEMS } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
+import type { FrameCopyTexture } from "./scene-input/index.ts";
+
 /** @hime5 effect-three.renderer.viewport-textures.kind */
 export type ViewportTextureKind = "color" | "depth" | "back" | "front";
 
@@ -22,6 +24,15 @@ export const viewportKindOf = (raw: unknown): Option.Option<ViewportTextureKind>
     return Option.some("depth");
   }
   return mippedKindOf(raw);
+};
+
+export const frameCopyKind = ({
+  kind,
+}: FrameCopyTexture): Extract<ViewportTextureKind, "color" | "depth"> => {
+  if (kind === "depth") {
+    return "depth";
+  }
+  return "color";
 };
 
 /** @hime5 effect-three.renderer.viewport-textures.live */

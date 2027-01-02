@@ -32,8 +32,10 @@ const paintStripe = (
     pen.fillRect(top, top, SIZE.stripe * SIZE.slant, SIZE.stripe);
   });
 
-const drawPicture = Effect.fn(function* drawPicture(paint: PicturePaint) {
-  const canvas = document.createElement("canvas");
+export const paintedCanvas = Effect.fn(function* paintedCanvas(
+  paint: PicturePaint,
+  canvas: HTMLCanvasElement = document.createElement("canvas"),
+) {
   canvas.width = SIZE.side;
   canvas.height = SIZE.side;
   const pen = yield* Effect.fromOption(Option.fromNullOr(canvas.getContext("2d")));
@@ -41,8 +43,11 @@ const drawPicture = Effect.fn(function* drawPicture(paint: PicturePaint) {
     concurrency: 1,
     discard: true,
   });
-  return canvas.toDataURL("image/png");
-});
+  return canvas;
+}, Effect.orDie);
+
+const drawPicture = (paint: PicturePaint): Effect.Effect<string> =>
+  paintedCanvas(paint).pipe(Effect.map((canvas) => canvas.toDataURL("image/png")));
 
 /** @hime5 effect-three.pixel-match.draw-faces */
 const drawFaces = Effect.forEach(

@@ -32,6 +32,7 @@ import {
   collectCustomLightNodes,
   collectEnabledPasses,
   collectSceneDrawItems,
+  copyGlFrameToTexture,
   countDrawItemInstances,
   createGlViewportSnapSession,
   createRendererRuntimeState,
@@ -410,6 +411,24 @@ const executeGlFrame = (
   };
 };
 
+const makeGlTargetWriters = (
+  ctx: GlRenderContext,
+  helperCtx: GlPassHelperContext,
+): Pick<
+  Parameters<typeof makeBackendService>[0],
+  "copyFramebufferToTexture" | "renderFullscreenQuad" | "writeCubeFace"
+> => ({
+  copyFramebufferToTexture: copyGlFrameToTexture(helperCtx),
+  renderFullscreenQuad: (target, material) =>
+    Effect.sync(() => {
+      runGlFullscreenQuad(helperCtx, target, material);
+    }),
+  writeCubeFace: (target, face) =>
+    Effect.sync(() => {
+      writeGlCubeFace(ctx, target, face);
+    }),
+});
+
 const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererService> => {
   const helperCtx = makePassHelperCtx(ctx);
   return makeBackendService({
@@ -431,14 +450,8 @@ const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererServi
     compileAsync: (shaderSource: string): Effect.Effect<Fiber.Fiber<number>> =>
       Effect.forkChild(Effect.sync(() => compileGlShaderSource(ctx.gl, shaderSource))),
     ...makeTrackedTextureOps(ctx.tracker, ctx.state),
-    renderFullscreenQuad: (target, material) =>
-      Effect.sync(() => {
-        runGlFullscreenQuad(helperCtx, target, material);
-      }),
-    writeCubeFace: (target, face) =>
-      Effect.sync(() => {
-        writeGlCubeFace(ctx, target, face);
-      }),
+    ...makeGlTargetWriters(ctx, helperCtx),
+    nativeDevice: Option.some(ctx.gl),
     resolvePassTimings: Effect.sync(() => {
       resolvePendingGlTimers(helperCtx);
     }),

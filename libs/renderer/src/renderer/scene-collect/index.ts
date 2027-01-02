@@ -5,6 +5,7 @@ export { isMirrored } from "./mirrored.ts";
 export { resolveMutableMaterial } from "./scene-collect.ts";
 export {
   clampPixelRegion,
+  frameCopyRegion,
   collectSceneDrawItems,
   countDrawItemInstances,
   resolveAlbedoTexture,
