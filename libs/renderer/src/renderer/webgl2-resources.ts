@@ -289,7 +289,7 @@ class GlResourcePool implements WebGl2ResourceTracker {
       this.#texHandles.add(input);
       clearTextureUpdateFlags(input);
     }
-    return this.#storeNewTex(input, makeTrackedGlTex({ ...created.value, ...desc, version }));
+    return this.#storeNewTex(input, makeTrackedGlTex({ ...desc, texture: created.value, version }));
   }
 
   #syncHandleTex(
@@ -307,7 +307,6 @@ class GlResourcePool implements WebGl2ResourceTracker {
     }
     syncDirtyGlHandleData(this.#gl, handle, {
       texture: cached.texture,
-      immutable: cached.immutable,
       getVersion: cached.getVersion,
       setVersion: cached.setVersion,
       clearFlags: clearTextureUpdateFlags,

@@ -21,7 +21,7 @@ import {
   vec4Node,
 } from "./ast.ts";
 import type { Expr, TslAst, TslConstructTag } from "./ast.ts";
-import { coerceAst, isExprInput } from "./coerce.ts";
+import { coerceAst, isExprInput, resizeVectorAst } from "./coerce.ts";
 import type { TslInput } from "./coerce.ts";
 import type { TslExpr } from "./fluent-types.ts";
 import { tslExpr } from "./fluent.ts";
@@ -75,7 +75,8 @@ const castOrWrapScalar = <TTag extends TslScalarValueTag>(
     if (val.type === tag) {
       return tslExpr(attachExprDeps(exprOf(tag, val.ast), [val]));
     }
-    return tslExpr(attachExprDeps(exprOf(tag, { op: "cast", type: tag, value: val.ast }), [val]));
+    const resized = exprOf(tag, resizeVectorAst(val.ast, tag));
+    return tslExpr(attachExprDeps(resized, [val]));
   }
   return tslExpr(exprOf(tag, literalScalarAst(tag, val)));
 };
@@ -128,9 +129,8 @@ const buildSinglePartVector = <TTag extends TslConstructTag>(
       return tslExpr(attachExprDeps(exprOf(tag, part.ast), [part]));
     }
     if (isVectorLikeTag(part.type)) {
-      return tslExpr(
-        attachExprDeps(exprOf(tag, { op: "cast", type: tag, value: part.ast }), [part]),
-      );
+      const resized = exprOf(tag, resizeVectorAst(part.ast, tag));
+      return tslExpr(attachExprDeps(resized, [part]));
     }
   }
   const astParts = partsToAst([part], elemTag);

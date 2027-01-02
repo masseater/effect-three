@@ -63,7 +63,6 @@ import {
   resolveGpuMipCount,
   textureDepthLayers,
   uploadGpuTextureData,
-  uploadGpuTextureLayers,
   writeGpuTextureRegion,
 } from "./webgpu-textures.ts";
 
@@ -264,11 +263,9 @@ class GpuResourcePool implements WebGpuResourceTracker {
     desc: TextureDescriptor,
   ): void {
     if (handle.kind === "array" && handle.layerUpdates.size > ZERO) {
-      uploadGpuTextureLayers(this.#device, entry.texture, {
+      uploadGpuTextureData(this.#device, entry.texture, {
         desc,
-        width: entry.width,
-        height: entry.height,
-        depth: entry.depth,
+        input: handle,
         mipLevelCount: entry.mipLevelCount,
         layers: handle.layerUpdates,
       });
@@ -276,9 +273,6 @@ class GpuResourcePool implements WebGpuResourceTracker {
       uploadGpuTextureData(this.#device, entry.texture, {
         desc,
         input: handle,
-        width: entry.width,
-        height: entry.height,
-        depthOrArrayLayers: entry.depth,
         mipLevelCount: entry.mipLevelCount,
       });
     } else {

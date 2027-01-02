@@ -1,5 +1,11 @@
 import { ONE, ZERO } from "@effect-three/numbers";
-import { depthTexture, renderTarget, texture2D } from "@effect-three/shading/textures";
+import {
+  depthTexture,
+  renderTarget,
+  storedTexels,
+  texelFormat,
+  texture2D,
+} from "@effect-three/shading/textures";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
@@ -370,18 +376,28 @@ const initMip0Bytes = (
 ): Uint8Array => {
   const mip0 = new Uint8Array(byteLen);
   if (Option.isSome(desc.data)) {
-    const raw = desc.data.value;
+    const raw = storedTexels(desc.format, desc.data.value);
     const rawBytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
     mip0.set(rawBytes.subarray(ZERO, Math.min(rawBytes.byteLength, mip0.byteLength)));
   }
   return mip0;
 };
 
+const storedFace = (
+  format: TextureFormat,
+  face: TextureDataArray | undefined,
+): TextureDataArray | undefined => {
+  if (Predicate.isUndefined(face)) {
+    return face;
+  }
+  return storedTexels(format, face);
+};
+
 const initCubeFaceList = (input: TextureInput): (TextureDataArray | undefined)[] => {
   const faces: (TextureDataArray | undefined)[] = [];
   if (isTextureHandle(input) && "faces" in input) {
     for (let idx = ZERO; idx < CUBE_FACE_COUNT; idx += ONE) {
-      faces.push(input.faces[idx]);
+      faces.push(storedFace(input.format, input.faces[idx]));
     }
   }
   return faces;
@@ -404,14 +420,14 @@ export const buildHeadlessStoredTex = (
     width,
     height,
     depth,
-    format: desc.format,
+    format: texelFormat(desc.format).stored,
     bpp,
     getMip: (mip: number): Uint8Array | undefined => mips.get(mip),
     ensureMip: (mip: number, byteLen: number): Uint8Array =>
       mips.getOrInsertComputed(mip, () => new Uint8Array(byteLen)),
     getCubeFaces: (): readonly (TextureDataArray | undefined)[] => cubeFaces,
     setCubeFace: (faceIdx: number, data: TextureDataArray): void => {
-      cubeFaces[faceIdx] = data;
+      cubeFaces[faceIdx] = storedTexels(desc.format, data);
     },
   };
 };

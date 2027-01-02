@@ -77,7 +77,6 @@ export interface PendingGlProgram {
 /** @hime5 effect-three.renderer.webgl2-prog.tracked-tex */
 export interface TrackedGlTexEntry {
   readonly texture: WebGLTexture;
-  readonly immutable: boolean;
   readonly getVersion: () => number;
   readonly setVersion: (next: number) => void;
   readonly width: number;
@@ -311,7 +310,6 @@ export const serializeGlPassParams = (params: Readonly<Record<string, number>>):
 export const makeTrackedGlTex = (
   spec: Readonly<{
     texture: WebGLTexture;
-    immutable: boolean;
     version: number;
     width: number;
     height: number;
@@ -323,7 +321,6 @@ export const makeTrackedGlTex = (
   let ver = spec.version;
   return {
     texture: spec.texture,
-    immutable: spec.immutable,
     getVersion: (): number => ver,
     setVersion: (next: number): void => {
       ver = next;

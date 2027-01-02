@@ -10,6 +10,7 @@ import type {
   TextureFilterMode,
   TextureFormat,
   TextureKind,
+  TextureLevel,
   TextureMapping,
   TextureWrapMode,
 } from "#/types.ts";
@@ -34,6 +35,7 @@ export interface TextureOptions extends Partial<UvPlacement> {
   readonly mipmaps?: boolean;
   readonly anisotropy?: number;
   readonly data?: TextureDataArray;
+  readonly levels?: readonly TextureLevel[];
   readonly compareFunction?: DepthFuncMode;
   readonly flipY?: boolean;
   readonly premultiplyAlpha?: boolean;
@@ -104,8 +106,12 @@ const textureFilterDefaults = (
 const texturePayloadDefaults = (
   kind: TextureKind,
   options: TextureOptions,
-): Pick<TextureDescriptor, "data" | "compareFunction" | "flipY" | "premultiplyAlpha"> => ({
+): Pick<
+  TextureDescriptor,
+  "data" | "levels" | "compareFunction" | "flipY" | "premultiplyAlpha"
+> => ({
   data: Option.fromUndefinedOr(options.data),
+  levels: options.levels ?? [],
   compareFunction: Option.fromUndefinedOr(options.compareFunction),
   flipY: options.flipY ?? defaultFlipYForKind(kind),
   premultiplyAlpha: options.premultiplyAlpha ?? false,

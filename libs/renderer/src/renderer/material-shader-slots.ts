@@ -1,5 +1,5 @@
 import { ONE, ZERO } from "@effect-three/numbers";
-import { Predicate } from "effect";
+import { Option, Predicate } from "effect";
 
 import type {
   CoordinateSystemKind,
@@ -13,8 +13,9 @@ import type { MaterialTslResources } from "./material-tsl-aliases.ts";
 import type { HookStage, UserTextureBinding, UserUniformBinding } from "./material-tsl-hooks.ts";
 import type { CustomLightNodeSpec } from "./material-tsl-light-bindings.ts";
 import type { LightLayout } from "./scene-utils.ts";
+import { glslReadHelpers, glslReadType, wgslReadHelpers, wgslReadType } from "./texel-reads.ts";
 
-export { declareLocalsOnce, finishWgslBody } from "./material-tsl-stmts.ts";
+export { finishGlslBody, finishWgslBody } from "./material-tsl-stmts.ts";
 
 /** @hime5 effect-three.renderer.material-slots.vert-ctx */
 export interface VertCompileContext {
@@ -129,24 +130,25 @@ const WGSL_TEXTURE_TYPES: Readonly<Record<Exclude<UserTextureBinding["kind"], "s
   };
 
 const wgslTextureDeclType = (tex: UserTextureBinding): string => {
-  if (tex.kind === "storage") {
+  const { kind } = tex;
+  if (kind === "storage") {
     return `texture_storage_2d<${tex.storageFormat ?? "rgba16float"}, write>`;
   }
   if (tex.isDepthSampled === true) {
     return WGSL_TEXTURE_TYPES["depth-compare"];
   }
-  return WGSL_TEXTURE_TYPES[tex.kind];
+  return Option.getOrElse(wgslReadType(tex), () => WGSL_TEXTURE_TYPES[kind]);
 };
 
 const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
   if (tex.isDepthSampled === true) {
-    const load = `fn _loadDepth_${tex.name}(texel: vec2<i32>, lod: i32) -> vec4<f32> { return vec4<f32>(textureLoad(${tex.name}, texel, lod), 0.0, 0.0, 1.0); }`;
+    const load = `fn _loadDepth_${tex.name}(texel: vec2<i32>, lod: i32) -> vec4<f32> { return vec4<f32>(textureLoad(${tex.name}, texel, lod)); }`;
     if (tex.needsSampler === false) {
       return [load];
     }
     return [
-      `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0), 0.0, 0.0, 1.0); }`,
-      `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod)), 0.0, 0.0, 1.0); }`,
+      `fn _sampleDepth_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0)); }`,
+      `fn _sampleDepthLod_${tex.name}(uv: vec2<f32>, lod: f32) -> vec4<f32> { return vec4<f32>(textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, i32(lod))); }`,
       load,
     ];
   }
@@ -156,6 +158,13 @@ const wgslTexSampleHelpers = (tex: UserTextureBinding): readonly string[] => {
   return [
     `fn _sampleViewport_${tex.name}(uv: vec2<f32>) -> vec4<f32> { return textureSampleLevel(${tex.name}, ${tex.name}_sampler, uv, 0.0); }`,
   ];
+};
+
+const wgslDirectReads = (tex: UserTextureBinding): readonly string[] => {
+  if (tex.isDepthSampled === true) {
+    return [];
+  }
+  return wgslReadHelpers(tex, tex.needsSampler ?? true);
 };
 
 const wgslSingleTexDecls = (tex: UserTextureBinding): readonly string[] => {
@@ -171,7 +180,7 @@ const wgslSingleTexDecls = (tex: UserTextureBinding): readonly string[] => {
       `@group(1) @binding(${String(tex.binding + ONE)}) var ${tex.name}_sampler: ${sampType};`,
     );
   }
-  out.push(...wgslTexSampleHelpers(tex));
+  out.push(...wgslTexSampleHelpers(tex), ...wgslDirectReads(tex));
   return out;
 };
 
@@ -272,7 +281,12 @@ export const glslUserBindingHeader = (
   for (const tex of res.userTextures) {
     const glslType = GLSL_TEX_TYPE_MAP[tex.kind];
     if (activeNames.has(tex.name) && Predicate.isNotUndefined(glslType)) {
-      out.push(`uniform ${glslType} ${tex.name};`, ...glslTopDownHelpers(tex));
+      const declared = Option.getOrElse(glslReadType(tex), () => glslType);
+      out.push(
+        `uniform ${declared} ${tex.name};`,
+        ...glslTopDownHelpers(tex),
+        ...glslReadHelpers(tex),
+      );
     }
   }
   return out;

@@ -15,6 +15,7 @@ import {
   tslEquirectDirection,
   tslEquirectUV,
   tslFaceForward,
+  tslFloat,
   tslFract,
   tslGain,
   tslGetScreenPosition,
@@ -60,6 +61,7 @@ import {
   tslUnpackOctahedralToNormal,
   tslVec2,
   tslVec3,
+  tslVec4,
   tslVogelDiskSample,
 } from "@effect-three/tsl/tsl";
 import {
@@ -126,6 +128,7 @@ import {
   vec3,
   vogelDiskSample,
 } from "three/tsl";
+import { ConvertNode } from "three/webgpu";
 
 import { PORT, UPSTREAM } from "./node-case.ts";
 import type { NodeCase } from "./node-case.ts";
@@ -392,9 +395,35 @@ const COORDINATE_CASES: readonly NodeCase[] = [
   },
 ];
 
+/** @hime5 effect-three.pixel-match.resize-cases */
+const RESIZE_CASES: readonly NodeCase[] = [
+  { name: "four numbers as three", upstream: vec3(UPSTREAM.alpha), port: tslVec3(PORT.alpha) },
+  {
+    name: "two numbers as three",
+    upstream: new ConvertNode(UPSTREAM.uv, "vec3"),
+    port: tslVec3(PORT.uv),
+  },
+  {
+    name: "three numbers as two",
+    upstream: new ConvertNode(new ConvertNode(UPSTREAM.unit, "vec2"), "vec3"),
+    port: tslVec3(tslVec2(PORT.unit)),
+  },
+  {
+    name: "three numbers as one",
+    upstream: new ConvertNode(new ConvertNode(UPSTREAM.unit, "float"), "vec3"),
+    port: tslVec3(tslFloat(PORT.unit)),
+  },
+  {
+    name: "two numbers as four",
+    upstream: new ConvertNode(new ConvertNode(UPSTREAM.uv, "vec4"), "vec3"),
+    port: tslVec3(tslVec4(PORT.uv)),
+  },
+];
+
 /** @hime5 effect-three.pixel-match.math-cases */
 export const MATH_CASES: readonly NodeCase[] = [
   ...SCALAR_CASES,
   ...CURVE_CASES,
   ...COORDINATE_CASES,
+  ...RESIZE_CASES,
 ];

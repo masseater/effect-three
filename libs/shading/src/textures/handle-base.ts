@@ -12,6 +12,7 @@ import type {
   TextureFilterMode,
   TextureFormat,
   TextureKind,
+  TextureLevel,
   TextureMapping,
   TextureWrapMode,
 } from "#/types.ts";
@@ -50,6 +51,7 @@ export interface MutableTextureHandle {
   flipY: boolean;
   premultiplyAlpha: boolean;
   channel: number;
+  levels: readonly TextureLevel[];
   offset: MutableVec2;
   repeat: MutableVec2;
   center: MutableVec2;
@@ -113,6 +115,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
   public matrixAutoUpdate = true;
   public matrix: Mat3;
   public data: TextureDataArray | undefined;
+  public levels: readonly TextureLevel[] = [];
   public dataReady = true;
   public compareFunction: DepthFuncMode | undefined;
   public source: CanvasTextureSource | undefined;
@@ -165,6 +168,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
 
   #applyPayloads(options: TextureHandleOptions): void {
     this.data = options.data;
+    this.levels = options.levels ?? [];
     this.dataReady = options.dataReady ?? true;
     this.compareFunction = options.compareFunction;
     this.source = options.source;
@@ -263,6 +267,7 @@ export class MutableTextureCore<TKind extends TextureKind> implements MutableTex
       mipmaps: this.mipmaps,
       anisotropy: Math.max(ONE, this.anisotropy),
       data: Option.fromUndefinedOr(this.data),
+      levels: this.levels,
       compareFunction: Option.fromUndefinedOr(this.compareFunction),
       flipY: this.flipY,
       premultiplyAlpha: this.premultiplyAlpha,

@@ -14,5 +14,5 @@ export { vec3 } from "./math/index.ts";
 export { createPipeline } from "./postprocessing/index.ts";
 export { applyToneMapping } from "./renderer/index.ts";
 export { sceneNode } from "./scene/index.ts";
-export { texture2D } from "./textures/index.ts";
+export { texture2D, textureFormat } from "./textures/index.ts";
 export { compileWgsl } from "./tsl/index.ts";

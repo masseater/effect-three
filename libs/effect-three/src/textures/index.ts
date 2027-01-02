@@ -27,6 +27,7 @@ export {
   storageTexture,
   texelFetch,
   texture2D,
+  textureFormat,
   toHalfFloat,
   videoTexture,
   withSamplerOptions,

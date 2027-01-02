@@ -34,3 +34,6 @@ export {
   sampleTexture2D,
   texelFetch,
 } from "./sampling.ts";
+export { decodeTexel, encodeTexels, storedTexels } from "./texel-codec.ts";
+export { levelLayout, texelFormat } from "./texel-formats.ts";
+export { textureFormat } from "./texture-format.ts";

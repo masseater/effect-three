@@ -29,6 +29,7 @@ import {
   surfaceInput,
 } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
+import { isSingleChannelTexture } from "./texel-reads.ts";
 
 const baseColor = (): SurfaceNode => namedNode("vec3", "baseColor");
 
@@ -52,6 +53,14 @@ const paintBoundMap = (): void => {
   tslMix(tslFloat(ONE), sampled.ww, mapped).toVar("outAlpha");
 };
 
+const mappedColor = (material: MaterialDescriptor, texel: SurfaceNode): SurfaceNode => {
+  const color = surfaceInput("baseColor");
+  if (isSingleChannelTexture(material.map)) {
+    return tslVec4(color.mul(texel.x), ONE);
+  }
+  return tslVec4(color, ONE).mul(texel);
+};
+
 const paintSurface = (material: MaterialDescriptor): void => {
   const { colorNode } = material.hooks;
   if (Option.isSome(colorNode)) {
@@ -60,7 +69,7 @@ const paintSurface = (material: MaterialDescriptor): void => {
   }
   const texel = sampleMap(material, "map");
   if (Option.isSome(texel)) {
-    paintWith(tslVec4(surfaceInput("baseColor"), ONE).mul(texel.value));
+    paintWith(mappedColor(material, texel.value));
     return;
   }
   paintBoundMap();

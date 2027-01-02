@@ -22,8 +22,10 @@ import {
   extractHookAstNode,
   extractMrtNormalHookInput,
   isAstNode,
+  readsIntegers,
   resolveFogHookOption,
   resolveSetupHookOption,
+  texelRead,
 } from "./material-tsl-hooks.ts";
 import type {
   HookStage,
@@ -333,7 +335,8 @@ class TslMaterialAnalyzer {
     const out: UserTextureBinding[] = [];
     let binding = Number(hasUniforms);
     for (const item of this.#textures.values()) {
-      const needsSampler = item.kind !== "storage" && item.needsSampler;
+      const read = texelRead(item.getTexture(), item.isDepthSampled);
+      const needsSampler = item.kind !== "storage" && item.needsSampler && !readsIntegers(read);
       out.push({
         name: item.name,
         kind: item.kind,
@@ -342,6 +345,7 @@ class TslMaterialAnalyzer {
         needsSampler,
         isDepthSampled: item.isDepthSampled,
         storageFormat: item.storageFormat,
+        read,
       });
       binding += ONE + Number(needsSampler);
     }

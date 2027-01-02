@@ -1,4 +1,10 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { BYTE_MAX, ONE, ZERO } from "@effect-three/numbers";
+import {
+  decodeTexel,
+  encodeTexels,
+  storedTexels,
+  texelFormat,
+} from "@effect-three/shading/textures";
 import { Array as EffArray, Effect, Number as EffNumber, Predicate } from "effect";
 
 import type {
@@ -8,7 +14,7 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { readCpuTypedTexel, selectCubeFaceUv } from "./canvas-targets.ts";
+import { selectCubeFaceUv } from "./canvas-targets.ts";
 import type { RendererRuntimeState } from "./renderer-runtime-state.ts";
 import { resolveTextureLabel } from "./scene-lights.ts";
 
@@ -185,157 +191,45 @@ export const flattenTslUniformValue = (raw: unknown): readonly number[] => {
 };
 
 /** @hime5 effect-three.renderer.backend-shared.f16-consts */
-const F16 = {
-  signBit: 32_768,
-  infBits: 31_744,
-  nanBits: 32_256,
-  mantScale: 1024,
-  maxMant: 1023,
-  expBias: 15,
-  minNormalExp: -14,
-  maxExp: 15,
-  subnormalExp: 24,
-  two: 2,
-  four: 4,
-} as const;
+const F16 = { two: 2, four: 4 } as const;
 
-const encodeFiniteNormalF16 = (absVal: number, sign: number, exp: number): number => {
-  const scaled = absVal / F16.two ** exp - ONE;
-  let mant = Math.round(scaled * F16.mantScale);
-  let biasedExp = exp + F16.expBias;
-  if (mant >= F16.mantScale) {
-    mant = ZERO;
-    biasedExp += ONE;
-  }
-  if (biasedExp > F16.maxExp + F16.expBias) {
-    return sign + F16.infBits;
-  }
-  return sign + biasedExp * F16.mantScale + mant;
+type TexelRgba = ReturnType<typeof decodeTexel>;
+
+const rgbaTexel = (rgba: ArrayLike<number>, index: number, top: number): TexelRgba => {
+  const base = index * F16.four;
+  return [
+    (rgba[base] ?? ZERO) / top,
+    (rgba[base + ONE] ?? ZERO) / top,
+    (rgba[base + F16.two] ?? ZERO) / top,
+    (rgba[base + F16.two + ONE] ?? ZERO) / top,
+  ];
 };
 
-const encodeNonZeroF16 = (absVal: number, sign: number): number => {
-  if (!Number.isFinite(absVal)) {
-    return sign + F16.infBits;
-  }
-  const exp = Math.floor(Math.log2(absVal));
-  if (exp < F16.minNormalExp) {
-    return sign + Math.min(F16.maxMant, Math.round(absVal * F16.two ** F16.subnormalExp));
-  }
-  return encodeFiniteNormalF16(absVal, sign, exp);
-};
-
-const float32ToFloat16Bits = (val: number): number => {
-  if (Number.isNaN(val)) {
-    return F16.nanBits;
-  }
-  let sign = ZERO;
-  if (val < ZERO || Object.is(val, -ZERO)) {
-    sign = F16.signBit;
-  }
-  const absVal = Math.abs(val);
-  if (absVal === ZERO) {
-    return sign;
-  }
-  return encodeNonZeroF16(absVal, sign);
-};
-
-const decodeF16Mag = (exp: number, mant: number): number => {
-  if (exp === ZERO) {
-    return mant * F16.two ** -F16.subnormalExp;
-  }
-  if (exp < F16.maxExp + F16.expBias + ONE) {
-    return (ONE + mant / F16.mantScale) * F16.two ** (exp - F16.expBias);
-  }
-  return ZERO;
-};
-
-const float16BitsToFloat32 = (bits: number): number => {
-  const sign = Math.floor(bits / F16.signBit);
-  const rem = bits - sign * F16.signBit;
-  const exp = Math.floor(rem / F16.mantScale);
-  const mag = decodeF16Mag(exp, rem - exp * F16.mantScale);
-  if (sign !== ZERO) {
-    return -mag;
-  }
-  return mag;
-};
-
-const packHalfChannels = (rgba: Float32Array, pixelCount: number, channels: number): Uint8Array => {
-  const out = new Uint16Array(pixelCount * channels);
-  for (let px = ZERO; px < pixelCount; px += ONE) {
-    for (let ch = ZERO; ch < channels; ch += ONE) {
-      out[px * channels + ch] = float32ToFloat16Bits(rgba[px * F16.four + ch] ?? ZERO);
-    }
-  }
-  return new Uint8Array(out.buffer);
-};
-
-const packFloat2Channels = (rgba: Float32Array, pixelCount: number): Uint8Array => {
-  const out = new Float32Array(pixelCount * F16.two);
-  for (let px = ZERO; px < pixelCount; px += ONE) {
-    out[px * F16.two] = rgba[px * F16.four] ?? ZERO;
-    out[px * F16.two + ONE] = rgba[px * F16.four + ONE] ?? ZERO;
-  }
-  return new Uint8Array(out.buffer);
+const packTexels = (
+  rgba: ArrayLike<number>,
+  pixelCount: number,
+  { format, top }: Readonly<{ format: TextureFormat; top: number }>,
+): Uint8Array => {
+  const packed = encodeTexels(format, pixelCount, (index) => rgbaTexel(rgba, index, top));
+  return new Uint8Array(packed.buffer);
 };
 
 export const packRgbaFloatToFormatBytes = (
   rgba: Float32Array,
   pixelCount: number,
   format: TextureFormat,
-): Uint8Array => {
-  if (format === "rgba32float") {
-    return new Uint8Array(rgba.buffer, rgba.byteOffset, pixelCount * F16.four * F16.four);
-  }
-  if (format === "rg32float") {
-    return packFloat2Channels(rgba, pixelCount);
-  }
-  if (format === "rg16float") {
-    return packHalfChannels(rgba, pixelCount, F16.two);
-  }
-  return packHalfChannels(rgba, pixelCount, F16.four);
-};
-
-const packByteChannels = (rgba: Uint8Array, pixelCount: number, channels: number): Uint8Array => {
-  const out = new Uint8Array(pixelCount * channels);
-  for (let px = ZERO; px < pixelCount; px += ONE) {
-    for (let ch = ZERO; ch < channels; ch += ONE) {
-      out[px * channels + ch] = rgba[px * F16.four + ch] ?? ZERO;
-    }
-  }
-  return out;
-};
+): Uint8Array => packTexels(rgba, pixelCount, { format, top: ONE });
 
 export const packRgbaBytesToFormatBytes = (
   rgba: Uint8Array,
   pixelCount: number,
   format: TextureFormat,
-): Uint8Array => {
-  if (format === "r8unorm") {
-    return packByteChannels(rgba, pixelCount, ONE);
-  }
-  if (format === "rg8unorm") {
-    return packByteChannels(rgba, pixelCount, F16.two);
-  }
-  return rgba;
-};
+): Uint8Array => packTexels(rgba, pixelCount, { format, top: BYTE_MAX });
 
 export const rawTextureViewFromBytes = (
   bytes: Uint8Array,
   format: TextureFormat,
-): TextureDataArray => {
-  if (format === "rgba32float" || format === "rg32float") {
-    return new Float32Array(
-      bytes.buffer,
-      bytes.byteOffset,
-      Math.floor(bytes.byteLength / F16.four),
-    );
-  }
-  if (format === "rgba16float" || format === "rg16float") {
-    return new Uint16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / F16.two));
-  }
-  return bytes;
-};
+): TextureDataArray => storedTexels(texelFormat(format).stored, bytes);
 
 const copyRegionLayerRows = (
   dst: Uint8Array,
@@ -448,10 +342,7 @@ const sampleHeadlessTexelAt = (
   }
   if (Predicate.isNotUndefined(tex.rawData)) {
     const layerOff = clampSampleIndex(coords.layer, tex.depth) * tex.width * tex.height;
-    return readCpuTypedTexel(tex.rawData, layerOff + pxIdx, {
-      format: tex.format,
-      decodeF16: float16BitsToFloat32,
-    });
+    return decodeTexel(tex.format, tex.rawData, layerOff + pxIdx);
   }
   return [ZERO, ZERO, ZERO, ONE];
 };
@@ -482,10 +373,7 @@ export const sampleHeadlessCube = (
   }
   const ix = clampSampleIndex(Math.floor(picked.uVal * tex.width), tex.width);
   const iy = clampSampleIndex(Math.floor(picked.vVal * tex.height), tex.height);
-  return readCpuTypedTexel(faceData, iy * tex.width + ix, {
-    format: tex.format,
-    decodeF16: float16BitsToFloat32,
-  });
+  return decodeTexel(tex.format, faceData, iy * tex.width + ix);
 };
 
 export const sampleHeadlessTexLoad = (

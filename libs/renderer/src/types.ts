@@ -50,6 +50,7 @@ export type TextureWrapMode = TextureDescriptor["wrapS"];
 export type TextureColorSpace = TextureDescriptor["colorSpace"];
 /** @hime5 effect-three.renderer.types.texture-data-array */
 export type TextureDataArray = Option.Option.Value<TextureDescriptor["data"]>;
+export type TextureLevel = TextureDescriptor["levels"][number];
 export type RenderTargetDescriptor = ReturnType<typeof renderTarget>;
 export type MaterialDescriptor = ReturnType<typeof standardMaterial>;
 export type MaterialKind = MaterialDescriptor["kind"];

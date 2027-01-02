@@ -4,10 +4,10 @@ import { Option, Predicate } from "effect";
 import type { TextureFormat } from "#/types.ts";
 
 import { COPY_SOURCE, glslCopyShaders } from "./screen-copy-shaders.ts";
-import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./texture-formats.ts";
 import { ViewportSnapshots, isMippedKind } from "./viewport-textures.ts";
 import type { ViewportTextureKind } from "./viewport-textures.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
+import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./webgl2-formats.ts";
 import { linkGlProgram } from "./webgl2-programs.ts";
 
 /** @hime5 effect-three.renderer.webgl2-viewport-copy.gl-null */

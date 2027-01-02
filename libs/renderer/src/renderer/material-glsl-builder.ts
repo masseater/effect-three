@@ -8,7 +8,7 @@ import type {
 } from "./material-shader-slots.ts";
 import { resolveStageHook } from "./material-tsl-hooks.ts";
 import {
-  declareLocalsOnce,
+  finishGlslBody,
   glslExtraVertInputs,
   glslFragAttrVaryingLocals,
   glslVaryingDecls,
@@ -79,13 +79,10 @@ export const buildPlacedVertexGlsl = (plan: PlacedVertexPlan): string => {
   return EffArray.join(
     [
       ...glslVertexHeader(plan.scope(corpus), plan.ctx.hasInstanceMatrix),
-      ...declareLocalsOnce([
-        "void main() {",
-        ...lines,
-        ...GLSL_VERTEX_OUTPUTS,
-        ...varyingLines,
-        "}",
-      ]),
+      ...finishGlslBody(
+        ["void main() {", ...lines, ...GLSL_VERTEX_OUTPUTS, ...varyingLines, "}"],
+        plan.ctx.resources.userTextures,
+      ),
     ],
     "\n",
   );
@@ -194,14 +191,17 @@ export const buildMaterialFragmentGlsl = (ctx: FragCompileContext): string => {
     return hook.fullOverride.value;
   }
   return EffArray.join(
-    declareLocalsOnce([
-      ...glslFragmentHeader(ctx),
-      "void main() {",
-      ...glslFragAttrVaryingLocals(ctx.resources.varyings),
-      ...surfaceFragment(ctx, "glsl", hook.inlineLines).lines,
-      ...glslReturnLines(ctx),
-      "}",
-    ]),
+    finishGlslBody(
+      [
+        ...glslFragmentHeader(ctx),
+        "void main() {",
+        ...glslFragAttrVaryingLocals(ctx.resources.varyings),
+        ...surfaceFragment(ctx, "glsl", hook.inlineLines).lines,
+        ...glslReturnLines(ctx),
+        "}",
+      ],
+      ctx.resources.userTextures,
+    ),
     "\n",
   );
 };

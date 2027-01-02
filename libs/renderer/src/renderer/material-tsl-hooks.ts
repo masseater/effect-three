@@ -12,6 +12,7 @@ export type {
   UserUniformBinding,
 } from "./material-shader-chunks.ts";
 export { isAstNode } from "./material-tsl-stmts.ts";
+export { readsIntegers, texelRead } from "./texel-reads.ts";
 export type {
   ShaderDialect,
   TslAstParam,

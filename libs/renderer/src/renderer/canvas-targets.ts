@@ -307,9 +307,6 @@ export const extractSubRectUint8 = (
 /** @hime5 effect-three.renderer.canvas-targets.cube-eps */
 const CUBE_DIR_EPS = 1e-6;
 
-/** @hime5 effect-three.renderer.canvas-targets.inv-byte */
-const INV_BYTE_MAX = ONE / BYTE_MAX;
-
 /** @hime5 effect-three.renderer.canvas-targets.two */
 const PAIR_STRIDE = 2;
 
@@ -358,84 +355,6 @@ export const selectCubeFaceUv = (
     { face: RGBA_CHANNELS, sc: dx, tc: -dy },
     { face: RGBA_CHANNELS + ONE, sc: -dx, tc: -dy },
   );
-};
-
-const readFloatTexel = (
-  data: Float32Array,
-  pxIdx: number,
-  format: string,
-): readonly [number, number, number, number] => {
-  if (format === "rg32float") {
-    const base = pxIdx * PAIR_STRIDE;
-    return [data[base] ?? ZERO, data[base + ONE] ?? ZERO, ZERO, ONE];
-  }
-  const base = pxIdx * RGBA_CHANNELS;
-  return [
-    data[base] ?? ZERO,
-    data[base + ONE] ?? ZERO,
-    data[base + PAIR_STRIDE] ?? ZERO,
-    data[base + PAIR_STRIDE + ONE] ?? ONE,
-  ];
-};
-
-const readHalfTexel = (
-  data: Uint16Array,
-  pxIdx: number,
-  spec: Readonly<{ format: string; decodeF16: (bits: number) => number }>,
-): readonly [number, number, number, number] => {
-  if (spec.format === "rg16float") {
-    const base = pxIdx * PAIR_STRIDE;
-    return [
-      spec.decodeF16(data[base] ?? ZERO),
-      spec.decodeF16(data[base + ONE] ?? ZERO),
-      ZERO,
-      ONE,
-    ];
-  }
-  const base = pxIdx * RGBA_CHANNELS;
-  return [
-    spec.decodeF16(data[base] ?? ZERO),
-    spec.decodeF16(data[base + ONE] ?? ZERO),
-    spec.decodeF16(data[base + PAIR_STRIDE] ?? ZERO),
-    spec.decodeF16(data[base + PAIR_STRIDE + ONE] ?? ZERO),
-  ];
-};
-
-const readByteCh = (data: Uint8Array, idx: number): number => (data[idx] ?? ZERO) * INV_BYTE_MAX;
-
-const readByteTexel = (
-  data: Uint8Array,
-  pxIdx: number,
-  format: string,
-): readonly [number, number, number, number] => {
-  if (format === "r8unorm") {
-    return [readByteCh(data, pxIdx), ZERO, ZERO, ONE];
-  }
-  if (format === "rg8unorm") {
-    const base = pxIdx * PAIR_STRIDE;
-    return [readByteCh(data, base), readByteCh(data, base + ONE), ZERO, ONE];
-  }
-  const base = pxIdx * RGBA_CHANNELS;
-  return [
-    readByteCh(data, base),
-    readByteCh(data, base + ONE),
-    readByteCh(data, base + PAIR_STRIDE),
-    readByteCh(data, base + PAIR_STRIDE + ONE),
-  ];
-};
-
-export const readCpuTypedTexel = (
-  data: Float32Array | Uint16Array | Uint8Array,
-  pxIdx: number,
-  spec: Readonly<{ format: string; decodeF16: (bits: number) => number }>,
-): readonly [number, number, number, number] => {
-  if (data instanceof Float32Array) {
-    return readFloatTexel(data, pxIdx, spec.format);
-  }
-  if (data instanceof Uint16Array) {
-    return readHalfTexel(data, pxIdx, spec);
-  }
-  return readByteTexel(data, pxIdx, spec.format);
 };
 
 /** @hime5 effect-three.renderer.canvas-targets.cpu-buffers */

@@ -20,6 +20,7 @@ import type {
   WebGpuTextureLike,
 } from "./scene-types.ts";
 import { wgslCopyShaders } from "./screen-copy-shaders.ts";
+import { resolveGpuTextureFormat } from "./texture-formats.ts";
 import { viewportKindOf } from "./viewport-textures.ts";
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.tex-lookup-host */
@@ -38,14 +39,17 @@ const MIP_BLIT_PIPELINES = new WeakMap<WebGpuDeviceLike, Map<string, WebGpuPipel
 /** @hime5 effect-three.renderer.webgpu-pack.blit-samplers */
 const MIP_BLIT_SAMPLERS = new WeakMap<WebGpuDeviceLike, object>();
 
-export const canGpuBlitMipmaps = (format: WebGpuTextureFormat): boolean =>
-  format === "rgba8unorm" ||
-  format === "rgba8unorm-srgb" ||
-  format === "bgra8unorm" ||
-  format === "rg8unorm" ||
-  format === "r8unorm" ||
-  format === "rgba16float" ||
-  format === "rg16float";
+/** @hime5 effect-three.renderer.webgpu-mip-blit.blit-formats */
+export const BLIT_FORMATS: ReadonlySet<WebGpuTextureFormat> = new Set<WebGpuTextureFormat>([
+  "rgba8unorm",
+  "rgba8unorm-srgb",
+  "bgra8unorm",
+  "rg8unorm",
+  "r8unorm",
+  "rgba16float",
+  "rg16float",
+  "r16float",
+]);
 
 /** @hime5 effect-three.renderer.webgpu-mip-blit.look */
 interface BlitLook {
@@ -148,7 +152,7 @@ export const generateGpuBlitMipmaps = (
   tex: WebGpuTextureLike,
   spec: Readonly<{ format: WebGpuTextureFormat; mipLevelCount: number; layer: number }>,
 ): void => {
-  if (spec.mipLevelCount <= ONE || !canGpuBlitMipmaps(spec.format)) {
+  if (spec.mipLevelCount <= ONE || !BLIT_FORMATS.has(spec.format)) {
     return;
   }
   const enc = device.createCommandEncoder();
@@ -181,7 +185,7 @@ export const writeGpuCubeFace = (
   if (Predicate.isUndefined(drawn)) {
     return;
   }
-  const { format, mipLevelCount } = texture;
+  const format = resolveGpuTextureFormat(texture.format);
   const cube = tracker.getTexture(texture);
   const enc = device.createCommandEncoder();
   encodeBlit(device, enc, {
@@ -190,7 +194,7 @@ export const writeGpuCubeFace = (
     look: { format, isTurned: true },
   });
   if (isLast && texture.mipmaps) {
-    encodeCubeMips(device, enc, { tex: cube, format, mipLevelCount });
+    encodeCubeMips(device, enc, { tex: cube, format, mipLevelCount: texture.mipLevelCount });
   }
   device.queue.submit([enc.finish()]);
 };
