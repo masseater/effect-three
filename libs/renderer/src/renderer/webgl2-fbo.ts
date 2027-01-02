@@ -16,12 +16,8 @@ import {
   packRgbaFloatToFormatBytes,
 } from "./backend-shared.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-types.ts";
-import {
-  resolveGlDepthAttachment,
-  resolveGlDepthFunc,
-  resolveGlFilterMode,
-  resolveGlTextureFormat,
-} from "./texture-formats.ts";
+import { resolveGlDepthFunc, resolveGlFilterMode } from "./texture-formats.ts";
+import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./webgl2-formats.ts";
 
 /** @hime5 effect-three.renderer.webgl2-fbo.gl-null */
 const GL_FBO_NULL = Option.getOrNull(Option.none());

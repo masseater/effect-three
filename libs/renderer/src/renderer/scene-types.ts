@@ -51,6 +51,7 @@ export type {
   PmremOptions,
   SceneEnvironment,
   SceneRenderInput,
+  SrgbTextureFormat,
   WebGpuAddressMode,
   WebGpuBlendFactor,
   WebGpuBlendOperation,
@@ -284,6 +285,7 @@ export interface WebGpuQueueLike {
 
 /** @hime5 effect-three.renderer.scene-types.gpu-device-like */
 export interface WebGpuDeviceLike {
+  readonly hasFeature?: (name: string) => boolean;
   readonly queue: WebGpuQueueLike;
   readonly createShaderModule: (descriptor: WebGpuShaderModuleDescriptor) => object;
   readonly createBuffer: (descriptor: WebGpuBufferDescriptor) => WebGpuBufferLike;

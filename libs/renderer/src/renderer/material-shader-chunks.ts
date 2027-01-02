@@ -1,5 +1,8 @@
 import { FOUR, ONE, SIXTEEN, THREE, TWELVE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
+import type { Option } from "effect";
+
+import type { TexelRead } from "./texel-reads.ts";
 
 /** @hime5 effect-three.renderer.material-chunks.user-uniform */
 export interface UserUniformBinding {
@@ -27,6 +30,7 @@ export interface UserTextureBinding {
   readonly needsSampler?: boolean;
   readonly isDepthSampled?: boolean;
   readonly storageFormat?: string;
+  readonly read?: Option.Option<TexelRead>;
 }
 
 const uniformWordCount = (entry: UserUniformBinding): number => {

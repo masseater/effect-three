@@ -10,6 +10,7 @@ import {
 import type { tslAbs } from "@effect-three/tsl/tsl";
 import { normalize, screenCoordinate, vec3, vec4 } from "three/tsl";
 import { ConvertNode, MeshBasicNodeMaterial, Node } from "three/webgpu";
+import type { CompressedTexture, DataTexture } from "three/webgpu";
 
 import { FRAME_SIZE } from "./pixels.ts";
 import type { SurfaceCase } from "./scenes.ts";
@@ -75,3 +76,9 @@ export const asVec3 = (value: unknown): Node<"vec3"> => {
   }
   return vec3(ZERO);
 };
+
+export const mappedMaterial = (
+  name: string,
+  map: DataTexture | CompressedTexture,
+): MeshBasicNodeMaterial =>
+  Object.assign(new MeshBasicNodeMaterial({ map }), { customProgramCacheKey: () => name });

@@ -15,6 +15,8 @@ import {
   VIEW_CASES,
   CAPTURE_CASES,
   RASTER_CASES,
+  BLOCK_CASES,
+  FORMAT_CASES,
 } from "./trait-cases.ts";
 
 /** @hime5 effect-three.pixel-match.all-cases */
@@ -41,4 +43,6 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...VIEW_CASES,
   ...CAPTURE_CASES,
   ...RASTER_CASES,
+  ...FORMAT_CASES,
+  ...BLOCK_CASES,
 ];

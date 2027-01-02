@@ -40,7 +40,7 @@ const deviceHasTimestampQuery = (device: GPUDevice): boolean =>
   "has" in device.features &&
   device.features.has("timestamp-query");
 
-const isNativeGpuTexture = (tex: WebGpuTextureLike): tex is GPUTexture =>
+const isNativeGpuTexture = (tex: object): tex is GPUTexture =>
   "width" in tex && "height" in tex && "format" in tex;
 
 const toNativeCopyTexInfo = (
@@ -70,6 +70,10 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
     this.queue = wrapQueue(device, this.#tables);
     this.hasTimestampQueries = deviceHasTimestampQuery(device);
     this.lost = readDeviceLostPromise(device);
+  }
+
+  public hasFeature(name: string): boolean {
+    return this.#device.features.has(name);
   }
 
   public registerExternalTexture(tex: WebGpuTextureLike): WebGpuTextureLike {

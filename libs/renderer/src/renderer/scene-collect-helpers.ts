@@ -63,12 +63,12 @@ import type { ExtraVertexAttribute, VertexAttributeFormat } from "./vertex-layou
 
 /** @hime5 effect-three.renderer.scene-types.gpu-tex-format */
 export type WebGpuTextureFormat =
-  | TextureFormat
-  | "rgba8unorm-srgb"
+  | Extract<TextureFormat, GPUTextureFormat>
+  | Extract<GPUTextureFormat, `${TextureFormat}-srgb`>
   | "bgra8unorm"
-  | "bgra8unorm-srgb"
-  | "r16float"
-  | "r32float";
+  | "bgra8unorm-srgb";
+
+export type SrgbTextureFormat = Extract<WebGpuTextureFormat, `${string}-srgb`>;
 
 /** @hime5 effect-three.renderer.scene-types.gpu-cull-mode */
 export type WebGpuCullMode = "none" | "front" | "back";

@@ -108,21 +108,97 @@ export type TextureMapping =
   | "equirectangular-reflection"
   | "equirectangular-refraction";
 
-/** @hime5 effect-three.types.texture-format */
-export type TextureFormat =
-  | "rgba8unorm"
-  | "rg8unorm"
-  | "rgba16float"
-  | "rgba32float"
-  | "rg32float"
+/** @hime5 effect-three.types.texel-channels */
+export type TexelChannels = "r" | "rg" | "rgb" | "rgba";
+
+/** @hime5 effect-three.types.texel-element */
+export type TexelElement =
+  | "8unorm"
+  | "8snorm"
+  | "8uint"
+  | "8sint"
+  | "16unorm"
+  | "16snorm"
+  | "16uint"
+  | "16sint"
+  | "16float"
+  | "32uint"
+  | "32sint"
+  | "32float";
+
+/** @hime5 effect-three.types.packed-texture-format */
+export type PackedTextureFormat =
+  | "a8unorm"
+  | "rgba4unorm"
+  | "rgb5a1unorm"
+  | "rgb9e5ufloat"
+  | "rg11b10ufloat";
+
+/** @hime5 effect-three.types.depth-texture-format */
+export type DepthTextureFormat =
   | "depth16unorm"
   | "depth24plus"
   | "depth24plus-stencil8"
   | "depth32float"
-  | "r8unorm"
-  | "rg16float"
+  | "depth32float-stencil8";
+
+/** @hime5 effect-three.types.astc-block */
+export type AstcBlock =
+  | "4x4"
+  | "5x4"
+  | "5x5"
+  | "6x5"
+  | "6x6"
+  | "8x5"
+  | "8x6"
+  | "8x8"
+  | "10x5"
+  | "10x6"
+  | "10x8"
+  | "10x10"
+  | "12x10"
+  | "12x12";
+
+/** @hime5 effect-three.types.block-texture-format */
+export type BlockTextureFormat =
+  | "bc1-rgb-unorm"
+  | "bc1-rgba-unorm"
+  | "bc2-rgba-unorm"
+  | "bc3-rgba-unorm"
+  | "bc4-r-unorm"
+  | "bc4-r-snorm"
+  | "bc5-rg-unorm"
+  | "bc5-rg-snorm"
+  | "bc6h-rgb-ufloat"
+  | "bc6h-rgb-float"
   | "bc7-rgba-unorm"
-  | "astc-4x4-unorm";
+  | "etc2-rgb8unorm"
+  | "etc2-rgba8unorm"
+  | "eac-r11unorm"
+  | "eac-r11snorm"
+  | "eac-rg11unorm"
+  | "eac-rg11snorm"
+  | "pvrtc1-2bpp-rgb-unorm"
+  | "pvrtc1-4bpp-rgb-unorm"
+  | "pvrtc1-2bpp-rgba-unorm"
+  | "pvrtc1-4bpp-rgba-unorm"
+  | `astc-${AstcBlock}-unorm`;
+
+/** @hime5 effect-three.types.texture-format */
+export type TextureFormat =
+  | `${TexelChannels}${TexelElement}`
+  | PackedTextureFormat
+  | DepthTextureFormat
+  | BlockTextureFormat;
+
+export type StoredTextureFormat = Exclude<
+  TextureFormat,
+  | `rgb${TexelElement}`
+  | `${TexelChannels}${"16unorm" | "16snorm"}`
+  | "a8unorm"
+  | "rgba4unorm"
+  | "rgb5a1unorm"
+>;
 
 /** @hime5 effect-three.types.texture-kind */
 export type TextureKind =
@@ -141,7 +217,22 @@ export type TextureKind =
 export type TextureColorSpace = "srgb" | "linear-srgb" | "display-p3" | "no-color-space";
 
 /** @hime5 effect-three.types.texture-data-array */
-export type TextureDataArray = Uint8Array | Uint16Array | Float32Array;
+export type TextureDataArray =
+  | Uint8Array
+  | Uint8ClampedArray
+  | Int8Array
+  | Uint16Array
+  | Int16Array
+  | Uint32Array
+  | Int32Array
+  | Float32Array;
+
+/** @hime5 effect-three.types.texture-level */
+export interface TextureLevel {
+  readonly width: number;
+  readonly height: number;
+  readonly data: TextureDataArray;
+}
 
 /** @hime5 effect-three.types.canvas-texture-source */
 export interface CanvasTextureSource {
@@ -167,6 +258,7 @@ export interface TextureDescriptor {
   readonly mipmaps: boolean;
   readonly anisotropy: number;
   readonly data: Option.Option<TextureDataArray>;
+  readonly levels: readonly TextureLevel[];
   readonly compareFunction: Option.Option<DepthFuncMode>;
   readonly flipY: boolean;
   readonly premultiplyAlpha: boolean;

@@ -15,6 +15,8 @@ import {
   scalarTagOf,
 } from "./shared.ts";
 
+export { resizeVectorAst } from "./resize.ts";
+
 /** @hime5 effect-three.tsl.coerce.input */
 export type TslInput = Expr<TslTypeTag> | number | boolean;
 

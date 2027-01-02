@@ -8,6 +8,9 @@ import {
   String as EffString,
 } from "effect";
 
+import { readGlslTexels, readWgslTexels } from "./texel-reads.ts";
+import type { ReadTexture } from "./texel-reads.ts";
+
 export type TslAstParam = Parameters<typeof emitWgslExpr>[0];
 
 /** @hime5 effect-three.renderer.material-tsl.dialect */
@@ -276,8 +279,7 @@ export const declareLocalsOnce = (lines: readonly string[]): readonly string[] =
 };
 
 /** @hime5 effect-three.renderer.material-stmts.depth-tex-ref */
-interface DepthSampledTexRef {
-  readonly name: string;
+interface DepthSampledTexRef extends ReadTexture {
   readonly isDepthSampled?: boolean;
 }
 
@@ -322,11 +324,16 @@ const collectDepthAndViewportRefs = (
   return { depthTexs, hasViewportColor };
 };
 
+export const finishGlslBody = (
+  source: readonly string[],
+  textures: readonly ReadTexture[],
+): readonly string[] => readGlslTexels(declareLocalsOnce(source), textures);
+
 export const finishWgslBody = (
   source: readonly string[],
   textures: readonly DepthSampledTexRef[],
 ): readonly string[] => {
-  const lines = declareLocalsOnce(source);
+  const lines = readWgslTexels(declareLocalsOnce(source), textures);
   const { depthTexs, hasViewportColor } = collectDepthAndViewportRefs(textures);
   if (depthTexs.length === ZERO && !hasViewportColor) {
     return lines;

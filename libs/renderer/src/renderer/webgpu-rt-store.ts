@@ -18,7 +18,7 @@ import {
   makeDisposedRtStub,
 } from "./webgpu-acquire.ts";
 import type { GpuCustomRenderTarget, GpuRenderTargets } from "./webgpu-acquire.ts";
-import { canGpuBlitMipmaps } from "./webgpu-mip-blit.ts";
+import { BLIT_FORMATS } from "./webgpu-mip-blit.ts";
 import { GPU_TEX_BINDING, GPU_TEX_COPY_DST, GPU_TEX_RENDER_ATTACHMENT } from "./webgpu-pack.ts";
 
 export { createFallbackTextureByKind, createGpuSamplerForDescriptor } from "./webgpu-acquire.ts";
@@ -142,7 +142,7 @@ export const viewportMipCount = (
     format,
   }: Readonly<{ width: number; height: number; format: WebGpuTextureFormat }>,
 ): number => {
-  if (!isMippedKind(kind) || !canGpuBlitMipmaps(format)) {
+  if (!isMippedKind(kind) || !BLIT_FORMATS.has(format)) {
     return ONE;
   }
   return Math.floor(Math.log2(Math.max(width, height))) + ONE;

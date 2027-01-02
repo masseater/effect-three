@@ -9,7 +9,7 @@ import { Effect, FileSystem, Record as EffRecord, Schema } from "effect";
 import type { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { animationClip, standardMaterial, texture2D } from "./index.ts";
+import type { animationClip, standardMaterial, texture2D, textureFormat } from "./index.ts";
 
 type Material = ReturnType<typeof standardMaterial>;
 type Attachment = ReturnType<typeof createRenderTarget>["attachments"][number];
@@ -19,6 +19,7 @@ type ToneMapping = ReturnType<typeof defaultRendererConfig>["toneMapping"];
 type Clip = ReturnType<typeof animationClip>;
 type Track = ReturnType<typeof numberKeyframeTrack>;
 type Action = ReturnType<ReturnType<typeof createAnimationMixer>["clipAction"]>;
+type FormatOptions = NonNullable<Parameters<typeof textureFormat>[0]>;
 type Loop = Parameters<Action["setLoop"]>[0];
 type Ending = NonNullable<Parameters<typeof sampleCubic>[0]["endingStart"]>;
 type Attribute = ReturnType<typeof createBufferAttribute>;
@@ -194,6 +195,72 @@ const THREE_CONSTANTS = {
     WebGLCoordinateSystem: "webgl",
     WebGPUCoordinateSystem: "webgpu",
   } satisfies Record<string, System>,
+  "./textures#textureFormat.layout": {
+    AlphaFormat: "alpha",
+    RedFormat: "red",
+    RedIntegerFormat: "red-integer",
+    RGFormat: "rg",
+    RGIntegerFormat: "rg-integer",
+    RGBFormat: "rgb",
+    RGBIntegerFormat: "rgb-integer",
+    RGBAFormat: "rgba",
+    RGBAIntegerFormat: "rgba-integer",
+    DepthFormat: "depth",
+    DepthStencilFormat: "depth-stencil",
+  } satisfies Record<string, NonNullable<FormatOptions["layout"]>>,
+  "./textures#textureFormat.type": {
+    UnsignedByteType: "unsigned-byte",
+    ByteType: "byte",
+    ShortType: "short",
+    UnsignedShortType: "unsigned-short",
+    IntType: "int",
+    UnsignedIntType: "unsigned-int",
+    HalfFloatType: "half-float",
+    FloatType: "float",
+    UnsignedShort4444Type: "unsigned-short-4444",
+    UnsignedShort5551Type: "unsigned-short-5551",
+    UnsignedInt248Type: "unsigned-int-248",
+    UnsignedInt5999Type: "unsigned-int-5999",
+    UnsignedInt101111Type: "unsigned-int-101111",
+  } satisfies Record<string, NonNullable<FormatOptions["type"]>>,
+  "./textures#dataTexture.format": {
+    RGB_S3TC_DXT1_Format: "bc1-rgb-unorm",
+    RGBA_S3TC_DXT1_Format: "bc1-rgba-unorm",
+    RGBA_S3TC_DXT3_Format: "bc2-rgba-unorm",
+    RGBA_S3TC_DXT5_Format: "bc3-rgba-unorm",
+    RED_RGTC1_Format: "bc4-r-unorm",
+    SIGNED_RED_RGTC1_Format: "bc4-r-snorm",
+    RED_GREEN_RGTC2_Format: "bc5-rg-unorm",
+    SIGNED_RED_GREEN_RGTC2_Format: "bc5-rg-snorm",
+    RGB_BPTC_UNSIGNED_Format: "bc6h-rgb-ufloat",
+    RGB_BPTC_SIGNED_Format: "bc6h-rgb-float",
+    RGBA_BPTC_Format: "bc7-rgba-unorm",
+    RGB_ETC1_Format: "etc2-rgb8unorm",
+    RGB_ETC2_Format: "etc2-rgb8unorm",
+    RGBA_ETC2_EAC_Format: "etc2-rgba8unorm",
+    R11_EAC_Format: "eac-r11unorm",
+    SIGNED_R11_EAC_Format: "eac-r11snorm",
+    RG11_EAC_Format: "eac-rg11unorm",
+    SIGNED_RG11_EAC_Format: "eac-rg11snorm",
+    RGB_PVRTC_4BPPV1_Format: "pvrtc1-4bpp-rgb-unorm",
+    RGB_PVRTC_2BPPV1_Format: "pvrtc1-2bpp-rgb-unorm",
+    RGBA_PVRTC_4BPPV1_Format: "pvrtc1-4bpp-rgba-unorm",
+    RGBA_PVRTC_2BPPV1_Format: "pvrtc1-2bpp-rgba-unorm",
+    RGBA_ASTC_4x4_Format: "astc-4x4-unorm",
+    RGBA_ASTC_5x4_Format: "astc-5x4-unorm",
+    RGBA_ASTC_5x5_Format: "astc-5x5-unorm",
+    RGBA_ASTC_6x5_Format: "astc-6x5-unorm",
+    RGBA_ASTC_6x6_Format: "astc-6x6-unorm",
+    RGBA_ASTC_8x5_Format: "astc-8x5-unorm",
+    RGBA_ASTC_8x6_Format: "astc-8x6-unorm",
+    RGBA_ASTC_8x8_Format: "astc-8x8-unorm",
+    RGBA_ASTC_10x5_Format: "astc-10x5-unorm",
+    RGBA_ASTC_10x6_Format: "astc-10x6-unorm",
+    RGBA_ASTC_10x8_Format: "astc-10x8-unorm",
+    RGBA_ASTC_10x10_Format: "astc-10x10-unorm",
+    RGBA_ASTC_12x10_Format: "astc-12x10-unorm",
+    RGBA_ASTC_12x12_Format: "astc-12x12-unorm",
+  } satisfies Record<string, Texture["format"]>,
 } as const;
 
 /** @hime5 effect-three.test.three-constants.ledger */

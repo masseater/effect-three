@@ -1,7 +1,7 @@
 import { ONE, SIX, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
-import type { TextureDataArray } from "#/types.ts";
+import type { TextureDataArray, TextureLevel } from "#/types.ts";
 
 import { clampPositiveInt } from "./descriptors.ts";
 import { MutableTextureCore } from "./handle-base.ts";
@@ -12,6 +12,7 @@ import { mipLevelCount } from "./sampling.ts";
 export interface CubeTextureHandleOptions extends TextureHandleOptions {
   readonly size?: number;
   readonly faces?: readonly (TextureDataArray | undefined)[];
+  readonly faceLevels?: readonly (readonly TextureLevel[])[];
   readonly mipLevelCount?: number;
   readonly isRenderTargetTexture?: boolean;
 }
@@ -21,6 +22,7 @@ export interface CubeTextureHandle extends MutableTextureHandle {
   readonly kind: "cube";
   readonly isRenderTargetTexture: boolean;
   readonly faces: readonly (TextureDataArray | undefined)[];
+  faceLevels: readonly (readonly TextureLevel[])[];
   mipLevelCount: number;
   setFace: (faceIndex: number, data: TextureDataArray | undefined) => void;
 }
@@ -41,6 +43,7 @@ const initCubeFaces = (
 
 class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureHandle {
   public readonly isRenderTargetTexture: boolean;
+  public faceLevels: readonly (readonly TextureLevel[])[];
   readonly #faces: (TextureDataArray | undefined)[];
   #mipCountOverride: number | undefined;
 
@@ -54,6 +57,7 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
     });
     this.isRenderTargetTexture = options.isRenderTargetTexture ?? false;
     this.#faces = initCubeFaces(options.faces);
+    this.faceLevels = options.faceLevels ?? [];
     this.#mipCountOverride = options.mipLevelCount;
   }
 

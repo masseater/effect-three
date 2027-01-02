@@ -8,7 +8,7 @@ import {
   glslVaryingDecls,
 } from "./material-glsl-builder.ts";
 import {
-  declareLocalsOnce,
+  finishGlslBody,
   finishWgslBody,
   glslUserBindingHeader,
   wgslUserBindingHeader,
@@ -109,26 +109,29 @@ const buildShadowFragmentGlsl = (plan: ShadowShaderCompilePlan): string => {
   const corpus = EffArray.join(lines, "\n");
   const scopedRes = filterStageResources(plan.resources, corpus);
   return EffArray.join(
-    declareLocalsOnce([
-      "#version 300 es",
-      "precision highp float;",
-      "precision highp sampler2DArray;",
-      "precision highp sampler2DShadow;",
-      ...glslVaryingDecls(plan.resources.varyings, false),
-      "uniform vec3 uCameraPos;",
-      "uniform float uAlphaTest;",
-      "uniform float uNearPlane;",
-      "uniform float uFarPlane;",
-      "uniform vec2 uResolution;",
-      "uniform mat4 uViewMatrix;",
-      "uniform mat4 uProjMatrix;",
-      "uniform mat4 uCameraWorldMatrix;",
-      ...glslUserBindingHeader(scopedRes, "fragment"),
-      "void main() {",
-      ...glslFragAttrVaryingLocals(plan.resources.varyings),
-      ...withStageInputs("fragment", "glsl", lines),
-      "}",
-    ]),
+    finishGlslBody(
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "precision highp sampler2DArray;",
+        "precision highp sampler2DShadow;",
+        ...glslVaryingDecls(plan.resources.varyings, false),
+        "uniform vec3 uCameraPos;",
+        "uniform float uAlphaTest;",
+        "uniform float uNearPlane;",
+        "uniform float uFarPlane;",
+        "uniform vec2 uResolution;",
+        "uniform mat4 uViewMatrix;",
+        "uniform mat4 uProjMatrix;",
+        "uniform mat4 uCameraWorldMatrix;",
+        ...glslUserBindingHeader(scopedRes, "fragment"),
+        "void main() {",
+        ...glslFragAttrVaryingLocals(plan.resources.varyings),
+        ...withStageInputs("fragment", "glsl", lines),
+        "}",
+      ],
+      plan.resources.userTextures,
+    ),
     "\n",
   );
 };

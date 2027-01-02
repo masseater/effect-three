@@ -54,7 +54,7 @@ import { resolveUserTextureTarget } from "./webgpu-mip-blit.ts";
 export { applyGpuRasterValues } from "./webgpu-stencil.ts";
 export { dfgLutTexture } from "@effect-three/shading/materials";
 export {
-  canGpuBlitMipmaps,
+  BLIT_FORMATS,
   generateGpuBlitMipmaps,
   resolveUserTextureTarget,
 } from "./webgpu-mip-blit.ts";

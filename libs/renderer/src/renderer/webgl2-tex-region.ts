@@ -10,7 +10,6 @@ import {
 
 import type {
   RenderTargetHandle,
-  TextureDataArray,
   TextureDescriptor,
   TextureFormat,
   TextureHandleLike,
@@ -18,20 +17,20 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { flattenTslUniformValue, normalizeTextureInput } from "./backend-shared.ts";
+import { flattenTslUniformValue } from "./backend-shared.ts";
 import type { UserTextureBinding, UserUniformBinding } from "./material-tsl-hooks.ts";
 import {
+  bytesPerPixelForFormat,
   canGenerateGlMipmapForFormat,
-  resolveGlTextureFormat,
   resolveGlTextureTarget,
-  resolveGlUploadType,
   sliceTextureDataByByteOffset,
   withGlUnpackStore,
 } from "./texture-formats.ts";
-import type { GlTextureFormatInfo } from "./texture-formats.ts";
 import { hasGlMethod } from "./webgl2-acquire.ts";
 import type { GlExtensions } from "./webgl2-acquire.ts";
-import { hasInputPixelData, uploadGlTexData } from "./webgl2-textures.ts";
+import { glBlockColumns, glRegionPixels, resolveGlTexelFormat } from "./webgl2-formats.ts";
+import type { GlTextureFormatInfo } from "./webgl2-formats.ts";
+import { reuploadGlTexData } from "./webgl2-textures.ts";
 
 /** @hime5 effect-three.renderer.webgl2-tex-region.user-uniform */
 export type GlUserUniformEntry = UserUniformBinding;
@@ -45,80 +44,6 @@ type GlUniformUploader = (
   loc: WebGLUniformLocation,
   nums: readonly number[],
 ) => void;
-
-const reuploadGlTexData = (
-  gl: WebGL2RenderingContext,
-  tex: WebGLTexture,
-  spec: Readonly<{
-    input: TextureInput;
-    immutable: boolean;
-    extensions?: GlExtensions | undefined;
-  }>,
-): void => {
-  const desc = normalizeTextureInput(spec.input);
-  const target = resolveGlTextureTarget(gl, desc.kind);
-  gl.bindTexture(target, tex);
-  uploadGlTexData(gl, desc, { input: spec.input, immutable: spec.immutable });
-  if (
-    desc.mipmaps &&
-    hasInputPixelData(desc, spec.input) &&
-    canGenerateGlMipmapForFormat(desc.format, spec.extensions)
-  ) {
-    gl.generateMipmap(target);
-  }
-};
-
-const uploadSingleArrayLayer = (
-  gl: WebGL2RenderingContext,
-  rawData: TextureDataArray,
-  spec: Readonly<{ layerIdx: number; width: number; height: number; fmt: GlTextureFormatInfo }>,
-): void => {
-  const byteOff = spec.layerIdx * spec.width * spec.height * spec.fmt.bytesPerPixel;
-  const view = sliceTextureDataByByteOffset(rawData, byteOff);
-  const glType = resolveGlUploadType(gl, spec.fmt, view);
-  gl.texSubImage3D(
-    gl.TEXTURE_2D_ARRAY,
-    ZERO,
-    ZERO,
-    ZERO,
-    spec.layerIdx,
-    spec.width,
-    spec.height,
-    ONE,
-    spec.fmt.format,
-    glType,
-    view,
-  );
-};
-
-const uploadGlArrayLayers = (
-  gl: WebGL2RenderingContext,
-  tex: WebGLTexture,
-  spec: Readonly<{
-    desc: TextureDescriptor;
-    layers: ReadonlySet<number>;
-    extensions?: GlExtensions | undefined;
-  }>,
-): void => {
-  if (Option.isNone(spec.desc.data)) {
-    return;
-  }
-  const rawData = spec.desc.data.value;
-  const fmt = resolveGlTextureFormat(gl, spec.desc.format);
-  const width = Math.max(ONE, Math.trunc(spec.desc.width));
-  const height = Math.max(ONE, Math.trunc(spec.desc.height));
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-  withGlUnpackStore(gl, { bpp: fmt.bytesPerPixel }, () => {
-    for (const layerIdx of spec.layers) {
-      if (layerIdx >= ZERO && layerIdx < spec.desc.depth) {
-        uploadSingleArrayLayer(gl, rawData, { layerIdx, width, height, fmt });
-      }
-    }
-  });
-  if (spec.desc.mipmaps && canGenerateGlMipmapForFormat(spec.desc.format, spec.extensions)) {
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-  }
-};
 
 const raiseMaxMipIfNeeded = (
   gl: WebGL2RenderingContext,
@@ -138,11 +63,11 @@ const raiseMaxMipIfNeeded = (
 };
 
 const buildUnpackSpec = (
-  fmt: GlTextureFormatInfo,
+  format: TextureFormat,
   region: TextureRegionUpload,
   dims: Readonly<{ width: number; height: number }>,
 ): Readonly<{ bpp: number; rowPixels: number; imageHeight: number }> => {
-  const rawRow = Math.floor(region.bytesPerRow / Math.max(ONE, fmt.bytesPerPixel));
+  const rawRow = glBlockColumns(format, region.bytesPerRow);
   let rowPixels = ZERO;
   if (rawRow > dims.width) {
     rowPixels = rawRow;
@@ -151,57 +76,51 @@ const buildUnpackSpec = (
   if (Predicate.isNotUndefined(region.rowsPerImage) && region.rowsPerImage > dims.height) {
     imageHeight = Math.trunc(region.rowsPerImage);
   }
-  return { bpp: fmt.bytesPerPixel, rowPixels, imageHeight };
+  return { bpp: bytesPerPixelForFormat(format), rowPixels, imageHeight };
 };
+
+const regionTarget = (
+  gl: WebGL2RenderingContext,
+  kind: TextureDescriptor["kind"],
+  layer: number,
+): number => {
+  if (kind !== "cube") {
+    return resolveGlTextureTarget(gl, kind);
+  }
+  const face = EffNumber.clamp(Math.trunc(layer), { minimum: ZERO, maximum: SIX - ONE });
+  return gl.TEXTURE_CUBE_MAP_POSITIVE_X + face;
+};
+
+const regionSize = ({ size }: TextureRegionUpload): readonly [number, number, number] => [
+  Math.max(ONE, Math.trunc(size[ZERO])),
+  Math.max(ONE, Math.trunc(size[ONE])),
+  Math.max(ONE, Math.trunc(size[TWO])),
+];
 
 const writeGlRegionPixels = (
   gl: WebGL2RenderingContext,
-  target: number,
+  format: GlTextureFormatInfo,
   spec: Readonly<{ descriptor: TextureDescriptor; region: TextureRegionUpload; mipLevel: number }>,
 ): void => {
-  const fmt = resolveGlTextureFormat(gl, spec.descriptor.format);
-  const origin = spec.region.origin ?? [ZERO, ZERO, ZERO];
-  const width = Math.max(ONE, Math.trunc(spec.region.size[ZERO]));
-  const height = Math.max(ONE, Math.trunc(spec.region.size[ONE]));
-  const layers = Math.max(ONE, Math.trunc(spec.region.size[TWO]));
-  const dataView = sliceTextureDataByByteOffset(spec.region.data, spec.region.offset ?? ZERO);
-  const glType = resolveGlUploadType(gl, fmt, dataView);
-  withGlUnpackStore(gl, buildUnpackSpec(fmt, spec.region, { width, height }), () => {
-    if (spec.descriptor.kind === "array" || spec.descriptor.kind === "3d") {
-      gl.texSubImage3D(
-        target,
-        spec.mipLevel,
-        origin[ZERO],
-        origin[ONE],
-        origin[TWO],
-        width,
-        height,
-        layers,
-        fmt.format,
-        glType,
-        dataView,
-      );
-      return;
+  const { descriptor, region, mipLevel } = spec;
+  const [left, top, front] = region.origin ?? [ZERO, ZERO, ZERO];
+  const size = regionSize(region);
+  const [width, height] = size;
+  const target = regionTarget(gl, descriptor.kind, front);
+  const bytes = sliceTextureDataByByteOffset(region.data, region.offset ?? ZERO);
+  const { type, view } = glRegionPixels(gl, descriptor.format, bytes);
+  const corner = [target, mipLevel, left, top] as const;
+  const isLayered = descriptor.kind === "array" || descriptor.kind === "3d";
+  withGlUnpackStore(gl, buildUnpackSpec(descriptor.format, region, { width, height }), () => {
+    if (isLayered && format.isBlock) {
+      gl.compressedTexSubImage3D(...corner, front, ...size, format.internalFormat, view);
+    } else if (isLayered) {
+      gl.texSubImage3D(...corner, front, ...size, format.format, type, view);
+    } else if (format.isBlock) {
+      gl.compressedTexSubImage2D(...corner, width, height, format.internalFormat, view);
+    } else {
+      gl.texSubImage2D(...corner, width, height, format.format, type, view);
     }
-    let uploadTarget = gl.TEXTURE_2D;
-    if (spec.descriptor.kind === "cube") {
-      const clamped = EffNumber.clamp(Math.trunc(origin[TWO]), {
-        minimum: ZERO,
-        maximum: SIX - ONE,
-      });
-      uploadTarget = gl.TEXTURE_CUBE_MAP_POSITIVE_X + clamped;
-    }
-    gl.texSubImage2D(
-      uploadTarget,
-      spec.mipLevel,
-      origin[ZERO],
-      origin[ONE],
-      width,
-      height,
-      fmt.format,
-      glType,
-      dataView,
-    );
   });
 };
 
@@ -218,7 +137,11 @@ export const uploadGlTextureRegion = (
   const mipLevel = Math.max(ZERO, Math.trunc(spec.region.mipLevel ?? ZERO));
   gl.bindTexture(target, tex);
   raiseMaxMipIfNeeded(gl, target, mipLevel);
-  writeGlRegionPixels(gl, target, { descriptor: spec.descriptor, region: spec.region, mipLevel });
+  const format = resolveGlTexelFormat(gl, spec.descriptor);
+  if (Option.isNone(format)) {
+    return;
+  }
+  writeGlRegionPixels(gl, format.value, { ...spec, mipLevel });
   if (
     mipLevel === ZERO &&
     spec.descriptor.mipmaps &&
@@ -384,7 +307,6 @@ export const syncDirtyGlHandleData = (
   handle: TextureHandleLike,
   spec: Readonly<{
     texture: WebGLTexture;
-    immutable: boolean;
     getVersion: () => number;
     setVersion: (ver: number) => void;
     clearFlags: (tex: TextureHandleLike) => void;
@@ -392,8 +314,8 @@ export const syncDirtyGlHandleData = (
   }>,
 ): void => {
   if ("layerUpdates" in handle && handle.layerUpdates.size > ZERO) {
-    uploadGlArrayLayers(gl, spec.texture, {
-      desc: normalizeTextureInput(handle),
+    reuploadGlTexData(gl, handle, {
+      texture: spec.texture,
       layers: handle.layerUpdates,
       extensions: spec.extensions,
     });
@@ -402,11 +324,7 @@ export const syncDirtyGlHandleData = (
     return;
   }
   if (handle.version !== spec.getVersion() || handle.needsUpdate) {
-    reuploadGlTexData(gl, spec.texture, {
-      input: handle,
-      immutable: spec.immutable,
-      extensions: spec.extensions,
-    });
+    reuploadGlTexData(gl, handle, { texture: spec.texture, extensions: spec.extensions });
     spec.setVersion(handle.version);
     spec.clearFlags(handle);
   }
