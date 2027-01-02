@@ -12,6 +12,7 @@ import {
   Schema,
   String as EffString,
   pipe,
+  Struct,
 } from "effect";
 import { boolean, double, integer, record } from "fast-check";
 import {
@@ -273,7 +274,8 @@ const chosen = <TEntry>(
   return EffArray.get(entries, choice % entries.length);
 };
 
-const propertiesOf = (material: Material): Readonly<Record<string, unknown>> => ({ ...material });
+const propertiesOf = (material: Material): Readonly<Record<string, unknown>> =>
+  Struct.pick(material, Struct.keys(material));
 
 const isMapName = (name: string): boolean =>
   EffString.endsWith("Map")(name) || name === "map" || name === "matcap";

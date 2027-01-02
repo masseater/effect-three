@@ -17,7 +17,15 @@ import {
   standardMaterial,
   toonMaterial,
 } from "@effect-three/shading/materials";
-import { Effect, Option, Predicate, Record as EffRecord, Schema, pipe } from "effect";
+import {
+  Array as EffArray,
+  Effect,
+  Option,
+  Predicate,
+  Record as EffRecord,
+  Schema,
+  pipe,
+} from "effect";
 
 import { IoFormatError } from "#/types.ts";
 
@@ -114,6 +122,20 @@ const usedMapIds = (material: Material): MaterialJson =>
     MAP_FIELDS,
     EffRecord.map((_slot, key) => textureId(material[key])),
     EffRecord.getSomes,
+  );
+
+export const materialTextures = (
+  material: Material,
+): readonly (NamedTexture | NonNullable<Material["map"]>)[] =>
+  pipe(
+    EffRecord.keys(MAP_FIELDS),
+    EffArray.flatMap((key) => Option.toArray(Option.fromUndefinedOr(material[key]))),
+    EffArray.map((source) => {
+      if ("texture" in source) {
+        return source.texture;
+      }
+      return source;
+    }),
   );
 
 const extrasOf = ({ userData }: Material): MaterialJson =>

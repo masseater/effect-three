@@ -4,7 +4,6 @@ import { Option } from "effect";
 
 import type { MutableObject3D, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";
 
-import type { Color } from "./contract.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
 
 type EnvironmentRotation = Parameters<typeof quatFromEuler>[0];
@@ -14,7 +13,7 @@ const NO_TURN: EnvironmentRotation = { x: 0, y: 0, zz: 0, order: "XYZ" };
 
 /** @hime5 effect-three.scene.mutable-scene.options */
 export interface SceneHandleOptions extends SceneNodeBaseOptions {
-  readonly background?: Color;
+  readonly background?: unknown;
   readonly environment?: unknown;
   readonly environmentIntensity?: number;
   readonly environmentRotation?: EnvironmentRotation;
@@ -25,7 +24,7 @@ export interface SceneHandleOptions extends SceneNodeBaseOptions {
 
 /** @hime5 effect-three.scene.mutable-scene.handle */
 export interface MutableScene extends MutableObject3D {
-  background: Option.Option<Color>;
+  background: Option.Option<unknown>;
   environment: Option.Option<unknown>;
   environmentIntensity: number;
   environmentRotation: EnvironmentRotation;
@@ -36,7 +35,7 @@ export interface MutableScene extends MutableObject3D {
 }
 
 class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
-  public background: Option.Option<Color>;
+  public background: Option.Option<unknown>;
   public environment: Option.Option<unknown>;
   public environmentIntensity: number;
   public environmentRotation: EnvironmentRotation;

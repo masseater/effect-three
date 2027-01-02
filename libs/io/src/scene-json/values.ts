@@ -1,11 +1,13 @@
 import { colorFromHex, colorToHex } from "@effect-three/math/math";
-import type { quatFromEuler } from "@effect-three/math/math";
+import type { quatFromEuler, vec3 } from "@effect-three/math/math";
 import type { standardMaterial } from "@effect-three/shading/materials";
 import { Schema, SchemaTransformation } from "effect";
 
 type Color = ReturnType<typeof colorFromHex>;
 
 type Turn = Parameters<typeof quatFromEuler>[0];
+
+type Point = ReturnType<typeof vec3>;
 
 type Scale = ReturnType<typeof standardMaterial>["normalScale"];
 
@@ -89,6 +91,28 @@ export const SwitchOrCount = Schema.Union([Schema.Boolean, Schema.Finite]).pipe(
       decode: (source: boolean | number): boolean =>
         source === true || Number(source) > Number(false),
       encode: (value: boolean): boolean | number => value,
+    }),
+  ),
+);
+
+/** @hime5 effect-three.io.scene-json.values.plane-point */
+export const PlanePoint = Schema.Tuple([Schema.Finite, Schema.Finite]).pipe(
+  Schema.decodeTo(
+    Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+    SchemaTransformation.transform({
+      decode: ([x, y]: readonly [number, number]): Scale => ({ x, y }),
+      encode: ({ x, y }: Scale): readonly [number, number] => [x, y],
+    }),
+  ),
+);
+
+/** @hime5 effect-three.io.scene-json.values.space-point */
+export const SpacePoint = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]).pipe(
+  Schema.decodeTo(
+    Schema.Struct({ x: Schema.Finite, y: Schema.Finite, zz: Schema.Finite }),
+    SchemaTransformation.transform({
+      decode: ([x, y, zz]: readonly [number, number, number]): Point => ({ x, y, zz }),
+      encode: ({ x, y, zz }: Point): readonly [number, number, number] => [x, y, zz],
     }),
   ),
 );
