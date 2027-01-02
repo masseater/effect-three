@@ -74,6 +74,11 @@ export interface DataTextureHandle extends MutableTextureHandle {
   dataReady: boolean;
 }
 
+/** @hime5 effect-three.textures.handles.compressed */
+export interface CompressedTextureHandle extends MutableTextureHandle {
+  readonly kind: "compressed";
+}
+
 /** @hime5 effect-three.textures.handles.storage */
 export interface StorageTextureHandle extends MutableTextureHandle {
   readonly kind: "storage";
@@ -324,3 +329,8 @@ export const createCanvasTexture = (options: TextureHandleOptions = {}): CanvasT
     width: resolveCanvasExtent(options.width, options.source, "width"),
     height: resolveCanvasExtent(options.height, options.source, "height"),
   });
+
+export const createCompressedTexture = (
+  options: TextureHandleOptions = {},
+): CompressedTextureHandle =>
+  new MutableTextureCore("compressed", { format: "bc7-rgba-unorm", mipmaps: false, ...options });

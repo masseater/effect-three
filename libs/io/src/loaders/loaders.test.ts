@@ -10,7 +10,6 @@ import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
 import {
-  createLoadingManager,
   createTextGeometry,
   decodeDracoGeometry,
   decodeMeshoptBuffer,
@@ -119,7 +118,7 @@ const PLY_RED = 255;
 
 /** @hime5 effect-three.test.loaders.authority */
 const AUTHORITY =
-  "OBJ, STL (ASCII/binary), and PLY exported by three@0.188.0 parse validly; RLE HDR matches three@0.188.0 HDRLoader; dynamic binary PLY, multiline FBX, Collada, SVG Bezier, Font q/b, EXR, LoadingManager, and codecs succeed.";
+  "OBJ, STL (ASCII/binary), and PLY exported by three@0.188.0 parse validly; RLE HDR matches three@0.188.0 HDRLoader; dynamic binary PLY, multiline FBX, Collada, SVG Bezier, Font q/b, EXR, and codecs succeed.";
 
 /** @hime5 effect-three.test.loaders.plan */
 interface LoaderPlan {
@@ -365,15 +364,11 @@ const zlibAsync = (bytes: Uint8Array): Effect.Effect<Uint8Array, TestZlibError> 
     });
   });
 
-const checkExrAndManager = Effect.fn(function* checkExrAndManager() {
-  const manager = yield* createLoadingManager();
-  yield* manager.itemStart("a.glb");
-  yield* manager.itemEnd("a.glb");
-  const prog = yield* manager.progress;
+const checkExr = Effect.fn(function* checkExr() {
   const exrBuf = new ArrayBuffer(TWICE * SAMPLE.n4);
   new DataView(exrBuf).setUint32(NOTHING, EXR_MAGIC, true);
   const exr = yield* parseUncompressedExr(new Uint8Array(exrBuf));
-  return prog === WHOLE && exr.valid;
+  return exr.valid;
 });
 
 const encodeDracoTri = Effect.fn(function* encodeDraco(
@@ -474,7 +469,7 @@ const checkMeshoptRoundTrip = Effect.fn(function* verifyMeshopt() {
 
 const checkAsyncCodecsAndManager = Effect.fn(
   function* checkAsyncCodecsAndManager(plan: LoaderPlan) {
-    const baseOk = yield* checkExrAndManager();
+    const baseOk = yield* checkExr();
     const hdrOk = yield* checkRleHdrParity();
     const compressed = yield* zlibAsync(new Uint8Array([SAMPLE_BYTE]));
     const inflated = yield* inflateFbxStream(compressed);

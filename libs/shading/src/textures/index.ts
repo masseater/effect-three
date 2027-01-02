@@ -1,5 +1,5 @@
-export { createDataArrayTexture } from "./array-handle.ts";
-export { createCubeTextureHandle } from "./cube-handles.ts";
+export { createCompressedArrayTexture, createDataArrayTexture } from "./array-handle.ts";
+export { createCompressedCubeTexture, createCubeTextureHandle } from "./cube-handles.ts";
 export { createCubeRenderTarget } from "./cube-target.ts";
 export {
   arrayRenderTarget,
@@ -23,6 +23,7 @@ export {
 export { decodeHalfWords, fromHalfFloat, toHalfFloat } from "./half-float.ts";
 export {
   createCanvasTexture,
+  createCompressedTexture,
   createDataTextureHandle,
   createDepthTexture,
   createStorageTexture,

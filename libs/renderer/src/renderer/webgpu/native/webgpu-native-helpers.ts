@@ -22,6 +22,7 @@ import type {
   WebGpuTextureLike,
   WebGpuTextureViewDescriptor,
 } from "#/renderer/scene-input/index.ts";
+import { isExternalImageSource } from "#/renderer/targets/index.ts";
 import { hasStencilAspect } from "#/renderer/webgpu/webgpu-stencil.ts";
 
 /** @hime5 effect-three.renderer.webgpu-bridge.tables */
@@ -393,51 +394,6 @@ export const buildNativeRenderPipelineDesc = (
   return { ...base, depthStencil: { ...depthStencil, ...spec.stencil } };
 };
 
-const isHtmlCanvasSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is HTMLCanvasElement =>
-    typeof HTMLCanvasElement !== "undefined" && val instanceof HTMLCanvasElement,
-);
-
-const isOffscreenCanvasSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is OffscreenCanvas =>
-    typeof OffscreenCanvas !== "undefined" && val instanceof OffscreenCanvas,
-);
-
-const isBitmapSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is ImageBitmap => typeof ImageBitmap !== "undefined" && val instanceof ImageBitmap,
-);
-
-const isImageDataSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is ImageData => typeof ImageData !== "undefined" && val instanceof ImageData,
-);
-
-const isHtmlImageSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is HTMLImageElement =>
-    typeof HTMLImageElement !== "undefined" && val instanceof HTMLImageElement,
-);
-
-const isHtmlVideoSource = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (val): val is HTMLVideoElement =>
-    typeof HTMLVideoElement !== "undefined" && val instanceof HTMLVideoElement,
-);
-
-const isCanvasSource = Predicate.or(isHtmlCanvasSource, isOffscreenCanvasSource);
-
-const isPixelSource = Predicate.or(isBitmapSource, isImageDataSource);
-
-const isElementSource = Predicate.or(isHtmlImageSource, isHtmlVideoSource);
-
-const isExternalImageSource = Predicate.or(
-  Predicate.or(isCanvasSource, isPixelSource),
-  isElementSource,
-);
-
 const writeNativeTexture = (
   device: GPUDevice,
   tables: NativeHandleTables,
@@ -470,7 +426,11 @@ const copyNativeExternalImage = (
   }
   device.queue.copyExternalImageToTexture(
     { source: src.source, flipY: src.flipY === true },
-    { texture: nativeTex, premultipliedAlpha: dst.premultipliedAlpha === true },
+    {
+      texture: nativeTex,
+      origin: [...(dst.origin ?? [])],
+      premultipliedAlpha: dst.premultipliedAlpha === true,
+    },
     copySize,
   );
 };

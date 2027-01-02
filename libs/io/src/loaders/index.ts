@@ -6,7 +6,24 @@ export {
   loadDracoDecoderModule,
   parseKtx2Container,
 } from "./codecs.ts";
-export { createLoadingManager } from "./manager.ts";
+export {
+  createAnimationLoader,
+  createAudioLoader,
+  createCompressedTextureLoader,
+  createCubeTextureLoader,
+  createDataTextureLoader,
+  createFileLoader,
+  createImageBitmapLoader,
+  createImageLoader,
+  createLoader,
+  createLoadingManager,
+  createTextureLoader,
+  defaultLoadingManager,
+  extractUrlBase,
+  loadCache,
+  parseClips,
+  resolveLoadUrl,
+} from "#/loading/index.ts";
 export { parseRgbeHdr, parseUncompressedExr } from "./media.ts";
 export { parseMtl, parseObj, parsePly, parseStl } from "./mesh.ts";
 export { parseColladaXml, parseFbxAscii, parseGlbBinary, parseGltfJson } from "./scene-formats.ts";

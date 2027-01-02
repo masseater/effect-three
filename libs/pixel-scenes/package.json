@@ -10,9 +10,11 @@
   },
   "exports": {
     "./comparison": "./src/comparison.ts",
+    "./loads": "./src/loads/index.ts",
     "./sounds": "./src/sounds/index.ts"
   },
   "devDependencies": {
+    "@effect-three/io": "workspace:*",
     "@effect-three/math": "workspace:*",
     "@effect-three/numbers": "workspace:*",
     "@effect-three/renderer": "workspace:*",

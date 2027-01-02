@@ -1,14 +1,14 @@
 import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { mipLevelCount } from "@effect-three/shading/textures";
-import { Option, Predicate } from "effect";
+import { Array as EffArray, Option, Predicate } from "effect";
 
 import {
   DEPTH_FORMATS,
   canGenerateGlMipmapForFormat,
   givenLevelCount,
   hasGivenLevels,
-  isTextureHandle,
   normalizeTextureInput,
+  placedImages,
   resolveGlDepthFunc,
   resolveGlFiltersForDesc,
   resolveGlTextureTarget,
@@ -18,27 +18,13 @@ import {
   whiteSource,
   withGlUnpackStore,
 } from "#/renderer/targets/index.ts";
-import type { SliceSource, TextureSlice } from "#/renderer/targets/index.ts";
+import type { PlacedImage, SliceSource, TextureSlice } from "#/renderer/targets/index.ts";
 import { hasGlMethod } from "#/renderer/webgl2/webgl2-acquire.ts";
 import type { GlExtensions } from "#/renderer/webgl2/webgl2-acquire.ts";
 import type { TextureDescriptor, TextureInput } from "#/types.ts";
 
 import { resolveGlTexelFormat, resolveGlTextureFormat } from "./webgl2-formats.ts";
 import type { GlTextureFormatInfo } from "./webgl2-formats.ts";
-
-const extractTexImageSource = (input: TextureInput): Option.Option<TexImageSource> => {
-  if (!isTextureHandle(input) || !("source" in input) || Predicate.isUndefined(input.source)) {
-    return Option.none();
-  }
-  const { source: src } = input;
-  if (
-    (typeof HTMLCanvasElement !== "undefined" && src instanceof HTMLCanvasElement) ||
-    (typeof OffscreenCanvas !== "undefined" && src instanceof OffscreenCanvas)
-  ) {
-    return Option.some(src);
-  }
-  return Option.none();
-};
 
 /** @hime5 effect-three.renderer.webgl2-tex.source */
 interface GlTextureSource {
@@ -146,14 +132,32 @@ const uploadSlices = (
   });
 };
 
-const uploadCanvasTex = (
+const placeImage = (
   gl: WebGL2RenderingContext,
-  desc: TextureDescriptor,
-  { canvas, format }: Readonly<{ canvas: TexImageSource; format: GlTextureFormatInfo }>,
+  { kind }: TextureDescriptor,
+  { placed, format }: Readonly<{ placed: PlacedImage; format: GlTextureFormatInfo }>,
 ): void => {
+  const { layer, image } = placed;
+  if (kind === "cube") {
+    const face = gl.TEXTURE_CUBE_MAP_POSITIVE_X + layer;
+    gl.texSubImage2D(face, NOTHING, NOTHING, NOTHING, format.format, format.type, image);
+    return;
+  }
+  gl.texImage2D(gl.TEXTURE_2D, NOTHING, format.internalFormat, format.format, format.type, image);
+};
+
+const uploadImages = (
+  gl: WebGL2RenderingContext,
+  { source, format }: GlTextureSource,
+  images: readonly PlacedImage[],
+): void => {
+  const { desc } = source;
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, desc.flipY);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, desc.premultiplyAlpha);
-  gl.texImage2D(gl.TEXTURE_2D, NOTHING, format.internalFormat, format.format, format.type, canvas);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  for (const placed of images) {
+    placeImage(gl, desc, { placed, format });
+  }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 };
@@ -172,26 +176,20 @@ const canFillMips = (source: SliceSource, extensions?: GlExtensions): boolean =>
   !hasGivenLevels(source) &&
   canGenerateGlMipmapForFormat(source.desc.format, extensions);
 
-const canvasOf = (desc: TextureDescriptor, input: TextureInput): Option.Option<TexImageSource> => {
-  if (desc.kind !== "canvas") {
-    return Option.none();
-  }
-  return extractTexImageSource(input);
-};
-
 const fillTexture = (
   gl: WebGL2RenderingContext,
   input: TextureInput,
   { made, options }: Readonly<{ made: GlTextureSource; options: GlUploadOptions }>,
 ): void => {
-  const { source, format } = made;
-  const canvas = canvasOf(source.desc, input);
-  if (Option.isSome(canvas)) {
-    uploadCanvasTex(gl, source.desc, { canvas: canvas.value, format });
+  const { source } = made;
+  const images = placedImages(input);
+  const hasImages = EffArray.isReadonlyArrayNonEmpty(images);
+  if (hasImages) {
+    uploadImages(gl, made, images);
   } else {
     uploadSlices(gl, made, Option.fromUndefinedOr(options.layers));
   }
-  if (hasPixels(source) && canFillMips(source, options.extensions)) {
+  if ((hasImages || hasPixels(source)) && canFillMips(source, options.extensions)) {
     gl.generateMipmap(resolveGlTextureTarget(gl, source.desc.kind));
   }
 };
@@ -281,7 +279,7 @@ const storeTexture = (
   const { desc } = made.source;
   const target = resolveGlTextureTarget(gl, desc.kind);
   gl.bindTexture(target, tex);
-  if (Option.isNone(canvasOf(desc, input))) {
+  if (desc.kind !== "canvas" || !EffArray.isReadonlyArrayNonEmpty(placedImages(input))) {
     allocateStorage(gl, target, made);
   }
   fillTexture(gl, input, { made, options: { extensions } });

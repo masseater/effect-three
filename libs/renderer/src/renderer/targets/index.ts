@@ -61,3 +61,5 @@ export {
   whiteSource,
 } from "./texture-slices.ts";
 export type { SliceSource, TextureSlice } from "./texture-slices.ts";
+export { isExternalImageSource, placedImages } from "./image-sources.ts";
+export type { PlacedImage } from "./image-sources.ts";

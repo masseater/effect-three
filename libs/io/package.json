@@ -15,6 +15,7 @@
   "dependencies": {
     "@effect-three/math": "workspace:*",
     "@effect-three/numbers": "workspace:*",
+    "@effect-three/runtime": "workspace:*",
     "@effect-three/shading": "workspace:*",
     "@effect-three/spatial": "workspace:*",
     "effect": "catalog:stack"

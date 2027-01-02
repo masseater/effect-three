@@ -8,6 +8,7 @@ import {
   VIEW_CASES,
 } from "./drawing/index.ts";
 import { CAPTURE_CASES, ENVIRONMENT_CASES } from "./environment/index.ts";
+import { LATE_CASES } from "./late-cases.ts";
 import {
   AREA_CASES,
   LIGHTING_CASES,
@@ -24,7 +25,6 @@ import {
 } from "./materials/index.ts";
 import { BLOCK_CASES, NODE_CASES } from "./nodes/index.ts";
 import { GRAPH_CASES, HELPER_CASES } from "./objects/index.ts";
-import { POST_CASES } from "./post/index.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { TRAIT_CASES } from "./traits/index.ts";
 
@@ -41,7 +41,6 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...ENVIRONMENT_CASES,
   ...DRAW_CASES,
   ...ORDER_CASES,
-  ...POST_CASES,
   ...MARK_CASES,
   ...FOG_CASES,
   ...AREA_CASES,
@@ -55,4 +54,5 @@ export const ALL_CASES: readonly SurfaceCase[] = [
   ...FORMAT_CASES,
   ...BLOCK_CASES,
   ...BEND_CASES,
+  ...LATE_CASES,
 ];

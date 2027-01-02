@@ -12,6 +12,7 @@ export default defineConfig({
   ...mergeConfig(browserTest({ width: 320, height: 240 }), {
     optimizeDeps: {
       include: [
+        "@effect-three/pixel-scenes > @effect-three/io > effect/http",
         "@effect-three/pixel-scenes > three/addons/tsl/display/BloomNode.js",
         "@effect-three/pixel-scenes > three/addons/tsl/display/FXAANode.js",
         "@effect-three/pixel-scenes > three/addons/tsl/display/GTAONode.js",

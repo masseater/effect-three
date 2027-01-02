@@ -390,6 +390,9 @@ importers:
       '@effect-three/numbers':
         specifier: workspace:*
         version: link:../numbers
+      '@effect-three/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@effect-three/shading':
         specifier: workspace:*
         version: link:../shading
@@ -500,6 +503,9 @@ importers:
 
   libs/pixel-scenes:
     devDependencies:
+      '@effect-three/io':
+        specifier: workspace:*
+        version: link:../io
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math

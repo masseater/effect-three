@@ -3,6 +3,7 @@ import { Option, Predicate } from "effect";
 
 import type { TextureDataArray, TextureLevel } from "#/types.ts";
 
+import type { CanvasTextureSource } from "./contract.ts";
 import { clampPositiveInt } from "./descriptors.ts";
 import { MutableTextureCore } from "./handle-base.ts";
 import type { MutableTextureHandle, TextureHandleOptions } from "./handle-base.ts";
@@ -24,6 +25,8 @@ export interface CubeTextureHandle extends MutableTextureHandle {
   readonly faces: readonly (TextureDataArray | undefined)[];
   faceLevels: readonly (readonly TextureLevel[])[];
   mipLevelCount: number;
+  readonly faceSources: ReadonlyMap<number, CanvasTextureSource>;
+  setFaceSource: (faceIndex: number, source: CanvasTextureSource) => void;
   setFace: (faceIndex: number, data: TextureDataArray | undefined) => void;
 }
 
@@ -45,6 +48,7 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
   public readonly isRenderTargetTexture: boolean;
   public faceLevels: readonly (readonly TextureLevel[])[];
   readonly #faces: (TextureDataArray | undefined)[];
+  readonly #faceSources = new Map<number, CanvasTextureSource>();
   #mipCountOverride: number | undefined;
 
   public constructor(options: CubeTextureHandleOptions) {
@@ -63,6 +67,15 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
 
   public get faces(): readonly (TextureDataArray | undefined)[] {
     return this.#faces;
+  }
+
+  public get faceSources(): ReadonlyMap<number, CanvasTextureSource> {
+    return this.#faceSources;
+  }
+
+  public setFaceSource(faceIndex: number, source: CanvasTextureSource): void {
+    this.#faceSources.set(faceIndex, source);
+    this.needsUpdate = true;
   }
 
   public get mipLevelCount(): number {
@@ -91,3 +104,8 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
 export const createCubeTextureHandle = (
   options: CubeTextureHandleOptions = {},
 ): CubeTextureHandle => new CubeTextureCore(options);
+
+export const createCompressedCubeTexture = (
+  options: CubeTextureHandleOptions = {},
+): CubeTextureHandle =>
+  new CubeTextureCore({ format: "bc7-rgba-unorm", mipmaps: false, ...options });

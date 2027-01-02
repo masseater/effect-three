@@ -12,7 +12,7 @@ import {
   Z_OFFSET,
 } from "@effect-three/numbers";
 import { levelLayout, mipLevelCount, texelFormat } from "@effect-three/shading/textures";
-import { Number as EffNumber, Option, Predicate, String as EffString } from "effect";
+import { Array as EffArray, Number as EffNumber, Predicate, String as EffString } from "effect";
 
 import { combineFlags } from "#/renderer/flag-bits.ts";
 import type { WebGpuDeviceLike, WebGpuTextureLike } from "#/renderer/scene-input/index.ts";
@@ -23,6 +23,7 @@ import {
   hasGivenLevels,
   isTextureHandle,
   normalizeTextureInput,
+  placedImages,
   resolveGpuTexelFormat,
   sliceSource,
   uploadedSlices,
@@ -98,13 +99,6 @@ const gpuSource = (device: WebGpuDeviceLike, { desc, input }: TextureSourceSpec)
   return whiteSource(source);
 };
 
-const readCanvasSource = (input: TextureInput): unknown => {
-  if (isTextureHandle(input) && "source" in input) {
-    return input.source;
-  }
-  return Option.getOrUndefined(Option.none());
-};
-
 const wantsMipChain = (desc: TextureDescriptor): boolean =>
   desc.mipmaps ||
   desc.kind === "array" ||
@@ -157,7 +151,10 @@ const isCaptured = (input: TextureInput): boolean =>
   isTextureHandle(input) && input.kind === "cube" && input.isRenderTargetTexture;
 
 const isDrawnInto = (desc: TextureDescriptor, input: TextureInput): boolean =>
-  DEPTH_FORMATS.has(desc.format) || desc.kind === "canvas" || isCaptured(input);
+  DEPTH_FORMATS.has(desc.format) ||
+  desc.kind === "canvas" ||
+  isCaptured(input) ||
+  EffArray.isReadonlyArrayNonEmpty(placedImages(input));
 
 const textureUsageFlags = (
   desc: TextureDescriptor,
@@ -296,27 +293,30 @@ const uploadSlices = (
   }
 };
 
-const uploadCanvasGpuTex = (
+const uploadImages = (
   device: WebGpuDeviceLike,
-  tex: WebGpuTextureLike,
+  texture: WebGpuTextureLike,
   spec: TextureUploadSpec,
 ): boolean => {
-  const src = readCanvasSource(spec.input);
+  const images = placedImages(spec.input);
   const copyExt = device.queue.copyExternalImageToTexture;
-  if (spec.desc.kind !== "canvas" || Predicate.isUndefined(src) || Predicate.isUndefined(copyExt)) {
+  if (!EffArray.isReadonlyArrayNonEmpty(images) || Predicate.isUndefined(copyExt)) {
     return false;
   }
-  copyExt(
-    { source: src, flipY: spec.desc.flipY },
-    { texture: tex, premultipliedAlpha: spec.desc.premultiplyAlpha },
-    { width: spec.desc.width, height: spec.desc.height, depthOrArrayLayers: 1 },
-  );
-  if (spec.mipLevelCount > LONE_ITEM && spec.desc.mipmaps) {
-    generateGpuBlitMipmaps(device, tex, {
-      format: resolveGpuTexelFormat(spec.desc),
-      mipLevelCount: spec.mipLevelCount,
-      layer: 0,
-    });
+  const { flipY, premultiplyAlpha, width, height, mipmaps } = spec.desc;
+  for (const { layer, image } of images) {
+    copyExt(
+      { source: image, flipY },
+      { texture, origin: [NOTHING, NOTHING, layer], premultipliedAlpha: premultiplyAlpha },
+      { width, height, depthOrArrayLayers: 1 },
+    );
+    if (spec.mipLevelCount > LONE_ITEM && mipmaps) {
+      generateGpuBlitMipmaps(device, texture, {
+        format: resolveGpuTexelFormat(spec.desc),
+        mipLevelCount: spec.mipLevelCount,
+        layer,
+      });
+    }
   }
   return true;
 };
@@ -327,7 +327,7 @@ export const uploadGpuTextureData = (
   spec: TextureUploadSpec,
 ): void => {
   const { kind, format } = spec.desc;
-  if (uploadCanvasGpuTex(device, tex, spec) || kind === "storage" || DEPTH_FORMATS.has(format)) {
+  if (uploadImages(device, tex, spec) || kind === "storage" || DEPTH_FORMATS.has(format)) {
     return;
   }
   uploadSlices(device, tex, spec);

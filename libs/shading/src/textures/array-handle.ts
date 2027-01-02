@@ -79,3 +79,8 @@ class DataArrayTextureCore extends MutableTextureCore<"array"> implements DataAr
 export const createDataArrayTexture = (
   options: DataArrayTextureOptions = {},
 ): DataArrayTextureHandle => new DataArrayTextureCore(options);
+
+export const createCompressedArrayTexture = (
+  options: DataArrayTextureOptions = {},
+): DataArrayTextureHandle =>
+  new DataArrayTextureCore({ format: "bc7-rgba-unorm", mipmaps: false, ...options });

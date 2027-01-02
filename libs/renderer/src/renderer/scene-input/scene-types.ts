@@ -255,7 +255,11 @@ export interface WebGpuQueueLike {
   readonly onSubmittedWorkDone?: () => Promise<void>;
   readonly copyExternalImageToTexture?: (
     source: Readonly<{ source: unknown; flipY?: boolean }>,
-    destination: Readonly<{ texture: WebGpuTextureLike; premultipliedAlpha?: boolean }>,
+    destination: Readonly<{
+      texture: WebGpuTextureLike;
+      origin?: readonly [number, number, number];
+      premultipliedAlpha?: boolean;
+    }>,
     copySize: Readonly<{ width: number; height?: number; depthOrArrayLayers?: number }>,
   ) => void;
 }
