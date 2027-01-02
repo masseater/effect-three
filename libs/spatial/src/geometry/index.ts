@@ -51,5 +51,17 @@ export { boxGeometry, planeGeometry, spriteGeometry } from "./primitives.ts";
 export { circleGeometry, ringGeometry, sphereGeometry, torusGeometry } from "./rounds.ts";
 export { capsuleGeometry, coneGeometry, cylinderGeometry } from "./solids.ts";
 export { latheGeometry, torusKnotGeometry, tubeGeometry } from "./sweeps.ts";
-export { parametricGeometry, roundedBoxGeometry } from "./swept.ts";
 export { tessellateGeometry } from "./tessellate.ts";
+export {
+  boxLineGeometry,
+  convexGeometry,
+  decalGeometry,
+  kleinSurface,
+  loftGeometry,
+  mobius3dSurface,
+  mobiusSurface,
+  parametricGeometry,
+  planeSurface,
+  roundedBoxGeometry,
+  teapotGeometry,
+} from "./shapes/index.ts";

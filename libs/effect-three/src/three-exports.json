@@ -1603,24 +1603,37 @@
     "missing": ["TreeGenerator", "createTreeMaterial"]
   },
   "three/addons/geometries/BoxLineGeometry.js": {
-    "ported": {},
-    "missing": ["BoxLineGeometry"]
+    "ported": {
+      "BoxLineGeometry": "./geometry#boxLineGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/ConvexGeometry.js": {
-    "ported": {},
-    "missing": ["ConvexGeometry"]
+    "ported": {
+      "ConvexGeometry": "./geometry#convexGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/DecalGeometry.js": {
-    "ported": {},
-    "missing": ["DecalGeometry", "DecalVertex"]
+    "ported": {
+      "DecalGeometry": "./geometry#decalGeometry"
+    },
+    "missing": ["DecalVertex"]
   },
   "three/addons/geometries/LoftGeometry.js": {
-    "ported": {},
-    "missing": ["LoftGeometry"]
+    "ported": {
+      "LoftGeometry": "./geometry#loftGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/ParametricFunctions.js": {
-    "ported": {},
-    "missing": ["klein", "mobius", "mobius3d", "plane"]
+    "ported": {
+      "klein": "./geometry#kleinSurface",
+      "mobius": "./geometry#mobiusSurface",
+      "mobius3d": "./geometry#mobius3dSurface",
+      "plane": "./geometry#planeSurface"
+    },
+    "missing": []
   },
   "three/addons/geometries/ParametricGeometry.js": {
     "ported": {
@@ -1635,8 +1648,10 @@
     "missing": []
   },
   "three/addons/geometries/TeapotGeometry.js": {
-    "ported": {},
-    "missing": ["TeapotGeometry"]
+    "ported": {
+      "TeapotGeometry": "./geometry#teapotGeometry"
+    },
+    "missing": []
   },
   "three/addons/geometries/TextGeometry.js": {
     "ported": {
