@@ -44,7 +44,7 @@ interface EnvironmentRecipe {
   readonly rotation?: Readonly<{ x: number; y: number; zz: number }>;
 }
 
-const upstreamSurroundings = (): Scene => {
+export const upstreamSurroundings = (): Scene => {
   const scene = new Scene();
   scene.background = new Color(BACKDROP.red, BACKDROP.green, BACKDROP.blue);
   for (const { color, at } of BLOCKS) {
@@ -61,7 +61,7 @@ type EnvironmentBlock = (typeof BLOCKS)[number];
 
 const blockId = (index: number): string => `block-${String(index)}`;
 
-const portSurroundings = (): Parameters<
+export const portSurroundings = (): Parameters<
   Effect.Success<typeof GpuRenderer>["pmremFromScene"]
 >[0] => {
   const nodes = EffArray.map(({ at }: EnvironmentBlock, index) =>

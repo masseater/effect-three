@@ -124,12 +124,19 @@ export const textureDepthLayers = (desc: TextureDescriptor): number => {
   return ONE;
 };
 
-const textureUsageFlags = (desc: TextureDescriptor, mipCount: number): number => {
+const isCaptured = (input: TextureInput): boolean =>
+  isTextureHandle(input) && input.kind === "cube" && input.isRenderTargetTexture;
+
+const textureUsageFlags = (
+  desc: TextureDescriptor,
+  input: TextureInput,
+  mipCount: number,
+): number => {
   const flags: number[] = [GPU_TEX_BINDING, GPU_TEX_COPY_DST];
   if (desc.kind === "storage") {
     flags.push(GPU_TEX_STORAGE_BINDING, GPU_TEX_COPY_SRC);
   }
-  if (isDepthTextureFormat(desc.format) || desc.kind === "canvas") {
+  if (isDepthTextureFormat(desc.format) || desc.kind === "canvas" || isCaptured(input)) {
     flags.push(GPU_TEX_RENDER_ATTACHMENT);
   } else if (desc.mipmaps && mipCount > ONE && canGpuBlitMipmaps(desc.format)) {
     flags.push(GPU_TEX_RENDER_ATTACHMENT);
@@ -476,7 +483,7 @@ export const createGpuTextureWithMeta = (
     dimension: resolveGpuTexDimension(desc.kind),
     mipLevelCount,
     format: resolveGpuTexelFormat(desc),
-    usage: textureUsageFlags(desc, mipLevelCount),
+    usage: textureUsageFlags(desc, input, mipLevelCount),
   });
   uploadGpuTextureData(device, texture, {
     desc,

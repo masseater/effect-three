@@ -13,6 +13,7 @@ import { resolveMutableMaterial } from "./scene-collect.ts";
 import { prepareSceneInput } from "./scene-graph-lights.ts";
 import type { SceneRenderInput } from "./scene-types.ts";
 
+export { executeCubeCamera } from "./cube-camera-pass.ts";
 export { executePmremFromMap, executePmremFromScene } from "./pmrem-pass.ts";
 export type { PmremRenderHost } from "./pmrem-pass.ts";
 

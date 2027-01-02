@@ -33,6 +33,7 @@ import {
 import { runGpuFullscreenQuad } from "./webgpu-quad.ts";
 import type { GpuPipelineRequest } from "./webgpu-quad.ts";
 
+export { writeGpuCubeFace } from "./webgpu-mip-blit.ts";
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
 export { beginGpuSceneSession, createWebGpuTracker, runGpuFullscreenQuad } from "./webgpu-quad.ts";

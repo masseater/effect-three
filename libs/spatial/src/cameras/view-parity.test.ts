@@ -34,6 +34,9 @@ import { createArrayCamera, createPerspectiveCameraHandle } from "./index.ts";
 /** @hime5 effect-three.test.view-parity.plan */
 const VIEW_PLAN = { runs: 300, half: 2, across: 8, down: 6, far: 20.37, near: 0.53 } as const;
 
+/** @hime5 effect-three.test.view-parity.eye-shift */
+const EYE_SHIFT = { x: 0.037, y: 0.053 } as const;
+
 /** @hime5 effect-three.test.view-parity.seed */
 const FIRST_SEED = 1;
 
@@ -62,7 +65,7 @@ type OwnEye = ReturnType<typeof createPerspectiveCameraHandle>;
 
 const ownEye = ({ x, y, depth, turn }: Place): OwnEye => {
   const camera = createPerspectiveCameraHandle({ near: VIEW_PLAN.near, far: VIEW_PLAN.far });
-  camera.position.set(x, y, depth);
+  camera.position.set(x + EYE_SHIFT.x, y + EYE_SHIFT.y, depth);
   camera.rotation.y = turn;
   camera.updateMatrixWorld();
   return camera;
@@ -76,7 +79,7 @@ const upstreamEye = ({ x, y, depth, turn }: Place): PerspectiveCamera => {
     coordinateSystem: WebGPUCoordinateSystem,
   });
   camera.updateProjectionMatrix();
-  camera.position.set(x, y, depth);
+  camera.position.set(x + EYE_SHIFT.x, y + EYE_SHIFT.y, depth);
   camera.rotation.y = turn;
   camera.updateMatrixWorld();
   return camera;

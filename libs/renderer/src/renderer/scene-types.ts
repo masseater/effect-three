@@ -1,3 +1,4 @@
+import type { createCubeCamera } from "@effect-three/spatial/cameras";
 import { Schema } from "effect";
 import type { Effect, Fiber, Option } from "effect";
 
@@ -366,6 +367,14 @@ export interface ComputePassHandle {
   readonly dispose: () => void;
 }
 
+/** @hime5 effect-three.renderer.scene-types.cube-face-write */
+export interface CubeFaceWrite {
+  readonly source: RenderTargetHandle;
+  readonly face: number;
+  readonly level: number;
+  readonly isLast: boolean;
+}
+
 /** @hime5 effect-three.renderer.backends.service */
 export interface GpuRendererService {
   readonly backend: BackendKind;
@@ -412,6 +421,10 @@ export interface GpuRendererService {
     texture: TextureInput,
     options?: PmremOptions,
   ) => Effect.Effect<CubeRenderTargetHandle>;
+  readonly updateCubeCamera: (
+    camera: ReturnType<typeof createCubeCamera<CubeRenderTargetHandle>>,
+    input: Omit<SceneRenderInput, "camera">,
+  ) => Effect.Effect<void>;
   readonly createCanvasTarget: (
     canvas: HTMLCanvasElement | OffscreenCanvas | CanvasSurface,
   ) => Effect.Effect<CanvasTargetHandle>;

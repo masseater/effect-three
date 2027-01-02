@@ -24,6 +24,7 @@ import type {
 import { computePassToDispatch, createCanvasTargetHandle } from "./canvas-targets.ts";
 import { countBundleInstances, countBundleTriangles } from "./commands.ts";
 import {
+  executeCubeCamera,
   executePmremFromMap,
   executePmremFromScene,
   makeScenePreparer,
@@ -40,6 +41,7 @@ import type {
   CanvasTargetHandle,
   ComputeDispatchInput,
   ComputePassHandle,
+  CubeFaceWrite,
   GpuRendererService,
   PixelReadRegion,
   PmremOptions,
@@ -70,6 +72,10 @@ export interface BackendOps {
   readonly uploadTextureRegion?: (
     texture: TextureInput,
     region: TextureRegionUpload,
+  ) => Effect.Effect<void>;
+  readonly writeCubeFace?: (
+    target: CubeRenderTargetHandle,
+    face: CubeFaceWrite,
   ) => Effect.Effect<void>;
   readonly readRenderTargetPixels?: (
     target: RenderTargetHandle,
@@ -324,6 +330,7 @@ const makePmremHost = (
     getBackendInfo: buildBackendQueries(ops).getBackendInfo,
     getViewport: Effect.sync(() => ops.state.getActiveViewport()),
     readRenderTargetPixels: (rt) => base.readRenderTargetPixels(rt),
+    writeCubeFace: ops.writeCubeFace ?? ((): Effect.Effect<void> => Effect.void),
     ...streaming,
   };
 };
@@ -333,10 +340,19 @@ const buildTargetControls = (
   host: PmremRenderHost,
   renderScene: GpuRendererService["renderScene"],
 ): BaseTargetSlice &
-  Pick<GpuRendererService, "pmremFromScene" | "pmremFromCubemap" | "pmremFromEquirectangular"> => {
+  Pick<
+    GpuRendererService,
+    "pmremFromScene" | "pmremFromCubemap" | "pmremFromEquirectangular" | "updateCubeCamera"
+  > => {
   const base = buildBaseTargetControls(ops);
   return {
     ...base,
+    updateCubeCamera: (camera, input) =>
+      executeCubeCamera(host, camera, {
+        input,
+        renderScene,
+        environments: ops.state.environments,
+      }),
     pmremFromCubemap: (cubemap, options) => executePmremFromMap(host, cubemap, options),
     pmremFromEquirectangular: (texture, options) => executePmremFromMap(host, texture, options),
     pmremFromScene: (
