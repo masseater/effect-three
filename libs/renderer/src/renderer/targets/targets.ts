@@ -6,6 +6,7 @@ import {
   texelFormat,
   texture2D,
 } from "@effect-three/shading/textures";
+import { freshName } from "@effect-three/tsl/tsl";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type {
@@ -208,7 +209,7 @@ class RenderTargetCore implements RenderTargetHandle {
   #disposed = false;
 
   public constructor(options: RenderTargetHandleOptions) {
-    this.id = options.id ?? "render-target";
+    this.id = options.id ?? freshName("render-target");
     this.#width = positiveInt(options.width ?? WHOLE);
     this.#height = positiveInt(options.height ?? WHOLE);
     this.format = options.format ?? "rgba8unorm";

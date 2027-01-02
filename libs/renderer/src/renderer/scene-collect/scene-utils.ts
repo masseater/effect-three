@@ -358,6 +358,17 @@ export const clampPixelRegion = (
   };
 };
 
+export const frameCopyRegion = (
+  region: PixelReadRegion,
+  from: Readonly<{ width: number; height: number }>,
+  into: Readonly<{ width: number; height: number }>,
+): ClampedRegion =>
+  clampPixelRegion(from.width, from.height, {
+    ...region,
+    width: Math.min(region.width ?? into.width, into.width),
+    height: Math.min(region.height ?? into.height, into.height),
+  });
+
 export const resolveAlbedoTexture = (
   textures: Readonly<Record<string, TextureInput>> | undefined,
   materialId: string,

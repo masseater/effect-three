@@ -38,21 +38,21 @@ const CHANNELS = [
 
 /** @hime5 effect-three.textures.texel-formats.elements */
 const ELEMENTS = {
-  "8unorm": { bytes: 1, stored: "8unorm", sampling: "float" },
-  "8snorm": { bytes: 1, stored: "8snorm", sampling: "float" },
-  "8uint": { bytes: 1, stored: "8uint", sampling: "uint" },
-  "8sint": { bytes: 1, stored: "8sint", sampling: "sint" },
-  "16unorm": { bytes: 4, stored: "32float", sampling: "float" },
-  "16snorm": { bytes: 4, stored: "32float", sampling: "float" },
-  "16uint": { bytes: 2, stored: "16uint", sampling: "uint" },
-  "16sint": { bytes: 2, stored: "16sint", sampling: "sint" },
-  "16float": { bytes: 2, stored: "16float", sampling: "float" },
-  "32uint": { bytes: 4, stored: "32uint", sampling: "uint" },
-  "32sint": { bytes: 4, stored: "32sint", sampling: "sint" },
-  "32float": { bytes: 4, stored: "32float", sampling: "float" },
+  "8unorm": { bytes: 1, givenBytes: 1, stored: "8unorm", sampling: "float" },
+  "8snorm": { bytes: 1, givenBytes: 1, stored: "8snorm", sampling: "float" },
+  "8uint": { bytes: 1, givenBytes: 1, stored: "8uint", sampling: "uint" },
+  "8sint": { bytes: 1, givenBytes: 1, stored: "8sint", sampling: "sint" },
+  "16unorm": { bytes: 4, givenBytes: 2, stored: "32float", sampling: "float" },
+  "16snorm": { bytes: 4, givenBytes: 2, stored: "32float", sampling: "float" },
+  "16uint": { bytes: 2, givenBytes: 2, stored: "16uint", sampling: "uint" },
+  "16sint": { bytes: 2, givenBytes: 2, stored: "16sint", sampling: "sint" },
+  "16float": { bytes: 2, givenBytes: 2, stored: "16float", sampling: "float" },
+  "32uint": { bytes: 4, givenBytes: 4, stored: "32uint", sampling: "uint" },
+  "32sint": { bytes: 4, givenBytes: 4, stored: "32sint", sampling: "sint" },
+  "32float": { bytes: 4, givenBytes: 4, stored: "32float", sampling: "float" },
 } as const satisfies Record<
   TexelElement,
-  Readonly<{ bytes: number; stored: TexelElement; sampling: TexelSampling }>
+  Readonly<{ bytes: number; givenBytes: number; stored: TexelElement; sampling: TexelSampling }>
 >;
 
 /** @hime5 effect-three.textures.texel-formats.texel */
@@ -158,15 +158,16 @@ const texelEntries = (): readonly FormatEntry[] => {
 /** @hime5 effect-three.textures.texel-formats.packed-shape */
 interface PackedShape {
   readonly isFloat: boolean;
+  readonly bytes: number;
 }
 
 /** @hime5 effect-three.textures.texel-formats.packed */
 const PACKED: Readonly<Record<PackedTextureFormat, PackedShape>> = {
-  a8unorm: { isFloat: false },
-  rgba4unorm: { isFloat: false },
-  rgb5a1unorm: { isFloat: false },
-  rgb9e5ufloat: { isFloat: true },
-  rg11b10ufloat: { isFloat: true },
+  a8unorm: { isFloat: false, bytes: 1 },
+  rgba4unorm: { isFloat: false, bytes: 2 },
+  rgb5a1unorm: { isFloat: false, bytes: 2 },
+  rgb9e5ufloat: { isFloat: true, bytes: 4 },
+  rg11b10ufloat: { isFloat: true, bytes: 4 },
 };
 
 const isHeldAsIs = (
@@ -231,6 +232,23 @@ export const levelLayout = (
     rowsPerImage: Math.ceil(height / blockHeight),
   };
 };
+
+/** @hime5 effect-three.textures.texel-formats.source-bytes */
+const SOURCE_BYTES = new Map<TextureFormat, number>([
+  ...EffArray.flatMap(({ name, count }: (typeof CHANNELS)[number]) =>
+    EffArray.map(
+      (element: TexelElement) =>
+        [`${name}${element}`, count * ELEMENTS[element].givenBytes] as const,
+    )(EffRecord.keys(ELEMENTS)),
+  )(CHANNELS),
+  ...EffArray.map(
+    ([format, { bytes }]: readonly [PackedTextureFormat, PackedShape]) => [format, bytes] as const,
+  )(EffRecord.toEntries(PACKED)),
+  ...EffRecord.toEntries(DEPTH_BYTES),
+]);
+
+export const sourceTexelBytes = (format: TextureFormat): Option.Option<number> =>
+  Option.fromUndefinedOr(SOURCE_BYTES.get(format));
 
 /** @hime5 effect-three.textures.texel-formats.names */
 const NAMES = new Set<string>(FORMATS.keys());

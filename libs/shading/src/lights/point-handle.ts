@@ -1,4 +1,5 @@
 import { NOTHING, PHYSICAL_DECAY, WHOLE } from "@effect-three/numbers";
+import { freshName } from "@effect-three/tsl/tsl";
 import { Predicate } from "effect";
 
 import type {
@@ -99,7 +100,7 @@ class CustomPointLightCore implements CustomPointLightHandle {
 
   public constructor(options: CustomPointLightOptions) {
     const distance = Math.max(NOTHING, options.distance ?? NOTHING);
-    this.id = options.id ?? "custom-point-light";
+    this.id = options.id ?? freshName("custom-point-light");
     this.color = cloneColor(options.color ?? { red: 1, green: 1, blue: 1 });
     this.intensity = options.intensity ?? WHOLE;
     this.position = cloneVec3(options.position ?? { x: 0, y: 0, zz: 0 });

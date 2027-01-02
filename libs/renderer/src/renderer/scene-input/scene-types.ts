@@ -25,6 +25,8 @@ import type {
   TextureRegionUpload,
   ToneMappingKind,
   ViewportRect,
+  DepthTextureHandle,
+  FramebufferTextureHandle,
 } from "#/types.ts";
 
 import type {
@@ -271,6 +273,7 @@ export interface WebGpuDeviceLike {
   readonly createShaderModule: (descriptor: WebGpuShaderModuleDescriptor) => object;
   readonly createBuffer: (descriptor: WebGpuBufferDescriptor) => WebGpuBufferLike;
   readonly createTexture: (descriptor: WebGpuTextureDescriptor) => WebGpuTextureLike;
+  readonly borrowTexture?: (native: object) => Option.Option<WebGpuTextureLike>;
   readonly createSampler: (descriptor?: WebGpuSamplerDescriptor) => object;
   readonly createRenderPipeline: (descriptor: WebGpuRenderPipelineSpec) => WebGpuPipelineLike;
   readonly createComputePipeline: (descriptor: WebGpuComputePipelineSpec) => WebGpuPipelineLike;
@@ -292,6 +295,9 @@ export interface WebGpuDeviceLike {
   }>;
   readonly hasTimestampQueries?: boolean;
 }
+
+/** @hime5 effect-three.renderer.scene-types.frame-copy-texture */
+export type FrameCopyTexture = FramebufferTextureHandle | DepthTextureHandle;
 
 /** @hime5 effect-three.renderer.backends.config */
 export interface RendererConfig {
@@ -402,6 +408,11 @@ export interface GpuRendererService {
     texture: TextureInput,
     region: TextureRegionUpload,
   ) => Effect.Effect<void>;
+  readonly copyFramebufferToTexture: (
+    texture: FrameCopyTexture,
+    region?: PixelReadRegion,
+  ) => Effect.Effect<void>;
+  readonly getNativeDevice: Effect.Effect<Option.Option<GPUDevice | WebGL2RenderingContext>>;
   readonly setRenderTarget: (target: RenderTargetHandle | null) => Effect.Effect<void>;
   readonly getRenderTarget: Effect.Effect<Option.Option<RenderTargetHandle>>;
   readonly setViewport: (rect: ViewportRect | null) => Effect.Effect<void>;

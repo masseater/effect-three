@@ -1,5 +1,6 @@
 export { resolveGlDepthAttachment, resolveGlTextureFormat } from "./webgl2-formats.ts";
 export {
+  borrowGlTexture,
   deleteGlResourceHandles,
   resolveGlRawTexture,
   syncDirtyGlHandleData,

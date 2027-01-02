@@ -45,6 +45,7 @@ export type {
   ComputePassHandle,
   ComputePassSpec,
   CubeFaceWrite,
+  FrameCopyTexture,
   GpuRendererService,
   RendererConfig,
   WebGpuBindEntry,

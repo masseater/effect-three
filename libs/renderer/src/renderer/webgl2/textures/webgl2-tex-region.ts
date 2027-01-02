@@ -11,6 +11,7 @@ import {
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import {
+  borrowedTexture,
   bytesPerPixelForFormat,
   canGenerateGlMipmapForFormat,
   resolveGlTextureTarget,
@@ -188,6 +189,12 @@ export const deleteGlResourceHandles = (
     gl.deleteProgram(prog);
   }
 };
+
+const isGlTexture = (native: object): native is WebGLTexture =>
+  typeof WebGLTexture !== "undefined" && native instanceof WebGLTexture;
+
+export const borrowGlTexture = (input: TextureInput): Option.Option<WebGLTexture> =>
+  borrowedTexture(input).pipe(Option.filter(isGlTexture));
 
 const isTexInputObj = Predicate.compose(
   Predicate.isObject,

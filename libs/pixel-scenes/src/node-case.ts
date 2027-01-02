@@ -16,6 +16,8 @@ import type { CompressedTexture, DataTexture } from "three/webgpu";
 import { FRAME_SIZE } from "./pixels.ts";
 import type { SurfaceCase } from "./scenes.ts";
 
+export { FRAME_SIZE } from "./pixels.ts";
+
 /** @hime5 effect-three.pixel-match.node-case.sample-table */
 const SAMPLE = { quarter: 0.25, half: 0.5 } as const;
 

@@ -34,7 +34,13 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import type { HeadlessTslFragmentEval, SceneDrawItem } from "./headless-raster.ts";
+import { cutFrame } from "./headless-raster.ts";
+import type {
+  FrameCopyTexture,
+  HeadlessTslFragmentEval,
+  PixelReadRegion,
+  SceneDrawItem,
+} from "./headless-raster.ts";
 import { finalizeHeadlessRgba } from "./headless-shading.ts";
 import { collectQuadUniformsAndTex, compileMaterialShaders } from "./headless-tsl-cache.ts";
 import { evalHookAtPixel, extractSampleableFromRaw, pickQuadHook } from "./headless-tsl-eval.ts";
@@ -54,6 +60,11 @@ export interface HeadlessPoolApi {
   readonly getMain: (width: number, height: number) => HeadlessBuffers;
   readonly getTarget: (rt: RenderTargetHandle) => HeadlessBuffers;
   readonly storeTexture: (input: TextureInput) => void;
+  readonly storeFrameCopy: (
+    input: FrameCopyTexture,
+    bufs: HeadlessBuffers,
+    region: PixelReadRegion,
+  ) => void;
   readonly storeTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly recordViewportSnapshot: (bufs: HeadlessBuffers) => void;
   readonly resolveSampleable: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
@@ -187,6 +198,14 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
       normalizeTextureInput(input).id,
       buildHeadlessStoredTex(input, bytesPerPixelForFormat),
     );
+  }
+
+  public storeFrameCopy(
+    input: FrameCopyTexture,
+    bufs: HeadlessBuffers,
+    region: PixelReadRegion,
+  ): void {
+    this.#rtTexById.set(input.id, cutFrame(input, bufs, region));
   }
 
   public storeTextureRegion(input: TextureInput, region: TextureRegionUpload): void {

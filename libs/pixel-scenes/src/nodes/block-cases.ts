@@ -1,8 +1,8 @@
 import { BYTE_MAX, NOTHING, SQUARED, TWICE, WHOLE } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import {
-  createCubeTextureHandle,
-  createDataArrayTexture,
+  createCompressedCubeTexture,
+  createCompressedArrayTexture,
   dataTexture,
 } from "@effect-three/shading/textures";
 import { tslCubeTexture, tslTexture, tslVec3 } from "@effect-three/tsl/tsl";
@@ -355,7 +355,7 @@ const stackCase = (): SurfaceCase => {
     BC1.format,
   );
   Object.assign(source, { minFilter: LinearFilter, needsUpdate: true });
-  const handle = createDataArrayTexture({
+  const handle = createCompressedArrayTexture({
     id: "block-stack",
     format: BC1.port,
     levels,
@@ -403,7 +403,7 @@ const cubeCase = (): SurfaceCase => {
     minFilter: LinearFilter,
     needsUpdate: true,
   });
-  const handle = createCubeTextureHandle({
+  const handle = createCompressedCubeTexture({
     id: "block-cube",
     format: BC1.port,
     size: 8,

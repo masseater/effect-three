@@ -1,5 +1,5 @@
 import { NOTHING } from "@effect-three/numbers";
-import { Predicate } from "effect";
+import { Option, Predicate } from "effect";
 
 import type { TextureInput } from "#/types.ts";
 
@@ -39,16 +39,36 @@ const isHtmlVideoSource = Predicate.compose(
     typeof HTMLVideoElement !== "undefined" && val instanceof HTMLVideoElement,
 );
 
+const isVideoFrameSource = Predicate.compose(
+  Predicate.isObjectKeyword,
+  (val): val is VideoFrame => typeof VideoFrame !== "undefined" && val instanceof VideoFrame,
+);
+
 const isCanvasSource = Predicate.or(isHtmlCanvasSource, isOffscreenCanvasSource);
 
 const isPixelSource = Predicate.or(isBitmapSource, isImageDataSource);
 
-const isElementSource = Predicate.or(isHtmlImageSource, isHtmlVideoSource);
+const isVideoSource = Predicate.or(isHtmlVideoSource, isVideoFrameSource);
+
+const isElementSource = Predicate.or(isHtmlImageSource, isVideoSource);
 
 export const isExternalImageSource = Predicate.or(
   Predicate.or(isCanvasSource, isPixelSource),
   isElementSource,
 );
+
+export const isPictureKind = ({ kind }: Pick<TextureInput, "kind">): boolean =>
+  kind === "canvas" || kind === "video";
+
+export const isFilledByOthers = ({ kind }: Pick<TextureInput, "kind">): boolean =>
+  kind === "external" || kind === "framebuffer";
+
+export const borrowedTexture = (input: TextureInput): Option.Option<object> => {
+  if (isTextureHandle(input) && input.kind === "external") {
+    return Option.fromUndefinedOr(input.sourceTexture);
+  }
+  return Option.none();
+};
 
 /** @hime5 effect-three.renderer.image-sources.image */
 export type ExternalImage = Extract<TexImageSource, GPUCopyExternalImageSource>;
@@ -63,7 +83,7 @@ const facesWithImages = (input: TextureInput): readonly (readonly [number, unkno
   if (!isTextureHandle(input)) {
     return [];
   }
-  if (input.kind === "canvas" && "source" in input) {
+  if (isPictureKind(input) && "source" in input) {
     return [[NOTHING, input.source]];
   }
   if (input.kind === "cube" && "faceSources" in input) {

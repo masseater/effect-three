@@ -182,7 +182,9 @@ export type TextureKind =
   | "canvas"
   | "video"
   | "depth"
-  | "storage";
+  | "storage"
+  | "external"
+  | "framebuffer";
 
 /** @hime5 effect-three.types.texture-color-space */
 export type TextureColorSpace = "srgb" | "linear-srgb" | "display-p3" | "no-color-space";

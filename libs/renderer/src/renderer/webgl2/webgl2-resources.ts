@@ -6,7 +6,7 @@ import { compileMaterialShaders } from "#/renderer/material-program/index.ts";
 import type { CompiledMaterialShaders } from "#/renderer/material-program/index.ts";
 import type { PrewarmController } from "#/renderer/prewarm.ts";
 import { forEachSyncedExtra } from "#/renderer/scene-input/index.ts";
-import type { VertexLayoutSchema } from "#/renderer/scene-input/index.ts";
+import type { FrameCopyTexture, VertexLayoutSchema } from "#/renderer/scene-input/index.ts";
 import { isTextureHandle, normalizeTextureInput } from "#/renderer/targets/index.ts";
 import type {
   MaterialDescriptor,
@@ -19,6 +19,7 @@ import type {
 } from "#/types.ts";
 
 import {
+  borrowGlTexture,
   buildGlMatShaderSpec,
   clearTextureUpdateFlags,
   deleteGlResourceHandles,
@@ -85,6 +86,10 @@ export interface WebGl2ResourceTracker extends GlViewportCopyHost {
   readonly resolveAnyTexture: (raw: unknown) => Option.Option<WebGLTexture>;
   readonly uploadTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly isTargetTexture: (texture: WebGLTexture) => boolean;
+  readonly ensureFrameCopy: (
+    input: FrameCopyTexture,
+    format: TextureFormat,
+  ) => Option.Option<WebGLTexture>;
   readonly getWhiteTexture: () => Option.Option<WebGLTexture>;
   readonly getCopyQuadProgram: () => Option.Option<WebGLProgram>;
   readonly getFullscreenVao: () => Option.Option<WebGLVertexArrayObject>;
@@ -93,6 +98,9 @@ export interface WebGl2ResourceTracker extends GlViewportCopyHost {
   readonly sweepDisposed: () => void;
   readonly dispose: () => void;
 }
+
+const isLentAnew = (handle: TextureHandleLike, entry: TrackedGlTexEntry): boolean =>
+  handle.kind === "external" && handle.version !== entry.getVersion();
 
 class GlResourcePool implements WebGl2ResourceTracker {
   readonly #gl: WebGL2RenderingContext;
@@ -109,6 +117,7 @@ class GlResourcePool implements WebGl2ResourceTracker {
   readonly #geoms = new WeakMap<object, GlVaoEntry>();
   readonly #texMap = new WeakMap<object, TrackedGlTexEntry>();
   readonly #texById = new Map<string, WebGLTexture>();
+  readonly #copyFormats = new WeakMap<object, TextureFormat>();
   readonly #rtStore: GlRtTargetStore;
 
   public constructor(gl: WebGL2RenderingContext, opts: WebGl2TrackerOptions = {}) {
@@ -262,8 +271,9 @@ class GlResourcePool implements WebGl2ResourceTracker {
   }
 
   #deleteTrackedTex(input: object, entry: TrackedGlTexEntry): void {
-    this.#gl.deleteTexture(entry.texture);
-    this.#textures.delete(entry.texture);
+    if (this.#textures.delete(entry.texture)) {
+      this.#gl.deleteTexture(entry.texture);
+    }
     this.#texMap.delete(input);
     if (this.#texById.get(entry.id) === entry.texture) {
       this.#texById.delete(entry.id);
@@ -271,15 +281,31 @@ class GlResourcePool implements WebGl2ResourceTracker {
   }
 
   #storeNewTex(input: TextureInput, entry: TrackedGlTexEntry): Option.Option<WebGLTexture> {
-    this.#textures.add(entry.texture);
     this.#texMap.set(input, entry);
     this.#texById.set(entry.id, entry.texture);
     return Option.some(entry.texture);
   }
 
+  #storedAs(input: TextureInput): TextureInput {
+    const format = this.#copyFormats.get(input);
+    if (Predicate.isUndefined(format)) {
+      return input;
+    }
+    return { ...normalizeTextureInput(input), format, colorSpace: "no-color-space" };
+  }
+
+  #makeTexture(input: TextureInput): Option.Option<WebGLTexture> {
+    return uploadSingleGlTex(this.#gl, this.#storedAs(input), this.#extensions).pipe(
+      Option.tap((texture) => {
+        this.#textures.add(texture);
+        return Option.some(texture);
+      }),
+    );
+  }
+
   #createTrackedTex(input: TextureInput): Option.Option<WebGLTexture> {
     const desc = normalizeTextureInput(input);
-    const created = uploadSingleGlTex(this.#gl, input, this.#extensions);
+    const created = borrowGlTexture(input).pipe(Option.orElse(() => this.#makeTexture(input)));
     if (Option.isNone(created)) {
       return Option.none();
     }
@@ -301,7 +327,7 @@ class GlResourcePool implements WebGl2ResourceTracker {
       this.#deleteTrackedTex(handle, cached);
       return Option.none();
     }
-    if (needsTexRecreate(handle, cached)) {
+    if (isLentAnew(handle, cached) || needsTexRecreate(handle, cached)) {
       this.#deleteTrackedTex(handle, cached);
       return this.#createTrackedTex(handle);
     }
@@ -387,6 +413,23 @@ class GlResourcePool implements WebGl2ResourceTracker {
       fromTex: (tex) => this.getTexture(tex),
     });
   }
+
+  public ensureFrameCopy = (
+    input: FrameCopyTexture,
+    format: TextureFormat,
+  ): Option.Option<WebGLTexture> => {
+    const existing = this.#texMap.get(input);
+    if (Predicate.isNotUndefined(existing) && this.#copyFormats.get(input) !== format) {
+      this.#deleteTrackedTex(input, existing);
+    }
+    this.#copyFormats.set(input, format);
+    return this.initTexture(input).pipe(
+      Option.tap((texture) => {
+        this.#rtStore.markTargetTexture(texture);
+        return Option.some(texture);
+      }),
+    );
+  };
 
   public uploadTextureRegion(input: TextureInput, region: TextureRegionUpload): void {
     const texOpt = this.initTexture(input);

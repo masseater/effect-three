@@ -191,7 +191,7 @@ export const resolveGlTexelFormat = (
       Option.map((internalFormat) => ({ ...info, internalFormat, isBlock: true })),
     );
   }
-  if (isSrgbTexture(layout)) {
+  if (isSrgbTexture(layout) && layout.kind !== "video") {
     return Option.some({ ...info, internalFormat: gl.SRGB8_ALPHA8 });
   }
   return Option.some(info);

@@ -1,4 +1,5 @@
 import { BOX_CORNERS, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
+import { freshName } from "@effect-three/tsl/tsl";
 
 import type {
   LightDescriptor,
@@ -128,7 +129,7 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   #disposed = false;
 
   public constructor(options: DirectionalShadowCasterOptions) {
-    this.id = options.id ?? "directional-shadow-caster";
+    this.id = options.id ?? freshName("directional-shadow-caster");
     this.castShadow = options.castShadow ?? true;
     this.color = cloneColor(options.color ?? { red: 1, green: 1, blue: 1 });
     this.intensity = options.intensity ?? WHOLE;

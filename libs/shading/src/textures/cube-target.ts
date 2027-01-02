@@ -1,4 +1,5 @@
 import { CUBE_FACES, WHOLE } from "@effect-three/numbers";
+import { freshName } from "@effect-three/tsl/tsl";
 import { Predicate } from "effect";
 
 import type { RenderTargetDescriptor, TextureFormat } from "#/types.ts";
@@ -57,7 +58,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   #disposed = false;
 
   public constructor(opts: CubeRenderTargetOptions) {
-    this.id = opts.id ?? "cube-target";
+    this.id = opts.id ?? freshName("cube-target");
     this.#size = clampPositiveInt(opts.size ?? WHOLE);
     this.#samples = clampPositiveInt(opts.samples ?? WHOLE);
     this.hasDepth = opts.hasDepth ?? true;

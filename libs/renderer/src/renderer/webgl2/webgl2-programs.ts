@@ -21,6 +21,7 @@ import type {
 import type { GlExtensions, GlParallelCompileExt } from "./webgl2-acquire.ts";
 
 export {
+  borrowGlTexture,
   createWhiteGlTex,
   deleteGlResourceHandles,
   resolveGlRawTexture,

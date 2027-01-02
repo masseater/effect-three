@@ -33,7 +33,7 @@ import {
 import { runGpuFullscreenQuad } from "./webgpu-quad.ts";
 import type { GpuPipelineRequest, PackedLights } from "./webgpu-quad.ts";
 
-export { beginGpuSceneSession } from "./webgpu-viewport-copy.ts";
+export { beginGpuSceneSession, copyGpuFrameToTexture } from "./webgpu-viewport-copy.ts";
 export {
   bindMainDrawGroups,
   bindMeshVertexBuffers,

@@ -39,6 +39,7 @@ import type {
   ComputeDispatchInput,
   ComputePassHandle,
   CubeFaceWrite,
+  FrameCopyTexture,
   GpuRendererService,
   PixelReadRegion,
   PmremOptions,
@@ -74,6 +75,11 @@ export interface BackendOps {
     target: CubeRenderTargetHandle,
     face: CubeFaceWrite,
   ) => Effect.Effect<void>;
+  readonly copyFramebufferToTexture?: (
+    texture: FrameCopyTexture,
+    region: PixelReadRegion,
+  ) => Effect.Effect<void>;
+  readonly nativeDevice?: Option.Option<GPUDevice | WebGL2RenderingContext>;
   readonly readRenderTargetPixels?: (
     target: RenderTargetHandle,
     region?: PixelReadRegion,
@@ -296,13 +302,26 @@ const makeFullscreenQuadRunner =
 type BaseTargetSlice = Pick<
   GpuRendererService,
   | "setRenderTarget"
+  | "copyFramebufferToTexture"
+  | "getNativeDevice"
   | "getRenderTarget"
   | "setViewport"
   | "readRenderTargetPixels"
   | "renderFullscreenQuad"
 >;
 
+const makeFrameCopier =
+  ({ copyFramebufferToTexture }: BackendOps): GpuRendererService["copyFramebufferToTexture"] =>
+  (texture, region = {}) => {
+    if (Predicate.isUndefined(copyFramebufferToTexture)) {
+      return Effect.void;
+    }
+    return copyFramebufferToTexture(texture, region);
+  };
+
 const buildBaseTargetControls = (ops: BackendOps): BaseTargetSlice => ({
+  copyFramebufferToTexture: makeFrameCopier(ops),
+  getNativeDevice: Effect.succeed(ops.nativeDevice ?? Option.none()),
   setRenderTarget: (target) =>
     Effect.sync(() => {
       ops.state.setActiveRenderTarget(Option.fromNullishOr(target));

@@ -51,6 +51,7 @@ export {
   packSceneLights,
   resolveClearRgbaTuple,
 } from "#/renderer/frame-state/index.ts";
+export { copyGlFrameToTexture } from "./webgl2-frame-copy.ts";
 export { writeGlCubeFace } from "./webgl2-cube-face.ts";
 export type { CustomLightNodeEntry } from "#/renderer/shadow/index.ts";
 export type { GlBoundSceneTarget } from "./webgl2-scene-bind.ts";

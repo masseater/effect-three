@@ -1,4 +1,5 @@
 import { NOTHING, WHOLE } from "@effect-three/numbers";
+import { freshName } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
 import type {
@@ -76,7 +77,7 @@ const textureSizeAndFormat = (
   TextureDescriptor,
   "id" | "kind" | "width" | "height" | "depth" | "format" | "colorSpace" | "mapping"
 > => ({
-  id: options.id ?? `${kind}-texture`,
+  id: options.id ?? freshName(`${kind}-texture`),
   kind,
   width: clampPositiveInt(options.width ?? WHOLE),
   height: clampPositiveInt(options.height ?? WHOLE),
@@ -193,7 +194,7 @@ export const withSamplerOptions = (
 });
 
 export const renderTarget = (options: RenderTargetOptions = {}): RenderTargetDescriptor => ({
-  id: options.id ?? "render-target",
+  id: options.id ?? freshName("render-target"),
   width: Math.max(WHOLE, Math.trunc(options.width ?? WHOLE)),
   height: Math.max(WHOLE, Math.trunc(options.height ?? WHOLE)),
   depth: Math.max(WHOLE, Math.trunc(options.depth ?? WHOLE)),
@@ -210,24 +211,24 @@ export const msaaRenderTarget = (
   width: number,
   height: number,
   samples: number,
-): RenderTargetDescriptor => renderTarget({ id: "msaa-target", width, height, samples });
+): RenderTargetDescriptor => renderTarget({ id: freshName("msaa-target"), width, height, samples });
 
 export const mrtRenderTarget = (
   width: number,
   height: number,
   colorCount: number,
 ): RenderTargetDescriptor =>
-  renderTarget({ id: "mrt-target", width, height, colorCount, format: "rgba16float" });
+  renderTarget({ id: freshName("mrt-target"), width, height, colorCount, format: "rgba16float" });
 
 export const cubeRenderTarget = (size: number): RenderTargetDescriptor =>
-  renderTarget({ id: "cube-target", width: size, height: size, depth: 6, isCube: true });
+  renderTarget({ id: freshName("cube-target"), width: size, height: size, depth: 6, isCube: true });
 
 export const arrayRenderTarget = (
   width: number,
   height: number,
   layers: number,
 ): RenderTargetDescriptor =>
-  renderTarget({ id: "array-target", width, height, depth: layers, isArray: true });
+  renderTarget({ id: freshName("array-target"), width, height, depth: layers, isArray: true });
 
 export const data3DRenderTarget = (
   width: number,

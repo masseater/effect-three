@@ -37,4 +37,11 @@ export {
 } from "./sampling.ts";
 export { decodeTexel, encodeTexels, storedTexels } from "./texel-codec.ts";
 export { levelLayout, texelFormat } from "./texel-formats.ts";
+export { fitTexture, textureByteLength } from "./measures/index.ts";
+export {
+  createExternalTexture,
+  createFramebufferTexture,
+  createVideoFrameTexture,
+  createVideoTexture,
+} from "./pictures/index.ts";
 export { textureFormat } from "./texture-format.ts";

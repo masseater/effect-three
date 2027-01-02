@@ -412,6 +412,15 @@ export const createHeadlessRendererService = (
       },
       state,
     ),
+    copyFramebufferToTexture: (texture, region) =>
+      Effect.sync(() => {
+        const { width, height } = state.drawingBufferSize();
+        const drawn = state.getActiveRenderTarget().pipe(
+          Option.map((target) => pool.getTarget(target)),
+          Option.getOrElse(() => pool.getMain(width, height)),
+        );
+        pool.storeFrameCopy(texture, drawn, region);
+      }),
     renderFullscreenQuad: (target, material) =>
       Effect.sync(() => {
         runHeadlessQuad(state, pool, { target, material });
