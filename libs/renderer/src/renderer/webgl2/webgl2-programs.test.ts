@@ -49,7 +49,7 @@ const verifyGlShadowAndLightForwarding = (): boolean => {
     material: standardMaterial({ id: "gl-mat" }),
     toneMapping: "none" as const,
     layout: { key: "", extras: [] },
-    mrtAttachmentCount: PROBE.one,
+    outputs: { names: ["output"], nodes: {} },
   };
   const withHooksReq = { ...baseReq, lightShadowNodes, customLightNodes };
   const compiled = compileMaterialShaders(buildGlMatShaderSpec(withHooksReq));

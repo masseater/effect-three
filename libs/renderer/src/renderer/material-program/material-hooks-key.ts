@@ -1,13 +1,13 @@
-import { Array as EffArray, Option } from "effect";
+import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import type { TslHookInput } from "#/renderer/contract.ts";
+import { PLAIN_OUTPUT } from "#/renderer/frame-state/index.ts";
+import type { OutputPlan } from "#/renderer/frame-state/index.ts";
 import { lightingModelNodes } from "#/renderer/lighting/index.ts";
 import {
   compileHookInput,
   extractAttachedUpdates,
-  extractMrtNormalHook,
-  extractMrtNormalHookInput,
-  isTslHookValue,
+  materialOutputNodes,
   resolveFogHookOption,
   resolveSetupHookOption,
 } from "#/renderer/material-hooks/index.ts";
@@ -24,21 +24,9 @@ import type { CoordinateSystemKind, MaterialDescriptor, MaterialInput } from "#/
 export type { TslHookInput } from "#/renderer/contract.ts";
 export type { UserTextureBinding, UserUniformBinding } from "#/renderer/surface-nodes/index.ts";
 
-const hashMrtHook = (hookOpt: Option.Option<TslHookInput>): string => {
-  const mrtNorm = extractMrtNormalHook(hookOpt, "wgsl");
-  if (Option.isSome(mrtNorm)) {
-    return `mrt:${EffArray.join(mrtNorm.value.statements, ";")}:${mrtNorm.value.code}`;
-  }
-  return "mrt";
-};
-
 const hookKeyFragment = (hookOpt: Option.Option<TslHookInput>): string => {
   if (Option.isNone(hookOpt)) {
     return "";
-  }
-  const raw = hookOpt.value;
-  if (!isTslHookValue(raw)) {
-    return hashMrtHook(hookOpt);
   }
   const compiled = compileHookInput(hookOpt, "wgsl");
   if (Option.isNone(compiled)) {
@@ -65,6 +53,9 @@ const hashFog = (material: MaterialDescriptor, sceneFogNode?: TslHookInput): str
   return `${gpuOut}~${glOut}`;
 };
 
+const outputSlots = (nodes: OutputPlan["nodes"]): readonly Option.Option<TslHookInput>[] =>
+  EffArray.map(EffRecord.values(nodes), Option.some);
+
 const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslHookInput>[] => [
   material.hooks.positionNode,
   material.hooks.vertexNode,
@@ -79,7 +70,7 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   material.hooks.clearcoatNode,
   material.hooks.clearcoatRoughnessNode,
   material.hooks.outputNode,
-  extractMrtNormalHookInput(material.hooks.mrtNode),
+  ...material.hooks.mrtNode.pipe(materialOutputNodes, outputSlots),
   material.hooks.maskNode,
   material.hooks.maskShadowNode,
   material.hooks.castShadowPositionNode,
@@ -93,6 +84,14 @@ const allHookSlots = (material: MaterialDescriptor): readonly Option.Option<TslH
   displacementNode(material),
   ...surfaceMapNodes(material),
 ];
+
+export const outputPlanKey = ({ names, nodes }: OutputPlan = PLAIN_OUTPUT): string => {
+  const written = EffArray.map(EffRecord.toEntries(nodes), ([name, node]) => {
+    const code = hookKeyFragment(Option.some(node));
+    return `${name}=${code}`;
+  });
+  return EffArray.join([...names, ...written], ",");
+};
 
 export const computeMaterialHooksKey = (
   materialInput: MaterialInput,
@@ -120,12 +119,14 @@ const collectSpecHookSlots = (
     sceneFogNode,
     lightShadowNodes = [],
     customLightNodes = [],
+    outputs = PLAIN_OUTPUT,
   } = spec;
   const slots: Option.Option<TslHookInput>[] = [
     ...allHookSlots(material),
     resolveSetupHookOption(material.hooks.setupPosition, coordinateSystem, "vertex"),
     resolveSetupHookOption(material.hooks.setupPositionView, coordinateSystem, "vertex"),
     resolveFogHookOption(material, sceneFogNode, coordinateSystem),
+    ...outputSlots(outputs.nodes),
   ];
   for (const entry of [...lightShadowNodes, ...customLightNodes]) {
     slots.push(Option.some(entry.node));
@@ -161,4 +162,5 @@ export interface MaterialUpdateCollectSpec {
   readonly sceneFogNode?: TslHookInput;
   readonly lightShadowNodes?: readonly CustomLightNodeSpec[];
   readonly customLightNodes?: readonly CustomLightNodeSpec[];
+  readonly outputs?: OutputPlan | undefined;
 }

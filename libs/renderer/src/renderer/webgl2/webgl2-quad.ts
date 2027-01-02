@@ -1,4 +1,4 @@
-import { NOTHING, NO_ITEMS, TRIANGLE_CORNERS, WHOLE } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, TRIANGLE_CORNERS } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import { NO_ENVIRONMENT } from "#/renderer/environment/index.ts";
@@ -34,6 +34,7 @@ import {
   resolveGlRtReadFormat,
 } from "./webgl2-state.ts";
 
+export { PLAIN_OUTPUT } from "#/renderer/frame-state/index.ts";
 export { bindGlSceneFramebuffer } from "./webgl2-scene-bind.ts";
 export type { GlBoundSceneTarget } from "./webgl2-scene-bind.ts";
 
@@ -255,7 +256,7 @@ const resolveQuadTarget = (
         fbo: rtGl.value.drawn.framebuffer,
         dims: { width: rtGl.value.width, height: rtGl.value.height },
         drawBuffers: rtGl.value.drawBuffers,
-        attachments: rtGl.value.attachments,
+        attachments: ctx.state.outputs.attachments(Option.some(target)),
       };
     }
   }
@@ -334,7 +335,7 @@ export const runGlFullscreenQuad = (
     material,
     toneMapping: ctx.state.getToneMapping(),
     layout: { key: "", extras: [] },
-    mrtAttachmentCount: Math.max(WHOLE, dest.drawBuffers.length),
+    outputs: ctx.state.outputs.plan(Option.fromNullOr(target)),
     fullscreenQuad: true,
   });
   if (Option.isNone(fsVao) || Option.isNone(progEntry)) {

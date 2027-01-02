@@ -18,6 +18,7 @@ import type {
 } from "./material-shader-slots.ts";
 import { surfaceFragment } from "./surface-blocks.ts";
 import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
+import type { WrittenOutput } from "./written-outputs.ts";
 
 export { glslFragAttrVaryingLocals, glslVaryingDecls } from "#/renderer/material-hooks/index.ts";
 
@@ -179,19 +180,18 @@ const glslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     ...glslLightUniforms(ctx.lightLayout.capacity),
     ...GLSL_FRAG_BASE_UNIFORMS,
     ...glslUserBindingHeader(ctx.resources, "fragment"),
-    "layout(location = 0) out vec4 fragColor;",
+    ...EffArray.map(
+      (_output: WrittenOutput, index: number) =>
+        `layout(location = ${String(index)}) out vec4 fragColor${String(index)};`,
+    )(ctx.outputs),
   ];
-  if (ctx.hasMrtNormal) {
-    base.push("layout(location = 1) out vec4 fragNormal;");
-  }
   return base;
 };
 
 const glslReturnLines = (ctx: FragCompileContext): readonly string[] => {
-  const lines = ["  fragColor = outColor;"];
-  if (ctx.hasMrtNormal) {
-    lines.push("  fragNormal = outNormal;");
-  }
+  const lines = EffArray.map(
+    ({ variable }: WrittenOutput, index: number) => `  fragColor${String(index)} = ${variable};`,
+  )(ctx.outputs);
   if (Option.isSome(ctx.material.hooks.depthNode)) {
     lines.push("  gl_FragDepth = outDepth;");
   }

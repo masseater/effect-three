@@ -1,4 +1,4 @@
-import { Option } from "effect";
+import { Option, Predicate } from "effect";
 
 import type {
   BlendEquationMode,
@@ -46,7 +46,19 @@ const PREMULTIPLIED_PRESETS: PresetBlends = {
   additive: { color: ["one", "one"], alpha: ["one", "one"] },
 };
 
-const customBlend = (material: MaterialDescriptor): MaterialBlend => ({
+type BlendSource = Pick<
+  MaterialDescriptor,
+  | "blending"
+  | "premultipliedAlpha"
+  | "blendSrc"
+  | "blendDst"
+  | "blendEquation"
+  | "blendSrcAlpha"
+  | "blendDstAlpha"
+  | "blendEquationAlpha"
+>;
+
+const customBlend = (material: BlendSource): MaterialBlend => ({
   color: [material.blendSrc, material.blendDst, material.blendEquation],
   alpha: [material.blendSrcAlpha, material.blendDstAlpha, material.blendEquationAlpha],
 });
@@ -54,11 +66,9 @@ const customBlend = (material: MaterialDescriptor): MaterialBlend => ({
 const replacesBehind = ({ transparent, blending }: MaterialDescriptor): boolean =>
   !transparent && blending === "normal";
 
-export const resolveMaterialBlend = (
-  material: MaterialDescriptor,
-): Option.Option<MaterialBlend> => {
+const resolveBlend = (material: BlendSource): Option.Option<MaterialBlend> => {
   const { blending } = material;
-  if (blending === "none" || replacesBehind(material)) {
+  if (blending === "none") {
     return Option.none();
   }
   if (blending === "custom") {
@@ -68,6 +78,15 @@ export const resolveMaterialBlend = (
     return Option.some(PREMULTIPLIED_PRESETS[blending]);
   }
   return Option.some(PRESETS[blending]);
+};
+
+export const resolveMaterialBlend = (
+  material: MaterialDescriptor,
+): Option.Option<MaterialBlend> => {
+  if (replacesBehind(material)) {
+    return Option.none();
+  }
+  return resolveBlend(material);
 };
 
 export const resolveAttachmentBlend = (
@@ -81,5 +100,8 @@ export const resolveAttachmentBlend = (
   if (blendMode === "material") {
     return resolveMaterialBlend(material);
   }
-  return Option.some(PRESETS[blendMode]);
+  if (Predicate.isString(blendMode)) {
+    return Option.some(PRESETS[blendMode]);
+  }
+  return resolveBlend(blendMode);
 };

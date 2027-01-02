@@ -1,7 +1,8 @@
-import { NO_ITEMS, WHOLE, X_OFFSET } from "@effect-three/numbers";
+import { NO_ITEMS, X_OFFSET } from "@effect-three/numbers";
 import { Option } from "effect";
 
-import type { RendererRuntimeState } from "#/renderer/frame-state/index.ts";
+import { PLAIN_OUTPUT } from "#/renderer/frame-state/index.ts";
+import type { OutputPlan, RendererRuntimeState } from "#/renderer/frame-state/index.ts";
 import type { MrtAttachmentSpec, RenderTargetHandle, TextureFormat } from "#/types.ts";
 
 import { drawnDirectly } from "./textures/index.ts";
@@ -28,7 +29,7 @@ export interface GlSceneBindHost {
 export interface GlBoundSceneTarget extends GlViewportBlitTarget {
   readonly postTargets: Option.Option<GlPostTargets>;
   readonly blitSceneToCanvas: boolean;
-  readonly mrtCount: number;
+  readonly outputs: OutputPlan;
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly toDefault: boolean;
 }
@@ -79,8 +80,8 @@ const bindActiveCustomRt = (ctx: GlSceneBindHost): Option.Option<GlBoundSceneTar
         depthFormat: resolveCustomRtDepthFmt(activeRt, rtGl.depthTexture),
         postTargets: Option.none(),
         blitSceneToCanvas: false,
-        mrtCount: Math.max(WHOLE, rtGl.drawBuffers.length),
-        attachments: rtGl.attachments,
+        outputs: ctx.state.outputs.plan(Option.some(activeRt)),
+        attachments: ctx.state.outputs.attachments(Option.some(activeRt)),
         toDefault: false,
       };
     }),
@@ -109,7 +110,7 @@ export const bindGlSceneFramebuffer = (
         depthFormat: Option.some(ctx.state.depthFormat),
         postTargets,
         blitSceneToCanvas: !opts.hasPost,
-        mrtCount: 1,
+        outputs: PLAIN_OUTPUT,
         attachments: [],
         toDefault: true,
       };
@@ -126,7 +127,7 @@ export const bindGlSceneFramebuffer = (
     depthFormat: Option.none(),
     postTargets: Option.none(),
     blitSceneToCanvas: false,
-    mrtCount: 1,
+    outputs: PLAIN_OUTPUT,
     attachments: [],
     toDefault: true,
   };

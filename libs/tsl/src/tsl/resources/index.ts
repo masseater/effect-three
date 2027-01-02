@@ -1,3 +1,4 @@
+export { tslBlendMode, tslMrt } from "./outputs.ts";
 export {
   tslAmbientOcclusion,
   tslBitangentView,
@@ -67,7 +68,6 @@ export {
 export {
   tslAttribute,
   tslCubeTexture,
-  tslMrt,
   tslRenderGroup,
   tslSample,
   tslStorageTexture,

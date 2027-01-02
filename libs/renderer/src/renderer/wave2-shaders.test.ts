@@ -263,7 +263,7 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
     material: mat,
     toneMapping: mode,
     vertexLayout: layout,
-    mrtAttachmentCount: PROBE.two,
+    outputs: { names: ["output", "normal"], nodes: {} },
     hasInstanceMatrix: true,
     lightShadowNodes: [{ slot: PROBE.zero, node: tslShadow(sun) }],
     sceneFogNode: tslVec3(PROBE.quarter, PROBE.quarter, PROBE.quarter),
@@ -272,7 +272,7 @@ const verifyHookedAndShadowShaders = (mode: ShaderToneMode): boolean => {
   return (
     validateShaderPair(compiled) &&
     validateWgslClean(shadow.shadowVertexWgsl) &&
-    compiled.hasMrtNormal &&
+    EffString.includes("color1: vec4<f32>")(compiled.fragmentWgsl) &&
     EffString.includes("in_projection * vec4<f32>(viewPos, 1.0)")(compiled.vertexWgsl) &&
     EffString.includes("in_projection * vec4(viewPos, 1.0)")(compiled.vertexGlsl) &&
     EffString.includes("aInstMat0")(compiled.vertexWgsl) &&

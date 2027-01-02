@@ -108,6 +108,8 @@ const createMockHostRenderer = (): Readonly<{
     getSamples: Effect.succeed(PROBE.zero),
     getDrawingBufferSize: Effect.succeed({ width: PROBE.size, height: PROBE.size }),
     getRenderTarget: Effect.sync(() => activeRt),
+    getMrt: Effect.succeedNone,
+    setMrt: () => Effect.void,
     setRenderTarget: (rt) =>
       Effect.sync(() => {
         activeRt = Option.fromNullishOr(rt);

@@ -1,10 +1,9 @@
 export {
+  materialOutputNodes,
   compileHookInput,
   extractAttachedStatements,
   extractAttachedUpdates,
   extractHookAstNode,
-  extractMrtNormalHook,
-  extractMrtNormalHookInput,
   isRawHook,
   isTslHookValue,
   readHookExpr,

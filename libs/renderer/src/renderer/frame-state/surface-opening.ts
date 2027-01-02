@@ -5,9 +5,13 @@ import type { ClearParts } from "#/renderer/contract.ts";
 import { targetOwner } from "#/renderer/targets/index.ts";
 import type { RenderTargetHandle, RgbColor } from "#/types.ts";
 
+import { createDrawnOutputs } from "./drawn-outputs.ts";
+import type { DrawnOutputs } from "./drawn-outputs.ts";
+
 /** @hime5 effect-three.renderer.surface-opening.opening */
 export interface SurfaceOpening {
   readonly rgba: readonly [number, number, number, number];
+  readonly colors: ReturnType<DrawnOutputs["clearColors"]>;
   readonly depth: number;
   readonly stencil: number;
   readonly parts: ClearParts;
@@ -72,7 +76,10 @@ const colorScale = ({ premultiplies }: CanvasTraits, alpha: number): number => {
   return WHOLE;
 };
 
-export const createClearing = (canvas: CanvasTraits): Clearing => {
+export const createClearing = (
+  canvas: CanvasTraits,
+  outputs: Pick<DrawnOutputs, "clearColors"> = createDrawnOutputs(),
+): Clearing => {
   const isFresh = makeDepthLedger();
   let parts = EVERY_PART;
   let depth: number = WHOLE;
@@ -105,8 +112,10 @@ export const createClearing = (canvas: CanvasTraits): Clearing => {
       const { red, green, blue } = given.clearColor ?? color;
       const clearAlpha = given.clearAlpha ?? alphaFor(given.clearColor);
       const scale = colorScale(canvas, clearAlpha);
+      const rgba = [red * scale, green * scale, blue * scale, clearAlpha] as const;
       return {
-        rgba: [red * scale, green * scale, blue * scale, clearAlpha],
+        rgba,
+        colors: outputs.clearColors(target, rgba),
         depth,
         stencil,
         parts: { ...parts, depth: isFresh(target) || parts.depth },

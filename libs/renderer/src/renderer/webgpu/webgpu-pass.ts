@@ -254,7 +254,8 @@ const attachActiveRtFields = (
   const rtGpu = host.tracker.ensureRenderTarget(activeRt.value);
   const withRt: GpuPipelineRequest = {
     ...base,
-    attachments: activeRt.value.attachments,
+    attachments: host.state.outputs.attachments(activeRt),
+    outputs: host.state.outputs.plan(activeRt),
     hasDepth: Option.isSome(rtGpu.depthTexture),
     samples: rtGpu.samples,
   };

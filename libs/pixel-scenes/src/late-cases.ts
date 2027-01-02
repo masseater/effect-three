@@ -4,6 +4,7 @@ import {
   CLEARED_CASES,
   DEPTH_CUBE_CASES,
   DRAWN_CASES,
+  OUTPUT_CASES,
   SMOOTHED_CASES,
   UNROLLED_CASES,
   VOLUME_CASES,
@@ -34,4 +35,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...CHOSEN_ORDER_CASES,
   ...SMOOTHED_CASES,
   ...WASHED_CASES,
+  ...OUTPUT_CASES,
 ];

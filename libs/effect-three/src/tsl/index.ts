@@ -122,6 +122,7 @@ export {
   tslBlendBurn,
   tslBlendColor,
   tslBlendDodge,
+  tslBlendMode,
   tslBlendOverlay,
   tslBlendScreen,
   tslBool,

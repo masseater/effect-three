@@ -94,11 +94,15 @@ const drawInto = <TCounts>(
 ): Effect.Effect<TCounts> =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
+      const kept = host.state.outputs.current();
+      host.state.outputs.use(Option.none());
       host.state.setActiveRenderTarget(Option.some(target));
+      return kept;
     }),
     () => host.renderScene(input),
-    () =>
+    (kept) =>
       Effect.sync(() => {
+        host.state.outputs.use(kept);
         host.state.setActiveRenderTarget(Option.none());
       }),
   );

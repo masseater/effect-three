@@ -452,6 +452,7 @@
     "ported": {
       "AmbientLightNode": "./lights#ambientLight",
       "AttributeNode": "./tsl#tslAttribute",
+      "BlendMode": "./tsl#tslBlendMode",
       "BuiltinNode": "./tsl#builtinNode",
       "CanvasTarget": "./renderer#createCanvasTarget",
       "ClippingGroup": "./scene#createClippingGroup",
@@ -517,7 +518,6 @@
       "BasicNodeLibrary",
       "BitcastNode",
       "BitcountNode",
-      "BlendMode",
       "BufferAttributeNode",
       "BufferNode",
       "BumpMapNode",

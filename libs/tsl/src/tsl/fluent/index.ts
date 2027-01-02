@@ -6,6 +6,7 @@ export {
   cubeDirection,
 } from "./fluent-ops.ts";
 export type {
+  TslBlendMode,
   TslExpr,
   TslIfHandle,
   TslMrtHandle,

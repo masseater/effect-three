@@ -28,6 +28,7 @@ import {
 } from "./material-tsl-aliases.ts";
 import { surfaceFragment } from "./surface-blocks.ts";
 import { fullscreenLines, vertexFragment } from "./vertex-blocks.ts";
+import type { WrittenOutput } from "./written-outputs.ts";
 
 export { WGSL_MATERIAL_UNIFORM_STRUCT, wgslDrawHeader } from "#/renderer/material-hooks/index.ts";
 
@@ -140,22 +141,21 @@ interface FragmentOutput {
   readonly value: string;
 }
 
-/** @hime5 effect-three.renderer.material-wgsl.fragment-outputs */
-const FRAGMENT_OUTPUTS = {
-  color: { field: "@location(0) color: vec4<f32>", value: "outColor" },
-  normal: { field: "@location(1) normal: vec4<f32>", value: "outNormal" },
-  depth: { field: "@builtin(frag_depth) depth: f32", value: "outDepth" },
-} as const satisfies Readonly<Record<string, FragmentOutput>>;
+/** @hime5 effect-three.renderer.material-wgsl.depth-output */
+const DEPTH_OUTPUT: FragmentOutput = {
+  field: "@builtin(frag_depth) depth: f32",
+  value: "outDepth",
+};
 
 const fragmentOutputs = (ctx: FragCompileContext): readonly FragmentOutput[] => {
-  const outputs: FragmentOutput[] = [FRAGMENT_OUTPUTS.color];
-  if (ctx.hasMrtNormal) {
-    outputs.push(FRAGMENT_OUTPUTS.normal);
-  }
+  const colors = EffArray.map(({ variable }: WrittenOutput, index: number) => ({
+    field: `@location(${String(index)}) color${String(index)}: vec4<f32>`,
+    value: variable,
+  }))(ctx.outputs);
   if (Option.isSome(ctx.material.hooks.depthNode)) {
-    outputs.push(FRAGMENT_OUTPUTS.depth);
+    return [...colors, DEPTH_OUTPUT];
   }
-  return outputs;
+  return colors;
 };
 
 const wgslReturnLine = (ctx: FragCompileContext): string => {
