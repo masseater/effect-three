@@ -39,6 +39,7 @@ export {
   linearToSrgb,
   srgbToLinear,
 } from "./color.ts";
+export { createColorManagement } from "./color-management.ts";
 export { denormalizeComponent, normalizeComponent } from "./components.ts";
 export {
   frustumFromProjection,

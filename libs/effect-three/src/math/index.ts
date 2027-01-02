@@ -28,6 +28,7 @@ export {
   colorToHsl,
   createBox2,
   createBox3,
+  createColorManagement,
   createColor,
   createEuler,
   createFrustum,
