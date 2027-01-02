@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/effect-three",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Implements three.js (0.188.0) capabilities in Effect 4 with WebGPU and WebGL2 backends, typed TSL shaders, and upstream parity verification.",
   "keywords": [
     "3d",
