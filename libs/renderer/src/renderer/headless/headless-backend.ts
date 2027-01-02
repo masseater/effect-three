@@ -273,7 +273,9 @@ const collectFacingDraws = (
   camera: CameraState,
 ): ReturnType<typeof collectSceneDrawItems> => {
   const linearOutput = Option.isSome(state.getActiveRenderTarget());
-  return EffArray.map(faceCamera(camera))(collectSceneDrawItems(input, { linearOutput }));
+  return EffArray.map(faceCamera(camera))(
+    collectSceneDrawItems(input, { linearOutput, order: state.ordering.current() }),
+  );
 };
 
 const rasterizeHeadlessDraws = (

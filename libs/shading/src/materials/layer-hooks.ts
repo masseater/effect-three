@@ -4,6 +4,7 @@ import type { TslHookInput } from "#/types.ts";
 
 /** @hime5 effect-three.materials.layer-hooks.hooks */
 export interface LayerNodeHooks {
+  readonly clipNode: Option.Option<TslHookInput>;
   readonly vertexColorNode: Option.Option<TslHookInput>;
   readonly tangentNode: Option.Option<TslHookInput>;
   readonly depthNode: Option.Option<TslHookInput>;
@@ -59,6 +60,7 @@ export const pickLayerSlots = (
   options: Readonly<Partial<MutableLayerSlots>>,
   hooks: Partial<LayerNodeHooks>,
 ): MutableLayerSlots => ({
+  clipNode: pickSlot(options.clipNode, hooks.clipNode),
   vertexColorNode: pickSlot(options.vertexColorNode, hooks.vertexColorNode),
   tangentNode: pickSlot(options.tangentNode, hooks.tangentNode),
   depthNode: pickSlot(options.depthNode, hooks.depthNode),
@@ -97,6 +99,7 @@ export const pickLayerSlots = (
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
+  clipNode: Option.fromUndefinedOr(slots.clipNode),
   vertexColorNode: Option.fromUndefinedOr(slots.vertexColorNode),
   tangentNode: Option.fromUndefinedOr(slots.tangentNode),
   depthNode: Option.fromUndefinedOr(slots.depthNode),

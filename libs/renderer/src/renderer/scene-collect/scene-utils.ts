@@ -21,6 +21,7 @@ import {
   Option,
   Predicate,
   Record as EffRecord,
+  pipe,
 } from "effect";
 
 import { normalizeMaterialInput, normalizeTextureInput } from "#/renderer/targets/index.ts";
@@ -40,16 +41,18 @@ import {
   followsCasterRule,
   isMutableSceneGraph,
   normalizeCameraInput,
+  overriddenBy,
   packMat4ListToFloat32,
   readDrawRangeFromGeom,
   readInstanceColor,
+  resolveMutableMaterial,
   resolveTopology,
   shapeDraw,
   withGroupOrder,
 } from "./scene-collect.ts";
 import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import { isViewArray, sightOf, sortDrawItems, splitSides } from "./scene-views.ts";
-import type { PixelReadRegion, SceneRenderInput } from "./scene-views.ts";
+import type { DrawOrder, PixelReadRegion, SceneRenderInput } from "./scene-views.ts";
 
 /** @hime5 effect-three.renderer.scene-utils.clamped-region */
 interface ClampedRegion {
@@ -64,6 +67,7 @@ export interface CollectDrawsOptions {
   readonly casters?: CasterRule;
   readonly layerMaskOverride?: number;
   readonly linearOutput?: boolean;
+  readonly order?: DrawOrder;
 }
 
 /** @hime5 effect-three.renderer.scene-utils.visit-ctx */
@@ -278,6 +282,7 @@ const collectUnsortedDraws = (
       sceneRoot: input.scene,
       frustum: sightOf(input.camera, options.casters),
       groupOrder: 0,
+      clipping: { unions: [], intersections: [] },
     });
   }
   const updated = updateWorldMatrices(input.scene);
@@ -295,6 +300,8 @@ const collectUnsortedDraws = (
   });
 };
 
+const isShown = ({ material }: SceneDrawItem): boolean => material.visible;
+
 const readyDraw = (item: SceneDrawItem): SceneDrawItem => shapeDraw(dressDraw(item));
 
 const withLinearOutput = (item: SceneDrawItem): SceneDrawItem => ({
@@ -302,14 +309,42 @@ const withLinearOutput = (item: SceneDrawItem): SceneDrawItem => ({
   material: { ...item.material, toneMapped: false },
 });
 
+const withOverride = (
+  { scene, materials }: SceneRenderInput,
+  items: readonly SceneDrawItem[],
+): readonly SceneDrawItem[] => {
+  if (!("overrideMaterial" in scene) || !Option.isOption(scene.overrideMaterial)) {
+    return items;
+  }
+  return scene.overrideMaterial.pipe(
+    Option.flatMap((raw) => resolveMutableMaterial(raw, materials)),
+    Option.match({
+      onNone: () => items,
+      onSome: (override) => EffArray.map(overriddenBy(override))(items),
+    }),
+  );
+};
+
+const collectShownDraws = (
+  input: SceneRenderInput,
+  options: CollectDrawsOptions,
+): readonly SceneDrawItem[] => {
+  const shown = pipe(collectUnsortedDraws(input, options), EffArray.filter(isShown));
+  if (Predicate.isNotUndefined(options.casters)) {
+    return shown;
+  }
+  return withOverride(input, shown);
+};
+
 export const collectSceneDrawItems = (
   input: SceneRenderInput,
   options: CollectDrawsOptions = {},
 ): readonly SceneDrawItem[] => {
   const { state } = normalizeCameraInput(input.camera);
   const ordered = sortDrawItems(
-    EffArray.map(readyDraw)(collectUnsortedDraws(input, options)),
+    EffArray.map(readyDraw)(collectShownDraws(input, options)),
     state,
+    options.order,
   );
   if (Predicate.isNotUndefined(options.casters)) {
     return ordered;

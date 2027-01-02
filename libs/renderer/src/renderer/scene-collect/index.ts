@@ -1,4 +1,5 @@
 export { countBundleInstances } from "./bundle-instances.ts";
+export { isUncut } from "./uncut-point.ts";
 export { extractGeometryData } from "./extracted-geometry.ts";
 export type { ExtractedGeometry } from "./extracted-geometry.ts";
 export { isMirrored } from "./mirrored.ts";

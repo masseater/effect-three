@@ -7,6 +7,8 @@ import { environmentTexture } from "./material-environment.ts";
 import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 
 export { createClearing } from "./surface-opening.ts";
+export { createDrawOrdering } from "./draw-ordering.ts";
+export type { DrawOrdering } from "./draw-ordering.ts";
 export type { Clearing } from "./surface-opening.ts";
 
 /** @hime5 effect-three.renderer.environment-store.use */

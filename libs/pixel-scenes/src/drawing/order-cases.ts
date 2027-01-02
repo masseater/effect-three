@@ -1,9 +1,11 @@
 import { NOTHING, WHOLE } from "@effect-three/numbers";
+import { GpuRenderer } from "@effect-three/renderer/renderer";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { boxGeometry } from "@effect-three/spatial/geometry";
 import { createGroup, createMesh, createSceneHandle } from "@effect-three/spatial/scene";
-import { Array as EffArray, Predicate } from "effect";
+import { Array as EffArray, Effect, Option, Predicate } from "effect";
 import { BoxGeometry, Group, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
+import type { WebGPURenderer } from "three/webgpu";
 
 import type { SurfaceCase } from "#/scenes.ts";
 
@@ -150,4 +152,52 @@ export const ORDER_CASES: readonly SurfaceCase[] = [
     { depth: 0, across: 0, color: COLORS.lake, opacity: 0.5, renderOrder: 4 },
   ]),
   FACES_CASE,
+];
+
+type DrawOrder = Parameters<Effect.Success<typeof GpuRenderer>["setDrawOrder"]>[0];
+
+type UpstreamSort = Parameters<WebGPURenderer["setOpaqueSort"]>[0];
+
+/** @hime5 effect-three.pixel-match.order-choice */
+interface OrderChoice {
+  readonly order: DrawOrder;
+  readonly solid?: UpstreamSort;
+  readonly blended?: UpstreamSort;
+}
+
+/** @hime5 effect-three.pixel-match.order-stack */
+const STACK: readonly Pane[] = [
+  { depth: 0.5, across: 0.2, color: COLORS.rose, ignoresDepth: true },
+  { depth: -0.5, across: -0.2, color: COLORS.leaf, ignoresDepth: true, renderOrder: 1 },
+  { depth: 0.3, across: 0.35, color: COLORS.lake, opacity: 0.5 },
+  { depth: -0.3, across: -0.35, color: COLORS.rose, opacity: 0.5, renderOrder: 1 },
+  { depth: 0, across: 0, color: COLORS.leaf, opacity: 0.5 },
+];
+
+const chosenOrderCase = (name: string, { order, solid, blended }: OrderChoice): SurfaceCase => ({
+  ...paneCase(name, STACK),
+  before: {
+    upstream: (renderer): void => {
+      renderer.sortObjects = order.isSorted ?? true;
+      renderer.setOpaqueSort(Option.getOrNull(Option.fromUndefinedOr(solid)));
+      renderer.setTransparentSort(Option.getOrNull(Option.fromUndefinedOr(blended)));
+    },
+    port: GpuRenderer.pipe(Effect.flatMap((renderer) => renderer.setDrawOrder(order))),
+  },
+});
+
+/** @hime5 effect-three.pixel-match.chosen-order-cases */
+export const CHOSEN_ORDER_CASES: readonly SurfaceCase[] = [
+  chosenOrderCase("panes in the order they were added", { order: { isSorted: false } }),
+  chosenOrderCase("panes in an order of their own", {
+    order: {
+      solid: (left, right) => left.renderOrder - right.renderOrder || right.depth - left.depth,
+      blended: (left, right) => left.depth - right.depth,
+    },
+    solid: (left, right) =>
+      (left.renderOrder ?? NOTHING) - (right.renderOrder ?? NOTHING) ||
+      (right.z ?? NOTHING) - (left.z ?? NOTHING),
+    blended: (left, right) => (left.z ?? NOTHING) - (right.z ?? NOTHING),
+  }),
+  chosenOrderCase("panes back in the usual order", { order: {} }),
 ];

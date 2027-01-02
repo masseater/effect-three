@@ -6,6 +6,7 @@ import type {
   ClearParts,
   CubeRenderTargetHandle,
   DeviceLostInfo,
+  DrawOrder,
   DrawPrimitiveTopology,
   FrameInfo,
   PassTimingEntry,
@@ -471,6 +472,7 @@ export interface GpuRendererService {
     target: CubeRenderTargetHandle,
     parts?: Partial<ClearParts>,
   ) => Effect.Effect<void>;
+  readonly setDrawOrder: (order: DrawOrder) => Effect.Effect<void>;
   readonly setFrameAutoUpdate: (enabled: boolean) => Effect.Effect<void>;
   readonly updateFrame: (delta?: number) => Effect.Effect<number>;
   readonly getFrameInfo: Effect.Effect<FrameInfo>;

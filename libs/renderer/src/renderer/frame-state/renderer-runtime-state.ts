@@ -15,8 +15,8 @@ import type {
   ViewportRect,
 } from "#/types.ts";
 
-import { createClearing, createEnvironmentStore } from "./environment-store.ts";
-import type { Clearing, EnvironmentStore } from "./environment-store.ts";
+import { createClearing, createDrawOrdering, createEnvironmentStore } from "./environment-store.ts";
+import type { DrawOrdering, Clearing, EnvironmentStore } from "./environment-store.ts";
 import { createShadowTargetStore } from "./shadow-store.ts";
 import type { ShadowTargetStore } from "./shadow-store.ts";
 import { createLiveSpots } from "./spot-projection.ts";
@@ -43,6 +43,7 @@ export interface RendererRuntimeState {
   readonly liveFog: LiveFog;
   readonly liveSpots: LiveSpots;
   readonly clearing: Clearing;
+  readonly ordering: DrawOrdering;
   readonly hasStencil: boolean;
   readonly depthFormat: ReturnType<typeof screenDepthFormat>;
   readonly getWidth: () => number;
@@ -97,6 +98,7 @@ class RuntimeStateCore implements RendererRuntimeState {
   public readonly liveFog: LiveFog = createLiveFog();
   public readonly liveSpots: LiveSpots = createLiveSpots();
   public readonly clearing: Clearing = createClearing();
+  public readonly ordering: DrawOrdering = createDrawOrdering();
   public readonly timestampMs: () => number = readPageTime;
   public readonly hasStencil: boolean;
   public readonly depthFormat: RendererRuntimeState["depthFormat"];

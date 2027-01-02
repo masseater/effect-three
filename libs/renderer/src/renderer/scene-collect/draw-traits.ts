@@ -6,6 +6,7 @@ import type { BufferGeometry, TslHookInput } from "#/renderer/contract.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
+import { clipNodeOf } from "./clip-node.ts";
 import { isMarkKind } from "./draw-shapes.ts";
 
 /** @hime5 effect-three.renderer.draw-traits.attribute-names */
@@ -79,8 +80,19 @@ const facetedDraw = (item: SceneDrawItem): SceneDrawItem => {
   return { ...item, material: { ...item.material, flatShading: true } };
 };
 
+const clippedDraw = (item: SceneDrawItem): SceneDrawItem => {
+  if (Predicate.isUndefined(item.clipping)) {
+    return item;
+  }
+  const clipNode = clipNodeOf(item.clipping);
+  if (Option.isNone(clipNode)) {
+    return item;
+  }
+  return { ...item, material: withHooks(item.material, { clipNode }) };
+};
+
 export const dressDraw = (drawn: SceneDrawItem): SceneDrawItem => {
-  const item = facetedDraw(drawn);
+  const item = clippedDraw(facetedDraw(drawn));
   const vertexColorNode = colorNodeOf(item);
   const tangentNode = Option.liftPredicate(TANGENT, () =>
     hasAttribute(item.geometry, ATTRIBUTE_NAMES.tangent),

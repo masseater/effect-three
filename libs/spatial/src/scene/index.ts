@@ -1,4 +1,5 @@
 export { createFrustumArray, cullingFrustum, viewFrustum } from "./frustum-array.ts";
+export { createClippingGroup } from "./mutable-clipping-group.ts";
 export {
   createLine,
   createLineLoop,

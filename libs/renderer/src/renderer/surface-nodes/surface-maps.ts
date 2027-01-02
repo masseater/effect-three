@@ -126,6 +126,7 @@ export const layerHookSlots = (
 ): readonly Option.Option<TslHookInput>[] => {
   const { hooks } = material;
   return [
+    hooks.clipNode,
     hooks.specularNode,
     hooks.shininessNode,
     hooks.alphaTestNode,

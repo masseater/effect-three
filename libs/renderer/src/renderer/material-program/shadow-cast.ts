@@ -62,6 +62,9 @@ export const shadowFragLines = (
   const { hooks } = material;
   const written = emitNodeBlock(dialect, "cast", () => {
     const mask = Option.orElse(hooks.maskShadowNode, () => hooks.maskNode);
+    if (Option.isSome(hooks.clipNode)) {
+      tslIf(inlineHook(hooks.clipNode.value, "bool").not(), tslDiscard);
+    }
     if (Option.isSome(mask)) {
       tslIf(inlineHook(mask.value, "bool").not(), tslDiscard);
     }

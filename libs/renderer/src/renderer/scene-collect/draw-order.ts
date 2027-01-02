@@ -1,9 +1,9 @@
 import { mat4Multiply, vec3, vec4ApplyMat4 } from "@effect-three/math/math";
 import { NOTHING } from "@effect-three/numbers";
 import { computeBoundingSphere } from "@effect-three/spatial/geometry";
-import { Array as EffArray, Option, Order } from "effect";
+import { Array as EffArray, Number as EffNumber, Option, Order, Predicate } from "effect";
 
-import type { Vec3 } from "#/renderer/contract.ts";
+import type { DrawOrder, SortedDraw, Vec3 } from "#/renderer/contract.ts";
 import { isTransmissive } from "#/renderer/material-blend.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import type { CameraState } from "#/types.ts";
@@ -72,6 +72,11 @@ interface PlacedDraw {
   readonly depth: number;
 }
 
+const sortedDraw = ({ item, depth }: PlacedDraw): SortedDraw => {
+  const { groupOrder = NOTHING, renderOrder, sourceObject: object, material } = item;
+  return { groupOrder, renderOrder, depth, object, material };
+};
+
 const BY_REQUEST: Order.Order<PlacedDraw> = Order.combine(
   Order.mapInput(Order.Number, ({ item }: PlacedDraw) => item.groupOrder ?? NOTHING),
   Order.mapInput(Order.Number, ({ item }: PlacedDraw) => item.renderOrder),
@@ -82,11 +87,36 @@ const NEAR_FIRST: Order.Order<PlacedDraw> = Order.mapInput(
   ({ depth }: PlacedDraw) => depth,
 );
 
-const FAR_FIRST: Order.Order<PlacedDraw> = Order.flip(NEAR_FIRST);
+/** @hime5 effect-three.renderer.draw-order.default-order */
+const DEFAULT_ORDER = {
+  solid: Order.combine(BY_REQUEST, NEAR_FIRST),
+  blended: Order.combine(BY_REQUEST, Order.flip(NEAR_FIRST)),
+};
+
+const arranged = (
+  draws: readonly PlacedDraw[],
+  { isSorted = true, ...sorts }: DrawOrder,
+  list: keyof typeof DEFAULT_ORDER,
+): readonly PlacedDraw[] => {
+  if (!isSorted) {
+    return draws;
+  }
+  const { [list]: chosen } = sorts;
+  if (Predicate.isUndefined(chosen)) {
+    return EffArray.sort(draws, DEFAULT_ORDER[list]);
+  }
+  return EffArray.sort(
+    draws,
+    Order.make<PlacedDraw>((left, right) =>
+      EffNumber.sign(chosen(sortedDraw(left), sortedDraw(right))),
+    ),
+  );
+};
 
 export const sortDrawItems = (
   items: readonly SceneDrawItem[],
   camera: CameraState,
+  order: DrawOrder = {},
 ): readonly SceneDrawItem[] => {
   const placed = EffArray.map((item: SceneDrawItem) => ({
     item,
@@ -102,7 +132,7 @@ export const sortDrawItems = (
     }
   }
   return EffArray.map(({ item }: PlacedDraw) => item)([
-    ...EffArray.sort(solid, Order.combine(BY_REQUEST, NEAR_FIRST)),
-    ...EffArray.sort(blended, Order.combine(BY_REQUEST, FAR_FIRST)),
+    ...arranged(solid, order, "solid"),
+    ...arranged(blended, order, "blended"),
   ]);
 };
