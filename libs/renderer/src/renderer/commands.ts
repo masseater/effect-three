@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, ZERO } from "@effect-three/numbers";
 import { Effect, Exit, Option, Ref, Scope, Semaphore } from "effect";
 
 import type { DrawCommand, GpuQueryKind, RenderBundleDescriptor, TextureFormat } from "#/types.ts";

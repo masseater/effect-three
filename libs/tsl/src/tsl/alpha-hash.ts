@@ -1,4 +1,4 @@
-import { HALF, ONE, TEN, TWO } from "@effect-three/core/numbers";
+import { HALF, ONE, TEN, TWO } from "@effect-three/numbers";
 
 import type { TslInput } from "./coerce.ts";
 import { ensureFluent, tslFloat, tslVec3 } from "./constructors.ts";

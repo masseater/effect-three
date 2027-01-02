@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { tslIf, tslMix, tslReflect, tslVec3 } from "@effect-three/tsl/tsl";
 
 import { DIELECTRIC_F0, openPhysical } from "./physical-surface.ts";

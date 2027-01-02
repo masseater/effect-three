@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 
 import type { TextureDescriptor, Vec2 } from "#/types.ts";
 

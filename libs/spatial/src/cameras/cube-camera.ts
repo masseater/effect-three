@@ -1,5 +1,5 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3, vec3 } from "@effect-three/math/math";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import { objectClass } from "#/scene/index.ts";

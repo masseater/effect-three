@@ -1,5 +1,5 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { createMat4, createSphere, vec3 } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { Mat4Like, MutableBufferGeometry, MutableSphere, Vec2 } from "#/types.ts";

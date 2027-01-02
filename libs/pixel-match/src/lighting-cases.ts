@@ -1,4 +1,4 @@
-import { HALF, ONE, QUARTER, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, QUARTER, ZERO } from "@effect-three/numbers";
 import { createLightingModel, createNodeMaterial } from "@effect-three/shading/materials";
 import {
   tslDiffuseColor,

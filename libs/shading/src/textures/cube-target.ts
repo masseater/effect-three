@@ -1,4 +1,4 @@
-import { ONE, SIX } from "@effect-three/core/numbers";
+import { ONE, SIX } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { RenderTargetDescriptor, TextureFormat } from "#/types.ts";

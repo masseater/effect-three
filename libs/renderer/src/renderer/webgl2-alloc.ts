@@ -1,4 +1,4 @@
-import { FOUR, ONE, SIXTEEN, THREE, TWELVE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, SIXTEEN, THREE, TWELVE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry } from "#/types.ts";

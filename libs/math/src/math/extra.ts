@@ -18,7 +18,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { Box3, Mat3, Mat4, Plane, Quat, Sphere, Vec3 } from "#/types.ts";

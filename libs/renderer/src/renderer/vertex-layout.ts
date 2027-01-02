@@ -1,4 +1,4 @@
-import { FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, TWO, ZERO } from "@effect-three/numbers";
 import {
   Array as EffArray,
   Number as EffNumber,

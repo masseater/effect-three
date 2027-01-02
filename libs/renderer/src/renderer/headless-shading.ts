@@ -1,4 +1,3 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import {
   linearToSrgb,
   vec3Add,
@@ -7,6 +6,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { evaluateFogFactor, evaluateLightContribution } from "@effect-three/shading/lights";
 import { sampleTexture2D } from "@effect-three/shading/textures";
 import { Array as EffArray, Number as EffNumber, Option } from "effect";

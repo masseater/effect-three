@@ -1,5 +1,5 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3 } from "@effect-three/math/math";
+import { HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
 import { HelperLines } from "./helper-lines.ts";

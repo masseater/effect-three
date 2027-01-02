@@ -1,4 +1,4 @@
-import { BYTE_MAX, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { evalAst } from "@effect-three/tsl/tsl";
 import { Number as EffNumber, Option, Predicate } from "effect";
 

@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";

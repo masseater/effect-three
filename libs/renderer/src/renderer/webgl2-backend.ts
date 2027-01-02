@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option } from "effect";
 import type { Fiber, Scope } from "effect";
 

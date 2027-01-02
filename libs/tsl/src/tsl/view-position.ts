@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { TslInput } from "./coerce.ts";
 import { tslFloat, tslIVec2, tslMat4, tslVec2, tslVec3, tslVec4 } from "./constructors.ts";

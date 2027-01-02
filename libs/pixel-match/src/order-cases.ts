@@ -1,4 +1,4 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { boxGeometry } from "@effect-three/spatial/geometry";
 import { createGroup, createMesh, createSceneHandle } from "@effect-three/spatial/scene";

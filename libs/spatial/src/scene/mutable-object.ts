@@ -1,14 +1,5 @@
-import {
-  EIGHT,
-  FOURTEEN,
-  NINE,
-  ONE,
-  TEN,
-  THIRTEEN,
-  TWELVE,
-  ZERO,
-} from "@effect-three/core/numbers";
 import { createMat4, createQuat, createUuid, createVec3 } from "@effect-three/math/math";
+import { EIGHT, FOURTEEN, NINE, ONE, TEN, THIRTEEN, TWELVE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Schema, Struct } from "effect";
 
 import { createEventDispatcher } from "#/events/index.ts";

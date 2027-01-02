@@ -1,5 +1,5 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
+import { ONE, THREE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, MaterialInput, RenderTargetHandle } from "#/types.ts";

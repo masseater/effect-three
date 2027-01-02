@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 
 import { tslOutput, tslPositionView, tslPositionWorld } from "./builtins.ts";
 import type { TslInput } from "./coerce.ts";

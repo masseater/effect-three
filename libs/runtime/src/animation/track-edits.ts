@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Order, pipe } from "effect";
 
 import type { KeyframeTrackDescriptor } from "#/types.ts";

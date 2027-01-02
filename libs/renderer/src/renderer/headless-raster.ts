@@ -1,4 +1,11 @@
 import {
+  mat3NormalMatrix,
+  vec3,
+  vec3ApplyMat3,
+  vec3ApplyMat4,
+  vec3Normalize,
+} from "@effect-three/math/math";
+import {
   EIGHT,
   ELEVEN,
   FIFTEEN,
@@ -16,14 +23,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
-import {
-  mat3NormalMatrix,
-  vec3,
-  vec3ApplyMat3,
-  vec3ApplyMat4,
-  vec3Normalize,
-} from "@effect-three/math/math";
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type { Mat3, Mat4, MaterialDescriptor, TextureDescriptor, Vec2, Vec3 } from "#/types.ts";

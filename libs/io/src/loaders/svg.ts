@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Option, String as EffString } from "effect";
 
 import type { SvgContour, Vec2 } from "#/types.ts";

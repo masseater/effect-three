@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { Mat4Source, QuadRest } from "./mutable-types.ts";
 import { readMat4, resolveQuadTuple } from "./mutable-types.ts";

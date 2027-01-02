@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Array as EffArray, Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 

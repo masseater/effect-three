@@ -1,4 +1,4 @@
-import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import {
   tslCross,
   tslMat3,

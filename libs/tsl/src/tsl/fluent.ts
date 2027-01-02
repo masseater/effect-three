@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";

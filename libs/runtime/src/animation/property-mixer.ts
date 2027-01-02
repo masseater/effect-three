@@ -1,5 +1,5 @@
-import { FOUR, HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { quatMultiply, slerpComponents } from "@effect-three/math/math";
+import { FOUR, HALF, ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, pipe } from "effect";
 
 import type { KeyframeTrackKind } from "#/types.ts";

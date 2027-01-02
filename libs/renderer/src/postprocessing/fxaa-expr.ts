@@ -1,4 +1,4 @@
-import { EIGHT, HALF, NEG_ONE, ONE, QUARTER, TWELVE, TWO, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, HALF, NEG_ONE, ONE, QUARTER, TWELVE, TWO, ZERO } from "@effect-three/numbers";
 import {
   tslAbs,
   tslBool,

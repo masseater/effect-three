@@ -1,4 +1,4 @@
-import { HALF, ZERO } from "@effect-three/core/numbers";
+import { HALF, ZERO } from "@effect-three/numbers";
 import {
   basicMaterial,
   lineBasicMaterial,

@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import type { detectGpuBackend } from "@effect-three/renderer/renderer";
 import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three/renderer/renderer";
 import type { standardMaterial } from "@effect-three/shading/materials";

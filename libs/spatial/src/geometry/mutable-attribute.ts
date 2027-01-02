@@ -1,4 +1,4 @@
-import { BYTE_MAX, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type {

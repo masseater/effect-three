@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { tslCross, tslCubeTexture, tslFloat, tslSelect, tslVec3 } from "@effect-three/tsl/tsl";
 
 import type { ShadowFilterKind } from "#/types.ts";

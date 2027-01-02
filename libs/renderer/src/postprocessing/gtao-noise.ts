@@ -1,4 +1,4 @@
-import { BYTE_MAX, FIVE, FOUR, HALF, ONE, THREE, TWO_PI } from "@effect-three/core/numbers";
+import { BYTE_MAX, FIVE, FOUR, HALF, ONE, THREE, TWO_PI } from "@effect-three/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
 import { Array as EffArray } from "effect";
 

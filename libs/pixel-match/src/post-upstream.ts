@@ -1,4 +1,4 @@
-import { HALF, ONE, QUARTER, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, QUARTER, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";

@@ -1,4 +1,4 @@
-import { HALF, ONE, QUARTER } from "@effect-three/core/numbers";
+import { HALF, ONE, QUARTER } from "@effect-three/numbers";
 import { createMeshPhysicalNodeMaterial } from "@effect-three/shading/materials";
 import { tslFloat, tslPositionWorld, tslVec3 } from "@effect-three/tsl/tsl";
 import { Array as EffArray } from "effect";

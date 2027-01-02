@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, ZERO } from "@effect-three/numbers";
 import {
   textureSampleNode,
   tslBool,

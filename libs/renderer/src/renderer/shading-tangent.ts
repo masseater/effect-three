@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { tslCross, tslFloat, tslMix, tslSaturate, tslSelect, tslVec2 } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 

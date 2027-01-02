@@ -1,4 +1,4 @@
-import { ONE, SIX, TWO } from "@effect-three/core/numbers";
+import { ONE, SIX, TWO } from "@effect-three/numbers";
 import type { createCubeCamera } from "@effect-three/spatial/cameras";
 import { Effect, Option } from "effect";
 import type { Scope } from "effect";

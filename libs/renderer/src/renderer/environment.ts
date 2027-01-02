@@ -1,10 +1,10 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import {
   mat4Identity,
   mat4MakeRotationFromQuat,
   mat4Transpose,
   quatFromEuler,
 } from "@effect-three/math/math";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { CubeTextureHandle, Mat4, MaterialDescriptor } from "#/types.ts";

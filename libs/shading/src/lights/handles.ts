@@ -1,4 +1,4 @@
-import { EIGHT, ONE, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, ONE, ZERO } from "@effect-three/numbers";
 
 import type {
   LightDescriptor,

@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 const flagBit = (val: number, place: number): number => Math.floor(val / place) % TWO;

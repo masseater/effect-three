@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {

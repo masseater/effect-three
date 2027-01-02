@@ -1,5 +1,5 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { mat4Multiply } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { CameraInput, CameraState, Mat4 } from "#/types.ts";

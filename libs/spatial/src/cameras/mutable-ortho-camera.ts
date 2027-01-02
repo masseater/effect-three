@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { ObjectCopySource } from "#/types.ts";

@@ -1,4 +1,4 @@
-import { FOUR, HALF, ONE, QUARTER, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, ONE, QUARTER, THREE, TWO, ZERO } from "@effect-three/numbers";
 import {
   tslAcosh,
   tslAsin,

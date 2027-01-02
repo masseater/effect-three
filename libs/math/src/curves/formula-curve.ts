@@ -1,4 +1,4 @@
-import { ONE, TWO } from "@effect-three/core/numbers";
+import { ONE, TWO } from "@effect-three/numbers";
 
 import {
   vec2,

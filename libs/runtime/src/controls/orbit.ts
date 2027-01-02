@@ -1,4 +1,3 @@
-import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
 import {
   mat4LookAt,
   quatFromAxisAngle,
@@ -13,6 +12,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { Quat, Vec3 } from "#/types.ts";

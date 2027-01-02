@@ -1,4 +1,4 @@
-import { FOUR, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { layer as nodeFsLayer } from "@effect/platform-node-shared/NodeFileSystem";
 import { layer as nodePathLayer } from "@effect/platform-node-shared/NodePath";
 import {

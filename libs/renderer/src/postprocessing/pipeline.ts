@@ -1,4 +1,4 @@
-import { FOUR, HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { PassKind, PostPassDescriptor } from "#/types.ts";

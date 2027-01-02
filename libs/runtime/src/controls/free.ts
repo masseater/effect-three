@@ -1,4 +1,3 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import {
   eulerFromQuat,
   quatFromAxisAngle,
@@ -13,6 +12,7 @@ import {
   vec3Normalize,
   vec3Scale,
 } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { Quat, TransformGizmoAxis, TransformGizmoMode, Vec3 } from "#/types.ts";

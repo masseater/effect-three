@@ -1,4 +1,4 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { basicMaterial, createMeshBasicNodeMaterial } from "@effect-three/shading/materials";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
 import {

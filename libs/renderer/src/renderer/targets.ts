@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { depthTexture, renderTarget, texture2D } from "@effect-three/shading/textures";
 import { Number as EffNumber, Option, Predicate } from "effect";
 

@@ -1,5 +1,5 @@
-import { ELEVEN, ONE, ZERO } from "@effect-three/core/numbers";
 import { createMat4, createQuat, createVec3, vec3 } from "@effect-three/math/math";
+import { ELEVEN, ONE, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import { objectClass } from "#/scene/index.ts";

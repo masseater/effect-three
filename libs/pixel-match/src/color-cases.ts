@@ -1,4 +1,4 @@
-import { HALF, ONE, TEN, TWO } from "@effect-three/core/numbers";
+import { HALF, ONE, TEN, TWO } from "@effect-three/numbers";
 import {
   tslAcesFilmicToneMapping,
   tslAgxToneMapping,

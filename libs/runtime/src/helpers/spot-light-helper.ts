@@ -1,5 +1,5 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createVec3, vec3 } from "@effect-three/math/math";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { createLineSegments, objectClass } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option } from "effect";
 

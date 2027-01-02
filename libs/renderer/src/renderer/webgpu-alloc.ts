@@ -1,4 +1,4 @@
-import { EIGHT, FOUR, ONE, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, FOUR, ONE, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { BufferAttribute, BufferGeometry } from "#/types.ts";

@@ -1,5 +1,5 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Normalize, vec3Sub } from "@effect-three/math/math";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { areaLightSides } from "@effect-three/shading/lights";
 import { Array as EffArray, Number as EffNumber, Option, Predicate, pipe } from "effect";
 

@@ -1,4 +1,3 @@
-import { ONE, THIRTEEN, TWELVE, FOURTEEN, ZERO } from "@effect-three/core/numbers";
 import {
   createLinkedRotation,
   createMat4,
@@ -11,6 +10,7 @@ import {
   vec3ApplyQuat,
   vec3Sub,
 } from "@effect-three/math/math";
+import { ONE, THIRTEEN, TWELVE, FOURTEEN, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {

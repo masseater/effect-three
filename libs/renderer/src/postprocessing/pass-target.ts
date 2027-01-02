@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import { depthTexture, renderTarget, texture2D } from "@effect-three/shading/textures";
 import type { tslTexture, tslVec4 } from "@effect-three/tsl/tsl";

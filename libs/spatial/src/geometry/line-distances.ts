@@ -1,5 +1,5 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Distance } from "@effect-three/math/math";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Option, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry } from "#/types.ts";

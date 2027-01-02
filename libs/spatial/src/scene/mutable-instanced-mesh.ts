@@ -1,5 +1,5 @@
-import { ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
+import { ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import { createInstancedBufferAttribute } from "#/geometry/index.ts";

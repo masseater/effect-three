@@ -14,8 +14,8 @@
     "./lights": "./src/lights/index.ts"
   },
   "dependencies": {
-    "@effect-three/core": "workspace:*",
     "@effect-three/math": "workspace:*",
+    "@effect-three/numbers": "workspace:*",
     "@effect-three/spatial": "workspace:*",
     "@effect-three/tsl": "workspace:*",
     "effect": "catalog:stack"

@@ -1,4 +1,4 @@
-import { HALF } from "@effect-three/core/numbers";
+import { HALF } from "@effect-three/numbers";
 import { depthMaterial } from "@effect-three/shading/materials";
 import { planeGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";

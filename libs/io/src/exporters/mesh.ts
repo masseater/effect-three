@@ -1,5 +1,5 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Cross, vec3Normalize, vec3Sub } from "@effect-three/math/math";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { BufferGeometry, Vec3 } from "#/types.ts";

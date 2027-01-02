@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { mat3FromRowMajor, mat3Identity } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { Mat3, Vec2 } from "#/types.ts";

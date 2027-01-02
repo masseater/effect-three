@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import { createBufferGeometryHandle } from "#/geometry/index.ts";

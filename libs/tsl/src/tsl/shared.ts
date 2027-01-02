@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, String as EffString } from "effect";
 
 import type { TslScalarValueTag, TslTypeTag } from "#/types.ts";

@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { GpuRenderer } from "@effect-three/renderer/renderer";
 import { basicMaterial, standardMaterial } from "@effect-three/shading/materials";
 import { createCubeRenderTarget } from "@effect-three/shading/textures";

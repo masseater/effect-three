@@ -1,4 +1,4 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { LayersSource, MutableLayers } from "#/types.ts";

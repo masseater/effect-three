@@ -1,6 +1,6 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createShape, isClockWise, triangulateShape } from "@effect-three/math/curves";
 import { vec2Equals, vec3 } from "@effect-three/math/math";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2 } from "#/types.ts";

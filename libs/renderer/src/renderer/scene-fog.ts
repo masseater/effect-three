@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { tslDensityFogFactor, tslFog, tslRangeFogFactor, tslUniform } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 

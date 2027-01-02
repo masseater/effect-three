@@ -1,4 +1,3 @@
-import { HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   mat4Compose,
   mat4Multiply,
@@ -7,6 +6,7 @@ import {
   vec3Add,
   vec3Scale,
 } from "@effect-three/math/math";
+import { HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { cameraLookAt, orthographicCamera, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { layerMaskOf } from "@effect-three/spatial/scene";
 import { Array as EffArray, Record as EffRecord } from "effect";

@@ -1,7 +1,7 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createShape, triangulateShape } from "@effect-three/math/curves";
 import type { spatialCurve } from "@effect-three/math/curves";
 import { vec2, vec2Add, vec2Scale, vec3, vec3Add, vec3Scale } from "@effect-three/math/math";
+import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2, Vec3 } from "#/types.ts";

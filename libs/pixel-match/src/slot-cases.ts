@@ -1,4 +1,4 @@
-import { HALF, QUARTER } from "@effect-three/core/numbers";
+import { HALF, QUARTER } from "@effect-three/numbers";
 import { createMeshStandardNodeMaterial } from "@effect-three/shading/materials";
 import { tslFn, tslPow2, tslVec3 } from "@effect-three/tsl/tsl";
 import { Fn, pow2, vec3 } from "three/tsl";

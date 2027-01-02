@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";

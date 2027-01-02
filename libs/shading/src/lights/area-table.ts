@@ -1,4 +1,4 @@
-import { FOUR, SIX, TWO } from "@effect-three/core/numbers";
+import { FOUR, SIX, TWO } from "@effect-three/numbers";
 
 import { dataTexture, decodeHalfWords, fromHalfFloat } from "#/textures/index.ts";
 import type { TextureDescriptor } from "#/types.ts";

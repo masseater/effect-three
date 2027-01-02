@@ -1,4 +1,4 @@
-import { BYTE_MAX, ONE, SIX, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, ONE, SIX, ZERO } from "@effect-three/numbers";
 import { mipLevelCount } from "@effect-three/shading/textures";
 import { Option, Predicate } from "effect";
 

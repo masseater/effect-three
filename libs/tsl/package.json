@@ -12,7 +12,7 @@
     "./tsl": "./src/tsl/index.ts"
   },
   "dependencies": {
-    "@effect-three/core": "workspace:*",
+    "@effect-three/numbers": "workspace:*",
     "effect": "catalog:stack"
   },
   "devDependencies": {

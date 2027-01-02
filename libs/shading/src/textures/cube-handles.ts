@@ -1,4 +1,4 @@
-import { ONE, SIX, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIX, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { TextureDataArray } from "#/types.ts";

@@ -1,4 +1,4 @@
-import { HALF, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import {
   tslCameraPosition,
   tslCeil,

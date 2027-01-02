@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, ZERO } from "@effect-three/numbers";
 
 /** @hime5 effect-three.materials.marks.fields */
 export interface MaterialMarks {

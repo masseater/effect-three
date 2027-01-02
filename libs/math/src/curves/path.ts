@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import { vec2, vec2Add, vec2Equals } from "#/math/index.ts";

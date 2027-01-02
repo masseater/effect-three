@@ -1,5 +1,5 @@
-import { ONE } from "@effect-three/core/numbers";
 import { degToRad, triangleNormal, vec3Dot } from "@effect-three/math/math";
+import { ONE } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry, Vec3 } from "#/types.ts";

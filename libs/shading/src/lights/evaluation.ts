@@ -1,16 +1,4 @@
 import {
-  EIGHT,
-  FIVE,
-  FOUR,
-  HALF,
-  ONE,
-  SEVEN,
-  SIX,
-  THREE,
-  TWO,
-  ZERO,
-} from "@effect-three/core/numbers";
-import {
   vec3Cross,
   vec3Dot,
   vec3Length,
@@ -18,6 +6,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { EIGHT, FIVE, FOUR, HALF, ONE, SEVEN, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Number as EffNumber } from "effect";
 
 import type { FogDescriptor, LightDescriptor, RgbColor, Vec3 } from "#/types.ts";

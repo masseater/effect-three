@@ -1,4 +1,3 @@
-import { DEG_TO_RAD, HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   mat4Compose,
   mat4Invert,
@@ -10,6 +9,7 @@ import {
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
+import { DEG_TO_RAD, HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { DepthMode, Mat4, Quat, Vec3 } from "#/types.ts";

@@ -7,7 +7,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Predicate, String as EffString } from "effect";
 
 import type {

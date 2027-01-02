@@ -1,5 +1,5 @@
-import { FOUR, NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import { quatConjugate, quatMultiply, quatNormalize } from "@effect-three/math/math";
+import { FOUR, NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord, String as Str, pipe } from "effect";
 
 import type { AnimationClipDescriptor, KeyframeTrackDescriptor } from "#/types.ts";

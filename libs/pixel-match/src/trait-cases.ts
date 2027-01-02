@@ -1,4 +1,4 @@
-import { FOUR, THREE, TWO } from "@effect-three/core/numbers";
+import { FOUR, THREE, TWO } from "@effect-three/numbers";
 
 import { mapped } from "./map-cases.ts";
 import type { SurfaceCase } from "./scenes.ts";

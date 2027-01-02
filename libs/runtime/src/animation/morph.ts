@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Number as EffNumber } from "effect";
 
 export const evaluateMorphTargets = (

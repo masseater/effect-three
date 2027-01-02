@@ -1,4 +1,4 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import {
   addNode,
   assignStmt,

@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, ZERO } from "@effect-three/numbers";
 import { createGroup, createMesh } from "@effect-three/spatial/scene";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";

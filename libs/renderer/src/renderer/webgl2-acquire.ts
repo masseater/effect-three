@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Effect, Option, Predicate, String as EffString } from "effect";
 
 import type { BackendInfo, DeviceLostInfo } from "#/types.ts";

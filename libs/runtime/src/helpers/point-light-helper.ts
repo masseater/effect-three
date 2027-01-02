@@ -1,4 +1,4 @@
-import { FOUR, ONE, TWO } from "@effect-three/core/numbers";
+import { FOUR, ONE, TWO } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshClass } from "@effect-three/spatial/scene";

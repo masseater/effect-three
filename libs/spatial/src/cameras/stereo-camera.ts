@@ -1,5 +1,5 @@
-import { DEG_TO_RAD, EIGHT, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createMat4 } from "@effect-three/math/math";
+import { DEG_TO_RAD, EIGHT, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { MutablePerspectiveCamera } from "./mutable-perspective-camera.ts";
 import { createPerspectiveCameraHandle } from "./mutable-perspective-camera.ts";

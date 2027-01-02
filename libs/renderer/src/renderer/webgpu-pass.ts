@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { RenderTargetHandle } from "#/types.ts";

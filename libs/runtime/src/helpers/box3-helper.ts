@@ -1,6 +1,6 @@
-import { HALF, NEG_ONE, ONE } from "@effect-three/core/numbers";
 import { vec3 } from "@effect-three/math/math";
 import type { createBox3 } from "@effect-three/math/math";
+import { HALF, NEG_ONE, ONE } from "@effect-three/numbers";
 
 import { BOX_COLOR, boxLineGeometry } from "./box-lines.ts";
 import { HelperLines } from "./helper-lines.ts";

@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { tslDiscard, tslIf } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option } from "effect";
 

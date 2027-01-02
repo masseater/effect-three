@@ -1,4 +1,4 @@
-import { TWO_PI, ZERO } from "@effect-three/core/numbers";
+import { TWO_PI, ZERO } from "@effect-three/numbers";
 import {
   tslFloat,
   tslInterleavedGradientNoise,

@@ -9,8 +9,8 @@
     "#/*": "./src/*"
   },
   "devDependencies": {
-    "@effect-three/core": "workspace:*",
     "@effect-three/math": "workspace:*",
+    "@effect-three/numbers": "workspace:*",
     "@effect-three/renderer": "workspace:*",
     "@effect-three/runtime": "workspace:*",
     "@effect-three/shading": "workspace:*",

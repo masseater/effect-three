@@ -16,7 +16,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { Mat3, Mat4, Quat, Vec3 } from "#/types.ts";

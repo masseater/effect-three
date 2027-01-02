@@ -1,4 +1,4 @@
-import { BYTE_MAX, ONE, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, ONE, ZERO } from "@effect-three/numbers";
 import { tslFloat, tslFloor, tslFract, tslSelect, tslVec3, tslVec4 } from "@effect-three/tsl/tsl";
 
 import type { MaterialDescriptor } from "#/types.ts";

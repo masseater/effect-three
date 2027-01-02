@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { TslTypeTag } from "#/types.ts";
 

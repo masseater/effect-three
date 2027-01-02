@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { Vec2 } from "#/types.ts";

@@ -302,12 +302,6 @@ importers:
         specifier: catalog:stack
         version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1)
 
-  libs/core:
-    devDependencies:
-      vite-plus:
-        specifier: catalog:stack
-        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1)
-
   libs/effect-three:
     dependencies:
       draco3dgltf:
@@ -323,15 +317,15 @@ importers:
         specifier: '>=1.0.0'
         version: 1.3.0
     devDependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/io':
         specifier: workspace:*
         version: link:../io
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/renderer':
         specifier: workspace:*
         version: link:../renderer
@@ -389,12 +383,12 @@ importers:
 
   libs/io:
     dependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/shading':
         specifier: workspace:*
         version: link:../shading
@@ -441,9 +435,9 @@ importers:
 
   libs/math:
     dependencies:
-      '@effect-three/core':
+      '@effect-three/numbers':
         specifier: workspace:*
-        version: link:../core
+        version: link:../numbers
       effect:
         specifier: catalog:stack
         version: 4.2.3(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1)
@@ -467,14 +461,20 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(jiti@2.7.0)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1))
 
+  libs/numbers:
+    devDependencies:
+      vite-plus:
+        specifier: catalog:stack
+        version: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.66.1)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1)
+
   libs/pixel-match:
     devDependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/renderer':
         specifier: workspace:*
         version: link:../renderer
@@ -523,12 +523,12 @@ importers:
 
   libs/renderer:
     dependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/shading':
         specifier: workspace:*
         version: link:../shading
@@ -581,12 +581,12 @@ importers:
 
   libs/runtime:
     dependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/shading':
         specifier: workspace:*
         version: link:../shading
@@ -618,12 +618,12 @@ importers:
 
   libs/shading:
     dependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       '@effect-three/spatial':
         specifier: workspace:*
         version: link:../spatial
@@ -655,12 +655,12 @@ importers:
 
   libs/spatial:
     dependencies:
-      '@effect-three/core':
-        specifier: workspace:*
-        version: link:../core
       '@effect-three/math':
         specifier: workspace:*
         version: link:../math
+      '@effect-three/numbers':
+        specifier: workspace:*
+        version: link:../numbers
       effect:
         specifier: catalog:stack
         version: 4.2.3(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1)
@@ -686,9 +686,9 @@ importers:
 
   libs/tsl:
     dependencies:
-      '@effect-three/core':
+      '@effect-three/numbers':
         specifier: workspace:*
-        version: link:../core
+        version: link:../numbers
       effect:
         specifier: catalog:stack
         version: 4.2.3(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1)

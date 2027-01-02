@@ -1,5 +1,5 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3, vec3Normalize } from "@effect-three/math/math";
+import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Option, Record as EffRecord } from "effect";
 
 import type { BufferGeometry, NumericTypedArray, Vec3 } from "#/types.ts";

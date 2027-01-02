@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { lookupTslResource } from "@effect-three/tsl/tsl";
 import { Option, Predicate, String as EffString } from "effect";
 

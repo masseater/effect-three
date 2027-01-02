@@ -1,4 +1,4 @@
-import { NEG_ONE } from "@effect-three/core/numbers";
+import { NEG_ONE } from "@effect-three/numbers";
 
 /** @hime5 effect-three.math.components.limits */
 const LIMITS = {

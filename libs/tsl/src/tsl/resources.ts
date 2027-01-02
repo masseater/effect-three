@@ -1,4 +1,4 @@
-import { FOUR, NINE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, NINE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";

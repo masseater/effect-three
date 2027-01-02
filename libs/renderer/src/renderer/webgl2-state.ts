@@ -1,14 +1,5 @@
-import {
-  FIFTEEN,
-  FOUR,
-  FOURTEEN,
-  NEG_ONE,
-  ONE,
-  THIRTEEN,
-  TWO,
-  ZERO,
-} from "@effect-three/core/numbers";
 import { mat3NormalMatrix, mat4Multiply, mat4ToFloat32 } from "@effect-three/math/math";
+import { FIFTEEN, FOUR, FOURTEEN, NEG_ONE, ONE, THIRTEEN, TWO, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { CameraState, Mat4, MaterialDescriptor, TextureDescriptor } from "#/types.ts";

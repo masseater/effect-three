@@ -1,3 +1,5 @@
+import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
+import type { quatFromEuler } from "@effect-three/math/math";
 import {
   EIGHT,
   ELEVEN,
@@ -17,9 +19,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
-import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
-import type { quatFromEuler } from "@effect-three/math/math";
+} from "@effect-three/numbers";
 import type { cullingFrustum } from "@effect-three/spatial/scene";
 import {
   Array as EffArray,

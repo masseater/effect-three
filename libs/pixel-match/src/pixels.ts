@@ -9,7 +9,7 @@ import {
   SRGB_SLOPE,
   THREE,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Array as EffArray, Effect, Number as EffNumber, Predicate } from "effect";
 
 /** @hime5 effect-three.pixel-match.frame-size */

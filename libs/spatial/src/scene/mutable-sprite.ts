@@ -1,4 +1,4 @@
-import { HALF } from "@effect-three/core/numbers";
+import { HALF } from "@effect-three/numbers";
 
 import { spriteGeometry } from "#/geometry/index.ts";
 import type { FrustumTest, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";

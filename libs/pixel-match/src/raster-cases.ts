@@ -1,4 +1,4 @@
-import { HALF } from "@effect-three/core/numbers";
+import { HALF } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { dataTexture } from "@effect-three/shading/textures";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";

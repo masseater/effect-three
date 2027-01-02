@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import type { vec2 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import {
   basicMaterial,
   lambertMaterial,

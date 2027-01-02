@@ -1,4 +1,4 @@
-import { EIGHT, FIVE, FOUR, ONE, SEVEN, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, FIVE, FOUR, ONE, SEVEN, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { Mat3, RgbColor, ToneMappingKind } from "#/types.ts";

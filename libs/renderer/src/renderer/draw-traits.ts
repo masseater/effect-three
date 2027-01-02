@@ -1,5 +1,5 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Cross, vec3Dot } from "@effect-three/math/math";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { tslAttribute, tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate } from "effect";
 

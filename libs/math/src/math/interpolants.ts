@@ -1,4 +1,4 @@
-import { FOUR, HALF, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Number as EffNumber, Option } from "effect";
 
 import type { Quat } from "#/types.ts";

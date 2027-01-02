@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Effect, Ref } from "effect";
 
 /** @hime5 effect-three.io.loaders.manager-state */
