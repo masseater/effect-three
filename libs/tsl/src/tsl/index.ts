@@ -37,7 +37,13 @@ export {
   tslLightShadowMatrix,
   tslLightTargetPosition,
   tslLuminance,
+  tslModelNormalMatrix,
   tslModelViewProjection,
+  tslModelWorldMatrix,
+  tslTangentView,
+  tslBitangentView,
+  tslTangentViewFrame,
+  tslBitangentViewFrame,
   tslNormalGeometry,
   tslNormalLocal,
   tslNormalView,
@@ -386,3 +392,33 @@ export {
   tslViewZToReversedPerspectiveDepth,
 } from "./view-depth.ts";
 export { tslGetNormalFromDepth, tslGetViewPosition } from "./view-position.ts";
+export { tslDeterminant, tslInverse, tslTranspose } from "./matrix-functions.ts";
+export {
+  tslCameraNormalMatrix,
+  tslCameraProjectionMatrixInverse,
+  tslCameraViewport,
+  tslClipSpace,
+  tslModelDirection,
+  tslModelPosition,
+  tslModelScale,
+  tslModelViewMatrix,
+  tslModelViewPosition,
+  tslModelWorldMatrixInverse,
+  tslPositionWorldDirection,
+  tslTransformNormal,
+  tslTransformNormalToView,
+} from "./model-nodes.ts";
+export {
+  tslBitangentGeometry,
+  tslBitangentLocal,
+  tslBitangentWorld,
+  tslNormalFlat,
+  tslParallaxDirection,
+  tslParallaxUV,
+  tslTangentGeometry,
+  tslTangentLocal,
+  tslTangentWorld,
+  tslTbnViewMatrix,
+} from "./tangent-nodes.ts";
+export { tslNormalMap, tslObjectNormalMap } from "./normal-map-node.ts";
+export { tslBumpMap } from "./bump-map-node.ts";

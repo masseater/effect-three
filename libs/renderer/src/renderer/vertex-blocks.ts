@@ -156,8 +156,16 @@ const clipByView = ({ material, coord }: VertexSource): void => {
   }
 };
 
+const projectPlaced = ({ material }: VertexSource): SurfaceNode => {
+  if (Option.isSome(material.hooks.vertexNode)) {
+    return vertexInput("viewProjection").mul(worldPos());
+  }
+  const seen = vertexInput("view").mul(namedNode("mat4", "modelMat")).mul(tslVec4(localPos(), ONE));
+  return vertexInput("projection").mul(tslVec4(seen.xyz, ONE));
+};
+
 const placeClip = (source: VertexSource, isShadow: boolean): void => {
-  vertexInput("viewProjection").mul(worldPos()).toVar("clipPos");
+  projectPlaced(source).toVar("clipPos");
   if (isShadow && placesOwnView(source.material)) {
     vertexInput("view").mul(worldPos()).xyz.toVar("viewPos");
   }

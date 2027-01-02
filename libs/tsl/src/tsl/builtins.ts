@@ -128,6 +128,8 @@ export const tslFaceDirection = (): TslExpr<"float"> =>
 export const tslNegateOnBackSide = (direction: TslInput): TslExpr<"vec3"> =>
   tslVec3(ensureFluent(direction, "vec3").mul(stageBuiltin("float", "sideDirection")));
 
+export const tslFacetDirection = (): TslExpr<"float"> => stageBuiltin("float", "facetDirection");
+
 export const tslVertexIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "vertexIndex");
 
 export const tslInstanceIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "instanceIndex");
@@ -156,6 +158,20 @@ export const tslCameraWorldMatrix = (): TslExpr<"mat4"> =>
 
 export const tslModelViewProjection = (): TslExpr<"vec4"> =>
   stageBuiltin("vec4", "modelViewProjection");
+
+export const tslModelWorldMatrix = (): TslExpr<"mat4"> => stageBuiltin("mat4", "modelWorldMatrix");
+
+export const tslModelNormalMatrix = (): TslExpr<"mat3"> =>
+  stageBuiltin("mat3", "modelNormalMatrix");
+
+export const tslTangentView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "tangentView");
+
+export const tslBitangentView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "bitangentView");
+
+export const tslTangentViewFrame = (): TslExpr<"vec3"> => stageBuiltin("vec3", "tangentViewFrame");
+
+export const tslBitangentViewFrame = (): TslExpr<"vec3"> =>
+  stageBuiltin("vec3", "bitangentViewFrame");
 
 export const tslOutput = (): TslExpr<"vec4"> => stageBuiltin("vec4", "output");
 

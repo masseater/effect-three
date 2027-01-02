@@ -1,6 +1,6 @@
 import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { lookupTslResource } from "@effect-three/tsl/tsl";
-import { Option, Predicate } from "effect";
+import { Option, Predicate, String as EffString } from "effect";
 
 import type { CoordinateSystemKind, MaterialDescriptor, TslHookInput } from "#/types.ts";
 
@@ -212,6 +212,9 @@ class TslMaterialAnalyzer {
     const raw = RAW_GEOMETRY[name];
     if (stage === "fragment" && Predicate.isNotUndefined(raw)) {
       this.walkHook(Option.some(rawGeometry(raw)), stage);
+    }
+    if (stage === "vertex" && EffString.includes("angentView")(name)) {
+      this.#recordAttribute("tangent", "vec4", stage);
     }
   }
 

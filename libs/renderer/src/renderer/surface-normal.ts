@@ -1,5 +1,6 @@
 import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import {
+  tslBitangentView,
   tslCameraViewMatrix,
   tslCross,
   tslDFdx,
@@ -13,9 +14,11 @@ import {
   tslTexture,
   tslTextureUv,
   tslTransformNormalByInverseViewMatrix,
+  tslUnpackNormal,
   tslUv,
   tslVec2,
   tslVec3,
+  tslVec4,
 } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 
@@ -26,6 +29,7 @@ import { rotateByModel, sampleMap } from "./surface-maps.ts";
 import { inlineHook, local, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 import { attributeFrame } from "./tangent-frame.ts";
+import { isPairTexture } from "./texel-reads.ts";
 
 export { attributeFrame } from "./tangent-frame.ts";
 
@@ -123,6 +127,13 @@ const readNormalMap = (material: MaterialDescriptor, texel: SurfaceNode): Surfac
     const facing = local(unpacked.mul(faceSign(material.side)));
     return local(rotateByModel(facing).normalize());
   }
+  if (isPairTexture(material.normalMap)) {
+    return tangentNormal(
+      material,
+      local(tslUnpackNormal(unpacked.xy)),
+      surfaceInput("normalScale"),
+    );
+  }
   return tangentNormal(material, unpacked, surfaceInput("normalScale"));
 };
 
@@ -186,7 +197,18 @@ const bendsNormal = ({ hooks, normalMap, bumpMap }: MaterialDescriptor): boolean
   Predicate.isNotUndefined(normalMap) ||
   Predicate.isNotUndefined(bumpMap);
 
+const syncBitangent = (material: MaterialDescriptor): void => {
+  const axes = attributeFrame(material, namedNode("float", "faceSign"), Option.some(normalNode()));
+  if (Option.isSome(axes)) {
+    const across = surfaceInput("view").mul(tslVec4(axes.value.bitangent, ZERO));
+    tslBitangentView().assign(across.xyz);
+  }
+};
+
 export const syncNormalBlock = (material: MaterialDescriptor, corpus: string): void => {
+  if (hasShaderIdent(corpus, "tsl_bitangentView")) {
+    syncBitangent(material);
+  }
   if (!bendsNormal(material)) {
     return;
   }

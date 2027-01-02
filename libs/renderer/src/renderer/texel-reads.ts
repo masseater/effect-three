@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/numbers";
+import { ONE, TWO } from "@effect-three/numbers";
 import { texelFormat } from "@effect-three/shading/textures";
 import { Array as EffArray, Option, Predicate, String as EffString } from "effect";
 
@@ -43,6 +43,9 @@ const isSingleChannel = (format: TextureDescriptor["format"]): boolean => {
 
 export const isSingleChannelTexture = (raw: unknown): boolean =>
   isDescribed(raw) && isSingleChannel(raw.format);
+
+export const isPairTexture = (raw: unknown): boolean =>
+  isDescribed(raw) && texelFormat(raw.format).channels === TWO;
 
 const spreadFor = (format: TextureDescriptor["format"]): TexelRead["spread"] => {
   if (isSingleChannel(format)) {

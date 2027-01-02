@@ -119,6 +119,8 @@ const GLSL_FRAG_BASE_UNIFORMS: readonly string[] = [
   "uniform float uHasAlbedoMap;",
   "uniform sampler2D uAlbedoMap;",
   ...glslTopDownHelpers({ name: "uAlbedoMap", kind: "2d" }),
+  "uniform mat4 uModelMatrix;",
+  "uniform mat3 uNormalMatrix;",
   "uniform vec3 uCameraPos;",
   "uniform float uNearPlane;",
   "uniform float uFarPlane;",
