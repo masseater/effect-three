@@ -1,11 +1,14 @@
-import { mat4Identity } from "@effect-three/math/math";
 import { MAT4_SIZE, MIDPOINT, NOTHING, NO_ITEMS, WHOLE, X_OFFSET } from "@effect-three/numbers";
 import { layerTest } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import { isMutableCamera } from "#/camera/index.ts";
 import type { BufferAttribute, BufferGeometry } from "#/renderer/contract.ts";
-import { float32ToMat4, followsCasterRule, isNodeProbe } from "#/renderer/scene-input/index.ts";
+import {
+  followsCasterRule,
+  isNodeProbe,
+  readWorldMatrixOfNode,
+} from "#/renderer/scene-input/index.ts";
 import type {
   DrawRangeSlice,
   MutableNodeProbe,
@@ -13,15 +16,14 @@ import type {
   SceneDrawItem,
 } from "#/renderer/scene-input/index.ts";
 import { normalizeMaterialInput } from "#/renderer/targets/index.ts";
-import type {
-  CameraInput,
-  Mat4,
-  MaterialDescriptor,
-  MaterialInput,
-  MutableObject3D,
-} from "#/types.ts";
+import type { CameraInput, MaterialDescriptor, MaterialInput, MutableObject3D } from "#/types.ts";
 
 import { isMarkKind, resolveTopology } from "./draw-shapes.ts";
+import {
+  enrichAttrWithLive,
+  extractGeometryDescriptor,
+  isDescriptorCarrier,
+} from "./live-geometry.ts";
 
 export { dressDraw } from "./draw-traits.ts";
 export {
@@ -34,26 +36,10 @@ export { resolveTopology, shapeDraw } from "./draw-shapes.ts";
 export type { BufferGeometry } from "#/renderer/contract.ts";
 export type { CasterRule, DrawRangeSlice, SceneDrawItem } from "#/renderer/scene-input/index.ts";
 
-/** @hime5 effect-three.renderer.scene-collect.descriptor-carrier */
-interface DescriptorCarrier {
-  readonly toDescriptor: () => unknown;
-}
-
-const isDescriptorCarrier = Predicate.compose(
-  Predicate.isObject,
-  (val): val is DescriptorCarrier & typeof val => Predicate.isFunction(val["toDescriptor"]),
-);
-
 const isMaterialDescriptorObj = Predicate.compose(
   Predicate.isObject,
   (val): val is MaterialDescriptor & typeof val =>
     "kind" in val && "hooks" in val && "depthFunc" in val,
-);
-
-const isBufferGeometryObj = Predicate.compose(
-  Predicate.isObject,
-  (val): val is BufferGeometry & typeof val =>
-    "attributes" in val && "index" in val && "groups" in val,
 );
 
 export const resolveMutableMaterial = (
@@ -75,71 +61,6 @@ export const resolveMutableMaterial = (
   return Option.none();
 };
 
-const enrichAttrWithLive = (
-  attr: BufferGeometry["attributes"][string],
-  live: Readonly<Record<string, unknown>>,
-): BufferGeometry["attributes"][string] => {
-  const { version, updateRanges } = live;
-  const extra: Record<string, unknown> = {};
-  if (Predicate.isNumber(version)) {
-    extra["version"] = version;
-  }
-  if (EffArray.isArray(updateRanges)) {
-    extra["updateRanges"] = updateRanges;
-  }
-  return { ...attr, ...extra };
-};
-
-const attachLiveAttrMeta = (
-  descAttrs: BufferGeometry["attributes"],
-  liveMap: unknown,
-): BufferGeometry["attributes"] => {
-  if (!Predicate.isObject(liveMap)) {
-    return descAttrs;
-  }
-  const next: Record<string, BufferGeometry["attributes"][string]> = { ...descAttrs };
-  for (const [name, attr] of EffRecord.toEntries(descAttrs)) {
-    const live = liveMap[name];
-    if (Predicate.isObject(live)) {
-      next[name] = enrichAttrWithLive(attr, live);
-    }
-  }
-  return next;
-};
-
-const enrichMutableGeomDescriptor = (
-  desc: BufferGeometry,
-  rawGeom: Readonly<{ attributes: unknown; extraAttributes: unknown }>,
-): BufferGeometry => {
-  const attrs = attachLiveAttrMeta(desc.attributes, rawGeom.attributes);
-  if (Predicate.isUndefined(desc.extraAttributes)) {
-    return { ...desc, attributes: attrs };
-  }
-  const extras = attachLiveAttrMeta(desc.extraAttributes, rawGeom.extraAttributes);
-  return { ...desc, attributes: attrs, extraAttributes: extras };
-};
-
-const extractGeometryDescriptor = (
-  rawGeom: unknown,
-): Option.Option<Readonly<{ geom: BufferGeometry; cacheKey: object }>> => {
-  if (isDescriptorCarrier(rawGeom)) {
-    const desc = rawGeom.toDescriptor();
-    if (isBufferGeometryObj(desc) && Predicate.isObject(rawGeom)) {
-      return Option.some({
-        geom: enrichMutableGeomDescriptor(desc, {
-          attributes: rawGeom["attributes"],
-          extraAttributes: rawGeom["extraAttributes"],
-        }),
-        cacheKey: rawGeom,
-      });
-    }
-  }
-  if (isBufferGeometryObj(rawGeom)) {
-    return Option.some({ geom: rawGeom, cacheKey: rawGeom });
-  }
-  return Option.none();
-};
-
 const readNodeLayerMask = (node: MutableNodeProbe): number => {
   const { layers } = node;
   if (Predicate.isNumber(layers)) {
@@ -149,14 +70,6 @@ const readNodeLayerMask = (node: MutableNodeProbe): number => {
     return layers["mask"];
   }
   return WHOLE;
-};
-
-const readWorldMatrixOfNode = (node: MutableNodeProbe): Mat4 => {
-  const { matrixWorld } = node;
-  if (Predicate.isObject(matrixWorld) && matrixWorld["elements"] instanceof Float32Array) {
-    return float32ToMat4(matrixWorld["elements"]);
-  }
-  return mat4Identity();
 };
 
 const asNumberOr = (val: unknown, fallback: number): number => {
@@ -173,17 +86,25 @@ const asStringOr = (val: unknown, fallback: string): string => {
   return fallback;
 };
 
+const drawableCount = ({ index, attributes }: BufferGeometry): number =>
+  index.pipe(
+    Option.orElse(() => EffRecord.get(attributes, "position")),
+    Option.match({ onNone: () => NOTHING, onSome: ({ count }) => count }),
+  );
+
 export const readDrawRangeFromGeom = (
   geometry: BufferGeometry,
 ): Readonly<{ start: number; count: number; hasRange: boolean }> => {
-  if (Predicate.isNotUndefined(geometry.drawRange) && Number.isFinite(geometry.drawRange.count)) {
-    return {
-      start: Math.max(NOTHING, Math.trunc(geometry.drawRange.start)),
-      count: Math.max(NOTHING, Math.trunc(geometry.drawRange.count)),
-      hasRange: true,
-    };
+  const { start, count } = geometry.drawRange ?? {
+    start: 0,
+    count: Number.POSITIVE_INFINITY,
+  };
+  const first = Math.max(NOTHING, Math.trunc(start));
+  if (first === NOTHING && !Number.isFinite(count)) {
+    return { start: 0, count: 0, hasRange: false };
   }
-  return { start: 0, count: 0, hasRange: false };
+  const last = Math.min(start + count, drawableCount(geometry));
+  return { start: first, count: Math.max(NOTHING, Math.trunc(last - first)), hasRange: true };
 };
 
 const readInstanceCount = (geometry: BufferGeometry, { count }: MutableNodeProbe): number => {

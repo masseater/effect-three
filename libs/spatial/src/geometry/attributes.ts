@@ -44,13 +44,6 @@ import {
   writeVec3,
 } from "./mesh-helpers.ts";
 
-/** @hime5 effect-three.geometry.attributes.interleaved */
-interface InterleavedBuffer {
-  readonly array: NumericTypedArray;
-  readonly stride: number;
-  readonly count: number;
-}
-
 const allocIntArray = (
   source: NumericTypedArray,
   length: number,
@@ -86,12 +79,6 @@ const allocSameArray = (source: NumericTypedArray, length: number): NumericTyped
   }
   return new Float32Array(length);
 };
-
-export const interleavedBuffer = (array: NumericTypedArray, stride: number): InterleavedBuffer => ({
-  array,
-  stride,
-  count: Math.floor(array.length / stride),
-});
 
 const accumulateVec3 = (target: Float32Array, vert: number, value: Vec3): Float32Array => {
   const off = vert * VEC3_SIZE;

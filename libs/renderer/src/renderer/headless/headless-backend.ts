@@ -31,7 +31,7 @@ import {
   clampPixelRegion,
   collectSceneDrawItems,
   countDrawItemInstances,
-  extractGeometryData,
+  drawnGeometry,
   faceCamera,
   rasterizeDrawItem,
   resolveAlbedoTexture,
@@ -151,7 +151,7 @@ const rasterizeShadowEntry = (
       layerMaskOverride: spec.entry.layerMask,
     },
   )) {
-    rasterizeDrawItem(item, extractGeometryData(item.geometry), {
+    rasterizeDrawItem(item, drawnGeometry(item), {
       viewProj: spec.entry.viewProjection,
       albedoTex: Option.none(),
       target,
@@ -226,7 +226,7 @@ const invokeHeadlessRaster = (
   }>,
   evalOpt: ReturnType<ReturnType<typeof createHeadlessDrawTslSession>["prepareDraw"]>,
 ): number => {
-  const geom = extractGeometryData(item.geometry);
+  const geom = drawnGeometry(item);
   if (Option.isSome(evalOpt)) {
     return rasterizeDrawItem(item, geom, { ...baseCtx, evalTslFragment: evalOpt.value });
   }

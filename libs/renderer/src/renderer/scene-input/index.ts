@@ -1,3 +1,4 @@
+export { floatComponents } from "./component-views.ts";
 export { buildMergedExtraAttrs } from "./merged-attributes.ts";
 export type {
   CanvasSurface,
@@ -27,7 +28,6 @@ export type {
 } from "./scene-collect-helpers.ts";
 export {
   SPRITE_CENTER,
-  float32ToMat4,
   followsCasterRule,
   isMutableSceneGraph,
   isNodeProbe,
@@ -35,6 +35,7 @@ export {
   normalizeCameraInput,
   packMat4ListToFloat32,
   readSceneFogNode,
+  readWorldMatrixOfNode,
 } from "./scene-collect-helpers.ts";
 export type { LiveFog } from "./scene-fog.ts";
 export { createLiveFog, readSceneFog } from "./scene-fog.ts";

@@ -19,6 +19,7 @@ import {
 } from "@effect-three/numbers";
 import { Option } from "effect";
 
+import { Identified } from "#/identified.ts";
 import type {
   Mat4Like,
   MutableEuler,
@@ -37,10 +38,11 @@ const AXIS = {
   zz: vec3(NOTHING, NOTHING, WHOLE),
 } as const;
 
-export class ObjectPose {
+export class ObjectPose extends Identified {
   public readonly position: MutableVec3;
-  public readonly rotation: MutableEuler;
-  public readonly quaternion: MutableQuat;
+  readonly #turn = createLinkedRotation();
+  public readonly rotation: MutableEuler = this.#turn.rotation;
+  public readonly quaternion: MutableQuat = this.#turn.quaternion;
   public readonly scale: MutableVec3;
   public readonly up: MutableVec3;
   public pivot: Option.Option<Vec3>;
@@ -51,9 +53,7 @@ export class ObjectPose {
   public matrixWorldNeedsUpdate = false;
 
   public constructor(options: SceneNodeBaseOptions) {
-    const linked = createLinkedRotation();
-    this.rotation = linked.rotation;
-    this.quaternion = linked.quaternion;
+    super();
     this.quaternion.copy(options.quaternion ?? this.quaternion);
     this.position = createVec3().copy(options.position ?? vec3(NOTHING, NOTHING, NOTHING));
     this.scale = createVec3().copy(options.scale ?? vec3(WHOLE, WHOLE, WHOLE));

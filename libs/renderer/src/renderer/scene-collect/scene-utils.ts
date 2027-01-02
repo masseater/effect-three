@@ -9,15 +9,11 @@ import {
   LAST_OFFSET,
   NOTHING,
   NO_ITEMS,
-  STEP,
-  TWICE,
-  VEC3_SIZE,
   WHOLE,
   X_OFFSET,
   Y_OFFSET,
   Z_OFFSET,
 } from "@effect-three/numbers";
-import { computeVertexNormals } from "@effect-three/spatial/geometry";
 import { cullBatchRanges, layerTest, updateWorldMatrices } from "@effect-three/spatial/scene";
 import {
   Array as EffArray,
@@ -51,19 +47,9 @@ import {
   shapeDraw,
   withGroupOrder,
 } from "./scene-collect.ts";
-import type { BufferGeometry, CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
+import type { CasterRule, DrawRangeSlice, SceneDrawItem } from "./scene-collect.ts";
 import { isViewArray, sightOf, sortDrawItems, splitSides } from "./scene-views.ts";
 import type { PixelReadRegion, SceneRenderInput } from "./scene-views.ts";
-
-/** @hime5 effect-three.renderer.scene-utils.extracted-geometry */
-export interface ExtractedGeometry {
-  readonly positions: Float32Array;
-  readonly normals: Float32Array;
-  readonly uvs: Float32Array;
-  readonly indices: Uint32Array;
-  readonly vertexCount: number;
-  readonly indexCount: number;
-}
 
 /** @hime5 effect-three.renderer.scene-utils.clamped-region */
 interface ClampedRegion {
@@ -347,85 +333,6 @@ export const countDrawItemInstances = (draws: readonly SceneDrawItem[]): number 
     }
   }
   return total;
-};
-
-const toFloat32 = (data: ArrayLike<number>): Float32Array => {
-  if (data instanceof Float32Array) {
-    return data;
-  }
-  return Float32Array.from(data);
-};
-
-const buildFallbackNormals = (vertexCount: number): Float32Array => {
-  const out = new Float32Array(vertexCount * VEC3_SIZE);
-  for (let idx = 0; idx < vertexCount; idx += STEP) {
-    out[idx * VEC3_SIZE + Z_OFFSET] = WHOLE;
-  }
-  return out;
-};
-
-const buildIndices = (geometry: BufferGeometry, vertexCount: number): Uint32Array => {
-  if (Option.isSome(geometry.index)) {
-    const raw = geometry.index.value.array;
-    if (raw instanceof Uint32Array) {
-      return raw;
-    }
-    return Uint32Array.from(raw);
-  }
-  const seq = new Uint32Array(vertexCount);
-  for (let idx = 0; idx < vertexCount; idx += STEP) {
-    seq[idx] = idx;
-  }
-  return seq;
-};
-
-const resolveNormals = (geometry: BufferGeometry, vertexCount: number): Float32Array => {
-  const normAttr = EffRecord.get(geometry.attributes, "normal");
-  if (Option.isSome(normAttr)) {
-    return toFloat32(normAttr.value.array);
-  }
-  return buildFallbackNormals(vertexCount);
-};
-
-const resolveUvs = (geometry: BufferGeometry, vertexCount: number): Float32Array => {
-  const uvAttr = EffRecord.get(geometry.attributes, "uv");
-  if (Option.isSome(uvAttr)) {
-    return toFloat32(uvAttr.value.array);
-  }
-  return new Float32Array(vertexCount * TWICE);
-};
-
-const emptyGeometryData = (): ExtractedGeometry => {
-  const emptyF = new Float32Array(NOTHING);
-  return {
-    positions: emptyF,
-    normals: emptyF,
-    uvs: emptyF,
-    indices: new Uint32Array(NOTHING),
-    vertexCount: 0,
-    indexCount: 0,
-  };
-};
-
-export const extractGeometryData = (geometry: BufferGeometry): ExtractedGeometry => {
-  let withNormals = geometry;
-  if (Option.isNone(EffRecord.get(geometry.attributes, "normal"))) {
-    withNormals = computeVertexNormals(geometry);
-  }
-  const posAttr = EffRecord.get(withNormals.attributes, "position");
-  if (Option.isNone(posAttr)) {
-    return emptyGeometryData();
-  }
-  const vertexCount = posAttr.value.count;
-  const indices = buildIndices(withNormals, vertexCount);
-  return {
-    positions: toFloat32(posAttr.value.array),
-    normals: resolveNormals(withNormals, vertexCount),
-    uvs: resolveUvs(withNormals, vertexCount),
-    indices,
-    vertexCount,
-    indexCount: indices.length,
-  };
 };
 
 export const clampPixelRegion = (

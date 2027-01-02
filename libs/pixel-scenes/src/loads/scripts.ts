@@ -13,6 +13,7 @@ export const SOURCES = {
   emptyList: "data:application/json,[]",
   brokenList: "data:application/json,{",
   clips: `data:application/json,[{"name":"walk","duration":1,"blendMode":2500,"uuid":"clip","tracks":[{"name":"foot.position","type":"vector","times":[0,1],"values":[0,0,0,1,2,3]}]}]`,
+  shape: `data:application/json,{"data":{"attributes":{"position":{"itemSize":3,"type":"Float32Array","array":[0,0,0,1,0,0,0,1,0],"normalized":false}},"index":{"type":"Uint16Array","array":[0,1,2]}}}`,
   missing: "/no-such-directory/no-such-file.bin",
 } as const;
 
@@ -29,6 +30,7 @@ const PLAN = {
   blob: ["note"],
   markup: ["note"],
   clips: ["clips", "emptyList", "note", "brokenList"],
+  geometry: ["shape", "emptyList", "brokenList"],
   texels: ["note"],
   flatBlocks: ["note"],
   sharpBlocks: ["note"],

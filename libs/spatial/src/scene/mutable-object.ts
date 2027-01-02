@@ -1,4 +1,4 @@
-import { createMat4, createQuat, createUuid, createVec3 } from "@effect-three/math/math";
+import { createMat4, createQuat, createVec3 } from "@effect-three/math/math";
 import {
   COLUMN_W_ROW_X,
   COLUMN_W_ROW_Y,
@@ -72,7 +72,6 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
   public userData: Record<string, unknown> = {};
   public boundingSphere: Option.Option<MutableSphere> = Option.none();
   public onBeforeRender: Option.Option<BeforeRenderHook>;
-  #uuid: Option.Option<string> = Option.none();
   #parent: Option.Option<Object3DChildRef> = Option.none();
   #events: Option.Option<ObjectEvents> = Option.none();
   readonly #children: Object3DChildRef[] = [];
@@ -84,16 +83,6 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
     Object.assign(this, givenFlags(options));
     this.onBeforeRender = Option.fromUndefinedOr(options.onBeforeRender);
     this.layers.mask = options.layers ?? WHOLE;
-  }
-
-  public get uuid(): string {
-    const known = Option.getOrElse(this.#uuid, () => createUuid(Math.random));
-    this.#uuid = Option.some(known);
-    return known;
-  }
-
-  public set uuid(value: string) {
-    this.#uuid = Option.some(value);
   }
 
   public get isGroup(): boolean {

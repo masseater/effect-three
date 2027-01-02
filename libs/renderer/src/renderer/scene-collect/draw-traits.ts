@@ -6,6 +6,8 @@ import type { BufferGeometry, TslHookInput } from "#/renderer/contract.ts";
 import type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 import type { MaterialDescriptor } from "#/types.ts";
 
+import { isMarkKind } from "./draw-shapes.ts";
+
 /** @hime5 effect-three.renderer.draw-traits.attribute-names */
 const ATTRIBUTE_NAMES = {
   color: "color",
@@ -70,7 +72,15 @@ const withHooks = (
   hooks: Partial<MaterialDescriptor["hooks"]>,
 ): MaterialDescriptor => ({ ...material, hooks: { ...material.hooks, ...hooks } });
 
-export const dressDraw = (item: SceneDrawItem): SceneDrawItem => {
+const facetedDraw = (item: SceneDrawItem): SceneDrawItem => {
+  if ("normal" in item.geometry.attributes || isMarkKind(item.objectKind)) {
+    return item;
+  }
+  return { ...item, material: { ...item.material, flatShading: true } };
+};
+
+export const dressDraw = (drawn: SceneDrawItem): SceneDrawItem => {
+  const item = facetedDraw(drawn);
   const vertexColorNode = colorNodeOf(item);
   const tangentNode = Option.liftPredicate(TANGENT, () =>
     hasAttribute(item.geometry, ATTRIBUTE_NAMES.tangent),

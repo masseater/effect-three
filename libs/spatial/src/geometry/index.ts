@@ -1,9 +1,29 @@
 export {
+  createBufferGeometryHandle,
+  createInstancedBufferGeometry,
+  parseGeometryJson,
+} from "#/buffer-geometry/index.ts";
+export {
+  createBufferAttribute,
+  createFloat16BufferAttribute,
+  createFloat32BufferAttribute,
+  createInstancedBufferAttribute,
+  createInstancedInterleavedBuffer,
+  createInt16BufferAttribute,
+  createInt32BufferAttribute,
+  createInt8BufferAttribute,
+  createInterleavedBuffer,
+  createInterleavedBufferAttribute,
+  createUint16BufferAttribute,
+  createUint32BufferAttribute,
+  createUint8BufferAttribute,
+  createUint8ClampedBufferAttribute,
+} from "#/buffers/index.ts";
+export {
   applyMatrix4ToGeometry,
   centerGeometry,
   computeTangents,
   computeVertexNormals,
-  interleavedBuffer,
   mergeGeometries,
   toNonIndexed,
   translateGeometry,
@@ -19,8 +39,6 @@ export {
   computeBoundingSphere,
   withBounds,
 } from "./mesh-helpers.ts";
-export { createBufferAttribute, createInstancedBufferAttribute } from "./mutable-attribute.ts";
-export { createBufferGeometryHandle } from "./mutable-geometry.ts";
 export { shapeGeometry } from "./outlines.ts";
 export {
   dodecahedronGeometry,

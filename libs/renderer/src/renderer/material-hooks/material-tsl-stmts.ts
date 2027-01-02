@@ -361,6 +361,7 @@ interface GlslVertAttrRef {
   readonly location: number;
   readonly glslType: string;
   readonly fallback?: number;
+  readonly stored?: Readonly<{ glslType: string; glslRead: string }>;
 }
 
 /** @hime5 effect-three.renderer.material-stmts.varying-source-kind */
@@ -375,11 +376,16 @@ interface GlslVaryingRef {
   readonly glslSourceExpr: string;
 }
 
-const glslAttrLine = ({ location, glslType, name, fallback }: GlslVertAttrRef): string => {
-  if (Predicate.isUndefined(fallback)) {
-    return `layout(location = ${String(location)}) in ${glslType} ${name};`;
+const glslAttrLines = (attr: GlslVertAttrRef): readonly string[] => {
+  const { location, glslType, name, fallback, stored } = attr;
+  if (Predicate.isNotUndefined(fallback)) {
+    return [`const ${glslType} ${name} = ${glslType}(${String(fallback)});`];
   }
-  return `const ${glslType} ${name} = ${glslType}(${String(fallback)});`;
+  const slot = `layout(location = ${String(location)}) in`;
+  if (Predicate.isUndefined(stored)) {
+    return [`${slot} ${glslType} ${name};`];
+  }
+  return [`${slot} ${stored.glslType} ${name}Stored;`, `#define ${name} ${stored.glslRead}`];
 };
 
 export const glslExtraVertInputs = (
@@ -388,7 +394,7 @@ export const glslExtraVertInputs = (
 ): readonly string[] => {
   const out: string[] = [];
   for (const attr of extras) {
-    out.push(glslAttrLine(attr));
+    out.push(...glslAttrLines(attr));
   }
   if (hasInstanceMatrix) {
     out.push(...GLSL_INSTANCE_MATRIX_INPUTS);

@@ -55,9 +55,9 @@ export {
   clampPixelRegion,
   collectSceneDrawItems,
   countDrawItemInstances,
-  extractGeometryData,
   resolveAlbedoTexture,
 } from "#/renderer/scene-collect/index.ts";
+export { drawnGeometry } from "./drawn-geometry.ts";
 export { faceCamera } from "./headless-sprite.ts";
 export type { SceneDrawItem } from "#/renderer/scene-input/index.ts";
 

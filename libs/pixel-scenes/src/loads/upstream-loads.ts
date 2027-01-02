@@ -3,6 +3,7 @@ import { Array as EffArray, Effect } from "effect";
 import {
   AnimationLoader,
   AudioLoader,
+  BufferGeometryLoader,
   CompressedTextureLoader,
   DataTextureLoader,
   FileLoader,
@@ -59,6 +60,7 @@ const UPSTREAM_LOADERS: Readonly<Record<LoadKind, (manager: LoadingManager) => U
   blob: (manager) => new FileLoader(manager).setResponseType("blob"),
   markup: (manager) => new FileLoader(manager).setResponseType("document").setMimeType("text/html"),
   clips: (manager) => new AnimationLoader(manager),
+  geometry: (manager) => new BufferGeometryLoader(manager),
   texels: (manager) => new TexelLoader(manager),
   flatBlocks: (manager) => blockLoader("flatBlocks", manager),
   sharpBlocks: (manager) => blockLoader("sharpBlocks", manager),

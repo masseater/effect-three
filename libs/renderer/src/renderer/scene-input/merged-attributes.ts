@@ -7,8 +7,15 @@ import {
   WHOLE,
   WORD_BYTES,
 } from "@effect-three/numbers";
-import { Array as EffArray, Number as EffNumber, String as EffString } from "effect";
+import {
+  Array as EffArray,
+  Number as EffNumber,
+  Option,
+  Record as EffRecord,
+  String as EffString,
+} from "effect";
 
+import { attributeReads } from "./attribute-forms.ts";
 import { FIRST_EXTRA_ATTR_LOCATION } from "./vertex-layout.ts";
 import type { ExtraVertexAttribute, VertexAttributeFormat } from "./vertex-layout.ts";
 
@@ -44,6 +51,7 @@ const makeSyntheticAttr = (name: string, tag: string, loc: number): ExtraVertexA
     itemSize,
     normalized: false,
     stepMode: "vertex",
+    meshPerAttribute: 1,
     array: new Float32Array(NOTHING),
     gpuFormat,
     wgslType,
@@ -82,14 +90,28 @@ const absentAttr = (attr: ExtraVertexAttribute, isComplete: boolean): ExtraVerte
   return { ...attr, fallback: Number(EffString.startsWith("color")(attr.name)) };
 };
 
-const widenAttr = (
+const typedAttr = (
   attr: ExtraVertexAttribute,
   attrTypes: ReadonlyMap<string, string>,
 ): ExtraVertexAttribute => {
-  if (attr.isInteger || attrTypes.get(attr.name) !== "vec4") {
+  const wanted = Option.fromUndefinedOr(attrTypes.get(attr.name)).pipe(
+    Option.flatMap((tag) => EffRecord.get(SYNTH_ATTR_SPECS, tag)),
+  );
+  if (Option.isNone(wanted)) {
     return attr;
   }
-  return { ...attr, wgslType: "vec4<f32>", glslType: "vec4" };
+  const [, itemSize, wgslType, glslType, isInteger] = wanted.value;
+  if (glslType === attr.glslType) {
+    return attr;
+  }
+  const reads = attributeReads(attr, { itemSize, wgslType, glslType });
+  const stored = {
+    itemSize: attr.itemSize,
+    wgslType: attr.wgslType,
+    glslType: attr.glslType,
+    ...reads,
+  };
+  return { ...attr, itemSize, wgslType, glslType, isInteger, stored };
 };
 
 export const buildMergedExtraAttrs = (
@@ -97,7 +119,7 @@ export const buildMergedExtraAttrs = (
   attrTypes: ReadonlyMap<string, string>,
   isComplete = false,
 ): readonly ExtraVertexAttribute[] => {
-  const out = EffArray.map((attr: ExtraVertexAttribute) => widenAttr(attr, attrTypes))(extras);
+  const out = EffArray.map((attr: ExtraVertexAttribute) => typedAttr(attr, attrTypes))(extras);
   const { byName, usedLocs } = collectExistingAttrSets(extras);
   for (const [name, tag] of attrTypes.entries()) {
     if (!byName.has(name)) {

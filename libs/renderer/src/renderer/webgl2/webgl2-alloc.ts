@@ -1,4 +1,4 @@
-import { NOTHING, NO_ITEMS, WHOLE } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, VEC2_SIZE, VEC3_SIZE } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry } from "#/renderer/contract.ts";
@@ -7,6 +7,7 @@ import { extractGeometryData } from "#/renderer/scene-collect/index.ts";
 import {
   bytesPerElementOfView,
   extractVertexLayoutSchema,
+  floatComponents,
   glElementTypeForView,
 } from "#/renderer/scene-input/index.ts";
 import type {
@@ -156,7 +157,7 @@ const bindExtraGlAttribute = (
     );
   }
   if (attr.stepMode === "instance") {
-    gl.vertexAttribDivisor(attr.location, WHOLE);
+    gl.vertexAttribDivisor(attr.location, attr.meshPerAttribute);
   }
 };
 
@@ -228,13 +229,6 @@ export const syncGlExtraRanges = (
   });
 };
 
-const toFloat32Data = (raw: BufferAttribute["array"]): Float32Array => {
-  if (raw instanceof Float32Array) {
-    return raw;
-  }
-  return Float32Array.from(raw);
-};
-
 const toUint32Data = (raw: BufferAttribute["array"]): Uint32Array => {
   if (raw instanceof Uint32Array) {
     return raw;
@@ -242,9 +236,16 @@ const toUint32Data = (raw: BufferAttribute["array"]): Uint32Array => {
   return Uint32Array.from(raw);
 };
 
+const rangesFor = (attr: BufferAttribute, size: number): readonly AttrUpdateRange[] => {
+  if (attr.itemSize === size) {
+    return readAttrUpdateRanges(attr);
+  }
+  return [];
+};
+
 const syncNamedBaseAttr = (
   gl: WebGL2RenderingContext,
-  tracked: TrackedGlBuf,
+  { tracked, size }: Readonly<{ tracked: TrackedGlBuf; size: number }>,
   attrOpt: Option.Option<BufferAttribute>,
 ): void => {
   if (Option.isNone(attrOpt)) {
@@ -257,9 +258,9 @@ const syncNamedBaseAttr = (
   }
   syncTrackedGlView(gl, tracked, {
     target: gl.ARRAY_BUFFER,
-    data: toFloat32Data(attr.array),
+    data: floatComponents(attr, size),
     version: ver,
-    ranges: readAttrUpdateRanges(attr),
+    ranges: rangesFor(attr, size),
   });
 };
 
@@ -292,9 +293,15 @@ export const syncGlBaseBuffers = (
   entry: GlVaoEntry,
   geometry: BufferGeometry,
 ): void => {
-  syncNamedBaseAttr(gl, entry.baseBuffers.position, EffRecord.get(geometry.attributes, "position"));
-  syncNamedBaseAttr(gl, entry.baseBuffers.normal, EffRecord.get(geometry.attributes, "normal"));
-  syncNamedBaseAttr(gl, entry.baseBuffers.uv, EffRecord.get(geometry.attributes, "uv"));
+  const { position, normal, uv } = entry.baseBuffers;
+  const { attributes } = geometry;
+  syncNamedBaseAttr(
+    gl,
+    { tracked: position, size: VEC3_SIZE },
+    EffRecord.get(attributes, "position"),
+  );
+  syncNamedBaseAttr(gl, { tracked: normal, size: VEC3_SIZE }, EffRecord.get(attributes, "normal"));
+  syncNamedBaseAttr(gl, { tracked: uv, size: VEC2_SIZE }, EffRecord.get(attributes, "uv"));
   syncIndexBaseBuffer(gl, entry, geometry.index);
 };
 

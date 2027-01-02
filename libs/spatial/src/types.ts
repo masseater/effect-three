@@ -1,249 +1,47 @@
-import type {
-  box3Empty,
-  createBox3,
-  createEuler,
-  createFrustum,
-  createMat4,
-  createQuat,
-  createSphere,
-  createVec3,
-  frustumFromProjection,
-  mat4Identity,
-  quatIdentity,
-  sphere,
-  vec2,
-  vec3,
-  vec4,
-} from "@effect-three/math/math";
 import type { Option } from "effect";
 
-export type Vec2 = ReturnType<typeof vec2>;
+import type {
+  DepthMode,
+  FrustumTest,
+  Mat4Like,
+  MutableEuler,
+  MutableMat4,
+  MutableQuat,
+  MutableSphere,
+  MutableVec3,
+  Quat,
+  Vec3,
+} from "./math-types.ts";
 
-export type Vec3 = ReturnType<typeof vec3>;
-
-export type Vec4 = ReturnType<typeof vec4>;
-
-export type Quat = ReturnType<typeof quatIdentity>;
-
-export type Mat4 = ReturnType<typeof mat4Identity>;
-
-export type Box3 = ReturnType<typeof box3Empty>;
-
-export type Sphere = ReturnType<typeof sphere>;
-
-export type DepthMode = Parameters<typeof frustumFromProjection>[1];
-
-export type MutableVec3 = ReturnType<typeof createVec3>;
-
-export type MutableQuat = ReturnType<typeof createQuat>;
-
-export type MutableEuler = ReturnType<typeof createEuler>;
-
-export type MutableMat4 = ReturnType<typeof createMat4>;
-
-export type MutableBox3 = ReturnType<typeof createBox3>;
-
-export type MutableSphere = ReturnType<typeof createSphere>;
-
-export type MutableFrustum = ReturnType<typeof createFrustum>;
-
-export type FrustumTest = Pick<MutableFrustum, "intersectsSphere">;
-
-/** @hime5 effect-three.types.numeric-typed-array */
-export type NumericTypedArray =
-  | Float32Array
-  | Float64Array
-  | Uint16Array
-  | Uint32Array
-  | Int16Array
-  | Int32Array
-  | Uint8Array
-  | Int8Array;
-
-/** @hime5 effect-three.types.buffer-usage */
-export type BufferUsage =
-  | "static-draw"
-  | "dynamic-draw"
-  | "stream-draw"
-  | "static-read"
-  | "dynamic-read"
-  | "stream-read"
-  | "static-copy"
-  | "dynamic-copy"
-  | "stream-copy";
-
-/** @hime5 effect-three.types.attribute-step-mode */
-export type AttributeStepMode = "vertex" | "instance";
-
-/** @hime5 effect-three.types.buffer-update-range */
-export interface BufferUpdateRange {
-  readonly start: number;
-  readonly count: number;
-}
-
-/** @hime5 effect-three.types.draw-range */
-export interface DrawRange {
-  readonly start: number;
-  readonly count: number;
-}
-
-/** @hime5 effect-three.types.buffer-attribute */
-export interface BufferAttribute {
-  readonly array: NumericTypedArray;
-  readonly itemSize: number;
-  readonly normalized: boolean;
-  readonly count: number;
-  readonly usage: BufferUsage;
-  readonly stepMode?: AttributeStepMode;
-  readonly dynamic?: boolean;
-}
-
-/** @hime5 effect-three.types.geometry-group */
-export interface GeometryGroup {
-  readonly start: number;
-  readonly count: number;
-  readonly materialIndex: number;
-}
-
-/** @hime5 effect-three.types.buffer-geometry */
-export interface BufferGeometry {
-  readonly attributes: Readonly<Record<string, BufferAttribute>>;
-  readonly extraAttributes?: Readonly<Record<string, BufferAttribute>>;
-  readonly index: Option.Option<BufferAttribute>;
-  readonly groups: readonly GeometryGroup[];
-  readonly drawRange?: DrawRange;
-  readonly instanceCount?: number;
-  readonly boundingBox: Option.Option<Box3>;
-  readonly boundingSphere: Option.Option<Sphere>;
-}
-
-/** @hime5 effect-three.types.mat4-like */
-export type Mat4Like = Mat4 | Readonly<{ elements: Float32Array }>;
-
-/** @hime5 effect-three.types.xyz-input */
-export type XyzInput = Vec3 | readonly [number, number, number];
-
-/** @hime5 effect-three.types.xyzw-input */
-export type XyzwInput = Vec4 | readonly [number, number, number, number];
-
-/** @hime5 effect-three.types.buffer-attribute-input */
-export interface BufferAttributeInput {
-  readonly array: NumericTypedArray;
-  readonly itemSize: number;
-  readonly normalized: boolean;
-  readonly usage: BufferUsage;
-  readonly stepMode?: AttributeStepMode;
-  readonly dynamic?: boolean;
-  readonly meshPerAttribute?: number;
-  readonly toDescriptor?: () => BufferAttribute;
-}
-
-/** @hime5 effect-three.types.mutable-buffer-attribute */
-export interface MutableBufferAttribute {
-  array: NumericTypedArray;
-  readonly itemSize: number;
-  normalized: boolean;
-  readonly count: number;
-  usage: BufferUsage;
-  dynamic: boolean;
-  readonly stepMode: AttributeStepMode;
-  readonly meshPerAttribute: number;
-  version: number;
-  needsUpdate: boolean;
-  readonly updateRanges: readonly BufferUpdateRange[];
-  readonly setUsage: (usage: BufferUsage) => MutableBufferAttribute;
-  readonly clearUpdateRanges: () => MutableBufferAttribute;
-  readonly addUpdateRange: (start: number, count: number) => MutableBufferAttribute;
-  readonly getX: (index: number) => number;
-  readonly getY: (index: number) => number;
-  readonly getZ: (index: number) => number;
-  readonly getW: (index: number) => number;
-  readonly getComponent: (index: number, component: number) => number;
-  readonly setX: (index: number, value: number) => MutableBufferAttribute;
-  readonly setY: (index: number, value: number) => MutableBufferAttribute;
-  readonly setZ: (index: number, value: number) => MutableBufferAttribute;
-  readonly setW: (index: number, value: number) => MutableBufferAttribute;
-  readonly setXY: (index: number, x: number, y: number) => MutableBufferAttribute;
-  readonly setXYZ: (index: number, values: XyzInput) => MutableBufferAttribute;
-  readonly setXYZW: (index: number, values: XyzwInput) => MutableBufferAttribute;
-  readonly setComponent: (
-    index: number,
-    component: number,
-    value: number,
-  ) => MutableBufferAttribute;
-  readonly clone: () => MutableBufferAttribute;
-  readonly toDescriptor: () => BufferAttribute;
-}
-
-/** @hime5 effect-three.types.index-input */
-export type IndexInput = BufferAttributeInput | readonly number[];
-
-/** @hime5 effect-three.types.mutable-draw-range */
-export interface MutableDrawRange {
-  start: number;
-  count: number;
-}
-
-/** @hime5 effect-three.types.geometry-handle-init */
-export interface GeometryHandleInit {
-  readonly attributes?: Readonly<Record<string, BufferAttributeInput>>;
-  readonly extraAttributes?: Readonly<Record<string, BufferAttributeInput>>;
-  readonly index?: Option.Option<BufferAttributeInput> | IndexInput;
-  readonly groups?: readonly GeometryGroup[];
-  readonly drawRange?: DrawRange;
-  readonly instanceCount?: number;
-  readonly boundingBox?: Option.Option<Box3>;
-  readonly boundingSphere?: Option.Option<Sphere>;
-}
-
-/** @hime5 effect-three.types.buffer-geometry-ref */
-export interface BufferGeometryRef {
-  readonly getHandle: () => MutableBufferGeometry;
-  readonly toDescriptor: () => BufferGeometry;
-}
-
-/** @hime5 effect-three.types.buffer-geometry-input */
-export type BufferGeometryInput = BufferGeometryRef | GeometryHandleInit;
-
-/** @hime5 effect-three.types.mutable-buffer-geometry */
-export interface MutableBufferGeometry extends BufferGeometryRef {
-  readonly attributes: Readonly<Record<string, MutableBufferAttribute>>;
-  readonly extraAttributes: Readonly<Record<string, MutableBufferAttribute>>;
-  readonly index: Option.Option<MutableBufferAttribute>;
-  readonly groups: readonly GeometryGroup[];
-  readonly drawRange: MutableDrawRange;
-  instanceCount: number;
-  boundingBox: Option.Option<MutableBox3>;
-  boundingSphere: Option.Option<MutableSphere>;
-  readonly disposed: boolean;
-  readonly setAttribute: (name: string, attr: BufferAttributeInput) => MutableBufferGeometry;
-  readonly getAttribute: (name: string) => Option.Option<MutableBufferAttribute>;
-  readonly hasAttribute: (name: string) => boolean;
-  readonly deleteAttribute: (name: string) => MutableBufferGeometry;
-  readonly setIndex: (
-    index: IndexInput | Option.Option<BufferAttributeInput>,
-  ) => MutableBufferGeometry;
-  readonly getIndex: () => Option.Option<MutableBufferAttribute>;
-  readonly setDrawRange: (start: number, count: number) => MutableBufferGeometry;
-  readonly addGroup: (
-    start: number,
-    count: number,
-    materialIndex?: number,
-  ) => MutableBufferGeometry;
-  readonly clearGroups: () => MutableBufferGeometry;
-  readonly computeBoundingBox: () => MutableBox3;
-  readonly computeBoundingSphere: () => MutableSphere;
-  readonly computeVertexNormals: () => MutableBufferGeometry;
-  readonly applyMatrix4: (mat: Mat4Like) => MutableBufferGeometry;
-  readonly rotateX: (rad: number) => MutableBufferGeometry;
-  readonly rotateY: (rad: number) => MutableBufferGeometry;
-  readonly rotateZ: (rad: number) => MutableBufferGeometry;
-  readonly translate: (x: number, y: number, zz: number) => MutableBufferGeometry;
-  readonly toNonIndexed: () => MutableBufferGeometry;
-  readonly clone: () => MutableBufferGeometry;
-  readonly dispose: () => void;
-  readonly toDescriptor: () => BufferGeometry;
-}
+export type {
+  BufferGeometry,
+  BufferGeometryInput,
+  GeometryGroup,
+  MutableBufferGeometry,
+} from "./buffer-geometry/index.ts";
+export type {
+  BufferAttribute,
+  MutableBufferAttribute,
+  NumericTypedArray,
+} from "./buffers/index.ts";
+export type {
+  Box3,
+  DepthMode,
+  FrustumTest,
+  Mat4,
+  Mat4Like,
+  MutableBox3,
+  MutableEuler,
+  MutableFrustum,
+  MutableMat4,
+  MutableQuat,
+  MutableSphere,
+  MutableVec3,
+  Quat,
+  Sphere,
+  Vec2,
+  Vec3,
+} from "./math-types.ts";
 
 /** @hime5 effect-three.types.scene-node-kind */
 export type SceneNodeKind =
@@ -462,13 +260,4 @@ export interface MutableObject3D extends Object3DChildRef {
   readonly copy: (source: ObjectCopySource, recursive?: boolean) => MutableObject3D;
   readonly clone: (recursive?: boolean) => MutableObject3D;
   readonly dispose: () => void;
-}
-
-/** @hime5 effect-three.types.multi-draw-range */
-export interface MultiDrawRange {
-  readonly start: number;
-  readonly count: number;
-  readonly instanceCount?: number;
-  readonly boundingSphere?: Sphere;
-  readonly visible?: boolean;
 }

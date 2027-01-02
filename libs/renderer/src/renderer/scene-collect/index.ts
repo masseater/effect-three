@@ -1,12 +1,12 @@
 export { countBundleInstances } from "./bundle-instances.ts";
+export { extractGeometryData } from "./extracted-geometry.ts";
+export type { ExtractedGeometry } from "./extracted-geometry.ts";
 export { isMirrored } from "./mirrored.ts";
 export { resolveMutableMaterial } from "./scene-collect.ts";
-export type { ExtractedGeometry } from "./scene-utils.ts";
 export {
   clampPixelRegion,
   collectSceneDrawItems,
   countDrawItemInstances,
-  extractGeometryData,
   resolveAlbedoTexture,
 } from "./scene-utils.ts";
 export { sceneViews } from "./scene-views.ts";

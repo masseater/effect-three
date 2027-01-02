@@ -1,6 +1,7 @@
 import {
   createAnimationLoader,
   createAudioLoader,
+  createBufferGeometryLoader,
   createCompressedTextureLoader,
   createDataTextureLoader,
   createFileLoader,
@@ -66,6 +67,8 @@ export const OWN_LOADS: Readonly<Record<LoadKind, OwnLoad>> = {
       .pipe(Effect.isSuccess),
   clips: (manager, url, watcher) =>
     Effect.isSuccess(createAnimationLoader(manager).load(url, watcher)),
+  geometry: (manager, url, watcher) =>
+    Effect.isSuccess(createBufferGeometryLoader(manager).load(url, watcher)),
   texels: (manager, url, watcher) =>
     createDataTextureLoader(() => Effect.succeed({ ...TEXEL_SIZE, data: TEXELS }), manager)
       .load(url, watcher)

@@ -5,16 +5,25 @@ import type {
   BufferGeometryInput,
   CameraMatrixSource,
   FrustumTest,
-  MultiDrawRange,
   MutableBufferGeometry,
   MutableObject3D,
   ObjectCopySource,
   SceneNodeBaseOptions,
+  Sphere,
 } from "#/types.ts";
 
 import { cullingFrustum } from "./frustum-array.ts";
 import { copyMaterialSlot, resolveSceneGeometry } from "./mutable-mesh.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
+
+/** @hime5 effect-three.types.multi-draw-range */
+interface MultiDrawRange {
+  readonly start: number;
+  readonly count: number;
+  readonly instanceCount?: number;
+  readonly boundingSphere?: Sphere;
+  readonly visible?: boolean;
+}
 
 /** @hime5 effect-three.scene.mutable-multi-draw.selector */
 export type MultiDrawRangeSelector = (camera: CameraMatrixSource) => readonly MultiDrawRange[];

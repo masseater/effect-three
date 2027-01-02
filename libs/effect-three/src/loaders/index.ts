@@ -1,6 +1,7 @@
 export {
   createAnimationLoader,
   createAudioLoader,
+  createBufferGeometryLoader,
   createCompressedTextureLoader,
   createCubeTextureLoader,
   createDataTextureLoader,

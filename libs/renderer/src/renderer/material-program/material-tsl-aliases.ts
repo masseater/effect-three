@@ -95,9 +95,10 @@ const boundAttrs = (extras: readonly ExtraVertexAttribute[]): readonly ExtraVert
     EffArray.filter(({ fallback }) => Predicate.isUndefined(fallback)),
   );
 
-const attrSource = ({ name, wgslType, fallback }: ExtraVertexAttribute): string => {
+const attrSource = (attr: ExtraVertexAttribute): string => {
+  const { name, wgslType, fallback, stored } = attr;
   if (Predicate.isUndefined(fallback)) {
-    return `inVert.${name}`;
+    return (stored ?? { wgslRead: `inVert.${name}` }).wgslRead;
   }
   return `${wgslType}(${String(fallback)})`;
 };
@@ -108,7 +109,8 @@ export const wgslExtraVertInputs = (
 ): readonly string[] => {
   const out: string[] = [];
   for (const attr of boundAttrs(extras)) {
-    out.push(`  @location(${String(attr.location)}) ${attr.name}: ${attr.wgslType},`);
+    const { wgslType } = attr.stored ?? attr;
+    out.push(`  @location(${String(attr.location)}) ${attr.name}: ${wgslType},`);
   }
   if (hasInstanceMatrix) {
     out.push(...WGSL_INSTANCE_MATRIX_INPUTS);

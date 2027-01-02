@@ -1,12 +1,4 @@
-import {
-  NOTHING,
-  STEP,
-  TWICE,
-  VEC2_SIZE,
-  VEC4_SIZE,
-  WHOLE,
-  WORD_BYTES,
-} from "@effect-three/numbers";
+import { NOTHING, STEP, VEC2_SIZE, VEC4_SIZE, WHOLE, WORD_BYTES } from "@effect-three/numbers";
 import {
   Array as EffArray,
   Number as EffNumber,
@@ -14,9 +6,23 @@ import {
   Order,
   Predicate,
   Record as EffRecord,
+  pipe,
 } from "effect";
 
 import type { AttributeStepMode, BufferAttribute, BufferGeometry } from "#/renderer/contract.ts";
+
+import {
+  floatComponents,
+  isInt16,
+  isInt8,
+  isUint16,
+  isUint32,
+  isUint8,
+  isUnsigned,
+  isWhole,
+  toInt32View,
+  toUint32View,
+} from "./component-views.ts";
 
 /** @hime5 effect-three.renderer.vertex-layout.first-extra-loc */
 export const FIRST_EXTRA_ATTR_LOCATION = 3;
@@ -38,7 +44,11 @@ export type VertexAttributeFormat =
   | "unorm8x2"
   | "unorm8x4"
   | "unorm16x2"
-  | "unorm16x4";
+  | "unorm16x4"
+  | "snorm8x2"
+  | "snorm8x4"
+  | "snorm16x2"
+  | "snorm16x4";
 
 /** @hime5 effect-three.renderer.vertex-layout.gpu-attr-desc */
 interface WebGpuVertexAttributeDesc {
@@ -60,6 +70,15 @@ export interface AttrUpdateRange {
   readonly count: number;
 }
 
+/** @hime5 effect-three.renderer.vertex-layout.stored-form */
+interface StoredForm {
+  readonly itemSize: number;
+  readonly wgslType: string;
+  readonly glslType: string;
+  readonly wgslRead: string;
+  readonly glslRead: string;
+}
+
 /** @hime5 effect-three.renderer.vertex-layout.extra-binding */
 export interface ExtraVertexAttribute {
   readonly name: string;
@@ -67,6 +86,7 @@ export interface ExtraVertexAttribute {
   readonly itemSize: number;
   readonly normalized: boolean;
   readonly stepMode: AttributeStepMode;
+  readonly meshPerAttribute: number;
   readonly array: ArrayBufferView;
   readonly gpuFormat: VertexAttributeFormat;
   readonly wgslType: string;
@@ -76,6 +96,7 @@ export interface ExtraVertexAttribute {
   readonly version: number;
   readonly updateRanges: readonly AttrUpdateRange[];
   readonly fallback?: number;
+  readonly stored?: StoredForm;
 }
 
 /** @hime5 effect-three.renderer.vertex-layout.schema */
@@ -117,19 +138,6 @@ const pickVecFormat = (
   fallback: VertexAttributeFormat,
 ): VertexAttributeFormat => table[itemSize - STEP] ?? fallback;
 
-const isFloatArray = (arr: ArrayBufferView): boolean =>
-  arr instanceof Float32Array || arr instanceof Float64Array;
-
-const isUint8 = (arr: ArrayBufferView): boolean => arr instanceof Uint8Array;
-
-const isInt8 = (arr: ArrayBufferView): boolean => arr instanceof Int8Array;
-
-const isUint16 = (arr: ArrayBufferView): boolean => arr instanceof Uint16Array;
-
-const isInt16 = (arr: ArrayBufferView): boolean => arr instanceof Int16Array;
-
-const isUint32 = (arr: ArrayBufferView): boolean => arr instanceof Uint32Array;
-
 const floatGpuFormat = (itemSize: number): VertexAttributeFormat =>
   pickVecFormat(FLOAT_FORMATS, itemSize, "float32x4");
 
@@ -139,11 +147,11 @@ const uintGpuFormat = (itemSize: number): VertexAttributeFormat =>
 const sintGpuFormat = (itemSize: number): VertexAttributeFormat =>
   pickVecFormat(SINT_FORMATS, itemSize, "sint32x4");
 
-const resolveWgslAttrType = (itemSize: number, isInt: boolean, isUnsigned: boolean): string => {
+const resolveWgslAttrType = (itemSize: number, isInt: boolean, unsigned: boolean): string => {
   let scalar = "f32";
   if (isInt) {
     scalar = "i32";
-    if (isUnsigned) {
+    if (unsigned) {
       scalar = "u32";
     }
   }
@@ -153,24 +161,24 @@ const resolveWgslAttrType = (itemSize: number, isInt: boolean, isUnsigned: boole
   return `vec${String(itemSize)}<${scalar}>`;
 };
 
-const glslScalarName = (isInt: boolean, isUnsigned: boolean): string => {
+const glslScalarName = (isInt: boolean, unsigned: boolean): string => {
   if (!isInt) {
     return "float";
   }
-  if (isUnsigned) {
+  if (unsigned) {
     return "uint";
   }
   return "int";
 };
 
-const resolveGlslAttrType = (itemSize: number, isInt: boolean, isUnsigned: boolean): string => {
+const resolveGlslAttrType = (itemSize: number, isInt: boolean, unsigned: boolean): string => {
   if (itemSize === WHOLE) {
-    return glslScalarName(isInt, isUnsigned);
+    return glslScalarName(isInt, unsigned);
   }
   let prefix = "";
   if (isInt) {
     prefix = "i";
-    if (isUnsigned) {
+    if (unsigned) {
       prefix = "u";
     }
   }
@@ -186,71 +194,62 @@ interface PackedAttrBuffer {
   readonly byteStride: number;
 }
 
-const toFloat32View = (arr: BufferAttribute["array"]): Float32Array => {
-  if (arr instanceof Float32Array) {
-    return arr;
-  }
-  return Float32Array.from(arr);
-};
+/** @hime5 effect-three.renderer.vertex-layout.normal-format */
+interface NormalizedFormat {
+  readonly matches: (arr: ArrayBufferView) => boolean;
+  readonly pair: VertexAttributeFormat;
+  readonly quad: VertexAttributeFormat;
+}
 
-const toUint32View = (arr: BufferAttribute["array"]): Uint32Array => {
-  if (arr instanceof Uint32Array) {
-    return arr;
-  }
-  return Uint32Array.from(arr);
-};
+/** @hime5 effect-three.renderer.vertex-layout.normal-formats */
+const NORMALIZED_FORMATS: readonly NormalizedFormat[] = [
+  { matches: isUint8, pair: "unorm8x2", quad: "unorm8x4" },
+  { matches: isInt8, pair: "snorm8x2", quad: "snorm8x4" },
+  { matches: isUint16, pair: "unorm16x2", quad: "unorm16x4" },
+  { matches: isInt16, pair: "snorm16x2", quad: "snorm16x4" },
+];
 
-const toInt32View = (arr: BufferAttribute["array"]): Int32Array => {
-  if (arr instanceof Int32Array) {
-    return arr;
-  }
-  return Int32Array.from(arr);
-};
-
-const unorm8Format = (itemSize: number): VertexAttributeFormat => {
+const normalizedFormat = (
+  arr: ArrayBufferView,
+  itemSize: number,
+): Option.Option<VertexAttributeFormat> => {
+  const known = pipe(
+    NORMALIZED_FORMATS,
+    EffArray.findFirst(({ matches }) => matches(arr)),
+  );
   if (itemSize === VEC2_SIZE) {
-    return "unorm8x2";
+    return known.pipe(Option.map(({ pair }) => pair));
   }
-  return "unorm8x4";
+  if (itemSize === VEC4_SIZE) {
+    return known.pipe(Option.map(({ quad }) => quad));
+  }
+  return Option.none();
 };
 
-const unorm16Format = (itemSize: number): VertexAttributeFormat => {
-  if (itemSize === VEC2_SIZE) {
-    return "unorm16x2";
-  }
-  return "unorm16x4";
-};
+const packFloatAttr = (attr: BufferAttribute, itemSize: number): PackedAttrBuffer => ({
+  view: floatComponents(attr, itemSize),
+  gpuFormat: floatGpuFormat(itemSize),
+  isInteger: false,
+  isUnsigned: false,
+  byteStride: itemSize * WORD_BYTES,
+});
 
-const packNormalizedAttr = (arr: BufferAttribute["array"], itemSize: number): PackedAttrBuffer => {
-  if (isUint8(arr) && (itemSize === VEC2_SIZE || itemSize === VEC4_SIZE)) {
-    return {
-      view: arr,
-      gpuFormat: unorm8Format(itemSize),
-      isInteger: false,
-      isUnsigned: true,
-      byteStride: itemSize,
-    };
-  }
-  if (isUint16(arr) && (itemSize === VEC2_SIZE || itemSize === VEC4_SIZE)) {
-    return {
-      view: arr,
-      gpuFormat: unorm16Format(itemSize),
-      isInteger: false,
-      isUnsigned: true,
-      byteStride: itemSize * TWICE,
-    };
+const packNormalizedAttr = (attr: BufferAttribute, itemSize: number): PackedAttrBuffer => {
+  const format = normalizedFormat(attr.array, attr.itemSize);
+  if (Option.isNone(format)) {
+    return packFloatAttr(attr, itemSize);
   }
   return {
-    view: toFloat32View(arr),
-    gpuFormat: floatGpuFormat(itemSize),
+    view: attr.array,
+    gpuFormat: format.value,
     isInteger: false,
-    isUnsigned: false,
-    byteStride: itemSize * WORD_BYTES,
+    isUnsigned: isUnsigned(attr.array),
+    byteStride: itemSize * attr.array.BYTES_PER_ELEMENT,
   };
 };
 
 const packIntegerAttr = (arr: BufferAttribute["array"], itemSize: number): PackedAttrBuffer => {
-  if (isUint8(arr) || isUint16(arr) || isUint32(arr)) {
+  if (isUnsigned(arr)) {
     return {
       view: toUint32View(arr),
       gpuFormat: uintGpuFormat(itemSize),
@@ -269,17 +268,11 @@ const packIntegerAttr = (arr: BufferAttribute["array"], itemSize: number): Packe
 };
 
 const normalizeArrayToUpload = (attr: BufferAttribute, itemSize: number): PackedAttrBuffer => {
-  if (isFloatArray(attr.array)) {
-    return {
-      view: toFloat32View(attr.array),
-      gpuFormat: floatGpuFormat(itemSize),
-      isInteger: false,
-      isUnsigned: false,
-      byteStride: itemSize * WORD_BYTES,
-    };
+  if (!isWhole(attr.array)) {
+    return packFloatAttr(attr, itemSize);
   }
   if (attr.normalized) {
-    return packNormalizedAttr(attr.array, itemSize);
+    return packNormalizedAttr(attr, itemSize);
   }
   return packIntegerAttr(attr.array, itemSize);
 };
@@ -352,6 +345,7 @@ const buildSingleExtraAttr = (
     itemSize,
     normalized: attr.normalized,
     stepMode,
+    meshPerAttribute: attr.meshPerAttribute ?? WHOLE,
     array: packed.view,
     gpuFormat: packed.gpuFormat,
     wgslType: resolveWgslAttrType(itemSize, packed.isInteger, packed.isUnsigned),

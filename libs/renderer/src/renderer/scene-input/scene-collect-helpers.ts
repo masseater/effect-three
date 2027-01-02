@@ -401,3 +401,11 @@ export const packMat4ListToFloat32 = (mats: readonly Mat4[]): Float32Array => {
 
 export const multiplyInstanceMatrix = (world: Mat4, instSlice: Float32Array, idx: number): Mat4 =>
   mat4Multiply(world, float32ToMat4(instSlice.subarray(idx * MAT4_SIZE, (idx + STEP) * MAT4_SIZE)));
+
+export const readWorldMatrixOfNode = (node: MutableNodeProbe): Mat4 => {
+  const { matrixWorld } = node;
+  if (Predicate.isObject(matrixWorld) && matrixWorld["elements"] instanceof Float32Array) {
+    return float32ToMat4(matrixWorld["elements"]);
+  }
+  return mat4Identity();
+};

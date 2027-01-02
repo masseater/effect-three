@@ -215,7 +215,7 @@ const checkGeometryTransformAndDispose = (): boolean => {
     posY <= TOL &&
     checkGeometryTranslate() &&
     handle.disposed &&
-    !handle.hasAttribute("position") &&
+    handle.hasAttribute("position") &&
     cloned.hasAttribute("position")
   );
 };
@@ -232,9 +232,9 @@ const readObs = (observations: readonly Observation[], key: string): unknown => 
 oracleProperty({
   id: "effect-three.spatial.mutable-geometry-and-attributes",
   owns: [
-    "src/geometry/mutable-attribute.ts#createBufferAttribute",
-    "src/geometry/mutable-attribute.ts#createInstancedBufferAttribute",
-    "src/geometry/mutable-geometry.ts#createBufferGeometryHandle",
+    "src/buffers/mutable-attribute.ts#createBufferAttribute",
+    "src/buffers/mutable-attribute.ts#createInstancedBufferAttribute",
+    "src/buffer-geometry/mutable-geometry.ts#createBufferGeometryHandle",
   ],
   law: {
     statement:

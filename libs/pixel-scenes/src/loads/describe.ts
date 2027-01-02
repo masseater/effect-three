@@ -79,7 +79,21 @@ const describeTexture = (loaded: object): string => {
   return EffArray.join(",")(inOrder(leavesOf(loaded)));
 };
 
+const describeShape = (attributes: unknown): string => {
+  if (!Predicate.hasProperty(attributes, "position")) {
+    return "empty shape";
+  }
+  const { position } = attributes;
+  if (!Predicate.hasProperty(position, "array")) {
+    return "flat shape";
+  }
+  return `shape ${String(position.array)}`;
+};
+
 const describeFile = (loaded: object): string => {
+  if (Predicate.hasProperty(loaded, "attributes")) {
+    return describeShape(loaded.attributes);
+  }
   if (loaded instanceof ArrayBuffer) {
     return `bytes ${String(new Uint8Array(loaded))}`;
   }

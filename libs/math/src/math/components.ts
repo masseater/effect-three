@@ -12,7 +12,7 @@ const LIMITS = {
 } as const;
 
 /** @hime5 effect-three.math.components.format */
-type ComponentFormat = keyof typeof LIMITS | "Float16Array" | "Float32Array";
+type ComponentFormat = keyof typeof LIMITS | "Float16Array" | "Float32Array" | "Float64Array";
 
 const isWholeFormat = (format: ComponentFormat): format is keyof typeof LIMITS => format in LIMITS;
 

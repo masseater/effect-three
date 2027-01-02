@@ -1,6 +1,7 @@
 export { loadCache } from "./cache.ts";
 export { createAnimationLoader, parseClips } from "./clip-loader.ts";
 export { createFileLoader } from "./file-loader.ts";
+export { createBufferGeometryLoader } from "./geometry-loader.ts";
 export { createImageBitmapLoader } from "./image-bitmap-loader.ts";
 export { createImageLoader } from "./image-loader.ts";
 export { createLoader } from "./loader.ts";
