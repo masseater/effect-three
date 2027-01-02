@@ -119,6 +119,9 @@ const THREE_CONSTANTS = {
     FrontSide: "front",
     BackSide: "back",
     DoubleSide: "double",
+    CullFaceBack: "front",
+    CullFaceFront: "back",
+    CullFaceNone: "double",
   } satisfies Record<string, Material["side"]>,
   "./materials#standardMaterial.combine": {
     MultiplyOperation: "multiply",
