@@ -12,7 +12,7 @@ import { LOADED_CASES } from "./loaded/index.ts";
 import { CLIP_CASES } from "./objects/index.ts";
 import { POST_CASES, TONE_CASES } from "./post/index.ts";
 import type { SurfaceCase } from "./scenes.ts";
-import { SWAPPED_CASES, VERTEX_CASES } from "./vertices/index.ts";
+import { BLEND_CASES, SWAPPED_CASES, VERTEX_CASES } from "./vertices/index.ts";
 
 /** @hime5 effect-three.pixel-match.late-cases */
 export const LATE_CASES: readonly SurfaceCase[] = [
@@ -33,4 +33,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...CHOSEN_ORDER_CASES,
   ...TONE_CASES,
   ...DISTANCE_CASES,
+  ...BLEND_CASES,
 ];

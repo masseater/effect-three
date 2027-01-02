@@ -4,6 +4,12 @@ import type { TslAst, TslBuiltinName, TslStatement } from "./ast.ts";
 import { builtinTargetName } from "./builtin-target.ts";
 import type { TslTypeTag } from "./contract.ts";
 
+/** @hime5 effect-three.tsl.resources.varying-interpolation */
+export interface VaryingInterpolation {
+  readonly kind: "perspective" | "linear" | "flat";
+  readonly sampling?: "normal" | "centroid" | "sample" | "first" | "either" | undefined;
+}
+
 /** @hime5 effect-three.tsl.resources.tex-kind */
 export type TslTextureResourceKind = "texture" | "cube";
 
@@ -38,6 +44,7 @@ export type TslResourceMeta =
       name: string;
       type: TslTypeTag;
       source: TslAst;
+      interpolation: Option.Option<VaryingInterpolation>;
     }>
   | Readonly<{
       kind: "light";

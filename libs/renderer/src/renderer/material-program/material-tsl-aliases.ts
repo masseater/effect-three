@@ -1,7 +1,12 @@
 import { emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, pipe } from "effect";
 
-import type { TslAstParam, VaryingSourceKind } from "#/renderer/material-hooks/index.ts";
+import { wgslBlend } from "#/renderer/material-hooks/index.ts";
+import type {
+  TslAstParam,
+  VaryingBlend,
+  VaryingSourceKind,
+} from "#/renderer/material-hooks/index.ts";
 import type { ExtraVertexAttribute } from "#/renderer/scene-input/index.ts";
 import type { UserTextureBinding, UserUniformBinding } from "#/renderer/surface-nodes/index.ts";
 import { hasShaderIdent } from "#/renderer/surface-nodes/index.ts";
@@ -22,6 +27,7 @@ export interface CustomVaryingSpec {
   readonly sourceKind: VaryingSourceKind;
   readonly wgslSourceExpr: string;
   readonly glslSourceExpr: string;
+  readonly blend: VaryingBlend;
 }
 
 /** @hime5 effect-three.renderer.material-aliases.tsl-resources */
@@ -141,11 +147,9 @@ export const wgslVaryingStructFields = (
     "  @location(3) vLocalPos: vec3<f32>,",
   ];
   for (const item of varyings) {
-    let interp = "";
-    if (item.isInteger) {
-      interp = "@interpolate(flat) ";
-    }
-    out.push(`  ${interp}@location(${String(item.location)}) ${item.name}: ${item.wgslType},`);
+    out.push(
+      `  ${wgslBlend(item)}@location(${String(item.location)}) ${item.name}: ${item.wgslType},`,
+    );
   }
   return out;
 };
@@ -194,6 +198,7 @@ export const resolveAttrVaryingSpec = (
       sourceKind: "attribute",
       wgslSourceExpr: attrSource(matched),
       glslSourceExpr: spec.name,
+      blend: Option.none(),
     };
   }
   return {
@@ -205,12 +210,17 @@ export const resolveAttrVaryingSpec = (
     sourceKind: "attribute",
     wgslSourceExpr: `inVert.${spec.name}`,
     glslSourceExpr: spec.name,
+    blend: Option.none(),
   };
 };
 
 export const resolveExplicitVaryingSpec = (
   name: string,
-  info: Readonly<{ type: string; source: Option.Option<TslAstParam> }>,
+  info: Readonly<{
+    type: string;
+    source: Option.Option<TslAstParam>;
+    blend: VaryingBlend;
+  }>,
   loc: number,
 ): CustomVaryingSpec => {
   const wgslType = TSL_TO_WGSL_TYPE[info.type] ?? "vec3<f32>";
@@ -230,5 +240,6 @@ export const resolveExplicitVaryingSpec = (
     sourceKind: "varying",
     wgslSourceExpr: wgslSrc,
     glslSourceExpr: glslSrc,
+    blend: info.blend,
   };
 };

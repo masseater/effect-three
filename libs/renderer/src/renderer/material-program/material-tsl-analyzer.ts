@@ -132,10 +132,7 @@ class TslMaterialAnalyzer {
   readonly #fragTexNames = new Set<string>();
   readonly #attrTypes = new Map<string, string>();
   readonly #fragAttrs = new Map<string, string>();
-  readonly #varyings = new Map<
-    string,
-    Readonly<{ type: string; source: Option.Option<TslAstParam> }>
-  >();
+  readonly #varyings = new Map<string, Parameters<typeof resolveExplicitVaryingSpec>[1]>();
   #vertHasUniforms = false;
   #fragHasUniforms = false;
 
@@ -280,11 +277,16 @@ class TslMaterialAnalyzer {
       this.#varyings.set(ast.name, {
         type: metaOpt.value.type,
         source: Option.some(metaOpt.value.source),
+        blend: metaOpt.value.interpolation,
       });
       this.#walkAst(metaOpt.value.source, "vertex");
       return;
     }
-    this.#varyings.set(ast.name, { type: ast.type, source: Option.none() });
+    this.#varyings.set(ast.name, {
+      type: ast.type,
+      source: Option.none(),
+      blend: Option.none(),
+    });
   }
 
   #visitAstLeaf(ast: TslAstParam, stage: HookStage): void {
