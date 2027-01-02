@@ -1,6 +1,6 @@
 import { CUBE_FACES, SQUARED, STEP, WHOLE } from "@effect-three/numbers";
 import type { createCubeCamera } from "@effect-three/spatial/cameras";
-import { Effect, Option } from "effect";
+import { Effect, Option, Predicate } from "effect";
 import type { Scope } from "effect";
 
 import type { CubeRenderTargetHandle } from "#/renderer/contract.ts";
@@ -81,3 +81,33 @@ export const executeCubeCamera = (
       environments.expire(target.texture);
     }).pipe(Effect.scoped),
   );
+
+/** @hime5 effect-three.renderer.cube-camera-pass.face-store */
+interface FaceStore {
+  readonly state: Readonly<{ environments: Pick<EnvironmentStore, "expire"> }>;
+  readonly writeCubeFace?: PmremRenderHost["writeCubeFace"];
+}
+
+export const storeCubeFace = (
+  { state, writeCubeFace }: FaceStore,
+  target: Option.Option<RenderTargetHandle>,
+): Effect.Effect<void> => {
+  if (Option.isNone(target) || Predicate.isUndefined(writeCubeFace)) {
+    return Effect.void;
+  }
+  const { value: source } = target;
+  if (Predicate.isUndefined(source.cubeFace)) {
+    return Effect.void;
+  }
+  const { cube, layer: face, level } = source.cubeFace;
+  const expired = Effect.sync(() => {
+    state.environments.expire(cube.texture);
+  });
+  return writeCubeFace(cube, {
+    source,
+    face,
+    level,
+    isLast: cube.mipmapsAutoUpdate,
+    isDirect: true,
+  }).pipe(Effect.andThen(expired));
+};

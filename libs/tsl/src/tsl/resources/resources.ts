@@ -1,6 +1,7 @@
 import {
   MAT3_SIZE,
   MAT4_SIZE,
+  MIDPOINT,
   NOTHING,
   VEC2_SIZE,
   VEC3_SIZE,
@@ -245,7 +246,7 @@ const makeTextureHandle = (
   spec: Readonly<{
     textureName: string;
     ast: TslAst;
-    bindingKind: Extract<TslBinding["kind"], "texture" | "texture-cube">;
+    bindingKind: Extract<TslBinding["kind"], "texture" | "texture-volume" | "texture-cube">;
     deps: readonly unknown[];
   }>,
 ): TslTextureHandle => {
@@ -296,6 +297,52 @@ export const tslCubeTexture = (tex: unknown, dir?: TslInput, lod?: TslInput): Ts
     ast,
     bindingKind: "texture-cube",
     deps: [towards, lod],
+  });
+};
+
+const volumeAst = (
+  name: string,
+  uv: TslAst,
+  spec: Readonly<{ lod: TslInput | undefined; isTexel: boolean }>,
+): TslAst => {
+  const { lod, isTexel } = spec;
+  if (Predicate.isUndefined(lod)) {
+    return { op: "texture-volume", name, uv, isTexel };
+  }
+  if (isTexel) {
+    return { op: "texture-volume", name, uv, isTexel, lod: coerceAst(lod, "int") };
+  }
+  return { op: "texture-volume", name, uv, isTexel, lod: coerceAst(lod, "float") };
+};
+
+/** @hime5 effect-three.tsl.resources.volume-middle */
+const VOLUME_MIDDLE = { type: "vec3", values: [MIDPOINT, MIDPOINT, MIDPOINT] } as const;
+
+export const tslTexture3D = (tex: unknown, uv?: TslInput, lod?: TslInput): TslTextureHandle => {
+  const textureName = resolveTextureName(tex, "t_volume");
+  let place: TslAst = { op: "literal", ...VOLUME_MIDDLE };
+  if (Predicate.isNotUndefined(uv)) {
+    place = coerceAst(uv, "vec3");
+  }
+  return makeTextureHandle(tex, {
+    textureName,
+    ast: volumeAst(textureName, place, { lod, isTexel: false }),
+    bindingKind: "texture-volume",
+    deps: [uv, lod],
+  });
+};
+
+export const tslTexture3DLoad = (
+  tex: unknown,
+  coord: TslInput,
+  lod?: TslInput,
+): TslTextureHandle => {
+  const textureName = resolveTextureName(tex, "t_volume");
+  return makeTextureHandle(tex, {
+    textureName,
+    ast: volumeAst(textureName, coerceAst(coord, "uvec3"), { lod, isTexel: true }),
+    bindingKind: "texture-volume",
+    deps: [coord, lod],
   });
 };
 

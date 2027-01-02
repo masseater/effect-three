@@ -17,11 +17,7 @@ import {
 } from "#/renderer/frame-state/index.ts";
 import { clampPixelRegion } from "#/renderer/scene-collect/index.ts";
 import type { PixelReadRegion, SceneRenderInput } from "#/renderer/scene-input/index.ts";
-import {
-  isFloatTextureFormat,
-  resolveGlDepthFunc,
-  resolveGlFilterMode,
-} from "#/renderer/targets/index.ts";
+import { isFloatTextureFormat, resolveGlDepthFunc } from "#/renderer/targets/index.ts";
 import type {
   MrtAttachmentSpec,
   PostPassDescriptor,
@@ -29,7 +25,14 @@ import type {
   TextureFormat,
 } from "#/types.ts";
 
-import { resolveGlDepthAttachment, resolveGlTextureFormat } from "./textures/index.ts";
+import {
+  allocateTargetTexture,
+  attachTargetLayer,
+  layersOf,
+  resolveGlDepthAttachment,
+  resolveGlTextureFormat,
+} from "./textures/index.ts";
+import type { OpenedLayers } from "./textures/index.ts";
 
 /** @hime5 effect-three.renderer.webgl2-fbo.gl-null */
 const GL_FBO_NULL = Option.getOrNull(Option.none());
@@ -60,6 +63,7 @@ export interface GlCustomRenderTarget {
   readonly drawBuffers: readonly number[];
   readonly attachments: readonly MrtAttachmentSpec[];
   readonly texIdEntries: readonly (readonly [string, WebGLTexture])[];
+  readonly layers: OpenedLayers;
 }
 
 /** @hime5 effect-three.renderer.webgl2-fbo.post-host */
@@ -207,38 +211,6 @@ export const allocPostPair = (
   return Option.some({ width, height, scene: scene.value, ping: ping.value });
 };
 
-const resolveSlotFilter = (gl: WebGL2RenderingContext, att: MrtAttachmentSpec): number => {
-  if (att.format === "rgba32float" || att.format === "rg32float") {
-    return gl.NEAREST;
-  }
-  return resolveGlFilterMode(gl, att.filter ?? "linear");
-};
-
-const attachRtColorSlot = (
-  gl: WebGL2RenderingContext,
-  spec: Readonly<{ att: MrtAttachmentSpec; slot: number; width: number; height: number }>,
-): Option.Option<WebGLTexture> => {
-  const tex = gl.createTexture();
-  if (Predicate.isNull(tex)) {
-    return Option.none();
-  }
-  const fmt = resolveGlTextureFormat(gl, spec.att.format);
-  configureRtTex2D(gl, tex, resolveSlotFilter(gl, spec.att));
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    NOTHING,
-    fmt.internalFormat,
-    spec.width,
-    spec.height,
-    NOTHING,
-    fmt.format,
-    fmt.type,
-    GL_FBO_NULL,
-  );
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, spec.slot, gl.TEXTURE_2D, tex, NOTHING);
-  return Option.some(tex);
-};
-
 const depthCompareFilter = (gl: WebGL2RenderingContext, depthDesc: DepthDescriptor): number => {
   if (depthDesc.magFilter === "nearest") {
     return gl.NEAREST;
@@ -337,13 +309,17 @@ const attachIndexedColor = (
   rt: RenderTargetHandle,
   idx: number,
 ): Option.Option<Readonly<{ tex: WebGLTexture; slot: number }>> => {
-  const att = rt.attachments[idx];
-  if (Predicate.isUndefined(att)) {
-    return Option.none();
-  }
   const slot = gl.COLOR_ATTACHMENT0 + idx;
-  return attachRtColorSlot(gl, { att, slot, width: rt.width, height: rt.height }).pipe(
-    Option.map((tex) => ({ tex, slot })),
+  return Option.fromUndefinedOr(rt.attachments[idx]).pipe(
+    Option.flatMap(({ name }) => rt.getAttachment(name)),
+    Option.flatMap((desc) =>
+      allocateTargetTexture(gl, desc).pipe(
+        Option.map((tex) => {
+          attachTargetLayer(gl, { slot, texture: tex, kind: desc.kind, layer: 0, level: 0 });
+          return { tex, slot };
+        }),
+      ),
+    ),
   );
 };
 
@@ -394,17 +370,32 @@ export const buildCustomGlRt = (
     drawBuffers,
     attachments: [...rt.attachments],
     texIdEntries: collectRtTexEntries(rt, colorTextures, depthTexture),
+    layers: layersOf(gl, { colorTextures, depthTexture, drawBuffers }),
   });
 };
 
 export const deleteCustomGlRt = (gl: WebGL2RenderingContext, rt: GlCustomRenderTarget): void => {
   gl.deleteFramebuffer(rt.framebuffer);
+  rt.layers.close();
   for (const tex of rt.colorTextures) {
     gl.deleteTexture(tex);
   }
   if (Option.isSome(rt.depthTexture)) {
     gl.deleteTexture(rt.depthTexture.value);
   }
+};
+
+export const placeGlRt = (
+  target: RenderTargetHandle,
+  stored: GlCustomRenderTarget,
+): Option.Option<GlCustomRenderTarget> => {
+  const { slice, width, height } = target;
+  if (Predicate.isUndefined(slice)) {
+    return Option.some(stored);
+  }
+  return stored.layers
+    .open(target)
+    .pipe(Option.map((framebuffer) => ({ ...stored, framebuffer, width, height })));
 };
 
 const readGlPixelsFromFbo = (

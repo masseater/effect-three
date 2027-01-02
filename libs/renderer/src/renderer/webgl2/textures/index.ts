@@ -12,4 +12,11 @@ export {
   bindGlUserUniforms,
   resolveGlRtReadFormat,
 } from "./webgl2-user-bindings.ts";
+export {
+  allocateTargetTexture,
+  attachTargetLayer,
+  layersOf,
+  regenerateTargetLevels,
+} from "./target-layers.ts";
+export type { OpenedLayers } from "./target-layers.ts";
 export { createWhiteGlTex } from "./webgl2-white-texture.ts";

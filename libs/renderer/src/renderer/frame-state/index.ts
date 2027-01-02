@@ -7,6 +7,7 @@ export {
   rawTextureViewFromBytes,
   sampleHeadless2D,
   sampleHeadlessCube,
+  sampleHeadlessVolume,
   sampleHeadlessTexLoad,
 } from "./backend-shared.ts";
 export type { HeadlessSampleableTex } from "./backend-shared.ts";

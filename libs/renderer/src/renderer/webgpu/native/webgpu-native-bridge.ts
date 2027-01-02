@@ -208,7 +208,7 @@ class NativeWebGpuBridge implements WebGpuDeviceLike {
         const nativeBuf = tables.buffers.get(destination.buffer);
         if (Predicate.isNotUndefined(nativeTex) && Predicate.isNotUndefined(nativeBuf)) {
           enc.copyTextureToBuffer(
-            { texture: nativeTex, origin: [...source.origin] },
+            toNativeCopyTexInfo(nativeTex, source),
             {
               buffer: nativeBuf,
               bytesPerRow: destination.bytesPerRow,

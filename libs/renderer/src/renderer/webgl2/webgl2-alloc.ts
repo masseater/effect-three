@@ -23,6 +23,7 @@ export {
   buildCustomGlRt,
   deleteCustomGlRt,
   deleteOffscreenTarget,
+  placeGlRt,
 } from "./webgl2-fbo.ts";
 export type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-fbo.ts";
 

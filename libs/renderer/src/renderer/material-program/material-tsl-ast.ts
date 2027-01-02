@@ -111,21 +111,29 @@ const resolveCompareKind = (
   return "depth-compare";
 };
 
+const resolveSizeKind = (
+  ast: Extract<TslAstParam, { readonly op: "texture-size" }>,
+): UserTextureKind => {
+  if (ast.isStorage === true) {
+    return "storage";
+  }
+  return "2d";
+};
+
 const resolveSpecialTexOpKind = (
   ast: TslAstParam,
 ): Option.Option<Readonly<{ name: string; kind: UserTextureKind; needsSampler: boolean }>> => {
   if (ast.op === "texture-level") {
     return Option.some({ name: ast.name, kind: resolveTexLevelKind(ast), needsSampler: true });
   }
+  if (ast.op === "texture-volume") {
+    return Option.some({ name: ast.name, kind: "3d", needsSampler: ast.isTexel !== true });
+  }
   if (ast.op === "texture-compare") {
     return Option.some({ name: ast.name, kind: resolveCompareKind(ast), needsSampler: true });
   }
   if (ast.op === "texture-size") {
-    let kind: UserTextureKind = "2d";
-    if (ast.isStorage === true) {
-      kind = "storage";
-    }
-    return Option.some({ name: ast.name, kind, needsSampler: false });
+    return Option.some({ name: ast.name, kind: resolveSizeKind(ast), needsSampler: false });
   }
   return Option.none();
 };

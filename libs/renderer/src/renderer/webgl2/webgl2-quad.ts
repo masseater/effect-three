@@ -28,6 +28,7 @@ import {
   bindGlTables,
   bindGlUserTextures,
   bindGlUserUniforms,
+  regenerateTargetLevels,
   resolveGlRtReadFormat,
 } from "./webgl2-state.ts";
 
@@ -302,6 +303,17 @@ const drawFsQuadPass = (
   ctx.gl.bindVertexArray(GL_NULL);
 };
 
+const finishGlTarget = (ctx: GlPassHelperContext, target: RenderTargetHandle | null): void => {
+  if (Predicate.isNull(target)) {
+    ctx.presentToCanvasTarget();
+    return;
+  }
+  const drawn = ctx.tracker.ensureRenderTarget(target);
+  if (Option.isSome(drawn)) {
+    regenerateTargetLevels(ctx.gl, target, drawn.value.colorTextures);
+  }
+};
+
 export const runGlFullscreenQuad = (
   ctx: GlPassHelperContext,
   target: RenderTargetHandle | null,
@@ -331,9 +343,7 @@ export const runGlFullscreenQuad = (
       drawFsQuadPass(ctx, { dest, material, progEntry: progEntry.value, fsVao: fsVao.value });
     },
   );
-  if (Predicate.isNull(target)) {
-    ctx.presentToCanvasTarget();
-  }
+  finishGlTarget(ctx, target);
 };
 
 const presentGlOffscreenTarget = (
@@ -393,8 +403,9 @@ export const finishGlPostAndPresent = (
       size: spec.size,
     });
   }
-  if (spec.bound.toDefault) {
-    ctx.presentToCanvasTarget();
+  const target = ctx.state.getActiveRenderTarget();
+  if (spec.bound.toDefault || Option.isSome(target)) {
+    finishGlTarget(ctx, Option.getOrNull(target));
   }
 };
 

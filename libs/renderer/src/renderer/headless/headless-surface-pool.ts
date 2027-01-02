@@ -20,6 +20,9 @@ import {
   createCpuBuffers,
   normalizeTextureInput,
   registerRenderTargetDisposeListener,
+  sliceCpuBuffers,
+  targetOwner,
+  targetPlace,
 } from "#/renderer/targets/index.ts";
 import type {
   HeadlessCpuBuffers as HeadlessBuffers,
@@ -34,8 +37,10 @@ import type {
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { cutFrame } from "./headless-raster.ts";
+import { cutFrame, withCubeFace } from "./headless-raster.ts";
 import type {
+  CubeFaceWrite,
+  CubeTexture,
   FrameCopyTexture,
   HeadlessTslFragmentEval,
   PixelReadRegion,
@@ -65,6 +70,7 @@ export interface HeadlessPoolApi {
     bufs: HeadlessBuffers,
     region: PixelReadRegion,
   ) => void;
+  readonly storeCubeFace: (texture: CubeTexture, write: CubeFaceWrite) => void;
   readonly storeTextureRegion: (input: TextureInput, region: TextureRegionUpload) => void;
   readonly recordViewportSnapshot: (bufs: HeadlessBuffers) => void;
   readonly resolveSampleable: (raw: unknown) => Option.Option<HeadlessSampleableTex>;
@@ -103,6 +109,7 @@ const sampleableFromStored = (stored: HeadlessStoredTex): Option.Option<Headless
 export class HeadlessSurfacePool implements HeadlessPoolApi {
   #main: HeadlessBuffers;
   readonly #targets = new Map<string, HeadlessBuffers>();
+  readonly #layers = new Map<string, Map<string, HeadlessBuffers>>();
   readonly #rtTexById = new Map<string, HeadlessSampleableTex>();
   readonly #textures = new Map<string, HeadlessStoredTex>();
   #viewportColor: Option.Option<HeadlessSampleableTex> = Option.none();
@@ -140,7 +147,7 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
     const colorSample: HeadlessSampleableTex = {
       width: bufs.width,
       height: bufs.height,
-      depth: 1,
+      depth: rt.depth ?? WHOLE,
       format: rt.format,
       linearBuf: bufs.linearBuf,
     };
@@ -163,6 +170,7 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
   }
 
   #releaseRt(rt: RenderTargetHandle): void {
+    this.#layers.delete(rt.id);
     this.#targets.delete(rt.id);
     this.#rtTexById.delete(rt.id);
     this.#rtTexById.delete(`${rt.id}-color`);
@@ -175,7 +183,46 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
     }
   }
 
+  #slicesOf({ id }: RenderTargetHandle): Map<string, HeadlessBuffers> {
+    return this.#layers.getOrInsertComputed(id, () => new Map<string, HeadlessBuffers>());
+  }
+
+  #levelOf(rt: RenderTargetHandle): HeadlessBuffers {
+    const { layer, level } = targetPlace(rt);
+    const key = `${String(rt.version)}:${String(layer)}:${String(level)}`;
+    return this.#slicesOf(rt).getOrInsertComputed(key, () => createCpuBuffers(rt.width, rt.height));
+  }
+
+  #openLayers(rt: RenderTargetHandle, depth: number): void {
+    const slices = this.#slicesOf(rt);
+    slices.clear();
+    const base = createCpuBuffers(rt.width, rt.height);
+    const texels = new Float32Array(base.linearBuf.length * depth);
+    for (let layer = 0; layer < depth; layer += STEP) {
+      const key = `${String(rt.version)}:${String(layer)}:0`;
+      slices.set(key, sliceCpuBuffers(base, texels, layer));
+    }
+    this.#registerRtSampleables(rt, { ...base, linearBuf: texels });
+    registerRenderTargetDisposeListener(rt, () => {
+      this.#releaseRt(rt);
+    });
+  }
+
   public getTarget(rt: RenderTargetHandle): HeadlessBuffers {
+    const { depth = WHOLE } = rt;
+    if (targetPlace(rt).level > NOTHING) {
+      return this.#levelOf(rt);
+    }
+    if (depth === WHOLE) {
+      return this.#getFlat(targetOwner(rt));
+    }
+    if (!this.#slicesOf(rt).has(`${String(rt.version)}:0:0`)) {
+      this.#openLayers(targetOwner(rt), depth);
+    }
+    return this.#levelOf(rt);
+  }
+
+  #getFlat(rt: RenderTargetHandle): HeadlessBuffers {
     const existing = this.#targets.get(rt.id);
     if (
       Predicate.isNotUndefined(existing) &&
@@ -206,6 +253,13 @@ export class HeadlessSurfacePool implements HeadlessPoolApi {
     region: PixelReadRegion,
   ): void {
     this.#rtTexById.set(input.id, cutFrame(input, bufs, region));
+  }
+
+  public storeCubeFace({ id }: CubeTexture, write: CubeFaceWrite): void {
+    if (write.level === NOTHING) {
+      const known = this.#resolveById(id);
+      this.#rtTexById.set(id, withCubeFace(known, this.getTarget(write.source), write.face));
+    }
   }
 
   public storeTextureRegion(input: TextureInput, region: TextureRegionUpload): void {

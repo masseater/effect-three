@@ -378,6 +378,28 @@ const buildHeadlessStateInit = (
   return base;
 };
 
+const makeCopyOps = (
+  state: RendererRuntimeState,
+  pool: HeadlessPoolApi,
+): Pick<
+  Parameters<typeof makeBackendService>[0],
+  "copyFramebufferToTexture" | "writeCubeFace"
+> => ({
+  writeCubeFace: ({ texture }, write) =>
+    Effect.sync(() => {
+      pool.storeCubeFace(texture, write);
+    }),
+  copyFramebufferToTexture: (texture, region) =>
+    Effect.sync(() => {
+      const { width, height } = state.drawingBufferSize();
+      const drawn = state.getActiveRenderTarget().pipe(
+        Option.map((target) => pool.getTarget(target)),
+        Option.getOrElse(() => pool.getMain(width, height)),
+      );
+      pool.storeFrameCopy(texture, drawn, region);
+    }),
+});
+
 export const createHeadlessRendererService = (
   backend: BackendKind,
   config: HeadlessConfig,
@@ -412,15 +434,7 @@ export const createHeadlessRendererService = (
       },
       state,
     ),
-    copyFramebufferToTexture: (texture, region) =>
-      Effect.sync(() => {
-        const { width, height } = state.drawingBufferSize();
-        const drawn = state.getActiveRenderTarget().pipe(
-          Option.map((target) => pool.getTarget(target)),
-          Option.getOrElse(() => pool.getMain(width, height)),
-        );
-        pool.storeFrameCopy(texture, drawn, region);
-      }),
+    ...makeCopyOps(state, pool),
     renderFullscreenQuad: (target, material) =>
       Effect.sync(() => {
         runHeadlessQuad(state, pool, { target, material });

@@ -58,9 +58,11 @@ export {
   resolveAlbedoTexture,
 } from "#/renderer/scene-collect/index.ts";
 export { drawnGeometry } from "./drawn-geometry.ts";
-export { cutFrame } from "./frame-cut.ts";
+export { cutFrame, withCubeFace } from "./frame-cut.ts";
+export type { CubeTexture } from "./frame-cut.ts";
 export { faceCamera } from "./headless-sprite.ts";
 export type {
+  CubeFaceWrite,
   FrameCopyTexture,
   PixelReadRegion,
   SceneDrawItem,

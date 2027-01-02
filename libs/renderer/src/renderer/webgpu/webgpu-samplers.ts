@@ -7,6 +7,7 @@ import type {
   WebGpuDeviceLike,
   WebGpuFilterMode,
   WebGpuSamplerDescriptor,
+  WebGpuTextureDescriptor,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
 import { DEPTH_FORMATS, resolveGpuFilterParts } from "#/renderer/targets/index.ts";
@@ -87,9 +88,11 @@ export const createGpuSamplerForDescriptor = (
 const createFallbackLayeredGpuTexture = (
   device: WebGpuDeviceLike,
   layers: number,
+  dimension: NonNullable<WebGpuTextureDescriptor["dimension"]> = "2d",
 ): WebGpuTextureLike => {
   const texture = device.createTexture({
     size: { width: 1, height: 1, depthOrArrayLayers: layers },
+    dimension,
     format: "rgba8unorm",
     usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_COPY_DST]),
   });
@@ -117,6 +120,9 @@ export const createFallbackTextureByKind = (
       format: "depth24plus",
       usage: combineFlags([GPU_TEX_BINDING, GPU_TEX_RENDER_ATTACHMENT]),
     });
+  }
+  if (key === "3d") {
+    return createFallbackLayeredGpuTexture(device, WHOLE, key);
   }
   return createFallbackLayeredGpuTexture(device, WHOLE);
 };

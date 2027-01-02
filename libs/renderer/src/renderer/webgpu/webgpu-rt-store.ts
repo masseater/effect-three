@@ -7,6 +7,7 @@ import type {
   WebGpuTextureFormat,
   WebGpuTextureLike,
 } from "#/renderer/scene-input/index.ts";
+import { targetOwner } from "#/renderer/targets/index.ts";
 import type { ViewportTextureKind } from "#/renderer/viewport-textures.ts";
 import { isMippedKind } from "#/renderer/viewport-textures.ts";
 import type { RenderTargetHandle, TextureDescriptor, TextureHandleLike } from "#/types.ts";
@@ -16,6 +17,7 @@ import {
   buildCustomGpuRt,
   createColorAndDepthTextures,
   makeDisposedRtStub,
+  placeGpuRt,
 } from "./webgpu-render-targets.ts";
 import type { GpuCustomRenderTarget, GpuRenderTargets } from "./webgpu-render-targets.ts";
 import {
@@ -262,6 +264,10 @@ class GpuRtStoreImpl implements WebGpuRtStore {
       this.#releaseRenderTarget(rt.id);
       return makeDisposedRtStub(rt);
     }
+    return placeGpuRt(rt, this.#ensureOwner(targetOwner(rt)));
+  }
+
+  #ensureOwner(rt: RenderTargetHandle): GpuCustomRenderTarget {
     const existing = this.#customRts.get(rt.id);
     if (
       Predicate.isNotUndefined(existing) &&

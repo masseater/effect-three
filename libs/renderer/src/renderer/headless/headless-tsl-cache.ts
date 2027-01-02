@@ -16,6 +16,7 @@ const TEXTURE_OPS = new Set<string>([
   "texture-level",
   "texture-grad",
   "texture-array",
+  "texture-volume",
   "texture-cube",
   "texture-load",
   "texture-size",

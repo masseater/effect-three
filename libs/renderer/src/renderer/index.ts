@@ -41,4 +41,5 @@ export {
   createCanvasTargetHandle as createCanvasTarget,
   createComputePass,
   createRenderTarget,
+  sliceRenderTarget,
 } from "./targets/index.ts";

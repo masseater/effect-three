@@ -34,7 +34,12 @@ export {
 export { measureScreen } from "#/renderer/webgpu/index.ts";
 export { resolveEnvironment } from "#/renderer/environment/index.ts";
 export { countPrimitives, resolveDrawIndexRangeCount } from "#/renderer/frame-state/index.ts";
-export { bindGlUserTextures, bindGlUserUniforms, resolveGlRtReadFormat } from "./textures/index.ts";
+export {
+  bindGlUserTextures,
+  bindGlUserUniforms,
+  regenerateTargetLevels,
+  resolveGlRtReadFormat,
+} from "./textures/index.ts";
 
 /** @hime5 effect-three.renderer.webgl2-state.dfg-unit */
 const DFG_TEXTURE_UNIT = 15;

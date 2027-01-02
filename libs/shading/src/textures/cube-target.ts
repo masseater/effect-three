@@ -16,6 +16,7 @@ export interface CubeRenderTargetOptions {
   readonly samples?: number;
   readonly hasDepth?: boolean;
   readonly mipmaps?: boolean;
+  readonly mipmapsAutoUpdate?: boolean;
 }
 
 /** @hime5 effect-three.textures.cube-target.handle */
@@ -30,6 +31,7 @@ export interface CubeRenderTargetHandle {
   format: TextureFormat;
   samples: number;
   hasDepth: boolean;
+  mipmapsAutoUpdate: boolean;
   readonly disposed: boolean;
   setSize: (size: number) => void;
   dispose: () => void;
@@ -52,6 +54,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
   public readonly texture: CubeTextureHandle;
   public readonly depth = CUBE_FACES;
   public hasDepth: boolean;
+  public mipmapsAutoUpdate: boolean;
 
   #size: number;
   #samples: number;
@@ -62,6 +65,7 @@ class CubeRenderTargetCore implements CubeRenderTargetHandle {
     this.#size = clampPositiveInt(opts.size ?? WHOLE);
     this.#samples = clampPositiveInt(opts.samples ?? WHOLE);
     this.hasDepth = opts.hasDepth ?? true;
+    this.mipmapsAutoUpdate = opts.mipmapsAutoUpdate ?? true;
     this.texture = createCubeTextureHandle({
       id: `${this.id}-texture`,
       size: this.#size,

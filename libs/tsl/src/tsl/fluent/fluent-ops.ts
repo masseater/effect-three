@@ -245,7 +245,12 @@ export const buildLevelExpr = (receiver: Expr<TslTypeTag>, lod: TslInput): Expr<
   hoistExprDependencies(receiver);
   const lodAst = coerceAst(lod, "float");
   const { ast } = receiver;
-  if (ast.op === "texture-array" || ast.op === "texture-cube" || ast.op === "texture-level") {
+  if (
+    ast.op === "texture-array" ||
+    ast.op === "texture-cube" ||
+    ast.op === "texture-volume" ||
+    ast.op === "texture-level"
+  ) {
     return sampledFrom(exprOf("vec4", { ...ast, lod: lodAst }), [receiver, lod]);
   }
   return sampledFrom(

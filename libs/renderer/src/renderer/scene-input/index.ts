@@ -52,6 +52,7 @@ export type {
   WebGpuBindGroupSpec,
   WebGpuBufferLike,
   WebGpuCanvasContextLike,
+  WebGpuColorAttachmentSpec,
   WebGpuCommandEncoderLike,
   WebGpuComputePassLike,
   WebGpuComputePipelineSpec,

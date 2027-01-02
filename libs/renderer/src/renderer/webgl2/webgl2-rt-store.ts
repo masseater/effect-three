@@ -1,7 +1,7 @@
 import { Option, Predicate } from "effect";
 
 import { matchesCachedViewportSpec } from "#/renderer/flag-bits.ts";
-import { registerRenderTargetDisposeListener } from "#/renderer/targets/index.ts";
+import { registerRenderTargetDisposeListener, targetOwner } from "#/renderer/targets/index.ts";
 import type { ViewportTextureKind } from "#/renderer/viewport-textures.ts";
 import type { RenderTargetHandle, TextureFormat } from "#/types.ts";
 
@@ -10,6 +10,7 @@ import {
   buildCustomGlRt,
   deleteCustomGlRt,
   deleteOffscreenTarget,
+  placeGlRt,
 } from "./webgl2-alloc.ts";
 import type { GlCustomRenderTarget, GlPostTargets } from "./webgl2-alloc.ts";
 import { buildFullscreenVao } from "./webgl2-fullscreen-vao.ts";
@@ -186,11 +187,7 @@ export class GlRtTargetStore {
     return built;
   }
 
-  public ensureRenderTarget(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
-    if (rt.disposed) {
-      this.#releaseRenderTarget(rt.id);
-      return Option.none();
-    }
+  #ensureOwner(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
     const existing = this.#customRts.get(rt.id);
     if (
       Predicate.isNotUndefined(existing) &&
@@ -201,6 +198,16 @@ export class GlRtTargetStore {
       return Option.some(existing);
     }
     return this.#buildAndRegisterRt(rt);
+  }
+
+  public ensureRenderTarget(rt: RenderTargetHandle): Option.Option<GlCustomRenderTarget> {
+    if (rt.disposed) {
+      this.#releaseRenderTarget(rt.id);
+      return Option.none();
+    }
+    return this.#ensureOwner(targetOwner(rt)).pipe(
+      Option.flatMap((stored) => placeGlRt(rt, stored)),
+    );
   }
 
   #disposeGeometrySingletons(): void {

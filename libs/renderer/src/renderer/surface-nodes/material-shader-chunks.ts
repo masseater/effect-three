@@ -27,6 +27,7 @@ export interface UserUniformBinding {
 export type UserTextureKind =
   | "2d"
   | "2d-array"
+  | "3d"
   | "cube"
   | "depth-compare"
   | "cube-compare"

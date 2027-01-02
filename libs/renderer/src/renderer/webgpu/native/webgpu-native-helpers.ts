@@ -272,7 +272,13 @@ const collectExplicitColorAtts = (
   for (const att of list) {
     const view = tables.views.get(att.view);
     if (Predicate.isNotUndefined(view)) {
-      out.push(toNativeColorAtt(view, att.clearColor, loadOp));
+      const { depthSlice } = att;
+      const color = toNativeColorAtt(view, att.clearColor, loadOp);
+      if (Predicate.isUndefined(depthSlice)) {
+        out.push(color);
+      } else {
+        out.push({ ...color, depthSlice });
+      }
     }
   }
   return out;

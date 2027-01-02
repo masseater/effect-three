@@ -1,13 +1,13 @@
 import { NOTHING, STEP, WHOLE, X_OFFSET } from "@effect-three/numbers";
 import {
+  data3DTexture,
+  dataArrayTexture,
   depthTexture,
   renderTarget,
-  storedTexels,
-  texelFormat,
   texture2D,
 } from "@effect-three/shading/textures";
 import { freshName } from "@effect-three/tsl/tsl";
-import { Number as EffNumber, Option, Predicate } from "effect";
+import { Equal, Option, Predicate, String as EffString } from "effect";
 
 import type {
   LightDescriptor,
@@ -19,7 +19,7 @@ import type {
   RenderTargetDescriptor,
   RenderTargetHandle,
   RenderTargetHandleOptions,
-  TextureDataArray,
+  RenderTargetShape,
   TextureDescriptor,
   TextureFilterMode,
   TextureFormat,
@@ -105,31 +105,54 @@ export const normalizeLightInput = (input: LightInput): LightDescriptor => {
   return input;
 };
 
+/** @hime5 effect-three.renderer.targets.sampler-opts */
+interface TargetSamplerOpts {
+  readonly wrapS: TextureWrapMode;
+  readonly wrapT: TextureWrapMode;
+  readonly magFilter: Option.Option<TextureFilterMode>;
+  readonly mipmaps: boolean;
+  readonly anisotropy: number;
+}
+
+/** @hime5 effect-three.renderer.targets.shaped-textures */
+const TARGET_TEXTURES = {
+  flat: texture2D,
+  array: dataArrayTexture,
+  volume: data3DTexture,
+} as const;
+
+const magnifyingFilter = (minFilter: TextureFilterMode): TextureFilterMode => {
+  if (EffString.startsWith("nearest")(minFilter)) {
+    return "nearest";
+  }
+  return DEFAULT_FILTER;
+};
+
 const makeAttachmentTexture = (
   spec: Readonly<{
     id: string;
     width: number;
     height: number;
     format: TextureFormat;
+    depth: number;
+    shape: RenderTargetShape;
     filter: TextureFilterMode;
-    wrapS: TextureWrapMode;
-    wrapT: TextureWrapMode;
-    mipmaps: boolean;
-    anisotropy: number;
+    sampling: TargetSamplerOpts;
   }>,
-): TextureDescriptor =>
-  texture2D({
-    id: spec.id,
-    width: spec.width,
-    height: spec.height,
-    format: spec.format,
-    minFilter: spec.filter,
-    magFilter: spec.filter,
-    wrapS: spec.wrapS,
-    wrapT: spec.wrapT,
-    mipmaps: spec.mipmaps,
-    anisotropy: spec.anisotropy,
+): TextureDescriptor => {
+  const { id, width, height, depth, format, filter, shape } = spec;
+  const { magFilter, ...sampling } = spec.sampling;
+  return TARGET_TEXTURES[shape]({
+    ...sampling,
+    id,
+    width,
+    height,
+    depth,
+    format,
+    minFilter: filter,
+    magFilter: Option.getOrElse(magFilter, () => magnifyingFilter(filter)),
   });
+};
 
 const copyAttachments = (list: readonly MrtAttachmentSpec[]): MrtAttachmentSpec[] => {
   const copied: MrtAttachmentSpec[] = [];
@@ -180,18 +203,23 @@ const resolveInitialDepth = (
   );
 };
 
-/** @hime5 effect-three.renderer.targets.sampler-opts */
-interface TargetSamplerOpts {
-  readonly wrapS: TextureWrapMode;
-  readonly wrapT: TextureWrapMode;
-  readonly mipmaps: boolean;
-  readonly anisotropy: number;
-}
+type TargetExtent = Pick<RenderTargetDescriptor, "depth" | "height" | "width">;
+
+const resolveExtent = ({
+  width = WHOLE,
+  height = WHOLE,
+  depth = WHOLE,
+}: Partial<TargetExtent>): TargetExtent => ({
+  width: positiveInt(width),
+  height: positiveInt(height),
+  depth: positiveInt(depth),
+});
 
 const resolveTargetSamplerOpts = (options: RenderTargetHandleOptions): TargetSamplerOpts => ({
   wrapS: options.wrapS ?? DEFAULT_WRAP,
   wrapT: options.wrapT ?? DEFAULT_WRAP,
-  mipmaps: options.mipmaps ?? false,
+  magFilter: Option.fromUndefinedOr(options.magFilter),
+  mipmaps: (options.mipmaps ?? false) && options.shape !== "volume",
   anisotropy: Math.max(WHOLE, options.anisotropy ?? WHOLE),
 });
 
@@ -200,18 +228,20 @@ class RenderTargetCore implements RenderTargetHandle {
   public readonly format: TextureFormat;
   public readonly colorSpace: RenderTargetHandle["colorSpace"];
   public readonly samples: number;
+  public readonly shape: RenderTargetShape;
+  public readonly mipmapsAutoUpdate: boolean;
   readonly #attachments: MrtAttachmentSpec[];
   readonly #sampling: TargetSamplerOpts;
-  #width: number;
-  #height: number;
+  #extent: TargetExtent;
   #depthTex: Option.Option<TextureDescriptor>;
   #version = NOTHING;
   #disposed = false;
 
   public constructor(options: RenderTargetHandleOptions) {
     this.id = options.id ?? freshName("render-target");
-    this.#width = positiveInt(options.width ?? WHOLE);
-    this.#height = positiveInt(options.height ?? WHOLE);
+    this.#extent = resolveExtent(options);
+    this.shape = options.shape ?? "flat";
+    this.mipmapsAutoUpdate = options.mipmapsAutoUpdate ?? true;
     this.format = options.format ?? "rgba8unorm";
     this.colorSpace = options.colorSpace ?? "no-color-space";
     this.samples = positiveInt(options.samples ?? WHOLE);
@@ -221,19 +251,19 @@ class RenderTargetCore implements RenderTargetHandle {
       this.format,
       Math.max(NOTHING, options.colorCount ?? WHOLE),
     );
-    this.#depthTex = resolveInitialDepth(options, {
-      id: this.id,
-      width: this.#width,
-      height: this.#height,
-    });
+    this.#depthTex = resolveInitialDepth(options, { id: this.id, ...this.#extent });
   }
 
   public get width(): number {
-    return this.#width;
+    return this.#extent.width;
   }
 
   public get height(): number {
-    return this.#height;
+    return this.#extent.height;
+  }
+
+  public get depth(): number {
+    return this.#extent.depth;
   }
 
   public get colorCount(): number {
@@ -253,11 +283,11 @@ class RenderTargetCore implements RenderTargetHandle {
     if (Predicate.isUndefined(first)) {
       return makeAttachmentTexture({
         id: `${this.id}-color`,
-        width: this.#width,
-        height: this.#height,
+        ...this.#extent,
+        shape: this.shape,
         format: this.format,
         filter: DEFAULT_FILTER,
-        ...this.#sampling,
+        sampling: this.#sampling,
       });
     }
     return this.#textureForAttachment(first);
@@ -278,24 +308,23 @@ class RenderTargetCore implements RenderTargetHandle {
   #textureForAttachment(spec: MrtAttachmentSpec): TextureDescriptor {
     return makeAttachmentTexture({
       id: `${this.id}-${spec.name}`,
-      width: this.#width,
-      height: this.#height,
+      ...this.#extent,
+      shape: this.shape,
       format: spec.format,
       filter: spec.filter ?? DEFAULT_FILTER,
-      ...this.#sampling,
+      sampling: this.#sampling,
     });
   }
 
-  public setSize(width: number, height: number): void {
-    const nextW = positiveInt(width);
-    const nextH = positiveInt(height);
-    if (nextW === this.#width && nextH === this.#height) {
+  public setSize(width: number, height: number, depth = this.#extent.depth): void {
+    const next = resolveExtent({ width, height, depth });
+    if (Equal.equals(next, this.#extent)) {
       return;
     }
-    this.#width = nextW;
-    this.#height = nextH;
+    this.#extent = next;
     if (Option.isSome(this.#depthTex)) {
-      this.#depthTex = Option.some({ ...this.#depthTex.value, width: nextW, height: nextH });
+      const sized = { width: next.width, height: next.height };
+      this.#depthTex = Option.some({ ...this.#depthTex.value, ...sized });
     }
     this.#version += STEP;
   }
@@ -344,194 +373,16 @@ class RenderTargetCore implements RenderTargetHandle {
   public toDescriptor(): RenderTargetDescriptor {
     return renderTarget({
       id: this.id,
-      width: this.#width,
-      height: this.#height,
+      ...this.#extent,
       samples: this.samples,
       colorCount: this.#attachments.length,
       format: this.format,
       hasDepth: this.hasDepth,
+      isArray: this.shape === "array",
+      is3D: this.shape === "volume",
     });
   }
 }
 
 export const createRenderTarget = (options: RenderTargetHandleOptions = {}): RenderTargetHandle =>
   new RenderTargetCore(options);
-
-/** @hime5 effect-three.renderer.targets.headless-stored-tex */
-export interface HeadlessStoredTex {
-  readonly width: number;
-  readonly height: number;
-  readonly depth: number;
-  readonly format: TextureFormat;
-  readonly bpp: number;
-  readonly getMip: (mip: number) => Uint8Array | undefined;
-  readonly ensureMip: (mip: number, byteLen: number) => Uint8Array;
-  readonly getCubeFaces: () => readonly (TextureDataArray | undefined)[];
-  readonly setCubeFace: (faceIdx: number, data: TextureDataArray) => void;
-}
-
-/** @hime5 effect-three.renderer.targets.cube-face-count */
-const CUBE_FACE_COUNT = 6;
-
-const initMip0Bytes = (
-  desc: ReturnType<typeof normalizeTextureInput>,
-  byteLen: number,
-): Uint8Array => {
-  const mip0 = new Uint8Array(byteLen);
-  if (Option.isSome(desc.data)) {
-    const raw = storedTexels(desc.format, desc.data.value);
-    const rawBytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-    mip0.set(rawBytes.subarray(NOTHING, Math.min(rawBytes.byteLength, mip0.byteLength)));
-  }
-  return mip0;
-};
-
-const initCubeFaceList = (input: TextureInput): (TextureDataArray | undefined)[] => {
-  const faces: (TextureDataArray | undefined)[] = [];
-  if (isTextureHandle(input) && "faces" in input) {
-    for (let idx = 0; idx < CUBE_FACE_COUNT; idx += STEP) {
-      const face = input.faces[idx];
-      if (Predicate.isUndefined(face)) {
-        faces.push(face);
-      } else {
-        faces.push(storedTexels(input.format, face));
-      }
-    }
-  }
-  return faces;
-};
-
-export const buildHeadlessStoredTex = (
-  input: TextureInput,
-  bppForFormat: (fmt: TextureFormat) => number,
-): HeadlessStoredTex => {
-  const desc = normalizeTextureInput(input);
-  const width = Math.max(WHOLE, Math.trunc(desc.width));
-  const height = Math.max(WHOLE, Math.trunc(desc.height));
-  const depth = Math.max(WHOLE, Math.trunc(desc.depth));
-  const bpp = bppForFormat(desc.format);
-  const mips = new Map<number, Uint8Array>([
-    [NOTHING, initMip0Bytes(desc, width * height * depth * bpp)],
-  ]);
-  const cubeFaces = initCubeFaceList(input);
-  return {
-    width,
-    height,
-    depth,
-    format: texelFormat(desc.format).stored,
-    bpp,
-    getMip: (mip: number): Uint8Array | undefined => mips.get(mip),
-    ensureMip: (mip: number, byteLen: number): Uint8Array =>
-      mips.getOrInsertComputed(mip, () => new Uint8Array(byteLen)),
-    getCubeFaces: (): readonly (TextureDataArray | undefined)[] => cubeFaces,
-    setCubeFace: (faceIdx: number, data: TextureDataArray): void => {
-      cubeFaces[faceIdx] = storedTexels(desc.format, data);
-    },
-  };
-};
-
-export const resolveHeadlessQuadBounds = (
-  dims: Readonly<{ width: number; height: number }>,
-  viewport: Option.Option<Readonly<{ x: number; y: number; width: number; height: number }>>,
-): Readonly<{
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-  vpW: number;
-  vpH: number;
-}> => {
-  if (Option.isSome(viewport)) {
-    const vp = viewport.value;
-    const minX = EffNumber.clamp(Math.floor(vp.x), { minimum: 0, maximum: dims.width });
-    const minY = EffNumber.clamp(Math.floor(vp.y), { minimum: 0, maximum: dims.height });
-    const maxX = EffNumber.clamp(Math.ceil(vp.x + vp.width), {
-      minimum: minX,
-      maximum: dims.width,
-    });
-    const maxY = EffNumber.clamp(Math.ceil(vp.y + vp.height), {
-      minimum: minY,
-      maximum: dims.height,
-    });
-    return {
-      minX,
-      minY,
-      maxX,
-      maxY,
-      vpW: Math.max(WHOLE, vp.width),
-      vpH: Math.max(WHOLE, vp.height),
-    };
-  }
-  return {
-    minX: 0,
-    minY: 0,
-    maxX: dims.width,
-    maxY: dims.height,
-    vpW: dims.width,
-    vpH: dims.height,
-  };
-};
-
-const isRawTexInputObj = Predicate.compose(
-  Predicate.isObjectKeyword,
-  (raw): raw is TextureInput =>
-    "toDescriptor" in raw || ("id" in raw && "kind" in raw && "format" in raw),
-);
-
-export const extractSampleableFromRawTex = (
-  raw: unknown,
-): Option.Option<
-  Readonly<{
-    width: number;
-    height: number;
-    depth: number;
-    format: TextureFormat;
-    rawData?: TextureDataArray;
-    cubeFaces?: readonly (TextureDataArray | undefined)[];
-  }>
-> => {
-  if (!isRawTexInputObj(raw) || !isTextureHandle(raw)) {
-    return Option.none();
-  }
-  const desc = raw.toDescriptor();
-  if ("faces" in raw) {
-    return Option.some({
-      width: desc.width,
-      height: desc.height,
-      depth: CUBE_FACE_COUNT,
-      format: desc.format,
-      cubeFaces: raw.faces,
-    });
-  }
-  if (Option.isSome(desc.data)) {
-    return Option.some({
-      width: desc.width,
-      height: desc.height,
-      depth: desc.depth,
-      format: desc.format,
-      rawData: desc.data.value,
-    });
-  }
-  return Option.some({
-    width: desc.width,
-    height: desc.height,
-    depth: desc.depth,
-    format: desc.format,
-  });
-};
-
-export const sampleHeadlessTexSize = (
-  tex: Readonly<{ width: number; height: number }> | undefined,
-): readonly number[] => {
-  if (Predicate.isUndefined(tex)) {
-    return [WHOLE, WHOLE];
-  }
-  return [tex.width, tex.height];
-};
-
-export const compareSampledDepth = (refVal: number, stored: number): readonly number[] => {
-  if (refVal <= stored) {
-    return [WHOLE];
-  }
-  return [NOTHING];
-};

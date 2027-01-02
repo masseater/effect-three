@@ -21,6 +21,7 @@ export {
   createPrewarmController,
   createRenderBundle,
   createRenderTarget,
+  sliceRenderTarget,
   createResourceReconciler,
   createWebXrManager,
   defaultRendererConfig,

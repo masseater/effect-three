@@ -153,8 +153,8 @@ const viewDimForUserKind = (
   if (kind === "cube" || kind === "cube-compare") {
     return "cube";
   }
-  if (kind === "2d-array") {
-    return "2d-array";
+  if (kind === "2d-array" || kind === "3d") {
+    return kind;
   }
   return "2d";
 };
@@ -416,16 +416,4 @@ export const bindMainDrawGroups = (
     pipe: spec.pipe,
     keyPrefix: `user:${String(spec.draw.slot)}`,
   });
-};
-
-export const buildColorAttachmentViews = (
-  textures: readonly WebGpuTextureLike[],
-  clearColor: readonly [number, number, number, number],
-): readonly Readonly<{ view: object; clearColor: readonly [number, number, number, number] }>[] => {
-  const out: Readonly<{ view: object; clearColor: readonly [number, number, number, number] }>[] =
-    [];
-  for (const tex of textures) {
-    out.push({ view: tex.createView({ dimension: "2d" }), clearColor });
-  }
-  return out;
 };
