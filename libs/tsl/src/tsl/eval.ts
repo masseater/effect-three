@@ -222,18 +222,32 @@ const isMathOp = (ast: TslAst): ast is TslEvalMathAst =>
 const isDataOp = (ast: TslAst): ast is TslEvalDataAst =>
   ast.op === "swizzle" || ast.op === "construct" || ast.op === "cast" || ast.op === "index";
 
-export const evalAst = (ast: TslAst, env: TslEvalEnv = {}): readonly number[] => {
-  if (isLeafOp(ast)) {
-    return evalLeafAst(ast, env);
-  }
+/** @hime5 effect-three.tsl.eval.evaluate */
+type Evaluate = (ast: TslAst, env: TslEvalEnv) => readonly number[];
+
+const evalInnerAst = (ast: TslAst, env: TslEvalEnv, evaluate: Evaluate): readonly number[] => {
   if (isMathOp(ast)) {
-    return evalMathAst(ast, env, evalAst);
+    return evalMathAst(ast, env, evaluate);
   }
   if (isDataOp(ast)) {
-    return evalDataAst(ast, env, evalAst);
+    return evalDataAst(ast, env, evaluate);
   }
   return evalTextureFallback(ast);
 };
+
+const evaluateOnce = (): Evaluate => {
+  const values = new Map<TslAst, readonly number[]>();
+  const evaluate: Evaluate = (ast, env) => {
+    if (isLeafOp(ast)) {
+      return evalLeafAst(ast, env);
+    }
+    return values.getOrInsertComputed(ast, () => evalInnerAst(ast, env, evaluate));
+  };
+  return evaluate;
+};
+
+export const evalAst = (ast: TslAst, env: TslEvalEnv = {}): readonly number[] =>
+  evaluateOnce()(ast, env);
 
 const addDeclared = (names: ReadonlySet<string>, next: string): ReadonlySet<string> =>
   new Set([...names, next]);
