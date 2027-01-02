@@ -1,4 +1,4 @@
-import { FOUR, NEG_ONE, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, NEG_ONE, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { createCubeRenderTarget, createCubeTextureHandle } from "@effect-three/shading/textures";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { Array as EffArray, Effect, Option, Predicate } from "effect";

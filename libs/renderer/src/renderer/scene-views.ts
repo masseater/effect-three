@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { cullingFrustum, layerTest, viewFrustum } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, pipe, Predicate } from "effect";
 

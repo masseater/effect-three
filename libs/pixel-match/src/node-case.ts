@@ -1,4 +1,4 @@
-import { HALF, ONE, QUARTER, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, QUARTER, TWO, ZERO } from "@effect-three/numbers";
 import { createMeshBasicNodeMaterial } from "@effect-three/shading/materials";
 import {
   tslNormalize,

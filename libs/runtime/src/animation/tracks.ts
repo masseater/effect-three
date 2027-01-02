@@ -1,4 +1,3 @@
-import { FOUR, THREE, ZERO } from "@effect-three/core/numbers";
 import {
   sampleBezier,
   sampleCubic,
@@ -8,6 +7,7 @@ import {
   sampleQuaternionCubicSpline,
   sampleQuaternionLinear,
 } from "@effect-three/math/math";
+import { FOUR, THREE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
 import type { InterpolationMode, KeyframeTrackDescriptor, KeyframeTrackKind } from "#/types.ts";

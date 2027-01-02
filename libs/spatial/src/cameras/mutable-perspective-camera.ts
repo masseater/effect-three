@@ -1,5 +1,5 @@
-import { DEG_TO_RAD, HALF, NEG_ONE, ONE, RAD_TO_DEG, TWO, ZERO } from "@effect-three/core/numbers";
 import { createVec3, vec2 } from "@effect-three/math/math";
+import { DEG_TO_RAD, HALF, NEG_ONE, ONE, RAD_TO_DEG, TWO, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { ObjectCopySource, Vec2 } from "#/types.ts";

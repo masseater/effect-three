@@ -1,4 +1,4 @@
-import { HALF, ONE, TWO } from "@effect-three/core/numbers";
+import { HALF, ONE, TWO } from "@effect-three/numbers";
 import { fog, fogExp2 } from "@effect-three/shading/lights";
 import {
   basicMaterial,

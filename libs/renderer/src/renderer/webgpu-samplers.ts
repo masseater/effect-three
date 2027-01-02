@@ -1,4 +1,4 @@
-import { BYTE_MAX, FOUR, ONE, SIX, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, FOUR, ONE, SIX, ZERO } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { TextureDescriptor } from "#/types.ts";

@@ -1,3 +1,4 @@
+import { frustumFromProjection, mat4Multiply, vec3ApplyMat4 } from "@effect-three/math/math";
 import {
   EIGHT,
   FIVE,
@@ -10,8 +11,7 @@ import {
   THREE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
-import { frustumFromProjection, mat4Multiply, vec3ApplyMat4 } from "@effect-three/math/math";
+} from "@effect-three/numbers";
 import { computeVertexNormals } from "@effect-three/spatial/geometry";
 import { cullBatchRanges, layerTest, updateWorldMatrices } from "@effect-three/spatial/scene";
 import {

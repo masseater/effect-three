@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { DepthMode, Mat4, Vec3 } from "#/types.ts";
 

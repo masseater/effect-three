@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3, vec3 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { createLine, objectClass } from "@effect-three/spatial/scene";
 
 import { chosenTint, helperGeometry, plainLine } from "./parts.ts";

@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Order, Predicate, Record as EffRecord } from "effect";
 
 import type {

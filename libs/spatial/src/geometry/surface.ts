@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2, Vec3 } from "#/types.ts";

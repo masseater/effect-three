@@ -1,4 +1,4 @@
-import { BYTE_MAX, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { String as EffString } from "effect";
 
 import type {

@@ -1,4 +1,4 @@
-import { ONE, SIX, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type {

@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";

@@ -1,4 +1,3 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   box3Center,
   box3Empty,
@@ -6,6 +5,7 @@ import {
   vec3,
   vec3DistanceSq,
 } from "@effect-three/math/math";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type {

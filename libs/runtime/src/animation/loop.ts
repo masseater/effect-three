@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
 
 import type { ActionSettings } from "./action-types.ts";
 import type { TrackEndings } from "./tracks.ts";

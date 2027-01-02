@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Hash, Predicate, Record as EffRecord, pipe } from "effect";
 
 import type { TslAst, TslStatement } from "./ast.ts";

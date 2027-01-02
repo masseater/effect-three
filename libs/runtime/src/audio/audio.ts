@@ -1,5 +1,5 @@
-import { DEG_TO_RAD, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Distance, vec3Dot, vec3Normalize, vec3Sub } from "@effect-three/math/math";
+import { DEG_TO_RAD, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { AudioDistanceModel, Vec3 } from "#/types.ts";

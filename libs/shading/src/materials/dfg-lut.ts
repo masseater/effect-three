@@ -1,4 +1,4 @@
-import { FIFTEEN, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIFTEEN, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import { dataTexture, decodeHalfWords, fromHalfFloat } from "#/textures/index.ts";

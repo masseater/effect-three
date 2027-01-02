@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { createCustomPointLight } from "@effect-three/shading/lights";
 import { physicalMaterial, standardMaterial } from "@effect-three/shading/materials";
 import { tslUniform } from "@effect-three/tsl/tsl";

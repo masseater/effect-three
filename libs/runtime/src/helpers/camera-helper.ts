@@ -1,5 +1,5 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3, vec3 } from "@effect-three/math/math";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import type { createCamera } from "@effect-three/spatial/cameras";
 import { Array as EffArray, Predicate, Record as EffRecord, pipe } from "effect";
 

@@ -1,4 +1,4 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { tslUniform, tslVec2 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Effect } from "effect";
 

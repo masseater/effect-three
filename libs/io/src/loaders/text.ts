@@ -1,7 +1,7 @@
-import { ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { createShapePath } from "@effect-three/math/curves";
 import type { createShape } from "@effect-three/math/curves";
 import { vec2, vec2Add, vec2Scale } from "@effect-three/math/math";
+import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { extrudeGeometry } from "@effect-three/spatial/geometry";
 import { Array as EffArray, Option, Record as EffRecord, String as Str, pipe } from "effect";
 

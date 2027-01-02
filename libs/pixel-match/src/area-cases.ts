@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { hemisphereLight, pointLight, rectAreaLight } from "@effect-three/shading/lights";
 import {
   lambertMaterial,

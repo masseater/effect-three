@@ -1,4 +1,4 @@
-import { FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { MaterialDescriptor } from "#/types.ts";

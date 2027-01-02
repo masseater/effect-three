@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { colorFromCssHex, createMat4, createSphere, vec3 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { ambientLight, directionalLight } from "@effect-three/shading/lights";
 import { lambertMaterial } from "@effect-three/shading/materials";
 import { createArrayCamera, createPerspectiveCameraHandle } from "@effect-three/spatial/cameras";

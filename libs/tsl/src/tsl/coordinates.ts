@@ -1,4 +1,4 @@
-import { HALF, NEG_ONE, ONE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
 import type { TslInput } from "./coerce.ts";

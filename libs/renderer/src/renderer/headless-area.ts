@@ -1,5 +1,5 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { vec3Cross, vec3Dot, vec3Normalize, vec3Scale, vec3Sub } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { evaluateAreaLobe, evaluateRectAreaLtc } from "@effect-three/shading/lights";
 import { sampleTexture2D } from "@effect-three/shading/textures";
 import { Number as EffNumber, Option } from "effect";

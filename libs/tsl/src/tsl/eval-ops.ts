@@ -8,7 +8,7 @@ import {
   THREE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";

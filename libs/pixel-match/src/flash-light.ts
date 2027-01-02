@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { uniform } from "three/tsl";
 import { PointLight } from "three/webgpu";
 

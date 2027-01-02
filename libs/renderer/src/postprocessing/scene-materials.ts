@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { compileGlsl300, compileWgsl, shaderProgram, vec4Node } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Effect, Fiber, Option, Predicate, Record as EffRecord } from "effect";
 

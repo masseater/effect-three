@@ -1,5 +1,5 @@
-import { ZERO } from "@effect-three/core/numbers";
 import { createFrustum, createMat4 } from "@effect-three/math/math";
+import { ZERO } from "@effect-three/numbers";
 import { Array as EffArray, pipe } from "effect";
 import type { Option } from "effect";
 

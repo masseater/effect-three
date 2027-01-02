@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { iesSpotLight, projectorLight, spotLight } from "@effect-three/shading/lights";
 import { physicalMaterial, standardMaterial } from "@effect-three/shading/materials";
 import { tslVec3 } from "@effect-three/tsl/tsl";

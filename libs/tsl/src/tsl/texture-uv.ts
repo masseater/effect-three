@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import { attributeNode, exprOf, uniformNode } from "./ast.ts";

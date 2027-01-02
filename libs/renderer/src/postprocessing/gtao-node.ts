@@ -1,3 +1,4 @@
+import { mat4Identity, mat4Invert } from "@effect-three/math/math";
 import {
   FIVE,
   FOUR,
@@ -9,8 +10,7 @@ import {
   THREE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
-import { mat4Identity, mat4Invert } from "@effect-three/math/math";
+} from "@effect-three/numbers";
 import { tslTexture, tslUniform } from "@effect-three/tsl/tsl";
 
 import { computeGpuProj, readCameraState } from "#/camera/index.ts";

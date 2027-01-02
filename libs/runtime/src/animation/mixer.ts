@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { createEventDispatcher } from "@effect-three/spatial/events";
 import { Array as EffArray, Option } from "effect";
 

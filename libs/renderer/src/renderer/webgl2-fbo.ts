@@ -1,4 +1,4 @@
-import { FOUR, ONE, SIX, THREE, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, SIX, THREE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate } from "effect";
 
 import { countEnabledPasses } from "#/postprocessing/index.ts";

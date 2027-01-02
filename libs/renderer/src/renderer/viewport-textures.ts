@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 /** @hime5 effect-three.renderer.viewport-textures.kind */

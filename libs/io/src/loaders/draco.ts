@@ -1,4 +1,4 @@
-import { ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { bufferAttribute, bufferGeometry, withBounds } from "@effect-three/spatial/geometry";
 import type {
   Attribute,

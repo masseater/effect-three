@@ -13,8 +13,8 @@
     "./exporters": "./src/exporters/index.ts"
   },
   "dependencies": {
-    "@effect-three/core": "workspace:*",
     "@effect-three/math": "workspace:*",
+    "@effect-three/numbers": "workspace:*",
     "@effect-three/shading": "workspace:*",
     "@effect-three/spatial": "workspace:*",
     "effect": "catalog:stack"

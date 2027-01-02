@@ -1,4 +1,4 @@
-import { BYTE_MAX, FOUR, ONE, QUARTER, SIX, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, FOUR, ONE, QUARTER, SIX, TWO, ZERO } from "@effect-three/numbers";
 import { toHalfFloat } from "@effect-three/shading/textures";
 import { Array as EffArray, Number as EffNumber, Option, Predicate } from "effect";
 

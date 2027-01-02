@@ -1,4 +1,4 @@
-import { HALF } from "@effect-three/core/numbers";
+import { HALF } from "@effect-three/numbers";
 
 import type { Vec2 } from "#/types.ts";
 

@@ -1,4 +1,4 @@
-import { FIVE, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIVE, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { RgbColor } from "#/types.ts";

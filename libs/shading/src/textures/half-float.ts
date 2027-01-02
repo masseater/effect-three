@@ -1,4 +1,4 @@
-import { EIGHT, FIFTEEN, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, FIFTEEN, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Result } from "effect";
 import { decode } from "effect/encoding/Base64";
 

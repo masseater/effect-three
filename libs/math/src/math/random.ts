@@ -1,4 +1,4 @@
-import { BYTE_MOD, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MOD, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, String as Str } from "effect";
 
 /** @hime5 effect-three.math.random.word */

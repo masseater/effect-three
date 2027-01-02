@@ -1,4 +1,4 @@
-import { NINE, ONE, ZERO } from "@effect-three/core/numbers";
+import { NINE, ONE, ZERO } from "@effect-three/numbers";
 
 import type { Mat3 } from "#/types.ts";
 

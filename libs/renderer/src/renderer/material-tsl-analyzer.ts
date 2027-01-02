@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { lookupTslResource } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 

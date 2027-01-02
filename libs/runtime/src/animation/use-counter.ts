@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 
 export class UseCounter<TItem> {
   readonly #counts = new Map<TItem, number>();

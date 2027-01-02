@@ -1,14 +1,4 @@
-import {
-  HALF,
-  NEG_ONE,
-  ONE,
-  SIX,
-  SIXTEEN,
-  THREE,
-  TWO,
-  TWO_PI,
-  ZERO,
-} from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, SIX, SIXTEEN, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import { createCubeTextureHandle, dataTexture } from "@effect-three/shading/textures";
 import {

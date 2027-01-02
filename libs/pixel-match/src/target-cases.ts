@@ -1,4 +1,4 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { createRenderTarget, GpuRenderer } from "@effect-three/renderer/renderer";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import {

@@ -1,6 +1,6 @@
-import { THREE } from "@effect-three/core/numbers";
 import { createColor } from "@effect-three/math/math";
 import type { vec3 } from "@effect-three/math/math";
+import { THREE } from "@effect-three/numbers";
 import type { createPointLight } from "@effect-three/shading/lights";
 import { lineBasicMaterial } from "@effect-three/shading/materials";
 import { createBufferGeometryHandle } from "@effect-three/spatial/geometry";

@@ -1,4 +1,3 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   frustumIntersectsSphere,
   mat4Compose,
@@ -8,6 +7,7 @@ import {
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
+import { HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 import type { Option } from "effect";
 

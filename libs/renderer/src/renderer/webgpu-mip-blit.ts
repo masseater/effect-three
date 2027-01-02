@@ -1,4 +1,4 @@
-import { ONE, SIX, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, SIX, THREE, ZERO } from "@effect-three/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
 import { Array as EffArray, Option, Predicate } from "effect";
 

@@ -1,4 +1,4 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { basicMaterial, createNodeMaterial } from "@effect-three/shading/materials";
 import {
   boxGeometry,

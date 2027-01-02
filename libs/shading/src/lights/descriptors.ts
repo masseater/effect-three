@@ -1,5 +1,5 @@
-import { FIVE, HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3 } from "@effect-three/math/math";
+import { FIVE, HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { tslTexture, tslVec3 } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 

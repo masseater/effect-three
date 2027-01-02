@@ -1,4 +1,3 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import {
   createBox3,
   createMat4,
@@ -8,6 +7,7 @@ import {
   mat4MakeRotationZ,
   mat4MakeTranslation,
 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type {

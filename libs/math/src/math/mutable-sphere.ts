@@ -10,7 +10,7 @@ import {
   TEN,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 
 import type { Mat4, Sphere, Vec3 } from "#/types.ts";
 

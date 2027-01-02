@@ -1,5 +1,5 @@
-import { ZERO } from "@effect-three/core/numbers";
 import { createMat4, createSphere, vec3 } from "@effect-three/math/math";
+import { ZERO } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as EffArray, Equal, Option } from "effect";
 import { array, boolean, integer, record } from "fast-check";

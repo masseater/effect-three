@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { tslTextureSize, tslVec2, tslVec4 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 

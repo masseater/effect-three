@@ -1,5 +1,5 @@
-import { HALF, ONE, TWO, ZERO } from "@effect-three/core/numbers";
 import { vec3Add, vec3Dot, vec3Normalize, vec3Scale, vec3Sub } from "@effect-three/math/math";
+import { HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
 import {
   evaluatePbrBrdf,
   fresnelSchlick,

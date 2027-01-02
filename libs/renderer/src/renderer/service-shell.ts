@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Effect, Option, Predicate, Ref } from "effect";
 import type { Fiber } from "effect";
 

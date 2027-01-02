@@ -1,4 +1,4 @@
-import { EIGHT, NEG_ONE, ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { EIGHT, NEG_ONE, ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { createEventDispatcher } from "@effect-three/spatial/events";
 import { createBone, createGroup } from "@effect-three/spatial/scene";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";

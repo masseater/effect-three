@@ -1,4 +1,4 @@
-import { DEG_TO_RAD, ONE, RAD_TO_DEG, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { DEG_TO_RAD, ONE, RAD_TO_DEG, THREE, TWO, ZERO } from "@effect-three/numbers";
 
 /** @hime5 effect-three.math.utils.smooth-six */
 const SMOOTH_SIX = 6;

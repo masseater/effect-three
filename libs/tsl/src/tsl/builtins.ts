@@ -1,4 +1,4 @@
-import { FOUR, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";

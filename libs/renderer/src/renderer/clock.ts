@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Effect, Number as EffNumber, Ref } from "effect";
 
 import type { ClockMode } from "#/types.ts";

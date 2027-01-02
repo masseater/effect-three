@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createBox3, createMat4, createVec3 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { Mat4Like, MutableBox3, MutableBufferGeometry, Object3DChildRef } from "#/types.ts";

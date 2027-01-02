@@ -1,4 +1,4 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { EulerOrder, Quat, Vec3 } from "#/types.ts";

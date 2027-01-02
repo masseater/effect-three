@@ -1,3 +1,4 @@
+import { mat3NormalMatrix, mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import {
   EIGHT,
   FIVE,
@@ -13,8 +14,7 @@ import {
   TWELVE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
-import { mat3NormalMatrix, mat4Identity, mat4Multiply } from "@effect-three/math/math";
+} from "@effect-three/numbers";
 import { dfgLutTexture } from "@effect-three/shading/materials";
 import { Array as EffArray, Option, Predicate } from "effect";
 

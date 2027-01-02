@@ -17,7 +17,7 @@ import {
   THREE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 import { Option, Predicate, String as EffString } from "effect";
 
 import { clamp, euclideanModulo } from "./utils.ts";

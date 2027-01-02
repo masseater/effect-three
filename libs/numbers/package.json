@@ -1,5 +1,5 @@
 {
-  "name": "@effect-three/core",
+  "name": "@effect-three/numbers",
   "version": "0.0.0",
   "private": true,
   "description": "Shared numeric constants across @r_masseater/effect-three internal domain packages.",
@@ -9,7 +9,7 @@
     "#/*": "./src/*"
   },
   "exports": {
-    "./numbers": "./src/numbers/index.ts"
+    ".": "./src/index.ts"
   },
   "devDependencies": {
     "vite-plus": "catalog:stack"

@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import { compileFullscreenVertexGlsl, compilePassGlsl } from "#/postprocessing/index.ts";

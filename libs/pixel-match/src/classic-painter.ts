@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Effect } from "effect";
 import { WebGLRenderer } from "three";
 import type { PerspectiveCamera, Scene } from "three/webgpu";

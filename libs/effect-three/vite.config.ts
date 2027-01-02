@@ -28,7 +28,7 @@ export default defineConfig({
     platform: "browser",
     deps: {
       alwaysBundle: [
-        /^@effect-three\/(?:core|io|math|renderer|runtime|shading|spatial|tsl)(?:\/|$)/u,
+        /^@effect-three\/(?:io|math|numbers|renderer|runtime|shading|spatial|tsl)(?:\/|$)/u,
       ],
       onlyBundle: false,
     },

@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
+import { ONE, THREE, ZERO } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Array as EffArray, Effect, Option, Predicate, Record as EffRecord, pipe } from "effect";

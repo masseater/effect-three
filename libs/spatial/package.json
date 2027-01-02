@@ -15,8 +15,8 @@
     "./cameras": "./src/cameras/index.ts"
   },
   "dependencies": {
-    "@effect-three/core": "workspace:*",
     "@effect-three/math": "workspace:*",
+    "@effect-three/numbers": "workspace:*",
     "effect": "catalog:stack"
   },
   "devDependencies": {

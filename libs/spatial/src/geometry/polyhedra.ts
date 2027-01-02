@@ -13,7 +13,7 @@ import {
   THREE,
   TWO,
   ZERO,
-} from "@effect-three/core/numbers";
+} from "@effect-three/numbers";
 
 import type { BufferGeometry } from "#/types.ts";
 

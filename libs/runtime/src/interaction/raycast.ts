@@ -1,4 +1,3 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   box3Empty,
   box3ExpandByPoint,
@@ -15,6 +14,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Number as EffNumber, Option, Order, Predicate, Stream } from "effect";
 
 import type { Box3, BufferGeometry, Mat4, RayDescriptor, RaycastHit, Vec3 } from "#/types.ts";

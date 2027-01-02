@@ -1,4 +1,3 @@
-import { FIFTEEN, FOURTEEN, HALF, ONE, THIRTEEN, TWELVE, ZERO } from "@effect-three/core/numbers";
 import {
   mat4Compose,
   mat4Multiply,
@@ -7,6 +6,7 @@ import {
   vec3ApplyMat4,
   vec3Length,
 } from "@effect-three/math/math";
+import { FIFTEEN, FOURTEEN, HALF, ONE, THIRTEEN, TWELVE, ZERO } from "@effect-three/numbers";
 
 import type { CameraState, Mat4 } from "#/types.ts";
 

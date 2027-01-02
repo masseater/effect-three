@@ -1,5 +1,5 @@
-import { HALF, ONE, THREE, ZERO } from "@effect-three/core/numbers";
 import { mat4Compose } from "@effect-three/math/math";
+import { HALF, ONE, THREE, ZERO } from "@effect-three/numbers";
 import {
   bufferAttribute,
   computeTangents,

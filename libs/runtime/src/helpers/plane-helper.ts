@@ -1,5 +1,5 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import type { plane } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { createMesh } from "@effect-three/spatial/scene";
 

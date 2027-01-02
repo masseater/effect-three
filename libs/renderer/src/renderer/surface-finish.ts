@@ -1,4 +1,4 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { tslVec4 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 

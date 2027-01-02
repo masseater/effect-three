@@ -1,4 +1,4 @@
-import { FOUR, ONE, SIXTEEN, THREE, TWELVE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, SIXTEEN, THREE, TWELVE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 /** @hime5 effect-three.renderer.material-chunks.user-uniform */

@@ -1,5 +1,5 @@
-import { FIVE, HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { vec3 } from "@effect-three/math/math";
+import { FIVE, HALF, ONE, ZERO } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { coneGeometry, createBufferGeometryHandle } from "@effect-three/spatial/geometry";
 import { createLine, createMesh, objectClass } from "@effect-three/spatial/scene";

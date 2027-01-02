@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/core/numbers";
+import { ONE } from "@effect-three/numbers";
 import { Option, Predicate, Record as EffRecord } from "effect";
 
 import type { CubeTextureHandle } from "#/types.ts";

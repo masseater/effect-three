@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { sampleLinear } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 
 /** @hime5 effect-three.runtime.fade.ramp */
 export interface ControlRamp {

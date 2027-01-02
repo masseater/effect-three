@@ -1,4 +1,4 @@
-import { THREE, ZERO } from "@effect-three/core/numbers";
+import { THREE, ZERO } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { TextureFormat } from "#/types.ts";

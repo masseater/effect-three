@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import type { DecoderModule } from "draco3dgltf";
 import { Effect, Option, Predicate } from "effect";
 import type * as Fflate from "fflate";

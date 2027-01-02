@@ -1,4 +1,4 @@
-import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { Box3, Plane, Sphere, Vec2, Vec3 } from "#/types.ts";

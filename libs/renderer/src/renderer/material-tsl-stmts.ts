@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { astTypeOf, emitGlslMaterialExpr, emitWgslExpr } from "@effect-three/tsl/tsl";
 import {
   Array as EffArray,

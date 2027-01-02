@@ -1,4 +1,3 @@
-import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
 import { quadraticBezierCurve3 } from "@effect-three/math/curves";
 import {
   clamp,
@@ -10,6 +9,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { HALF, ONE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import type { BufferGeometry, Vec2, Vec3 } from "#/types.ts";

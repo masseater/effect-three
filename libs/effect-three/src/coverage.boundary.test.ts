@@ -82,7 +82,7 @@ const NODE_RUNTIME = ManagedRuntime.make(NODE_LAYER);
 
 /** @hime5 effect-three.test.coverage.workspace-dirs */
 const WORKSPACE_DIRS: readonly string[] = [
-  "core",
+  "numbers",
   "math",
   "spatial",
   "tsl",

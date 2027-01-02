@@ -1,5 +1,5 @@
-import { HALF, ONE, SIXTEEN, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
+import { HALF, ONE, SIXTEEN, ZERO } from "@effect-three/numbers";
 import { layerTest } from "@effect-three/spatial/scene";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 

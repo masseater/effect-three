@@ -7,7 +7,7 @@
   "include": [
     "src",
     "vite.config.ts",
-    "../core/src",
+    "../numbers/src",
     "../math/src",
     "../spatial/src",
     "../tsl/src",

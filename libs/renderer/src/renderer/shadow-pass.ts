@@ -1,4 +1,4 @@
-import { NEG_ONE } from "@effect-three/core/numbers";
+import { NEG_ONE } from "@effect-three/numbers";
 import { syncShadowMap, tslShadow } from "@effect-three/shading/lights";
 import { Array as EffArray, Function as EffFunction, Option } from "effect";
 

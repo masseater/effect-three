@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import type { quatFromEuler } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 
 import type { TextureDescriptor } from "#/types.ts";
 

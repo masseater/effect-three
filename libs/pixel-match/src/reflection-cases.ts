@@ -1,4 +1,4 @@
-import { FOUR, HALF, SIX, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, HALF, SIX, TWO, ZERO } from "@effect-three/numbers";
 import {
   basicMaterial,
   lambertMaterial,

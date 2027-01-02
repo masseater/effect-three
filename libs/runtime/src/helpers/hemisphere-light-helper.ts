@@ -1,5 +1,5 @@
-import { HALF, ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3 } from "@effect-three/math/math";
+import { HALF, ONE, ZERO } from "@effect-three/numbers";
 import { basicMaterial } from "@effect-three/shading/materials";
 import { createBufferGeometryHandle, octahedronGeometry } from "@effect-three/spatial/geometry";
 import { createMesh, objectClass } from "@effect-three/spatial/scene";

@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/core/numbers";
+import { ZERO } from "@effect-three/numbers";
 import { Effect, Predicate } from "effect";
 
 /** @hime5 effect-three.renderer.prewarm.queued-draw */

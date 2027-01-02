@@ -1,4 +1,4 @@
-import { HALF, ONE, THREE } from "@effect-three/core/numbers";
+import { HALF, ONE, THREE } from "@effect-three/numbers";
 import {
   basicMaterial,
   createPointsNodeMaterial,

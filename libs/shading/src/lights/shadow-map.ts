@@ -1,5 +1,5 @@
-import { EIGHT, HALF, ONE, SIX, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity, vec2 } from "@effect-three/math/math";
+import { EIGHT, HALF, ONE, SIX, ZERO } from "@effect-three/numbers";
 import { tslUniform } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 

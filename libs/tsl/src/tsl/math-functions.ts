@@ -1,4 +1,4 @@
-import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/core/numbers";
+import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
 
 import type { TslTypeTag } from "#/types.ts";
 

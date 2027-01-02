@@ -1,4 +1,3 @@
-import { ONE, TWO } from "@effect-three/core/numbers";
 import {
   vec2,
   vec2Add,
@@ -8,6 +7,7 @@ import {
   vec2Scale,
   vec2Sub,
 } from "@effect-three/math/math";
+import { ONE, TWO } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { Vec2 } from "#/types.ts";

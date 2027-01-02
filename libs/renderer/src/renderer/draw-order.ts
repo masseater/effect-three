@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { mat4Multiply, vec3, vec4ApplyMat4 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { computeBoundingSphere } from "@effect-three/spatial/geometry";
 import { Array as EffArray, Option, Order } from "effect";
 

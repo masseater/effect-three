@@ -1,5 +1,5 @@
-import { NEG_ONE, ONE, ZERO } from "@effect-three/core/numbers";
 import { createColor, createVec3, vec3 } from "@effect-three/math/math";
+import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
 import { createObject3D, objectClass } from "@effect-three/spatial/scene";
 
 import type { LightDescriptor, LightKind, ShadowConfig, Vec3 } from "#/types.ts";

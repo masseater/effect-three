@@ -1,4 +1,4 @@
-import { BYTE_MAX, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Predicate, Schema } from "effect";
 import type * as Fflate from "fflate";
 

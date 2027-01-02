@@ -1,4 +1,3 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import {
   mat3FromMat4,
   mat3NormalMatrix,
@@ -12,6 +11,7 @@ import {
   vec3Scale,
   vec3Sub,
 } from "@effect-three/math/math";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import type {

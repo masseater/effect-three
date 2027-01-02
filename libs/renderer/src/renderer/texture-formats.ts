@@ -1,4 +1,4 @@
-import { BYTE_MAX, EIGHT, FOUR, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/core/numbers";
+import { BYTE_MAX, EIGHT, FOUR, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/numbers";
 import { Number as EffNumber, Predicate } from "effect";
 
 import type {

@@ -1,4 +1,4 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { bufferAttribute, bufferGeometry, withBounds } from "@effect-three/spatial/geometry";
 import { Effect, Option, Predicate, Schema, String as EffString } from "effect";
 

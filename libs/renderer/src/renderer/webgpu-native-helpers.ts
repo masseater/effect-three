@@ -1,4 +1,4 @@
-import { FIVE, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
+import { FIVE, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
 import { Effect, Function as EffFunction, Option, Predicate } from "effect";
 
 import type { DeviceLostInfo } from "#/types.ts";

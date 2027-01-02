@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/core/numbers";
 import { createVec3 } from "@effect-three/math/math";
+import { ONE, ZERO } from "@effect-three/numbers";
 import { Array as EffArray, Option, pipe } from "effect";
 
 import type {
