@@ -3,6 +3,7 @@ import {
   mat4MakeRotationFromQuat,
   mat4Transpose,
   quatFromEuler,
+  vec3,
 } from "@effect-three/math/math";
 import { NOTHING, TRIANGLE_CORNERS, W_OFFSET, WHOLE, Y_OFFSET } from "@effect-three/numbers";
 import { createMeshBasicNodeMaterial } from "@effect-three/shading/materials";
@@ -19,6 +20,7 @@ import {
 } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 
+import type { Vec3 } from "#/renderer/contract.ts";
 import type { SceneDrawItem, SceneRenderInput } from "#/renderer/scene-input/index.ts";
 import type { MaterialDescriptor, RgbColor } from "#/types.ts";
 
@@ -80,6 +82,22 @@ const makeLive = (source: BackdropSource): LiveBackdrop => {
   };
 };
 
+/** @hime5 effect-three.renderer.backdrop.plain */
+interface PlainBackdrop {
+  readonly source: BackdropSource;
+  readonly paint: (color: RgbColor) => void;
+}
+
+const makePlain = (): PlainBackdrop => {
+  const color = tslUniform<Vec3>(vec3(), "vec3");
+  return {
+    source: { key: {}, shade: () => tslVec4(color, WHOLE) },
+    paint: ({ red, green, blue }): void => {
+      color.value = { x: red, y: green, zz: blue };
+    },
+  };
+};
+
 const drawOf = (
   geometry: SceneDrawItem["geometry"],
   material: MaterialDescriptor,
@@ -102,6 +120,7 @@ export const makeBackdrops = (
   store: BackdropStores,
 ): ((input: SceneRenderInput) => SceneRenderInput) => {
   const known = new WeakMap<object, LiveBackdrop>();
+  const plain = new WeakMap<object, PlainBackdrop>();
   const sphere = sphereGeometry({
     radius: WHOLE,
     widthSegments: SEGMENTS,
@@ -111,6 +130,18 @@ export const makeBackdrops = (
     const live = known.getOrInsertComputed(source.key, () => makeLive(source));
     live.refresh(scene);
     return drawOf(sphere, live.material);
+  };
+  const inColor = (
+    input: SceneRenderInput,
+    scene: LiveScene,
+    color: RgbColor,
+  ): SceneRenderInput => {
+    if (Predicate.isUndefined(input.directOutput)) {
+      return { ...input, clearColor: color, clearAlpha: WHOLE, clearsAlways: true };
+    }
+    const { source, paint } = plain.getOrInsertComputed(scene, makePlain);
+    paint(color);
+    return { ...input, backdrop: drawn(scene, source) };
   };
   return (input) => {
     const scene = liveScene(input);
@@ -123,7 +154,7 @@ export const makeBackdrops = (
       return { ...input, backdrop: drawn(scene.value, source.value) };
     }
     if (Option.isSome(color)) {
-      return { ...input, clearColor: color.value, clearAlpha: WHOLE, clearsAlways: true };
+      return inColor(input, scene.value, color.value);
     }
     return input;
   };

@@ -438,6 +438,7 @@ const makeWebGpuService = (ctx: GpuRenderContext): Effect.Effect<GpuRendererServ
     backend: "webgpu",
     state: ctx.state,
     ...buildGpuOpsCore(ctx),
+    gpuClock: ctx.device.clock ?? Option.none(),
     dispatchCompute: (input) =>
       Effect.sync(() => {
         executeComputePass(computeCtx, input);

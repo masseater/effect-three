@@ -43,6 +43,7 @@ import type {
   CameraInput,
   CameraState,
   DepthFuncMode,
+  DirectOutput,
   DirectionalShadowCasterHandle,
   LightInput,
   Mat4,
@@ -219,6 +220,7 @@ export interface SceneRenderInput {
   readonly sceneFogNode?: TslHookInput;
   readonly shadowCasters?: readonly DirectionalShadowCasterHandle[];
   readonly backdrop?: SceneDrawItem;
+  readonly directOutput?: DirectOutput;
 }
 
 /** @hime5 effect-three.renderer.scene-types.pixel-read-region */

@@ -22,7 +22,7 @@ import {
 } from "./layered/index.ts";
 import { LOADED_CASES } from "./loaded/index.ts";
 import { CLIP_CASES } from "./objects/index.ts";
-import { POST_CASES, TONE_CASES } from "./post/index.ts";
+import { DIRECT_CASES, POST_CASES, TONE_CASES } from "./post/index.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { BLEND_CASES, SWAPPED_CASES, VERTEX_CASES } from "./vertices/index.ts";
 
@@ -53,4 +53,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...DISTANCE_CASES,
   ...BLEND_CASES,
   ...HTML_CASES,
+  ...DIRECT_CASES,
 ];

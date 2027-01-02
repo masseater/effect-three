@@ -3,6 +3,7 @@ import { tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, pipe } from "effect";
 
 import { toneMappedNode } from "#/output-color/index.ts";
+import type { TslHookInput } from "#/renderer/contract.ts";
 import { isRawHook, resolveFogHookOption } from "#/renderer/material-hooks/index.ts";
 import {
   inlineColorHook,
@@ -32,6 +33,13 @@ const publishOutput = (): void => {
   namedNode("vec4", "tsl_output").assign(tslVec4(litColor(), outAlpha()));
 };
 
+const replaceBy = (hook: Option.Option<TslHookInput>, name: string): void => {
+  if (Option.isSome(hook)) {
+    publishOutput();
+    replaceOutput(inlineColorHook(hook.value), name);
+  }
+};
+
 const applyFog = (ctx: FragCompileContext): void => {
   const fog = resolveFogHookOption(ctx.material, ctx.sceneFogNode, ctx.coord);
   if (Option.isSome(fog)) {
@@ -50,7 +58,7 @@ const isReplaced = ({ material }: FragCompileContext): boolean =>
   Option.exists(material.hooks.fragmentNode, (hook) => !isRawHook(hook));
 
 export const overrideBlock = (ctx: FragCompileContext): void => {
-  const { fragmentNode, outputNode } = ctx.material.hooks;
+  const { fragmentNode, outputNode, finishNode } = ctx.material.hooks;
   if (Option.isSome(fragmentNode) && isReplaced(ctx)) {
     replaceOutput(inlineColorHook(fragmentNode.value), "tsl_frag_hook");
   } else {
@@ -59,9 +67,9 @@ export const overrideBlock = (ctx: FragCompileContext): void => {
   tslVec4(litColor(), outAlpha()).toVar("tsl_output");
   applyFog(ctx);
   multiplyByAlpha(ctx);
-  if (Option.isSome(outputNode) && !isReplaced(ctx)) {
-    publishOutput();
-    replaceOutput(inlineColorHook(outputNode.value), "outOverride");
+  if (!isReplaced(ctx)) {
+    replaceBy(outputNode, "outOverride");
+    replaceBy(finishNode, "outFinish");
   }
 };
 

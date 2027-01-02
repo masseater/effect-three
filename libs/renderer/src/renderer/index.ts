@@ -44,4 +44,5 @@ export {
   createRenderTarget,
   sliceRenderTarget,
 } from "./targets/index.ts";
+export { createGpuTimer } from "./timing/index.ts";
 export { webGlFormat } from "./webgl2/index.ts";

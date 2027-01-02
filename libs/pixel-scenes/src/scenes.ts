@@ -1,12 +1,10 @@
-import { NOTHING, WHOLE } from "@effect-three/numbers";
-import type { detectGpuBackend } from "@effect-three/renderer/renderer";
-import { GpuRenderer, webGl2BackendLive, webGpuBackendLive } from "@effect-three/renderer/renderer";
+import { NOTHING, VEC4_SIZE, WHOLE } from "@effect-three/numbers";
+import { GpuRenderer } from "@effect-three/renderer/renderer";
 import type { standardMaterial } from "@effect-three/shading/materials";
 import { cameraLookAt, perspectiveCamera } from "@effect-three/spatial/cameras";
 import { boxGeometry, sphereGeometry } from "@effect-three/spatial/geometry";
 import { meshNode, sceneNode } from "@effect-three/spatial/scene";
-import { Array as EffArray, Effect, ManagedRuntime, Option, Predicate } from "effect";
-import type { Context, Scope } from "effect";
+import { Array as EffArray, Effect, Option, Predicate } from "effect";
 import {
   BoxGeometry,
   Color,
@@ -18,12 +16,12 @@ import {
   RenderTarget,
   Scene,
   SphereGeometry,
-  WebGPURenderer,
 } from "three/webgpu";
-import type { Light, Material, Object3D, PerspectiveCamera } from "three/webgpu";
+import type { Light, Material, Object3D, PerspectiveCamera, WebGPURenderer } from "three/webgpu";
 
 import { paintClassic, viewCenter } from "./classic-painter.ts";
-import { FRAME_SIZE, encodeTexels, readCanvas } from "./pixels.ts";
+import { FRAME_SIZE, acquirePort, encodeTexels, makeUpstream, readCanvas } from "./screens.ts";
+import type { PixelBackend } from "./screens.ts";
 
 type PortLight = NonNullable<
   Parameters<Effect.Success<typeof GpuRenderer>["renderScene"]>[0]["lights"]
@@ -44,8 +42,6 @@ type PortScene = Pick<
   "scene" | "materials"
 >;
 
-export type PixelBackend = Exclude<Effect.Success<typeof detectGpuBackend>, "headless">;
-
 /** @hime5 effect-three.pixel-match.light-pair */
 export interface LightPair {
   readonly upstream: () => Light;
@@ -60,6 +56,17 @@ interface ScreenWash {
 
 /** @hime5 effect-three.pixel-match.black-wash */
 const BLACK_WASH: Required<ScreenWash> = { color: { red: 0, green: 0, blue: 0 }, alpha: 1 };
+
+type PortRenderer = Effect.Success<typeof GpuRenderer>;
+
+/** @hime5 effect-three.pixel-match.scene-drive */
+interface SceneDrive {
+  readonly upstream: (renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera) => void;
+  readonly port: (
+    renderer: PortRenderer,
+    input: Parameters<PortRenderer["renderScene"]>[0],
+  ) => ReturnType<PortRenderer["renderScene"]>;
+}
 
 /** @hime5 effect-three.pixel-match.surface-case */
 export interface SurfaceCase {
@@ -87,6 +94,7 @@ export interface SurfaceCase {
     upstream?: (renderer: WebGPURenderer) => void;
     port: Effect.Effect<void, never, GpuRenderer>;
   }>;
+  readonly drive?: SceneDrive;
 }
 
 /** @hime5 effect-three.pixel-match.view */
@@ -101,30 +109,6 @@ const VIEW = {
   floor: { width: 5, height: 0.2, depth: 5 },
   floorPosition: { x: 0, y: -1.1, zz: 0 },
 } as const;
-
-/** @hime5 effect-three.pixel-match.screen-wants */
-interface ScreenWants {
-  readonly antialias: boolean;
-  readonly stencil: boolean;
-}
-
-const makeUpstream = (
-  backend: PixelBackend,
-  wants: ScreenWants,
-): Effect.Effect<WebGPURenderer, never, Scope.Scope> =>
-  Effect.acquireRelease(
-    Effect.gen(function* start() {
-      const renderer = new WebGPURenderer({
-        forceWebGL: backend === "webgl2",
-        ...wants,
-      });
-      renderer.setSize(FRAME_SIZE, FRAME_SIZE, false);
-      renderer.setClearColor(NOTHING, WHOLE);
-      yield* Effect.promise(() => renderer.init());
-      return renderer;
-    }),
-    (renderer) => Effect.promise(() => Promise.resolve(renderer.dispose())),
-  );
 
 const upstreamFloor = (material: Material): Mesh => {
   const { width, height, depth } = VIEW.floor;
@@ -183,9 +167,15 @@ const linearOf =
     return texel;
   };
 
+/** @hime5 effect-three.pixel-match.upstream-view */
+interface UpstreamView extends Pick<SurfaceCase, "drive"> {
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
+}
+
 const readUpstreamTarget = Effect.fn(function* readUpstreamTarget(
   renderer: WebGPURenderer,
-  view: Readonly<{ scene: Scene; camera: PerspectiveCamera }>,
+  view: UpstreamView,
 ): Effect.fn.Return<ArrayLike<number>> {
   const target = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
     type: texelType(renderer),
@@ -203,6 +193,33 @@ const readUpstreamTarget = Effect.fn(function* readUpstreamTarget(
   return encodeTexels(Array.from(texels, linearOf(target.texture)));
 });
 
+const fromTopRow = (backend: PixelBackend, texels: readonly number[]): readonly number[] => {
+  if (backend === "webgpu") {
+    return texels;
+  }
+  const rows = EffArray.chunksOf(texels, FRAME_SIZE * VEC4_SIZE);
+  return EffArray.flatten(EffArray.reverse(rows));
+};
+
+const readUpstreamOutput = Effect.fn(function* readUpstreamOutput(
+  renderer: WebGPURenderer,
+  backend: PixelBackend,
+  draw: () => void,
+): Effect.fn.Return<ArrayLike<number>> {
+  const target = new RenderTarget(FRAME_SIZE, FRAME_SIZE, {
+    samples: renderer.samples,
+    stencilBuffer: renderer.stencil,
+  });
+  renderer.setOutputRenderTarget(target);
+  draw();
+  const texels = yield* Effect.promise(() =>
+    renderer.readRenderTargetPixelsAsync(target, NOTHING, NOTHING, FRAME_SIZE, FRAME_SIZE),
+  );
+  renderer.setOutputRenderTarget(Option.getOrNull(Option.none()));
+  target.dispose();
+  return fromTopRow(backend, [...texels]);
+});
+
 const washUpstream = (
   renderer: WebGPURenderer,
   { wash = BLACK_WASH }: SurfaceCase,
@@ -211,6 +228,27 @@ const washUpstream = (
     const { red, green, blue } = wash.color;
     renderer.setClearColor(new Color(red, green, blue), wash.alpha);
   });
+
+const paintUpstream = (
+  renderer: WebGPURenderer,
+  backend: PixelBackend,
+  { drive, scene, camera }: UpstreamView,
+): Effect.Effect<ArrayLike<number>> => {
+  if (Predicate.isNotUndefined(drive) && backend === "webgl2" && renderer.samples === NOTHING) {
+    drive.upstream(renderer, scene, camera);
+    return readCanvas(renderer.domElement);
+  }
+  if (Predicate.isNotUndefined(drive)) {
+    return readUpstreamOutput(renderer, backend, () => {
+      drive.upstream(renderer, scene, camera);
+    });
+  }
+  if (backend === "webgl2") {
+    renderer.render(scene, camera);
+    return readCanvas(renderer.domElement);
+  }
+  return readUpstreamTarget(renderer, { scene, camera });
+};
 
 const renderUpstream = (
   renderer: WebGPURenderer,
@@ -225,32 +263,7 @@ const renderUpstream = (
   if (surface.isClassic === true) {
     return paintClassic(scene, camera);
   }
-  if (backend === "webgl2") {
-    renderer.render(scene, camera);
-    return readCanvas(renderer.domElement);
-  }
-  return readUpstreamTarget(renderer, { scene, camera });
-};
-
-const portLayer = (
-  canvas: HTMLCanvasElement,
-  backend: PixelBackend,
-  wants: ScreenWants,
-): ReturnType<typeof webGpuBackendLive> => {
-  canvas.width = FRAME_SIZE;
-  canvas.height = FRAME_SIZE;
-  const options = {
-    canvas,
-    width: FRAME_SIZE,
-    height: FRAME_SIZE,
-    toneMapping: "none",
-    preserveDrawingBuffer: true,
-    ...wants,
-  } as const;
-  if (backend === "webgl2") {
-    return webGl2BackendLive(options);
-  }
-  return webGpuBackendLive(options);
+  return paintUpstream(renderer, backend, { ...surface, scene, camera });
 };
 
 const portCamera = ({ camera }: SurfaceCase): PortCamera => {
@@ -310,6 +323,17 @@ const portSurroundings = ({
   return environment.port.pipe(Effect.map((made) => ({ environment: made })));
 };
 
+const paintPort = (
+  renderer: PortRenderer,
+  { drive }: SurfaceCase,
+  input: Parameters<PortRenderer["renderScene"]>[0],
+): ReturnType<PortRenderer["renderScene"]> => {
+  if (Predicate.isUndefined(drive)) {
+    return renderer.renderScene(input);
+  }
+  return drive.port(renderer, input);
+};
+
 const renderPort = Effect.fn(function* renderPort(
   canvas: HTMLCanvasElement,
   backend: PixelBackend,
@@ -318,7 +342,7 @@ const renderPort = Effect.fn(function* renderPort(
   const renderer = yield* GpuRenderer;
   const surroundings = yield* portSurroundings(surface);
   const { wash = BLACK_WASH } = surface;
-  yield* renderer.renderScene({
+  const input = {
     ...surroundings,
     ...portFog(surface),
     ...portScene(surface),
@@ -326,7 +350,8 @@ const renderPort = Effect.fn(function* renderPort(
     lights: EffArray.map((light: LightPair) => light.port())(surface.lights),
     clearColor: wash.color,
     clearAlpha: wash.alpha ?? WHOLE,
-  });
+  };
+  yield* paintPort(renderer, surface, input);
   if (backend === "webgl2") {
     return yield* readCanvas(canvas);
   }
@@ -369,24 +394,6 @@ export interface FramePair {
   readonly upstream: ArrayLike<number>;
   readonly port: ArrayLike<number>;
 }
-
-const acquirePort = Effect.fn(function* acquirePort(
-  backend: PixelBackend,
-  wants: ScreenWants,
-): Effect.fn.Return<
-  Readonly<{ canvas: HTMLCanvasElement; context: Context.Context<GpuRenderer> }>,
-  never,
-  Scope.Scope
-> {
-  const canvas = yield* Effect.sync(() => document.createElement("canvas"));
-  const layer = portLayer(canvas, backend, wants);
-  const runtime = yield* Effect.acquireRelease(
-    Effect.sync(() => ManagedRuntime.make(layer)),
-    (made) => made.disposeEffect,
-  );
-  const context = yield* Effect.orDie(runtime.contextEffect);
-  return { canvas, context };
-});
 
 const wantsStencil = ({ hasStencil = false }: SurfaceCase): boolean => hasStencil;
 

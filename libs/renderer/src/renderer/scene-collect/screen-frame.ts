@@ -1,5 +1,6 @@
+import { WHOLE } from "@effect-three/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
-import { tslScreenUV, tslTexture } from "@effect-three/tsl/tsl";
+import { tslScreenUV, tslTexture, tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Effect, Option, Predicate } from "effect";
 
 import { toneKey } from "#/output-color/index.ts";
@@ -41,13 +42,15 @@ export const isScreen = (drawn: Option.Option<RenderTargetHandle>): boolean =>
     onSome: (target) => SCREEN_TARGETS.has(target),
   });
 
-type FrameTraits = Pick<RendererRuntimeState, "hasStencil" | "samples">;
+/** @hime5 effect-three.renderer.screen-frame.traits */
+type FrameTraits = Pick<RendererRuntimeState, "hasStencil" | "samples"> &
+  Pick<RenderTargetHandle, "format">;
 
-const makeFrame = (size: ScreenSize, { hasStencil, samples }: FrameTraits): ScreenFrame => {
+const makeFrame = (size: ScreenSize, { hasStencil, samples, format }: FrameTraits): ScreenFrame => {
   const target = createRenderTarget({
-    id: "screen-frame",
+    id: `screen-frame-${format}`,
     ...size,
-    format: "rgba16float",
+    format,
     stencilBuffer: hasStencil,
     samples,
   });
@@ -55,19 +58,28 @@ const makeFrame = (size: ScreenSize, { hasStencil, samples }: FrameTraits): Scre
   return { target, outputs: new Map() };
 };
 
+const makeQuad = (id: string, outputNode: ReturnType<typeof tslRenderOutput>): NodeMaterialHandle =>
+  createNodeMaterial({
+    id,
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+    blending: "none",
+    outputNode,
+  });
+
 const makeOutput = (
   target: RenderTargetHandle,
   toneMapping: ToneMappingKind,
 ): NodeMaterialHandle => {
   const frame = tslTexture(target, tslScreenUV());
-  return createNodeMaterial({
-    id: `screen-output-${toneKey(toneMapping)}`,
-    toneMapped: false,
-    depthTest: false,
-    depthWrite: false,
-    blending: "none",
-    outputNode: tslRenderOutput(frame, { toneMapping }),
-  });
+  const shown = tslRenderOutput(frame, { toneMapping });
+  return makeQuad(`screen-output-${toneKey(toneMapping)}`, shown);
+};
+
+const makeCopy = (target: RenderTargetHandle): NodeMaterialHandle => {
+  const frame = tslTexture(target, tslScreenUV());
+  return makeQuad("screen-copy", tslVec4(frame));
 };
 
 const hasEnabledPass = EffArray.some<Readonly<{ enabled: boolean }>>(({ enabled }) => enabled);
@@ -115,11 +127,26 @@ export const makeScreenRenderer = <TCounts>(
   if (Predicate.isUndefined(screenSize) || Predicate.isUndefined(renderFullscreenQuad)) {
     return host.renderScene;
   }
-  const frameFor = makeFrameStore(state);
+  const { hasStencil, samples } = state;
+  const frameFor = makeFrameStore({ hasStencil, samples, format: "rgba16float" });
+  const finishedFor = makeFrameStore({ hasStencil, samples, format: "rgba8unorm" });
+  const paintFinished = (input: SceneRenderInput): Effect.Effect<TCounts> => {
+    if (samples <= WHOLE && !hasStencil) {
+      return host.renderScene(input);
+    }
+    const { target, outputs } = finishedFor(screenSize());
+    const copy = outputs.getOrInsertComputed("none", () => makeCopy(target));
+    return drawInto(host, target, input).pipe(
+      Effect.tap(() => renderFullscreenQuad(Option.getOrNull(Option.none()), copy)),
+    );
+  };
   return (input) =>
     Effect.suspend(() => {
       if (Option.isSome(state.getActiveRenderTarget()) || hasPostPasses(input)) {
         return host.renderScene(input);
+      }
+      if (Predicate.isNotUndefined(input.directOutput)) {
+        return paintFinished(input);
       }
       const { target, outputs } = frameFor(screenSize());
       const kind = state.getToneMapping();

@@ -335,6 +335,14 @@ const withLinearOutput = (item: SceneDrawItem): SceneDrawItem => ({
   material: { ...item.material, toneMapped: false },
 });
 
+const finishedBy =
+  (output: NonNullable<SceneRenderInput["directOutput"]>) =>
+  ({ material, ...item }: SceneDrawItem): SceneDrawItem => {
+    const finishNode = Option.some(output(material.premultipliedAlpha));
+    const hooks = { ...material.hooks, finishNode };
+    return { ...item, material: { ...material, toneMapped: false, hooks } };
+  };
+
 const withOverride = (
   { scene, materials }: SceneRenderInput,
   items: readonly SceneDrawItem[],
@@ -392,6 +400,9 @@ export const collectSceneDrawItems = (
       splitSides(withCoverage(items, options)),
     )(lists),
   ];
+  if (Predicate.isNotUndefined(input.directOutput)) {
+    return EffArray.map(finishedBy(input.directOutput))(sorted);
+  }
   if (options.linearOutput === true) {
     return EffArray.map(withLinearOutput)(sorted);
   }

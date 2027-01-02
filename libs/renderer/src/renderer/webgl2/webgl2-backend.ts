@@ -271,7 +271,6 @@ const makePassHelperCtx = (ctx: GlRenderContext): GlPassHelperContext => ({
   tracker: ctx.tracker,
   state: ctx.state,
   extensions: ctx.extensions,
-  timerQuery: ctx.extensions.timerQuery,
   pushTimer: ctx.pushTimer,
   drainTimers: ctx.drainTimers,
   getSize: () => currentGlSize(ctx),
@@ -450,6 +449,7 @@ const makeWebGl2Service = (ctx: GlRenderContext): Effect.Effect<GpuRendererServi
     ...makeTrackedTextureOps(ctx.tracker, ctx.state),
     ...makeGlTargetWriters(ctx, helperCtx),
     nativeDevice: Option.some(ctx.gl),
+    gpuClock: ctx.extensions.gpuClock,
     resolvePassTimings: Effect.sync(() => {
       resolvePendingGlTimers(helperCtx);
     }),

@@ -345,6 +345,11 @@ export interface BackendInfo {
   readonly adapter: BackendAdapterInfo;
 }
 
+/** @hime5 effect-three.types.direct-output */
+export type DirectOutput = (
+  isPremultiplied: boolean,
+) => NonNullable<NonNullable<Parameters<typeof createNodeMaterial>[0]>["outputNode"]>;
+
 /** @hime5 effect-three.types.renderer-host-like */
 export interface RendererHostLike {
   readonly backend: BackendKind;
@@ -372,5 +377,6 @@ export interface RendererHostLike {
     readonly textures?: Readonly<Record<string, TextureInput>>;
     readonly clearColor?: RgbColor;
     readonly clearAlpha?: number;
+    readonly directOutput?: DirectOutput;
   }) => Effect.Effect<RenderStats>;
 }

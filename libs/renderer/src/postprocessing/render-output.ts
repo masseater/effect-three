@@ -43,6 +43,7 @@ export interface RenderOutputOptions {
   readonly toneMapping?: ToneMappingKind;
   readonly outputColorSpace?: TextureColorSpace;
   readonly dithering?: boolean;
+  readonly premultipliedAlpha?: boolean;
 }
 
 const encodeColor = (rgb: Vec3Expr, space: TextureColorSpace): Vec3Expr => {
@@ -52,18 +53,36 @@ const encodeColor = (rgb: Vec3Expr, space: TextureColorSpace): Vec3Expr => {
   return rgb;
 };
 
+const ditherColor = (output: TslVec4Expr, isPremultiplied: boolean): TslVec4Expr => {
+  const dithered = tslDither(output);
+  if (!isPremultiplied) {
+    return dithered;
+  }
+  return tslVec4(tslMin(dithered.xyz, dithered.ww), dithered.ww);
+};
+
+const onStraightColor = (
+  source: TslVec4Expr,
+  isPremultiplied: boolean,
+  convert: (straight: TslVec4Expr) => TslVec4Expr,
+): TslVec4Expr => {
+  if (!isPremultiplied) {
+    return convert(source);
+  }
+  return tslPremultiplyAlpha(convert(tslUnpremultiplyAlpha(source)));
+};
+
 export const tslRenderOutput = (color: unknown, options: RenderOutputOptions = {}): TslVec4Expr => {
+  const { premultipliedAlpha = true, toneMapping = "none", outputColorSpace = "srgb" } = options;
   const source = resolveVec4TslExpr(color);
-  const straight = tslUnpremultiplyAlpha(tslVec4(source.xyz, source.ww.clamp(NOTHING, WHOLE)));
-  const mapped = toneCurve(options.toneMapping ?? "none", TONE_CURVES)(
-    tslVec3(straight.xyz),
-    tslToneMappingExposure(),
-  );
-  const encoded = encodeColor(mapped, options.outputColorSpace ?? "srgb");
-  const output = tslPremultiplyAlpha(tslVec4(encoded, straight.ww));
+  const clamped = tslVec4(source.xyz, source.ww.clamp(NOTHING, WHOLE));
+  const output = onStraightColor(clamped, premultipliedAlpha, (straight) => {
+    const exposure = tslToneMappingExposure();
+    const mapped = toneCurve(toneMapping, TONE_CURVES)(tslVec3(straight.xyz), exposure);
+    return tslVec4(encodeColor(mapped, outputColorSpace), straight.ww);
+  });
   if (options.dithering !== true) {
     return output;
   }
-  const dithered = tslDither(output);
-  return tslVec4(tslMin(dithered.xyz, dithered.ww), dithered.ww);
+  return ditherColor(output, premultipliedAlpha);
 };
