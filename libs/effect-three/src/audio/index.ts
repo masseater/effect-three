@@ -1,7 +1,8 @@
 export {
-  computeAudioFrequencySummary,
+  createAudio,
+  createAudioAnalyser,
   createAudioListener,
-  createAudioSource,
   createPositionalAudio,
-  evaluatePositionalGain,
+  getAudioContext,
+  setAudioContext,
 } from "@effect-three/runtime/audio";

@@ -37,3 +37,4 @@ export {
   validateTrack,
   vectorKeyframeTrack,
 } from "@effect-three/runtime/animation";
+export { createClock, createTimer } from "@effect-three/runtime/timing";
