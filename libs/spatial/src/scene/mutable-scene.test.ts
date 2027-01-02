@@ -243,7 +243,7 @@ const checkBoneHierarchyParity = (plan: BonePlan): boolean =>
 
 const checkLodDistance = (): boolean => {
   const high = createMesh(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "high");
-  const low = createMesh(sphereGeometry(HALF), "low");
+  const low = createMesh(sphereGeometry({ radius: HALF }), "low");
   const lod = createLod().addLevel(high, ZERO).addLevel(low, TEN, HYSTERESIS);
   lod.update(makeTestCamera(FIVE));
   const nearOk = lod.getCurrentLevel() === ZERO && high.visible && !low.visible;
@@ -253,7 +253,7 @@ const checkLodDistance = (): boolean => {
 
 const checkLodCustomSight = (): boolean => {
   const swapTarget = createMesh(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "mat");
-  const altGeo = createBufferGeometryHandle(sphereGeometry(ONE));
+  const altGeo = createBufferGeometryHandle(sphereGeometry({ radius: ONE }));
   const sight = createLod({
     onUpdate: () => {
       swapTarget.geometry = altGeo;
@@ -289,7 +289,7 @@ const checkMultiDrawMesh = (): boolean => {
 };
 
 const checkInstanceColors = (): boolean => {
-  const own = createInstancedMeshHandle(sphereGeometry(ONE), "shards", FOUR);
+  const own = createInstancedMeshHandle(sphereGeometry({ radius: ONE }), "shards", FOUR);
   const upstream = new ThreeInstancedMesh(new ThreeSphere(ONE), new ThreeBasic(), FOUR);
   const readBack = new ThreeColor();
   own.setColorAt(TWO, { red: HALF, green: ONE, blue: ZERO });

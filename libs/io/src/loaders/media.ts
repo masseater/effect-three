@@ -1,31 +1,15 @@
 import { BYTE_MAX, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
-import { extrudeGeometry } from "@effect-three/spatial/geometry";
-import {
-  Array as EffArray,
-  Effect,
-  Number as EffNumber,
-  Predicate,
-  Record as EffRecord,
-  String as EffString,
-} from "effect";
+import { Array as EffArray, Effect, Number as EffNumber, String as EffString } from "effect";
 
 import { IoFormatError } from "#/types.ts";
-import type { BufferGeometry, TextureDescriptor, TypefaceFontDescriptor, Vec2 } from "#/types.ts";
-
-import { sampleCubicBezier, sampleQuadBezier } from "./parse-helpers.ts";
+import type { TextureDescriptor } from "#/types.ts";
 
 /** @hime5 effect-three.io.media.rgbe-bias */
 const RGBE_BIAS = 128;
 
 /** @hime5 effect-three.io.media.exr-magic */
 const EXR_MAGIC = 20_000_630;
-
-/** @hime5 effect-three.io.media.default-font-size */
-const DEFAULT_FONT_SIZE = 10;
-
-/** @hime5 effect-three.io.media.curve-steps */
-const CURVE_STEPS = 8;
 
 /** @hime5 effect-three.io.media.rle-min-width */
 const RLE_MIN_WIDTH = 8;
@@ -35,9 +19,6 @@ const RLE_MAX_WIDTH = 32_767;
 
 /** @hime5 effect-three.io.media.byte-shift */
 const BYTE_SHIFT = 256;
-
-/** @hime5 effect-three.io.media.outline-key */
-const OUTLINE_KEY = "o";
 
 /** @hime5 effect-three.io.media.lf-byte */
 const LF = 10;
@@ -426,137 +407,4 @@ export const parseUncompressedExr = (
     width: dims.width,
     height: dims.height,
   });
-};
-
-const readGlyphOutline = (entry: Readonly<Record<string, string | number>>): string => {
-  const raw = entry[OUTLINE_KEY];
-  if (typeof raw === "string") {
-    return raw;
-  }
-  return "";
-};
-
-export const parseTypefaceJson = (
-  font: Readonly<{
-    familyName: string;
-    resolution: number;
-    ascender: number;
-    descender: number;
-    glyphs: Readonly<
-      Record<string, Readonly<{ ha: number } & Readonly<Record<string, string | number>>>>
-    >;
-  }>,
-): TypefaceFontDescriptor => {
-  const glyphs: Record<string, Readonly<{ ha: number; outline: string }>> = {};
-  for (const [ch, entry] of EffRecord.toEntries(font.glyphs)) {
-    glyphs[ch] = { ha: entry.ha, outline: readGlyphOutline(entry) };
-  }
-  return {
-    familyName: font.familyName,
-    resolution: Math.max(ONE, font.resolution),
-    ascender: font.ascender,
-    descender: font.descender,
-    glyphs,
-  };
-};
-
-/** @hime5 effect-three.io.media.glyph-state */
-interface GlyphCursor {
-  readonly points: readonly Vec2[];
-  readonly cur: Vec2;
-  readonly idx: number;
-}
-
-const ptAt = (
-  tokens: readonly string[],
-  idx: number,
-  xf: Readonly<{ scale: number; offsetX: number }>,
-): Vec2 => ({
-  x: xf.offsetX + Number(tokens[idx] ?? "0") * xf.scale,
-  y: Number(tokens[idx + ONE] ?? "0") * xf.scale,
-});
-
-const stepGlyphQuad = (
-  tokens: readonly string[],
-  state: GlyphCursor,
-  xf: Readonly<{ scale: number; offsetX: number }>,
-): GlyphCursor => {
-  const end = ptAt(tokens, state.idx + ONE, xf);
-  const cp = ptAt(tokens, state.idx + THREE, xf);
-  return {
-    points: [...state.points, ...sampleQuadBezier([state.cur, cp, end], CURVE_STEPS)],
-    cur: end,
-    idx: state.idx + THREE + TWO,
-  };
-};
-
-const stepGlyphCubic = (
-  tokens: readonly string[],
-  state: GlyphCursor,
-  xf: Readonly<{ scale: number; offsetX: number }>,
-): GlyphCursor => {
-  const end = ptAt(tokens, state.idx + ONE, xf);
-  const c1 = ptAt(tokens, state.idx + THREE, xf);
-  const c2 = ptAt(tokens, state.idx + THREE + TWO, xf);
-  return {
-    points: [...state.points, ...sampleCubicBezier([state.cur, c1, c2, end], CURVE_STEPS)],
-    cur: end,
-    idx: state.idx + THREE + FOUR,
-  };
-};
-
-const stepGlyphCmd = (
-  tokens: readonly string[],
-  state: GlyphCursor,
-  xf: Readonly<{ scale: number; offsetX: number }>,
-): GlyphCursor => {
-  const cmd = tokens[state.idx] ?? "";
-  if (cmd === "m" || cmd === "l") {
-    const end = ptAt(tokens, state.idx + ONE, xf);
-    return { points: [...state.points, end], cur: end, idx: state.idx + THREE };
-  }
-  if (cmd === "q") {
-    return stepGlyphQuad(tokens, state, xf);
-  }
-  if (cmd === "b") {
-    return stepGlyphCubic(tokens, state, xf);
-  }
-  return { ...state, idx: state.idx + ONE };
-};
-
-const outlineToContour = (outline: string, scale: number, offsetX: number): readonly Vec2[] => {
-  const tokens = EffString.split(" ")(EffString.trim(outline));
-  let state: GlyphCursor = { points: [], cur: { x: offsetX, y: ZERO }, idx: ZERO };
-  const xf = { scale, offsetX };
-  while (state.idx < tokens.length) {
-    state = stepGlyphCmd(tokens, state, xf);
-  }
-  return state.points;
-};
-
-const collectTextContours = (
-  font: TypefaceFontDescriptor,
-  text: string,
-  scale: number,
-): readonly Vec2[] => {
-  let offsetX = ZERO;
-  const combined: Vec2[] = [];
-  for (const ch of text) {
-    const glyph = font.glyphs[ch];
-    if (Predicate.isNotUndefined(glyph)) {
-      combined.push(...outlineToContour(glyph.outline, scale, offsetX));
-      offsetX += glyph.ha * scale;
-    }
-  }
-  return combined;
-};
-
-export const createTextGeometry = (
-  font: TypefaceFontDescriptor,
-  text: string,
-  options: Readonly<Partial<{ size: number; depth: number }>> = {},
-): BufferGeometry => {
-  const size = options.size ?? DEFAULT_FONT_SIZE;
-  const depth = options.depth ?? ONE;
-  return extrudeGeometry(collectTextContours(font, text, size / font.resolution), depth);
 };

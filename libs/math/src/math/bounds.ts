@@ -4,7 +4,7 @@ import { Number as EffNumber, Option } from "effect";
 import type { Box3, Plane, Sphere, Vec2, Vec3 } from "#/types.ts";
 
 import { clamp } from "./utils.ts";
-import { vec2 } from "./vec2.ts";
+import { vec2, vec2Add, vec2Max, vec2Min, vec2Scale, vec2Sub } from "./vec2.ts";
 import {
   vec3,
   vec3Add,
@@ -20,7 +20,7 @@ import {
 } from "./vec3.ts";
 
 /** @hime5 effect-three.math.bounds.box2 */
-interface Box2 {
+export interface Box2 {
   readonly min: Vec2;
   readonly max: Vec2;
 }
@@ -48,6 +48,41 @@ export const box2Empty = (): Box2 => ({
   min: vec2(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY),
   max: vec2(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY),
 });
+
+export const box2ExpandByPoint = (box: Box2, point: Vec2): Box2 => ({
+  min: vec2Min(box.min, point),
+  max: vec2Max(box.max, point),
+});
+
+export const box2FromPoints = (points: readonly Vec2[]): Box2 => {
+  let result = box2Empty();
+  for (const point of points) {
+    result = box2ExpandByPoint(result, point);
+  }
+  return result;
+};
+
+export const box2IsEmpty = (box: Box2): boolean => box.max.x < box.min.x || box.max.y < box.min.y;
+
+export const box2Center = (box: Box2): Vec2 => {
+  if (box2IsEmpty(box)) {
+    return vec2();
+  }
+  return vec2Scale(vec2Add(box.min, box.max), HALF);
+};
+
+export const box2Size = (box: Box2): Vec2 => {
+  if (box2IsEmpty(box)) {
+    return vec2();
+  }
+  return vec2Sub(box.max, box.min);
+};
+
+export const box2ContainsBox = (outer: Box2, inner: Box2): boolean =>
+  outer.min.x <= inner.min.x &&
+  inner.max.x <= outer.max.x &&
+  outer.min.y <= inner.min.y &&
+  inner.max.y <= outer.max.y;
 
 export const box3Empty = (): Box3 => ({
   min: vec3(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY),

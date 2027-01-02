@@ -1,5 +1,8 @@
 export {
+  box2Center,
+  box2ContainsBox,
   box2Empty,
+  box2FromPoints,
   box3Center,
   box3ContainsPoint,
   box3Empty,
@@ -99,6 +102,7 @@ export {
   mat4ToFloat32,
   vec3ApplyMat4,
 } from "./mat.ts";
+export { createBox2 } from "./mutable-box2.ts";
 export { createBox3 } from "./mutable-box3.ts";
 export { createColor } from "./mutable-color.ts";
 export { createEuler } from "./mutable-euler.ts";
@@ -120,6 +124,9 @@ export {
   perspectiveWebGl,
   perspectiveWebGpu,
 } from "./projections.ts";
+export { createSeededRandom, createUuid, randFloat, randFloatSpread, randInt } from "./random.ts";
+export { quatFromProperEuler } from "./proper-euler.ts";
+export { denormalizeComponent, normalizeComponent } from "./components.ts";
 export {
   euler,
   eulerFromQuat,
@@ -144,7 +151,6 @@ export {
 export {
   ceilPowerOfTwo,
   clamp,
-  createSeededRandom,
   damp,
   degToRad,
   euclideanModulo,
@@ -155,9 +161,6 @@ export {
   mapLinear,
   pingpong,
   radToDeg,
-  randFloat,
-  randFloatSpread,
-  randInt,
   smootherstep,
   smoothstep,
 } from "./utils.ts";

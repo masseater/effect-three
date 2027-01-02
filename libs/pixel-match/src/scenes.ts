@@ -211,7 +211,7 @@ const portCamera = (): ReturnType<typeof cameraLookAt> =>
 
 const portMeshes = ({ name, hasFloor = false }: SurfaceCase): ReturnType<typeof sceneNode> => {
   const shared = { materialId: name, castShadow: hasFloor, receiveShadow: hasFloor };
-  const geometry = sphereGeometry(VIEW.radius, VIEW.widthSegments, VIEW.heightSegments);
+  const geometry = sphereGeometry(VIEW);
   const sphere = meshNode({ ...shared, id: "sphere", geometry });
   if (!hasFloor) {
     return sceneNode({ id: "root", children: [sphere] });

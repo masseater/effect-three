@@ -326,6 +326,8 @@ const checkSceneAndFontFormats = (): boolean => {
     resolution: FONT_RES,
     ascender: FONT_ASC,
     descender: FONT_DESC,
+    underlineThickness: ONE,
+    boundingBox: { xMin: ZERO, xMax: FONT_RES, yMin: FONT_DESC, yMax: FONT_ASC },
     glyphs: {
       [glyphKey]: { ha: GLYPH_HA, [outlineKey]: "m 0 0 q 25 50 10 30 b 50 0 30 40 45 20" },
     },
