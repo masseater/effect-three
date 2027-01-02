@@ -1,4 +1,4 @@
-import { FOUR, NINE, SIXTEEN, THREE, TWO } from "@effect-three/core/numbers";
+import { FOUR, NINE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { TslTypeTag } from "#/types.ts";
@@ -190,6 +190,13 @@ export const tslUniformArray = <TTag extends TslTypeTag, TVal = unknown>(
 
 export const tslAttribute = <TTag extends TslTypeTag>(name: string, type: TTag): TslExpr<TTag> =>
   tslExpr(attributeNode(type, name));
+
+export const tslVertexColor = (index = ZERO): TslExpr<"vec4"> => {
+  if (index > ZERO) {
+    return tslAttribute(`color${String(index)}`, "vec4");
+  }
+  return tslAttribute("color", "vec4");
+};
 
 export const tslVarying = <TTag extends TslTypeTag>(
   expr: Expr<TTag>,

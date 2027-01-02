@@ -125,8 +125,38 @@ export const buildMaterialVertexWgsl = (ctx: VertCompileContext): string => {
   });
 };
 
+/** @hime5 effect-three.renderer.material-wgsl.fragment-output */
+interface FragmentOutput {
+  readonly field: string;
+  readonly value: string;
+}
+
+/** @hime5 effect-three.renderer.material-wgsl.fragment-outputs */
+const FRAGMENT_OUTPUTS = {
+  color: { field: "@location(0) color: vec4<f32>", value: "outColor" },
+  normal: { field: "@location(1) normal: vec4<f32>", value: "outNormal" },
+  depth: { field: "@builtin(frag_depth) depth: f32", value: "outDepth" },
+} as const satisfies Readonly<Record<string, FragmentOutput>>;
+
+const fragmentOutputs = (ctx: FragCompileContext): readonly FragmentOutput[] => {
+  const outputs: FragmentOutput[] = [FRAGMENT_OUTPUTS.color];
+  if (ctx.hasMrtNormal) {
+    outputs.push(FRAGMENT_OUTPUTS.normal);
+  }
+  if (Option.isSome(ctx.material.hooks.depthNode)) {
+    outputs.push(FRAGMENT_OUTPUTS.depth);
+  }
+  return outputs;
+};
+
+const wgslReturnLine = (ctx: FragCompileContext): string => {
+  const values = EffArray.map(({ value }: FragmentOutput) => value)(fragmentOutputs(ctx));
+  return `  return FragOut(${EffArray.join(values, ", ")});`;
+};
+
 const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
-  const base: string[] = [
+  const outputs = EffArray.map(({ field }: FragmentOutput) => `  ${field},`)(fragmentOutputs(ctx));
+  return [
     ...WGSL_MATERIAL_UNIFORM_STRUCT,
     "struct LightUniforms {",
     `  lightPosType: array<vec4<f32>, ${String(ctx.lightLayout.capacity)}>,`,
@@ -145,30 +175,10 @@ const wgslFragmentHeader = (ctx: FragCompileContext): readonly string[] => {
     "  @builtin(front_facing) isFront: bool,",
     ...wgslVaryingStructFields(ctx.resources.varyings),
     "}",
+    "struct FragOut {",
+    ...outputs,
+    "}",
   ];
-  if (ctx.hasMrtNormal) {
-    base.push(
-      "struct FragOut {",
-      "  @location(0) color: vec4<f32>,",
-      "  @location(1) normal: vec4<f32>,",
-      "}",
-    );
-  }
-  return base;
-};
-
-const wgslReturnLine = (hasMrtNormal: boolean): string => {
-  if (hasMrtNormal) {
-    return "  return FragOut(outColor, outNormal);";
-  }
-  return "  return outColor;";
-};
-
-const wgslFragReturnType = (hasMrtNormal: boolean): string => {
-  if (hasMrtNormal) {
-    return "FragOut";
-  }
-  return "@location(0) vec4<f32>";
 };
 
 export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
@@ -179,14 +189,14 @@ export const buildMaterialFragmentWgsl = (ctx: FragCompileContext): string => {
   const { corpus, lines } = surfaceFragment(ctx, "wgsl", hook.inlineLines);
   const body = finishWgslBody(
     [
-      `@fragment fn main(inFrag: FragmentInput) -> ${wgslFragReturnType(ctx.hasMrtNormal)} {`,
+      "@fragment fn main(inFrag: FragmentInput) -> FragOut {",
       "  _ = uLights.lightPosType[0];",
       "  _ = uAlbedoMap;",
       "  _ = uAlbedoMap_sampler;",
       ...wgslFragVaryingLocals(ctx.resources.varyings),
       ...wgslUserUniformLocals(ctx.resources, "fragment", corpus),
       ...lines,
-      wgslReturnLine(ctx.hasMrtNormal),
+      wgslReturnLine(ctx),
       "}",
     ],
     ctx.resources.userTextures,

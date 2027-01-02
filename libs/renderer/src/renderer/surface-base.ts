@@ -1,11 +1,13 @@
 import { ONE, ZERO } from "@effect-three/core/numbers";
 import {
   textureSampleNode,
+  tslAlphaHashThreshold,
   tslDiscard,
   tslExpr,
   tslFloat,
   tslIf,
   tslMix,
+  tslPositionLocal,
   tslVec2,
   tslVec3,
   tslVec4,
@@ -64,9 +66,21 @@ const paintSurface = (material: MaterialDescriptor): void => {
   paintBoundMap();
 };
 
+const tintByVertex = ({ hooks }: MaterialDescriptor): void => {
+  if (Option.isSome(hooks.vertexColorNode)) {
+    const tint = local(inlineHook(hooks.vertexColorNode.value, "vec4"));
+    baseColor().mulAssign(tint.xyz);
+    outAlpha().mulAssign(tint.ww);
+  }
+};
+
 const settleAlpha = (material: MaterialDescriptor): void => {
   const limit = local(surfaceValue(material, "alphaTest"));
   tslIf(limit.greaterThan(ZERO).and(outAlpha().lessThanEqual(limit)), tslDiscard);
+  if (material.alphaHash) {
+    const least = tslAlphaHashThreshold(tslPositionLocal());
+    tslIf(outAlpha().lessThan(least), tslDiscard);
+  }
   if (isOpaqueSurface(material)) {
     outAlpha().assign(ONE);
   }
@@ -79,6 +93,7 @@ export const baseBlock = (material: MaterialDescriptor): void => {
   }
   cutDashes(material);
   paintSurface(material);
+  tintByVertex(material);
   outAlpha().mulAssign(surfaceValue(material, "opacity"));
   settleAlpha(material);
   tslVec4(baseColor(), outAlpha()).toVar("tsl_diffuseColor");

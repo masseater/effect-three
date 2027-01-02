@@ -4,6 +4,9 @@ import type { TslHookInput } from "#/types.ts";
 
 /** @hime5 effect-three.materials.layer-hooks.hooks */
 export interface LayerNodeHooks {
+  readonly vertexColorNode: Option.Option<TslHookInput>;
+  readonly tangentNode: Option.Option<TslHookInput>;
+  readonly depthNode: Option.Option<TslHookInput>;
   readonly specularNode: Option.Option<TslHookInput>;
   readonly shininessNode: Option.Option<TslHookInput>;
   readonly alphaTestNode: Option.Option<TslHookInput>;
@@ -57,6 +60,9 @@ export const pickLayerSlots = (
   options: Readonly<Partial<MutableLayerSlots>>,
   hooks: Partial<LayerNodeHooks>,
 ): MutableLayerSlots => ({
+  vertexColorNode: pickSlot(options.vertexColorNode, hooks.vertexColorNode),
+  tangentNode: pickSlot(options.tangentNode, hooks.tangentNode),
+  depthNode: pickSlot(options.depthNode, hooks.depthNode),
   specularNode: pickSlot(options.specularNode, hooks.specularNode),
   shininessNode: pickSlot(options.shininessNode, hooks.shininessNode),
   alphaTestNode: pickSlot(options.alphaTestNode, hooks.alphaTestNode),
@@ -92,6 +98,9 @@ export const pickLayerSlots = (
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
+  vertexColorNode: Option.fromUndefinedOr(slots.vertexColorNode),
+  tangentNode: Option.fromUndefinedOr(slots.tangentNode),
+  depthNode: Option.fromUndefinedOr(slots.depthNode),
   specularNode: Option.fromUndefinedOr(slots.specularNode),
   shininessNode: Option.fromUndefinedOr(slots.shininessNode),
   alphaTestNode: Option.fromUndefinedOr(slots.alphaTestNode),

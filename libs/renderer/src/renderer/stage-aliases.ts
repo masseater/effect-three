@@ -1,7 +1,9 @@
 import { ONE, THREE, ZERO } from "@effect-three/core/numbers";
 import {
   textureSampleNode,
+  tslBool,
   tslExpr,
+  tslFloat,
   tslSelect,
   tslVec2,
   tslVec3,
@@ -15,7 +17,13 @@ import { ownViewPosition } from "./billboard.ts";
 import type { HookStage, ShaderDialect } from "./material-tsl-hooks.ts";
 import { hasShaderIdent } from "./material-tsl-light-bindings.ts";
 import { stageInputLines } from "./stage-inputs.ts";
-import { emitNodeBlock, namedNode, surfaceInput, vertexInput } from "./surface-nodes.ts";
+import {
+  emitNodeBlock,
+  namedNode,
+  rawGeometry,
+  surfaceInput,
+  vertexInput,
+} from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 
 /** @hime5 effect-three.renderer.stage-aliases.min-depth */
@@ -112,13 +120,12 @@ const ownViewAliases = (view: SurfaceNode): AliasTable => ({
 const surfaceAliases = (): AliasTable => {
   const position = surfaceInput("worldPosition");
   const local = surfaceInput("localPosition");
-  const normal = surfaceInput("worldNormal");
   const view = surfaceInput("view");
   const facing = namedNode("vec3", "faceNormal");
   const smooth = namedNode("vec3", "geomNormal");
   return {
     tsl_positionWorld: () => position,
-    tsl_positionGeometry: () => local,
+    tsl_positionGeometry: () => rawGeometry("position"),
     tsl_positionLocal: () => local,
     tsl_positionView: () => view.mul(tslVec4(position, ONE)).xyz,
     tsl_positionViewDirection: viewDirection,
@@ -126,10 +133,36 @@ const surfaceAliases = (): AliasTable => {
     tsl_normalWorldGeometry: () => smooth,
     tsl_normalView: () => rotateBy(view, facing),
     tsl_normalViewGeometry: () => rotateBy(view, smooth),
-    tsl_normalGeometry: () => normal.normalize(),
-    tsl_normalLocal: () => normal.normalize(),
+    tsl_normalGeometry: () => rawGeometry("normal"),
+    tsl_normalLocal: () => rawGeometry("normal"),
     tsl_uv: () => surfaceInput("mapUv"),
     ...cameraAliases(),
+  };
+};
+
+const seenFront = ({ stage, side }: AliasScope): SurfaceNode => {
+  if (stage === "vertex") {
+    return tslBool(true);
+  }
+  if (side === "back") {
+    return tslBool(false);
+  }
+  return surfaceInput("frontFacing");
+};
+
+const facingAliases = ({ stage, side }: AliasScope): AliasTable => {
+  const turn = (): SurfaceNode => {
+    if (side === "back") {
+      return tslFloat(-ONE);
+    }
+    if (side === "double" && stage === "fragment") {
+      return tslSelect(surfaceInput("frontFacing"), tslFloat(ONE), -ONE);
+    }
+    return tslFloat(ONE);
+  };
+  return {
+    tsl_frontFacing: () => seenFront({ stage, side }),
+    tsl_sideDirection: turn,
   };
 };
 
@@ -151,13 +184,15 @@ const STAGE_ALIASES = { vertex: vertexAliases, fragment: surfaceAliases };
 /** @hime5 effect-three.renderer.stage-aliases.scope */
 interface AliasScope {
   readonly stage: HookStage;
+  readonly side: MaterialDescriptor["side"];
   readonly material?: MaterialDescriptor;
 }
 
-const aliasTable = ({ stage, material }: AliasScope): AliasTable => {
+const aliasTable = ({ stage, side, material }: AliasScope): AliasTable => {
   const ownView = Option.fromUndefinedOr(material).pipe(Option.flatMap(ownViewPosition));
   return {
     ...STAGE_ALIASES[stage](),
+    ...facingAliases({ stage, side }),
     ...Option.match(ownView, { onNone: () => ({}), onSome: ownViewAliases }),
   };
 };

@@ -5,6 +5,7 @@ import {
   tslFloat,
   tslFn,
   tslInline,
+  tslVarying,
   tslVec3,
   tslVec4,
   varRefNode,
@@ -34,6 +35,11 @@ export const surfaceInput = (name: SurfaceInputName): SurfaceNode =>
 
 export const vertexInput = (name: keyof typeof VERTEX_INPUTS): SurfaceNode =>
   namedNode(VERTEX_INPUTS[name].type, inputIdent(name));
+
+export const rawGeometry = (name: "position" | "normal"): SurfaceNode => {
+  const raw = tslVec3(vertexInput(name));
+  return tslExpr(tslVarying(raw, `v_raw_${name}`));
+};
 
 /** @hime5 effect-three.renderer.surface-nodes.block-state */
 const BLOCK = { name: "", locals: ZERO };

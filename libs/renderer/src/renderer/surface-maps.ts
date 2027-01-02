@@ -12,13 +12,15 @@ import { Array as EffArray, Option, Predicate } from "effect";
 
 import type { MaterialDescriptor, TslHookInput } from "#/types.ts";
 
-import { lineDistance, ownViewVaryings } from "./billboard.ts";
 import { isTransmissive } from "./material-blend.ts";
 import { environmentSource } from "./material-environment.ts";
 import { isTslHookValue } from "./material-tsl-hooks.ts";
+import { placedVaryings } from "./placed-varyings.ts";
 import { inlineColorHook, inlineHook, local, surfaceInput, vertexInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 import { modelScale, sampleBehind } from "./transmission-source.ts";
+
+export { rawGeometry } from "./surface-nodes.ts";
 
 type MaterialHooks = MaterialDescriptor["hooks"];
 
@@ -91,10 +93,7 @@ const placementNodes = (material: MaterialDescriptor): readonly Option.Option<Ts
     const turned = rotateByModel(tslVec3(ONE));
     nodes.push(Option.some(turned));
   }
-  nodes.push(...EffArray.map(Option.some<SurfaceNode>)(ownViewVaryings(material)));
-  if (material.kind === "line-dashed") {
-    nodes.push(Option.some(lineDistance(material)));
-  }
+  nodes.push(...EffArray.map(Option.some<SurfaceNode>)(placedVaryings(material)));
   return nodes;
 };
 
@@ -158,6 +157,8 @@ export const layerHookSlots = (
     hooks.dashScaleNode,
     hooks.dashSizeNode,
     hooks.gapSizeNode,
+    hooks.vertexColorNode,
+    hooks.depthNode,
   ];
 };
 

@@ -8,11 +8,13 @@ import {
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
+import { Predicate } from "effect";
 import type { Option } from "effect";
 
 import { spriteGeometry } from "#/geometry/index.ts";
 import type {
   Box3,
+  BufferAttribute,
   BufferGeometry,
   Frustum,
   Mat4,
@@ -95,6 +97,7 @@ export interface MeshNode extends SceneNode {
   readonly geometry: BufferGeometry;
   readonly materialId: string;
   readonly instanceMatrices?: readonly Mat4[];
+  readonly instanceColor?: BufferAttribute;
   readonly skeleton?: Skeleton;
   readonly center?: Readonly<{ x: number; y: number }>;
 }
@@ -200,15 +203,30 @@ export const spriteNode = (
   return { ...node, center: options.center ?? { x: HALF, y: HALF } };
 };
 
+const withInstanceColor = ({
+  instanceColor,
+}: Pick<MeshNode, "instanceColor">): Pick<MeshNode, "instanceColor"> => {
+  if (Predicate.isUndefined(instanceColor)) {
+    return {};
+  }
+  return { instanceColor };
+};
+
 export const instancedMeshNode = (
   options: SceneNodeOptions &
-    Readonly<{ geometry: BufferGeometry; materialId: string; instanceMatrices: readonly Mat4[] }>,
+    Readonly<{
+      geometry: BufferGeometry;
+      materialId: string;
+      instanceMatrices: readonly Mat4[];
+      instanceColor?: BufferAttribute;
+    }>,
 ): MeshNode => ({
   ...makeBase("instanced-mesh", options),
   kind: "instanced-mesh",
   geometry: options.geometry,
   materialId: options.materialId,
   instanceMatrices: options.instanceMatrices,
+  ...withInstanceColor(options),
 });
 
 export const batchedMeshNode = (

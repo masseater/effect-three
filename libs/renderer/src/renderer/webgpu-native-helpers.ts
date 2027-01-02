@@ -314,7 +314,11 @@ export const toNativeExtent3D = (
 const primitiveOf = ({
   topology = "triangle-list",
   cullMode,
+  isMirrored = false,
 }: WebGpuRenderPipelineSpec): GPUPrimitiveState => {
+  if (isMirrored) {
+    return { topology, cullMode, frontFace: "cw" };
+  }
   if (topology === "line-strip") {
     return { topology, cullMode, stripIndexFormat: "uint32" };
   }

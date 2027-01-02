@@ -66,6 +66,8 @@ export interface MaterialDescriptor
   readonly opacity: number;
   readonly transparent: boolean;
   readonly alphaTest: number;
+  readonly alphaHash: boolean;
+  readonly vertexColors: boolean;
   readonly side: MaterialSide;
   readonly shadowSide: MaterialSide | undefined;
   readonly blending: BlendingMode;
@@ -200,6 +202,14 @@ const surfaceDefaults = (
   opacity: options.opacity ?? ONE,
   transparent: options.transparent ?? false,
   alphaTest: options.alphaTest ?? ZERO,
+});
+
+const grainDefaults = ({
+  alphaHash = false,
+  vertexColors = false,
+}: Partial<MaterialDescriptor>): Pick<MaterialDescriptor, "alphaHash" | "vertexColors"> => ({
+  alphaHash,
+  vertexColors,
 });
 
 const blendDefaults = (
@@ -343,6 +353,7 @@ export const makeMaterial = (
   options: Partial<MaterialDescriptor> = {},
 ): MaterialDescriptor => ({
   ...surfaceDefaults(kind, options),
+  ...grainDefaults(options),
   ...blendDefaults(options),
   ...depthStateDefaults(options),
   ...pbrBaseDefaults(options),

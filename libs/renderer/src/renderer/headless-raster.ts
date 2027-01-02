@@ -28,6 +28,7 @@ import { Number as EffNumber, Option, Predicate } from "effect";
 
 import type { Mat3, Mat4, MaterialDescriptor, TextureDescriptor, Vec2, Vec3 } from "#/types.ts";
 
+import { isMirrored } from "./draw-traits.ts";
 import {
   edgeFn,
   normalizeClipDepth,
@@ -96,6 +97,7 @@ export type HeadlessTslFragmentEval = (
 /** @hime5 effect-three.renderer.headless-raster.tri-draw */
 interface TriangleDrawMeta {
   readonly material: MaterialDescriptor;
+  readonly winding: number;
   readonly albedoTex: Option.Option<TextureDescriptor>;
   readonly evalTslFragment?: HeadlessTslFragmentEval;
 }
@@ -280,7 +282,7 @@ const rasterizeTriangle = (
   target: RasterTarget,
 ): void => {
   const area = edgeFn(tri[ZERO], tri[ONE], { x: tri[TWO].sx, y: tri[TWO].sy });
-  const signOpt = triangleSign(area, draw.material.side);
+  const signOpt = triangleSign(area * draw.winding, draw.material.side);
   if (Option.isNone(signOpt)) {
     return;
   }
@@ -407,14 +409,16 @@ const rasterizeForModel = (
 };
 
 const makeTriangleDrawMeta = (
-  material: MaterialDescriptor,
+  item: SceneDrawItem,
   albedoTex: Option.Option<TextureDescriptor>,
   evalTslFragment?: HeadlessTslFragmentEval,
 ): TriangleDrawMeta => {
+  const { material } = item;
+  const winding = ONE - TWO * Number(isMirrored(item));
   if (Predicate.isNotUndefined(evalTslFragment)) {
-    return { material, albedoTex, evalTslFragment };
+    return { material, winding, albedoTex, evalTslFragment };
   }
-  return { material, albedoTex };
+  return { material, winding, albedoTex };
 };
 
 export const rasterizeDrawItem = (
@@ -427,7 +431,7 @@ export const rasterizeDrawItem = (
     evalTslFragment?: HeadlessTslFragmentEval;
   }>,
 ): number => {
-  const draw = makeTriangleDrawMeta(item.material, ctx.albedoTex, ctx.evalTslFragment);
+  const draw = makeTriangleDrawMeta(item, ctx.albedoTex, ctx.evalTslFragment);
   if (Predicate.isNotUndefined(item.instanceMatrices) && item.instanceCount > ZERO) {
     let total = ZERO;
     for (let inst = ZERO; inst < item.instanceCount; inst += ONE) {

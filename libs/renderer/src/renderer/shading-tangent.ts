@@ -7,9 +7,10 @@ import type { MaterialDescriptor } from "#/types.ts";
 import { shadedNormal } from "./shading-surface.ts";
 import type { ShadingBodySpec, SurfaceState } from "./shading-surface.ts";
 import { anisotropyValue, sampleMap } from "./surface-maps.ts";
-import { inlineHook, local, surfaceInput } from "./surface-nodes.ts";
+import { inlineHook, local, namedNode, surfaceInput } from "./surface-nodes.ts";
 import type { SurfaceNode } from "./surface-nodes.ts";
 import {
+  attributeFrame,
   faceNormal,
   fromView,
   tangentNormal,
@@ -40,6 +41,10 @@ export const coatNormal = (material: MaterialDescriptor): SurfaceNode => {
 
 const stretchFrame = (material: MaterialDescriptor): RawFrame => {
   const bent = shadedNormal();
+  const axes = attributeFrame(material, namedNode("float", "faceSign"), Option.some(bent));
+  if (Option.isSome(axes)) {
+    return { ...axes.value, scale: tslFloat(ONE) };
+  }
   const isMapped =
     Option.isNone(material.hooks.normalNode) && Predicate.isNotUndefined(material.normalMap);
   if (isMapped && material.normalMapType === "tangent-space") {

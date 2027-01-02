@@ -20,13 +20,20 @@ import {
 } from "@effect-three/core/numbers";
 import { mat4Identity, mat4Multiply } from "@effect-three/math/math";
 import type { quatFromEuler } from "@effect-three/math/math";
-import { Number as EffNumber, Option, Predicate } from "effect";
+import {
+  Array as EffArray,
+  Number as EffNumber,
+  Option,
+  Predicate,
+  String as EffString,
+} from "effect";
 
 import { isMutableCamera, readCameraState } from "#/camera/index.ts";
 import type { createPipeline } from "#/postprocessing/index.ts";
 import type {
   FogDescriptor,
   BlendEquationMode,
+  BufferAttribute,
   BufferGeometry,
   CameraInput,
   CameraState,
@@ -259,6 +266,7 @@ export interface SceneDrawItem {
   readonly hasExplicitRange: boolean;
   readonly instanceCount: number;
   readonly instanceMatrices?: Float32Array;
+  readonly instanceColor?: InstanceColor;
   readonly multiRanges?: readonly DrawRangeSlice[];
   readonly topology: DrawPrimitiveTopology;
   readonly objectKind: string;
@@ -268,6 +276,12 @@ export interface SceneDrawItem {
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
   readonly sourceObject?: unknown;
+}
+
+/** @hime5 effect-three.renderer.scene-collect.instance-color */
+export interface InstanceColor {
+  readonly source: object;
+  readonly attribute: BufferAttribute;
 }
 
 /** @hime5 effect-three.renderer.scene-collect.caster-rule */
@@ -306,6 +320,7 @@ export interface MutableNodeProbe {
   readonly count?: unknown;
   readonly center?: unknown;
   readonly instanceMatrix?: unknown;
+  readonly instanceColor?: unknown;
   readonly ranges?: unknown;
   readonly isGroup?: unknown;
   readonly isMesh?: unknown;
@@ -452,17 +467,35 @@ const nextFreeLocation = (usedLocs: ReadonlySet<number>): number => {
   return loc;
 };
 
+const absentAttr = (attr: ExtraVertexAttribute, isComplete: boolean): ExtraVertexAttribute => {
+  if (!isComplete) {
+    return attr;
+  }
+  return { ...attr, fallback: Number(EffString.startsWith("color")(attr.name)) };
+};
+
+const widenAttr = (
+  attr: ExtraVertexAttribute,
+  attrTypes: ReadonlyMap<string, string>,
+): ExtraVertexAttribute => {
+  if (attr.isInteger || attrTypes.get(attr.name) !== "vec4") {
+    return attr;
+  }
+  return { ...attr, wgslType: "vec4<f32>", glslType: "vec4" };
+};
+
 export const buildMergedExtraAttrs = (
   extras: readonly ExtraVertexAttribute[],
   attrTypes: ReadonlyMap<string, string>,
+  isComplete = false,
 ): readonly ExtraVertexAttribute[] => {
-  const out: ExtraVertexAttribute[] = [...extras];
+  const out = EffArray.map((attr: ExtraVertexAttribute) => widenAttr(attr, attrTypes))(extras);
   const { byName, usedLocs } = collectExistingAttrSets(extras);
   for (const [name, tag] of attrTypes.entries()) {
     if (!byName.has(name)) {
       const loc = nextFreeLocation(usedLocs);
       usedLocs.add(loc);
-      out.push(makeSyntheticAttr(name, tag, loc));
+      out.push(absentAttr(makeSyntheticAttr(name, tag, loc), isComplete));
     }
   }
   return out;

@@ -5,6 +5,7 @@ import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effec
 
 import { isMutableCamera } from "#/camera/index.ts";
 import type {
+  BufferAttribute,
   BufferGeometry,
   CameraInput,
   Mat4,
@@ -24,6 +25,7 @@ import type {
 import { normalizeMaterialInput } from "./targets.ts";
 
 export { resolveTopology, shapeDraw } from "./draw-shapes.ts";
+export { dressDraw, isMirrored } from "./draw-traits.ts";
 export {
   followsCasterRule,
   isMutableSceneGraph,
@@ -277,6 +279,23 @@ const readInstanceMatrixSlice = (node: MutableNodeProbe, count: number): Float32
   return new Float32Array(count * SIXTEEN);
 };
 
+const isAttribute = (val: unknown): val is BufferAttribute =>
+  Predicate.isObject(val) && "array" in val && "itemSize" in val && "normalized" in val;
+
+export const readInstanceColor = ({
+  instanceColor,
+}: MutableNodeProbe): Pick<SceneDrawItem, "instanceColor"> => {
+  if (!isAttribute(instanceColor)) {
+    return {};
+  }
+  const { array, itemSize, normalized, count, usage } = instanceColor;
+  const attribute = enrichAttrWithLive(
+    { array, itemSize, normalized, count, usage, stepMode: "instance" },
+    { ...instanceColor },
+  );
+  return { instanceColor: { source: instanceColor, attribute } };
+};
+
 const readCenter = ({ center }: MutableNodeProbe): Pick<SceneDrawItem, "center"> => {
   if (!Predicate.isObject(center)) {
     return {};
@@ -302,6 +321,7 @@ const buildSingleMutableDraw = (
   const objectKind = asStringOr(node.kind, spec.defaultKind);
   const base: SceneDrawItem = {
     ...readCenter(node),
+    ...readInstanceColor(node),
     geometry: spec.geom,
     geometryKey: spec.cacheKey,
     material: spec.material,

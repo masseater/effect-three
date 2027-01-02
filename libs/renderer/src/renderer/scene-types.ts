@@ -128,6 +128,7 @@ export interface WebGpuRenderPipelineSpec {
   readonly vertexBuffers: readonly WebGpuVertexBufferLayout[];
   readonly targets: readonly WebGpuColorTargetState[];
   readonly cullMode: WebGpuCullMode;
+  readonly isMirrored?: boolean;
   readonly depthWriteEnabled: boolean;
   readonly depthCompare: WebGpuCompareFunction;
   readonly topology?: DrawPrimitiveTopology;

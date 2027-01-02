@@ -120,6 +120,14 @@ export const tslNormalView = (): TslExpr<"vec3"> => stageBuiltin("vec3", "normal
 export const tslNormalViewGeometry = (): TslExpr<"vec3"> =>
   stageBuiltin("vec3", "normalViewGeometry");
 
+export const tslFrontFacing = (): TslExpr<"bool"> => stageBuiltin("bool", "frontFacing");
+
+export const tslFaceDirection = (): TslExpr<"float"> =>
+  tslFloat(tslFloat(tslFrontFacing()).mul(TWO).sub(ONE));
+
+export const tslNegateOnBackSide = (direction: TslInput): TslExpr<"vec3"> =>
+  tslVec3(ensureFluent(direction, "vec3").mul(stageBuiltin("float", "sideDirection")));
+
 export const tslVertexIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "vertexIndex");
 
 export const tslInstanceIndex = (): TslExpr<"uint"> => stageBuiltin("uint", "instanceIndex");

@@ -69,6 +69,7 @@ export interface ExtraVertexAttribute {
   readonly byteStride: number;
   readonly version: number;
   readonly updateRanges: readonly AttrUpdateRange[];
+  readonly fallback?: number;
 }
 
 /** @hime5 effect-three.renderer.vertex-layout.schema */

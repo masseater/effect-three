@@ -38,6 +38,7 @@ export {
   NO_ENVIRONMENT,
   clampPixelRegion,
   collectSceneDrawItems,
+  isMirrored,
   countDrawItemInstances,
   extractGeometryData,
   resolveAlbedoTexture,

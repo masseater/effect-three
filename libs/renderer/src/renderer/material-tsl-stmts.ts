@@ -351,6 +351,7 @@ interface GlslVertAttrRef {
   readonly name: string;
   readonly location: number;
   readonly glslType: string;
+  readonly fallback?: number;
 }
 
 /** @hime5 effect-three.renderer.material-stmts.varying-source-kind */
@@ -365,13 +366,20 @@ interface GlslVaryingRef {
   readonly glslSourceExpr: string;
 }
 
+const glslAttrLine = ({ location, glslType, name, fallback }: GlslVertAttrRef): string => {
+  if (Predicate.isUndefined(fallback)) {
+    return `layout(location = ${String(location)}) in ${glslType} ${name};`;
+  }
+  return `const ${glslType} ${name} = ${glslType}(${String(fallback)});`;
+};
+
 export const glslExtraVertInputs = (
   extras: readonly GlslVertAttrRef[],
   hasInstanceMatrix: boolean,
 ): readonly string[] => {
   const out: string[] = [];
   for (const attr of extras) {
-    out.push(`layout(location = ${String(attr.location)}) in ${attr.glslType} ${attr.name};`);
+    out.push(glslAttrLine(attr));
   }
   if (hasInstanceMatrix) {
     out.push(...GLSL_INSTANCE_MATRIX_INPUTS);

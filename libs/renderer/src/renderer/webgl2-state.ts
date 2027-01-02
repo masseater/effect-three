@@ -21,6 +21,7 @@ import type {
 
 import { resolveAttachmentBlend, resolveMaterialBlend } from "./material-blend.ts";
 import type { MaterialBlend } from "./material-blend.ts";
+import { isMirrored } from "./scene-utils.ts";
 import type { EnvironmentUniforms, PackedLights, SceneDrawItem } from "./scene-utils.ts";
 import {
   resolveGlBlendEquation,
@@ -161,6 +162,23 @@ export const applyMaterialGlState = (
   const { equations, factors } = glBlendArgs(gl, blend.value);
   gl.blendEquationSeparate(...equations);
   gl.blendFuncSeparate(...factors);
+};
+
+const applyWinding = (gl: WebGL2RenderingContext, item: SceneDrawItem): void => {
+  if (isMirrored(item)) {
+    gl.frontFace(gl.CW);
+    return;
+  }
+  gl.frontFace(gl.CCW);
+};
+
+export const applyDrawGlState = (
+  gl: WebGL2RenderingContext,
+  item: SceneDrawItem,
+  material = item.material,
+): void => {
+  applyWinding(gl, item);
+  applyMaterialGlState(gl, material, item.topology);
 };
 
 const applySingleIndexedBlend = (

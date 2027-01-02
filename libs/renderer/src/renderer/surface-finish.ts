@@ -89,4 +89,7 @@ export const finishBlock = (ctx: FragCompileContext): void => {
   if (ctx.hasMrtNormal) {
     writeNormal(ctx);
   }
+  if (Option.isSome(material.hooks.depthNode)) {
+    inlineHook(material.hooks.depthNode.value, "float").toVar("outDepth");
+  }
 };

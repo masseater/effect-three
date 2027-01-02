@@ -23,7 +23,7 @@ import {
 } from "./webgl2-quad.ts";
 import type { GlBoundSceneTarget, GlPassHelperContext } from "./webgl2-quad.ts";
 import type { GlMaterialProgramEntry, GlMaterialProgramReq } from "./webgl2-resources.ts";
-import { GL_NULL, applyMaterialGlState, bindGlShadowCameraUniforms } from "./webgl2-state.ts";
+import { GL_NULL, applyDrawGlState, bindGlShadowCameraUniforms } from "./webgl2-state.ts";
 
 export { collectCustomLightNodes } from "./shadow-light-hooks.ts";
 export type { CustomLightNodeEntry } from "./shadow-light-hooks.ts";
@@ -171,11 +171,7 @@ const bindAndDrawShadow = (
     frameId: ctx.state.getFrameId(),
   });
   ctx.gl.useProgram(spec.progEntry.program);
-  applyMaterialGlState(
-    ctx.gl,
-    shadowCasterMaterial(spec.item.material, spec.casters),
-    spec.item.topology,
-  );
+  applyDrawGlState(ctx.gl, spec.item, shadowCasterMaterial(spec.item.material, spec.casters));
   bindGlShadowCameraUniforms(ctx.gl, spec.progEntry.program, {
     material: spec.item.material,
     modelMatrix: spec.item.modelMatrix,
