@@ -1,7 +1,9 @@
 export {
   cameraLookAt,
+  createCamera,
   createOrthographicCameraHandle,
   createPerspectiveCameraHandle,
+  createStereoCamera,
   orthographicCamera,
   perspectiveCamera,
   perspectiveProjection,

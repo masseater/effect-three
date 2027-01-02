@@ -1,5 +1,6 @@
 import { ONE, SIXTEEN, THREE, TWO, ZERO } from "@effect-three/core/numbers";
 import { mat4Identity } from "@effect-three/math/math";
+import { Option } from "effect";
 
 import { createInstancedBufferAttribute } from "#/geometry/index.ts";
 import type {
@@ -9,10 +10,11 @@ import type {
   MutableBufferGeometry,
   MutableMat4,
   MutableObject3D,
+  ObjectCopySource,
   SceneNodeBaseOptions,
 } from "#/types.ts";
 
-import { resolveSceneGeometry } from "./mutable-mesh.ts";
+import { copyMaterialSlot, resolveSceneGeometry } from "./mutable-mesh.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
 
 /** @hime5 effect-three.scene.mutable-instanced-mesh.options */
@@ -47,6 +49,7 @@ export interface MutableInstancedMesh extends MutableObject3D {
   readonly getMatrixAt: (index: number, target: Mat4ElementsTarget) => MutableMat4 | Float32Array;
   readonly setColorAt: (index: number, color: InstanceTint) => MutableInstancedMesh;
   readonly getColorAt: (index: number) => InstanceTint;
+  readonly clone: (recursive?: boolean) => MutableInstancedMesh;
 }
 
 const initIdentityMatrices = (maxCount: number): Float32Array => {
@@ -138,6 +141,30 @@ class MutableInstancedMeshImpl extends MutableObject3DBase implements MutableIns
       green: colors[offset + ONE] ?? ONE,
       blue: colors[offset + TWO] ?? ONE,
     };
+  }
+
+  public override copy(source: ObjectCopySource, recursive = true): this {
+    super.copy(source, recursive);
+    if (source instanceof MutableInstancedMeshImpl) {
+      this.geometry = source.geometry;
+      this.material = copyMaterialSlot(source.material);
+      this.count = source.count;
+      this.boundingSphere = source.boundingSphere;
+      this.instanceMatrix.array.set(
+        source.instanceMatrix.array.subarray(ZERO, this.instanceMatrix.array.length),
+      );
+      this.instanceColor = Option.fromUndefinedOr(source.instanceColor).pipe(
+        Option.map((tints) => tints.clone()),
+        Option.getOrUndefined,
+      );
+    }
+    return this;
+  }
+
+  public override clone(recursive = true): MutableInstancedMesh {
+    return new MutableInstancedMeshImpl(this.geometry, this.material, {
+      maxCount: this.maxCount,
+    }).copy(this, recursive);
   }
 
   public override dispose(): void {

@@ -6,8 +6,8 @@ export {
   createLineLoop,
   createLineSegments,
   createPoints,
-  createSprite,
 } from "./mutable-drawables.ts";
+export { createSprite } from "./mutable-sprite.ts";
 export { createMesh } from "./mutable-mesh.ts";
 export { createMultiDrawMesh } from "./mutable-multi-draw.ts";
 export {
@@ -22,6 +22,8 @@ export {
   traverse,
   updateMatrixWorld,
 } from "./mutable-object.ts";
+export { boundingBoxOfObject } from "./object-bounds.ts";
+export { lineClass, meshClass, objectClass } from "./node-classes.ts";
 export { createSceneHandle } from "./mutable-scene.ts";
 export {
   batchedMeshNode,

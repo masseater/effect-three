@@ -1,11 +1,12 @@
 import { ONE } from "@effect-three/core/numbers";
-import { Predicate } from "effect";
+import { Array as EffArray, Predicate } from "effect";
 
 import { createBufferGeometryHandle } from "#/geometry/index.ts";
 import type {
   BufferGeometryInput,
   MutableBufferGeometry,
   MutableObject3D,
+  ObjectCopySource,
   SceneNodeBaseOptions,
   SceneNodeKind,
 } from "#/types.ts";
@@ -17,6 +18,7 @@ export interface MutableMesh extends MutableObject3D {
   geometry: MutableBufferGeometry;
   material: unknown;
   count: number;
+  readonly clone: (recursive?: boolean) => MutableMesh;
 }
 
 export const resolveSceneGeometry = (input?: BufferGeometryInput): MutableBufferGeometry => {
@@ -27,6 +29,13 @@ export const resolveSceneGeometry = (input?: BufferGeometryInput): MutableBuffer
     return input.getHandle();
   }
   return createBufferGeometryHandle(input);
+};
+
+export const copyMaterialSlot = (material: unknown): unknown => {
+  if (EffArray.isArray(material)) {
+    return [...material];
+  }
+  return material;
 };
 
 export class MutableMeshImpl extends MutableObject3DBase implements MutableMesh {
@@ -45,6 +54,25 @@ export class MutableMeshImpl extends MutableObject3DBase implements MutableMesh 
     super(spec.kind, spec.options);
     this.geometry = resolveSceneGeometry(spec.geometry);
     this.material = spec.material;
+  }
+
+  public override copy(source: ObjectCopySource, recursive = true): this {
+    super.copy(source, recursive);
+    if (source instanceof MutableMeshImpl) {
+      this.material = copyMaterialSlot(source.material);
+      this.geometry = source.geometry;
+      this.count = source.count;
+    }
+    return this;
+  }
+
+  public override clone(recursive = true): MutableMesh {
+    return new MutableMeshImpl({
+      kind: this.kind,
+      geometry: this.geometry,
+      material: this.material,
+      options: {},
+    }).copy(this, recursive);
   }
 }
 

@@ -10,10 +10,11 @@ import type {
   MutableFrustum,
   MutableMat4,
   MutableObject3D,
+  ObjectCopySource,
   SceneNodeBaseOptions,
 } from "#/types.ts";
 
-import { resolveSceneGeometry } from "./mutable-mesh.ts";
+import { copyMaterialSlot, resolveSceneGeometry } from "./mutable-mesh.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
 
 /** @hime5 effect-three.scene.mutable-multi-draw.selector */
@@ -39,6 +40,7 @@ export interface MutableMultiDrawMesh extends MutableObject3D {
     selector: Option.Option<MultiDrawRangeSelector>,
   ) => MutableMultiDrawMesh;
   readonly resolveRanges: (camera: CameraMatrixSource) => readonly MultiDrawRange[];
+  readonly clone: (recursive?: boolean) => MutableMultiDrawMesh;
 }
 
 const isRangeVisibleInFrustum = (range: MultiDrawRange, frustum: MutableFrustum): boolean => {
@@ -118,6 +120,23 @@ class MutableMultiDrawMeshImpl extends MutableObject3DBase implements MutableMul
     const resolved = this.#pickRanges(camera);
     this.#activeRanges = resolved;
     return resolved;
+  }
+
+  public override copy(source: ObjectCopySource, recursive = true): this {
+    super.copy(source, recursive);
+    if (source instanceof MutableMultiDrawMeshImpl) {
+      this.geometry = source.geometry;
+      this.material = copyMaterialSlot(source.material);
+      this.ranges = source.ranges;
+      this.selectRanges = source.selectRanges;
+    }
+    return this;
+  }
+
+  public override clone(recursive = true): MutableMultiDrawMesh {
+    return new MutableMultiDrawMeshImpl(this.geometry, this.material, {
+      maxDraws: this.maxDraws,
+    }).copy(this, recursive);
   }
 }
 

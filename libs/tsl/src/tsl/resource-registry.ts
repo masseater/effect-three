@@ -86,8 +86,8 @@ const GENERIC_TEX_IDS: ReadonlySet<string> = new Set([
 /** @hime5 effect-three.tsl.resources.ident-valid-char */
 const VALID_IDENT_CHAR_RE = /^[A-Za-z0-9_]$/u;
 
-/** @hime5 effect-three.tsl.resources.ident-leading-digit */
-const LEADING_DIGIT_RE = /^[0-9]/u;
+/** @hime5 effect-three.tsl.resources.ident-unsafe-start */
+const UNSAFE_START_RE = /^[0-9_]/u;
 
 const cleanIdentChar = (ch: string): string => {
   if (VALID_IDENT_CHAR_RE.test(ch)) {
@@ -99,7 +99,11 @@ const cleanIdentChar = (ch: string): string => {
 const mapIdentChars = (raw: string): string => {
   let out = "";
   for (const ch of raw) {
-    out += cleanIdentChar(ch);
+    const clean = cleanIdentChar(ch);
+    if (clean === "_" && EffString.endsWith("_")(out)) {
+      out += "u";
+    }
+    out += clean;
   }
   return out;
 };
@@ -109,8 +113,8 @@ export const sanitizeShaderIdent = (raw: string): string => {
     return "";
   }
   const cleaned = mapIdentChars(raw);
-  if (LEADING_DIGIT_RE.test(cleaned)) {
-    return `_${cleaned}`;
+  if (UNSAFE_START_RE.test(cleaned)) {
+    return `n${cleaned}`;
   }
   return cleaned;
 };

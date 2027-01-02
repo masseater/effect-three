@@ -3,6 +3,7 @@ export {
   batchedMeshNode,
   boneNode,
   boundingBoxOfNode,
+  boundingBoxOfObject,
   createBone,
   createGroup,
   createInstancedMeshHandle,

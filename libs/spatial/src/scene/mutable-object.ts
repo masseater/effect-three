@@ -8,12 +8,12 @@ import {
   TWELVE,
   ZERO,
 } from "@effect-three/core/numbers";
-import { createEuler, createMat4, createQuat, createVec3, vec3 } from "@effect-three/math/math";
-import { Option, Predicate } from "effect";
+import { createMat4, createQuat, createUuid, createVec3 } from "@effect-three/math/math";
+import { Array as EffArray, Option, Predicate, Schema, Struct } from "effect";
 
+import { createEventDispatcher } from "#/events/index.ts";
 import type {
   BeforeRenderHook,
-  MutableEuler,
   MutableLayers,
   MutableMat4,
   MutableObject3D,
@@ -21,6 +21,9 @@ import type {
   MutableSphere,
   MutableVec3,
   Object3DChildRef,
+  ObjectCopySource,
+  ObjectEvent,
+  ObjectListener,
   QuatTarget,
   SceneNodeBaseOptions,
   SceneNodeKind,
@@ -29,33 +32,31 @@ import type {
 } from "#/types.ts";
 
 import { createLayers } from "./mutable-layers.ts";
+import { ObjectPose } from "./object-pose.ts";
 
-/** @hime5 effect-three.scene.mutable-object.euler-snap */
-interface EulerSnapshot {
-  x: number;
-  y: number;
-  zz: number;
-  order: MutableEuler["order"];
-}
+type ObjectEvents = ReturnType<typeof createEventDispatcher<ObjectEvent, Object3DChildRef>>;
 
-/** @hime5 effect-three.scene.mutable-object.z-axis */
-const Z_AXIS: Vec3 = vec3(ZERO, ZERO, ONE);
+/** @hime5 effect-three.scene.mutable-object.json-copy */
+const JsonCopy = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 
-const resolveVec3Target = (target?: Vec3Target): Vec3Target => {
-  if (Predicate.isNotUndefined(target)) {
-    return target;
-  }
-  return createVec3();
-};
+const copyThroughJson = (source: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Schema.encodeUnknownOption(JsonCopy)(source).pipe(
+    Option.flatMap(Schema.decodeUnknownOption(JsonCopy)),
+    Option.match({ onNone: () => ({}), onSome: (copied) => ({ ...copied }) }),
+  );
 
-const resolveQuatTarget = (target?: QuatTarget): QuatTarget => {
-  if (Predicate.isNotUndefined(target)) {
-    return target;
-  }
-  return createQuat();
-};
+const givenFlags = (options: SceneNodeBaseOptions): Partial<SceneNodeBaseOptions> =>
+  Struct.pick(options, [
+    "castShadow",
+    "freezeMatrixWorld",
+    "frustumCulled",
+    "name",
+    "receiveShadow",
+    "renderOrder",
+    "visible",
+  ]);
 
-export class MutableObject3DBase implements MutableObject3D {
+export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
   public readonly kind: SceneNodeKind;
   public readonly isObject3D = true;
   public readonly isCamera: boolean;
@@ -65,37 +66,33 @@ export class MutableObject3DBase implements MutableObject3D {
   public receiveShadow = false;
   public frustumCulled = true;
   public renderOrder = ZERO;
-  public matrixAutoUpdate = true;
-  public matrixWorldAutoUpdate = true;
-  public matrixWorldNeedsUpdate = true;
   public freezeMatrixWorld = false;
-  public readonly position: MutableVec3 = createVec3();
-  public readonly rotation: MutableEuler = createEuler();
-  public readonly quaternion: MutableQuat = createQuat();
-  public readonly scale: MutableVec3 = createVec3(ONE, ONE, ONE);
-  public readonly up: MutableVec3 = createVec3(ZERO, ONE, ZERO);
-  public readonly matrix: MutableMat4 = createMat4();
-  public readonly matrixWorld: MutableMat4 = createMat4();
-  public readonly layers: MutableLayers = createLayers(ZERO);
-  public readonly userData: Record<string, unknown> = {};
+  public layers: MutableLayers = createLayers(ZERO);
+  public userData: Record<string, unknown> = {};
   public boundingSphere: Option.Option<MutableSphere> = Option.none();
-  public onBeforeRender: Option.Option<BeforeRenderHook> = Option.none();
+  public onBeforeRender: Option.Option<BeforeRenderHook>;
+  #uuid: Option.Option<string> = Option.none();
   #parent: Option.Option<Object3DChildRef> = Option.none();
+  #events: Option.Option<ObjectEvents> = Option.none();
   readonly #children: Object3DChildRef[] = [];
-  readonly #skipEulerSync: boolean;
-  readonly #eulerSnap: EulerSnapshot = { x: ZERO, y: ZERO, zz: ZERO, order: "XYZ" };
-  readonly #scratchMat: MutableMat4 = createMat4();
-  readonly #scratchPos: MutableVec3 = createVec3();
-  readonly #scratchQuat: MutableQuat = createQuat();
-  readonly #scratchScale: MutableVec3 = createVec3();
 
   public constructor(kind: SceneNodeKind, options: SceneNodeBaseOptions = {}) {
+    super(options);
     this.kind = kind;
     this.isCamera = options.isCamera ?? false;
-    this.#skipEulerSync = kind === "bone";
-    this.#applyDisplayOptions(options);
-    this.#applyMatrixOptions(options);
-    this.#applyInitialTransforms(options);
+    Object.assign(this, givenFlags(options));
+    this.onBeforeRender = Option.fromUndefinedOr(options.onBeforeRender);
+    this.layers.mask = options.layers ?? ONE;
+  }
+
+  public get uuid(): string {
+    const known = Option.getOrElse(this.#uuid, () => createUuid(Math.random));
+    this.#uuid = Option.some(known);
+    return known;
+  }
+
+  public set uuid(value: string) {
+    this.#uuid = Option.some(value);
   }
 
   public get isGroup(): boolean {
@@ -134,46 +131,38 @@ export class MutableObject3DBase implements MutableObject3D {
     return this.kind === "light";
   }
 
-  #applyDisplayOptions(options: SceneNodeBaseOptions): void {
-    this.name = options.name ?? "";
-    this.visible = options.visible ?? true;
-    this.castShadow = options.castShadow ?? false;
-    this.receiveShadow = options.receiveShadow ?? false;
-    this.frustumCulled = options.frustumCulled ?? true;
-    this.renderOrder = options.renderOrder ?? ZERO;
-    this.onBeforeRender = Option.fromUndefinedOr(options.onBeforeRender);
-  }
-
-  #applyMatrixOptions(options: SceneNodeBaseOptions): void {
-    this.matrixAutoUpdate = options.matrixAutoUpdate ?? true;
-    this.matrixWorldAutoUpdate = options.matrixWorldAutoUpdate ?? true;
-    this.freezeMatrixWorld = options.freezeMatrixWorld ?? false;
-  }
-
-  #applyInitialTransforms(options: SceneNodeBaseOptions): void {
-    if (Predicate.isNotUndefined(options.position)) {
-      this.position.copy(options.position);
-    }
-    if (Predicate.isNotUndefined(options.quaternion)) {
-      this.quaternion.copy(options.quaternion);
-    }
-    if (Predicate.isNotUndefined(options.scale)) {
-      this.scale.copy(options.scale);
-    }
-    if (Predicate.isNotUndefined(options.up)) {
-      this.up.copy(options.up);
-    }
-    if (Predicate.isNotUndefined(options.layers)) {
-      this.layers.mask = options.layers;
-    }
-  }
-
   public get parent(): Option.Option<Object3DChildRef> {
     return this.#parent;
   }
 
   public get children(): readonly Object3DChildRef[] {
     return this.#children;
+  }
+
+  #dispatcher(): ObjectEvents {
+    const known = Option.getOrElse(this.#events, () =>
+      createEventDispatcher<ObjectEvent, Object3DChildRef>(this),
+    );
+    this.#events = Option.some(known);
+    return known;
+  }
+
+  public addEventListener(type: string, listener: ObjectListener): void {
+    this.#dispatcher().addEventListener(type, listener);
+  }
+
+  public hasEventListener(type: string, listener: ObjectListener): boolean {
+    return this.#dispatcher().hasEventListener(type, listener);
+  }
+
+  public removeEventListener(type: string, listener: ObjectListener): void {
+    this.#dispatcher().removeEventListener(type, listener);
+  }
+
+  public dispatchEvent(event: ObjectEvent): void {
+    if (Option.isSome(this.#events)) {
+      this.#events.value.dispatchEvent(event);
+    }
   }
 
   public getName(): string {
@@ -200,72 +189,79 @@ export class MutableObject3DBase implements MutableObject3D {
     return this.onBeforeRender;
   }
 
-  public removeChildRef(child: Object3DChildRef): void {
-    const idx = this.#children.indexOf(child);
-    if (idx >= ZERO) {
-      this.#children.splice(idx, ONE);
-    }
-  }
-
-  #attachOne(child: Object3DChildRef): void {
-    if (child === this) {
-      return;
-    }
-    const prevParent = child.getParent();
-    if (Option.isSome(prevParent)) {
-      prevParent.value.removeChildRef(child);
-    }
+  #adopt(child: Object3DChildRef): void {
+    child.removeFromParent();
     child.setParent(Option.some(this));
     this.#children.push(child);
   }
 
-  public add(...children: readonly Object3DChildRef[]): MutableObject3D {
-    for (const child of children) {
-      this.#attachOne(child);
-    }
-    return this;
+  #announceArrival(child: Object3DChildRef): void {
+    child.dispatchEvent({ type: "added" });
+    this.dispatchEvent({ type: "childadded", child });
   }
 
-  public remove(...children: readonly Object3DChildRef[]): MutableObject3D {
+  public add(...children: readonly Object3DChildRef[]): this {
     for (const child of children) {
-      const idx = this.#children.indexOf(child);
-      if (idx >= ZERO) {
-        this.#children.splice(idx, ONE);
-        child.setParent(Option.none());
+      if (child !== this) {
+        this.#adopt(child);
+        this.#announceArrival(child);
       }
     }
     return this;
   }
 
-  #recordEulerSnap(): void {
-    this.#eulerSnap.x = this.rotation.x;
-    this.#eulerSnap.y = this.rotation.y;
-    this.#eulerSnap.zz = this.rotation.zz;
-    this.#eulerSnap.order = this.rotation.order;
-  }
-
-  #syncQuatFromEulerIfDirty(): void {
-    if (this.#skipEulerSync) {
+  #release(child: Object3DChildRef): void {
+    const index = this.#children.indexOf(child);
+    if (index < ZERO) {
       return;
     }
-    const dirty =
-      this.rotation.x !== this.#eulerSnap.x ||
-      this.rotation.y !== this.#eulerSnap.y ||
-      this.rotation.zz !== this.#eulerSnap.zz ||
-      this.rotation.order !== this.#eulerSnap.order;
-    if (dirty) {
-      this.quaternion.setFromEuler(this.rotation);
-      this.#recordEulerSnap();
+    child.setParent(Option.none());
+    this.#children.splice(index, ONE);
+    child.dispatchEvent({ type: "removed" });
+    this.dispatchEvent({ type: "childremoved", child });
+  }
+
+  public remove(...children: readonly Object3DChildRef[]): this {
+    for (const child of children) {
+      this.#release(child);
     }
+    return this;
   }
 
-  public updateMatrix(): void {
-    this.#syncQuatFromEulerIfDirty();
-    this.matrix.compose(this.position, this.quaternion, this.scale);
-    this.matrixWorldNeedsUpdate = true;
+  public removeFromParent(): this {
+    if (Option.isSome(this.#parent)) {
+      this.#parent.value.remove(this);
+    }
+    return this;
   }
 
-  #composeWorldFromParent(): void {
+  public clear(): this {
+    return this.remove(...this.#children);
+  }
+
+  #intoLocal(child: Object3DChildRef): MutableMat4 {
+    this.updateWorldMatrix(true, false);
+    const intoLocal = this.matrixWorld.clone().invert();
+    const previous = child.getParent();
+    if (Option.isSome(previous)) {
+      previous.value.updateWorldMatrix(true, false);
+      intoLocal.multiply(previous.value.matrixWorld);
+    }
+    return intoLocal;
+  }
+
+  public attach(child: Object3DChildRef): this {
+    child.applyMatrix4(this.#intoLocal(child));
+    this.#adopt(child);
+    child.updateWorldMatrix(false, true);
+    this.#announceArrival(child);
+    return this;
+  }
+
+  #composeWorld(): void {
+    if (!this.matrixWorldAutoUpdate) {
+      return;
+    }
     if (Option.isNone(this.#parent)) {
       this.matrixWorld.copy(this.matrix);
       return;
@@ -273,13 +269,14 @@ export class MutableObject3DBase implements MutableObject3D {
     this.matrixWorld.multiplyMatrices(this.#parent.value.matrixWorld, this.matrix);
   }
 
-  #refreshWorldMatrix(force: boolean): boolean {
+  #refreshWorld(force: boolean): boolean {
+    if (this.matrixAutoUpdate) {
+      this.updateMatrix();
+    }
     if (!this.matrixWorldNeedsUpdate && !force) {
-      return force;
+      return false;
     }
-    if (this.matrixWorldAutoUpdate || force) {
-      this.#composeWorldFromParent();
-    }
+    this.#composeWorld();
     this.matrixWorldNeedsUpdate = false;
     return true;
   }
@@ -288,58 +285,45 @@ export class MutableObject3DBase implements MutableObject3D {
     if (this.freezeMatrixWorld) {
       return;
     }
-    if (this.matrixAutoUpdate) {
-      this.updateMatrix();
-    }
-    const nextForce = this.#refreshWorldMatrix(force);
+    const isRefreshed = this.#refreshWorld(force);
     for (const child of this.#children) {
-      child.updateMatrixWorld(nextForce);
+      child.updateMatrixWorld(isRefreshed);
     }
   }
 
-  public updateWorldMatrix(updateParents = false, updateChildren = false): void {
+  public updateWorldMatrix(updateParents = false, updateChildren = false, force = false): boolean {
+    let isForced = force;
     if (updateParents && Option.isSome(this.#parent)) {
-      this.#parent.value.updateWorldMatrix(true, false);
+      isForced = this.#parent.value.updateWorldMatrix(true, false) || force;
     }
-    if (this.matrixAutoUpdate) {
-      this.updateMatrix();
-    }
-    this.#composeWorldFromParent();
+    const isRefreshed = this.#refreshWorld(isForced);
     if (updateChildren) {
       for (const child of this.#children) {
-        child.updateWorldMatrix(false, true);
+        child.updateWorldMatrix(false, true, isRefreshed);
       }
     }
+    return isRefreshed;
   }
 
-  #computeLookAtRotation(target: Vec3): void {
+  #facing(target: Vec3): MutableMat4 {
     this.updateWorldMatrix(true, false);
-    this.#scratchPos.setFromMatrixPosition(this.matrixWorld);
+    const eye = createVec3().setFromMatrixPosition(this.matrixWorld);
+    const facing = createMat4();
     if (this.isCamera || this.isLight) {
-      this.#scratchMat.lookAt(this.#scratchPos, target, this.up);
+      facing.lookAt(eye, target, this.up);
     } else {
-      this.#scratchMat.lookAt(target, this.#scratchPos, this.up);
+      facing.lookAt(target, eye, this.up);
     }
-    this.quaternion.setFromRotationMatrix(this.#scratchMat);
+    return facing;
   }
 
-  public lookAt(target: Vec3): MutableObject3D {
-    this.#computeLookAtRotation(target);
+  public lookAt(target: Vec3): this {
+    const facing = this.#facing(target);
+    this.quaternion.setFromRotationMatrix(facing);
     if (Option.isSome(this.#parent)) {
-      this.#scratchMat.extractRotation(this.#parent.value.matrixWorld);
-      this.#scratchQuat.setFromRotationMatrix(this.#scratchMat).invert();
-      this.quaternion.premultiply(this.#scratchQuat);
+      facing.extractRotation(this.#parent.value.matrixWorld);
+      this.quaternion.premultiply(createQuat().setFromRotationMatrix(facing).invert());
     }
-    this.rotation.setFromQuaternion(this.quaternion, this.rotation.order);
-    this.#recordEulerSnap();
-    return this;
-  }
-
-  public rotateZ(rad: number): MutableObject3D {
-    this.#scratchQuat.setFromAxisAngle(Z_AXIS, rad);
-    this.quaternion.multiply(this.#scratchQuat);
-    this.rotation.setFromQuaternion(this.quaternion, this.rotation.order);
-    this.#recordEulerSnap();
     return this;
   }
 
@@ -348,32 +332,35 @@ export class MutableObject3DBase implements MutableObject3D {
     return vector.applyMatrix4(this.matrixWorld);
   }
 
-  public getWorldPosition(target?: Vec3Target): MutableVec3 {
+  public worldToLocal(vector: Vec3Target): MutableVec3 {
     this.updateWorldMatrix(true, false);
-    const out = resolveVec3Target(target);
-    const el = this.matrixWorld.elements;
-    return out.set(el[TWELVE] ?? ZERO, el[THIRTEEN] ?? ZERO, el[FOURTEEN] ?? ZERO);
+    return vector.applyMatrix4(this.matrixWorld.clone().invert());
   }
 
-  public getWorldQuaternion(target?: QuatTarget): MutableQuat {
+  public getWorldPosition(target: Vec3Target = createVec3()): MutableVec3 {
     this.updateWorldMatrix(true, false);
-    const out = resolveQuatTarget(target);
-    this.matrixWorld.decompose(this.#scratchPos, this.#scratchQuat, this.#scratchScale);
-    return out.copy(this.#scratchQuat);
+    const cells = this.matrixWorld.elements;
+    return target.set(cells[TWELVE] ?? ZERO, cells[THIRTEEN] ?? ZERO, cells[FOURTEEN] ?? ZERO);
   }
 
-  public getWorldScale(target?: Vec3Target): MutableVec3 {
+  public getWorldQuaternion(target: QuatTarget = createQuat()): MutableQuat {
     this.updateWorldMatrix(true, false);
-    const out = resolveVec3Target(target);
-    this.matrixWorld.decompose(this.#scratchPos, this.#scratchQuat, this.#scratchScale);
-    return out.copy(this.#scratchScale);
+    const turn = createQuat();
+    this.matrixWorld.decompose(createVec3(), turn, createVec3());
+    return target.copy(turn);
   }
 
-  public getWorldDirection(target?: Vec3Target): MutableVec3 {
+  public getWorldScale(target: Vec3Target = createVec3()): MutableVec3 {
     this.updateWorldMatrix(true, false);
-    const out = resolveVec3Target(target);
-    const el = this.matrixWorld.elements;
-    return out.set(el[EIGHT] ?? ZERO, el[NINE] ?? ZERO, el[TEN] ?? ZERO).normalize();
+    const size = createVec3();
+    this.matrixWorld.decompose(createVec3(), createQuat(), size);
+    return target.copy(size);
+  }
+
+  public getWorldDirection(target: Vec3Target = createVec3()): MutableVec3 {
+    this.updateWorldMatrix(true, false);
+    const cells = this.matrixWorld.elements;
+    return target.set(cells[EIGHT] ?? ZERO, cells[NINE] ?? ZERO, cells[TEN] ?? ZERO).normalize();
   }
 
   public traverse(visit: (entry: Object3DChildRef) => void): void {
@@ -383,10 +370,88 @@ export class MutableObject3DBase implements MutableObject3D {
     }
   }
 
+  public traverseVisible(visit: (entry: Object3DChildRef) => void): void {
+    if (!this.visible) {
+      return;
+    }
+    visit(this);
+    for (const child of this.#children) {
+      child.traverseVisible(visit);
+    }
+  }
+
+  public traverseAncestors(visit: (entry: Object3DChildRef) => void): void {
+    if (Option.isSome(this.#parent)) {
+      visit(this.#parent.value);
+      this.#parent.value.traverseAncestors(visit);
+    }
+  }
+
+  public getObjectsByProperty(name: string, value: unknown): readonly Object3DChildRef[] {
+    const found: Object3DChildRef[] = [];
+    this.traverse((entry) => {
+      if (Predicate.hasProperty(entry, name) && entry[name] === value) {
+        found.push(entry);
+      }
+    });
+    return found;
+  }
+
+  public getObjectByProperty(name: string, value: unknown): Option.Option<Object3DChildRef> {
+    return EffArray.head(this.getObjectsByProperty(name, value));
+  }
+
+  public getObjectByName(name: string): Option.Option<Object3DChildRef> {
+    return this.getObjectByProperty("name", name);
+  }
+
+  #copyPose(source: ObjectCopySource): void {
+    this.up.copy(source.up);
+    this.position.copy(source.position);
+    this.rotation.order = source.rotation.order;
+    this.quaternion.copy(source.quaternion);
+    this.scale.copy(source.scale);
+    this.pivot = source.pivot;
+    this.#copyMatrices(source);
+  }
+
+  #copyMatrices(source: ObjectCopySource): void {
+    this.matrix.copy(source.matrix);
+    this.matrixWorld.copy(source.matrixWorld);
+    this.matrixAutoUpdate = source.matrixAutoUpdate;
+    this.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;
+    this.matrixWorldNeedsUpdate = source.matrixWorldNeedsUpdate;
+    this.freezeMatrixWorld = source.freezeMatrixWorld;
+  }
+
+  #copyDisplay(source: ObjectCopySource): void {
+    this.name = source.name;
+    this.layers.mask = source.layers.mask;
+    this.visible = source.visible;
+    this.castShadow = source.castShadow;
+    this.receiveShadow = source.receiveShadow;
+    this.frustumCulled = source.frustumCulled;
+    this.renderOrder = source.renderOrder;
+    this.userData = copyThroughJson(source.userData);
+  }
+
+  public copy(source: ObjectCopySource, recursive = true): this {
+    this.#copyPose(source);
+    this.#copyDisplay(source);
+    if (recursive) {
+      for (const child of source.children) {
+        this.add(child.clone());
+      }
+    }
+    return this;
+  }
+
+  public clone(recursive = true): MutableObject3D {
+    return new MutableObject3DBase(this.kind, { isCamera: this.isCamera }).copy(this, recursive);
+  }
+
   public dispose(): void {
-    this.#children.length = ZERO;
-    this.#parent = Option.none();
-    this.onBeforeRender = Option.none();
+    this.dispatchEvent({ type: "dispose" });
   }
 }
 

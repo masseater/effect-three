@@ -17,7 +17,7 @@ Install optional codec peers (`draco3dgltf`, `ktx-parse`, `fflate`, `meshoptimiz
 
 ## Core Patterns
 
-- Import only the domain subpaths you need (`./math`, `./curves`, `./geometry`, `./scene`, `./cameras`, `./tsl`, `./materials`, `./lights`, `./textures`, `./renderer`, `./postprocessing`, `./animation`, `./interaction`, `./controls`, `./loaders`, `./exporters`, `./audio`).
+- Import only the domain subpaths you need (`./math`, `./curves`, `./geometry`, `./scene`, `./cameras`, `./tsl`, `./materials`, `./lights`, `./textures`, `./renderer`, `./postprocessing`, `./animation`, `./helpers`, `./interaction`, `./controls`, `./loaders`, `./exporters`, `./audio`).
 - Keep `GpuRenderer`, `ResizeObserver`, and `FrameClock` subscriptions inside Effect `Scope` boundaries.
 - Pass depth projection mode explicitly (`"webgpu-zero-to-one"` or `"webgl-neg-one-to-one"`).
 

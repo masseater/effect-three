@@ -26,6 +26,16 @@ export {
   spotAttenuation,
 } from "./evaluation.ts";
 export { createDirectionalShadowCaster } from "./handles.ts";
+export {
+  createAmbientLight,
+  createDirectionalLight,
+  createHemisphereLight,
+  createLightProbe,
+  createPointLight,
+  createProjectorLight,
+  createRectAreaLight,
+  createSpotLight,
+} from "./light-object.ts";
 export { createCustomPointLight } from "./point-handle.ts";
 export { createShadowMap, syncShadowMap } from "./shadow-map.ts";
 export { tslShadow } from "./shadow-node.ts";

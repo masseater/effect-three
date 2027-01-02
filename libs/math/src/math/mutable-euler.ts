@@ -1,10 +1,10 @@
 import { ZERO } from "@effect-three/core/numbers";
-import { Predicate } from "effect";
 
 import type { EulerOrder, Quat } from "#/types.ts";
 
 import type { Euler } from "./rotation.ts";
 import { euler, eulerFromQuat } from "./rotation.ts";
+import { WatchedAngles } from "./watched-angles.ts";
 
 /** @hime5 effect-three.math.mutable-euler.rest */
 export interface EulerRest {
@@ -25,38 +25,40 @@ export interface MutableEuler {
   readonly equals: (other: Euler) => boolean;
   readonly toImmutable: () => Euler;
   readonly fromImmutable: (source: Euler) => MutableEuler;
+  readonly onChange: (listener: () => void) => MutableEuler;
 }
 
-class MutableEulerImpl implements MutableEuler {
-  public x: number;
-  public y: number;
-  public zz: number;
-  public order: EulerOrder;
+class MutableEulerImpl extends WatchedAngles implements MutableEuler {
+  #order: EulerOrder;
 
   public constructor(initial: Euler) {
-    this.x = initial.x;
-    this.y = initial.y;
-    this.zz = initial.zz;
-    this.order = initial.order;
+    super(initial);
+    this.#order = initial.order;
+  }
+
+  public get order(): EulerOrder {
+    return this.#order;
+  }
+
+  public set order(value: EulerOrder) {
+    this.#order = value;
+    this.emit();
+  }
+
+  public onChange(listener: () => void): MutableEuler {
+    this.listen(listener);
+    return this;
   }
 
   public set(x: number, y: number, rest: EulerRest = {}): MutableEuler {
-    this.x = x;
-    this.y = y;
-    if (Predicate.isNotUndefined(rest.zz)) {
-      this.zz = rest.zz;
-    }
-    if (Predicate.isNotUndefined(rest.order)) {
-      this.order = rest.order;
-    }
+    this.#order = rest.order ?? this.#order;
+    this.write({ x, y, zz: rest.zz ?? this.zz });
     return this;
   }
 
   public copy(source: Euler): MutableEuler {
-    this.x = source.x;
-    this.y = source.y;
-    this.zz = source.zz;
-    this.order = source.order;
+    this.#order = source.order;
+    this.write(source);
     return this;
   }
 
