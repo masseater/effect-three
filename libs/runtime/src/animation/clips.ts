@@ -1,9 +1,17 @@
 import { quatConjugate, quatMultiply, quatNormalize } from "@effect-three/math/math";
-import { FOUR, NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import {
+  FLIPPED,
+  LAST_OFFSET,
+  NOTHING,
+  NO_ITEMS,
+  STEP,
+  VEC4_SIZE,
+  WHOLE,
+  X_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord, String as Str, pipe } from "effect";
 
-import type { AnimationClipDescriptor, KeyframeTrackDescriptor } from "#/types.ts";
-
+import type { AnimationClipDescriptor, KeyframeTrackDescriptor } from "./contract.ts";
 import {
   keepKeys,
   keyframeOrder,
@@ -25,8 +33,8 @@ const NUMBERED_NAME = /^(?<name>[\w-]*?)(?<frame>\d+)$/u;
 type ClipOptions = Readonly<Partial<Omit<AnimationClipDescriptor, "name" | "tracks">>>;
 
 const longestTrack = (tracks: readonly KeyframeTrackDescriptor[]): number =>
-  EffArray.reduce(tracks, ZERO, (longest, { times }) =>
-    Math.max(longest, times[times.length - ONE] ?? ZERO),
+  EffArray.reduce(tracks, NOTHING, (longest, { times }) =>
+    Math.max(longest, times[times.length - LAST_OFFSET] ?? NOTHING),
   );
 
 export const resetClipDuration = (clip: AnimationClipDescriptor): AnimationClipDescriptor => ({
@@ -41,13 +49,13 @@ export const animationClip = (
 ): AnimationClipDescriptor => {
   const clip: AnimationClipDescriptor = {
     name,
-    duration: options.duration ?? NEG_ONE,
+    duration: options.duration ?? FLIPPED,
     tracks: [...tracks],
     blendMode: options.blendMode ?? "normal",
     uuid: options.uuid ?? "",
     userData: options.userData ?? {},
   };
-  if (clip.duration < ZERO) {
+  if (clip.duration < NOTHING) {
     return resetClipDuration(clip);
   }
   return clip;
@@ -59,7 +67,7 @@ const mapTracks = (
 ): AnimationClipDescriptor => ({ ...clip, tracks: EffArray.map(edit)(clip.tracks) });
 
 export const trimClip = (clip: AnimationClipDescriptor): AnimationClipDescriptor =>
-  mapTracks(clip, (track) => trimTrack(track, ZERO, clip.duration));
+  mapTracks(clip, (track) => trimTrack(track, NOTHING, clip.duration));
 
 export const optimizeClip = (clip: AnimationClipDescriptor): AnimationClipDescriptor =>
   mapTracks(clip, optimizeTrack);
@@ -85,16 +93,16 @@ export const subclip = (
       const keys = pipe(
         [...track.times.keys()],
         EffArray.filter((key) => {
-          const frame = (track.times[key] ?? ZERO) * fps;
+          const frame = (track.times[key] ?? NOTHING) * fps;
           return frame >= range.startFrame && frame < range.endFrame;
         }),
       );
       return keepKeys(track, keys);
     }),
-    EffArray.filter(({ times }) => times.length > ZERO),
+    EffArray.filter(({ times }) => times.length > NO_ITEMS),
   );
   const earliest = EffArray.reduce(kept, Number.POSITIVE_INFINITY, (first, { times }) =>
-    Math.min(first, times[ZERO] ?? first),
+    Math.min(first, times[X_OFFSET] ?? first),
   );
   return resetClipDuration({
     ...clip,
@@ -104,7 +112,7 @@ export const subclip = (
 };
 
 const readQuat = (values: readonly number[]): Parameters<typeof quatConjugate>[0] => {
-  const [x = ZERO, y = ZERO, zz = ZERO, ww = ONE] = values;
+  const [x = NOTHING, y = NOTHING, zz = NOTHING, ww = WHOLE] = values;
   return { x, y, zz, ww };
 };
 
@@ -113,7 +121,7 @@ const turnBack = (values: readonly number[], reference: readonly number[]): read
   return EffArray.flatMap((turn: readonly number[]) => {
     const { x, y, zz, ww } = quatMultiply(undo, readQuat(turn));
     return [x, y, zz, ww];
-  })(EffArray.chunksOf(FOUR)(values));
+  })(EffArray.chunksOf(VEC4_SIZE)(values));
 };
 
 const subtractReference = (
@@ -121,13 +129,13 @@ const subtractReference = (
   reference: readonly number[],
 ): readonly number[] => {
   const channels = sampledSize(track);
-  const skipped = (track.valueSize - channels) / (ONE + ONE);
+  const skipped = (track.valueSize - channels) / (WHOLE + WHOLE);
   return EffArray.map((value: number, index) => {
     const channel = (index % track.valueSize) - skipped;
-    if (channel < ZERO || channel >= channels) {
+    if (channel < NOTHING || channel >= channels) {
       return value;
     }
-    return value - (reference[channel] ?? ZERO);
+    return value - (reference[channel] ?? NOTHING);
   })(track.values);
 };
 
@@ -142,7 +150,7 @@ const makeTrackAdditive = (
 };
 
 const referenceValue = (track: KeyframeTrackDescriptor, time: number): readonly number[] => {
-  const [first = ZERO] = track.times;
+  const [first = NOTHING] = track.times;
   if (time <= first) {
     return evaluateKeyframeTrackAt(track, Number.NEGATIVE_INFINITY);
   }
@@ -161,10 +169,10 @@ export const makeClipAdditive = (
   }> = {},
 ): AnimationClipDescriptor => {
   let fps = options.fps ?? FRAME_RATE;
-  if (fps <= ZERO) {
+  if (fps <= NOTHING) {
     fps = FRAME_RATE;
   }
-  const time = (options.referenceFrame ?? ZERO) / fps;
+  const time = (options.referenceFrame ?? NOTHING) / fps;
   const references = pipe((options.referenceClip ?? clip).tracks, EffArray.filter(canBeAdditive));
   return {
     ...mapTracks(clip, (track) =>
@@ -186,16 +194,16 @@ const morphTrack = (
   noLoop: boolean,
 ): KeyframeTrackDescriptor => {
   const count = names.length;
-  const stamps = [(index + count - ONE) % count, index, (index + ONE) % count];
+  const stamps = [(index + count - LAST_OFFSET) % count, index, (index + STEP) % count];
   const order = keyframeOrder(stamps);
-  const times = sortKeyframes(stamps, ONE, order);
-  const values = sortKeyframes([ZERO, ONE, ZERO], ONE, order);
+  const times = sortKeyframes(stamps, WHOLE, order);
+  const values = sortKeyframes([NOTHING, WHOLE, NOTHING], WHOLE, order);
   const path = `.morphTargetInfluences[${names[index] ?? ""}]`;
-  if (noLoop || times[ZERO] !== ZERO) {
+  if (noLoop || times[X_OFFSET] !== NOTHING) {
     return numberKeyframeTrack(path, times, { values });
   }
   return numberKeyframeTrack(path, [...times, count], {
-    values: [...values, values[ZERO] ?? ZERO],
+    values: [...values, values[X_OFFSET] ?? NOTHING],
   });
 };
 
@@ -207,7 +215,7 @@ export const clipFromMorphSequence = (
   animationClip(
     name,
     EffArray.map((_target: string, index) =>
-      scaleTrack(morphTrack(morphTargetNames, index, options.noLoop ?? false), ONE / options.fps),
+      scaleTrack(morphTrack(morphTargetNames, index, options.noLoop ?? false), WHOLE / options.fps),
     )(morphTargetNames),
   );
 

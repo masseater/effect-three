@@ -1,7 +1,7 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { Effect, Number as EffNumber, Ref } from "effect";
 
-import type { ClockMode } from "#/types.ts";
+import type { ClockMode } from "./clock-mode.ts";
 
 /** @hime5 effect-three.renderer.clock.default-fixed-dt */
 const DEFAULT_FIXED_DT = 0.016666666666666666;
@@ -38,7 +38,7 @@ export interface FrameClockHandle {
 }
 
 const finitePositive = (val: number, fallback: number): number => {
-  if (!Number.isFinite(val) || val <= ZERO) {
+  if (!Number.isFinite(val) || val <= NOTHING) {
     return fallback;
   }
   return Math.max(Number.EPSILON, val);
@@ -52,10 +52,10 @@ export const createClockState = (
   mode: options.mode ?? "fixed-step",
   fixedStep: finitePositive(options.fixedStep ?? DEFAULT_FIXED_DT, DEFAULT_FIXED_DT),
   maxDelta: finitePositive(options.maxDelta ?? DEFAULT_MAX_DELTA, DEFAULT_MAX_DELTA),
-  maxSteps: Math.max(ONE, Math.trunc(options.maxSteps ?? DEFAULT_MAX_STEPS)),
-  elapsed: ZERO,
-  accumulator: ZERO,
-  frame: ZERO,
+  maxSteps: Math.max(WHOLE, Math.trunc(options.maxSteps ?? DEFAULT_MAX_STEPS)),
+  elapsed: 0,
+  accumulator: 0,
+  frame: 0,
 });
 
 const advanceFixedStep = (state: FrameClockState, clampedDelta: number): FrameTickResult => {
@@ -66,7 +66,7 @@ const advanceFixedStep = (state: FrameClockState, clampedDelta: number): FrameTi
     state: {
       ...state,
       elapsed: state.elapsed + consumed,
-      accumulator: Math.max(ZERO, total - consumed),
+      accumulator: Math.max(NOTHING, total - consumed),
       frame: state.frame + steps,
     },
     steps,
@@ -75,7 +75,7 @@ const advanceFixedStep = (state: FrameClockState, clampedDelta: number): FrameTi
 };
 
 export const advanceClock = (state: FrameClockState, rawDelta: number): FrameTickResult => {
-  const clamped = EffNumber.clamp(rawDelta, { minimum: ZERO, maximum: state.maxDelta });
+  const clamped = EffNumber.clamp(rawDelta, { minimum: 0, maximum: state.maxDelta });
   if (state.mode === "fixed-step") {
     return advanceFixedStep(state, clamped);
   }
@@ -83,29 +83,28 @@ export const advanceClock = (state: FrameClockState, rawDelta: number): FrameTic
     state: {
       ...state,
       elapsed: state.elapsed + clamped,
-      accumulator: ZERO,
-      frame: state.frame + ONE,
+      accumulator: 0,
+      frame: state.frame + STEP,
     },
-    steps: ONE,
+    steps: 1,
     delta: clamped,
   };
 };
 
-export const createFrameClock = (
+export const createFrameClock = Effect.fn(function* createFrameClock(
   options: Readonly<
     Partial<{ mode: ClockMode; fixedStep: number; maxDelta: number; maxSteps: number }>
   > = {},
-): Effect.Effect<FrameClockHandle> =>
-  Effect.gen(function* makeClock() {
-    const initial = createClockState(options);
-    const ref = yield* Ref.make(initial);
-    return {
-      tick: (rawDelta: number): Effect.Effect<FrameTickResult> =>
-        Ref.modify(ref, (current) => {
-          const next = advanceClock(current, rawDelta);
-          return [next, next.state];
-        }),
-      getState: Ref.get(ref),
-      reset: Ref.set(ref, initial).pipe(Effect.as(initial)),
-    };
-  });
+): Effect.fn.Return<FrameClockHandle> {
+  const initial = createClockState(options);
+  const ref = yield* Ref.make(initial);
+  return {
+    tick: (rawDelta: number): Effect.Effect<FrameTickResult> =>
+      Ref.modify(ref, (current) => {
+        const next = advanceClock(current, rawDelta);
+        return [next, next.state];
+      }),
+    getState: Ref.get(ref),
+    reset: Ref.set(ref, initial).pipe(Effect.as(initial)),
+  };
+});

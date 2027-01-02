@@ -20,13 +20,13 @@ export {
   videoTexture,
   withSamplerOptions,
 } from "./descriptors.ts";
+export { decodeHalfWords, fromHalfFloat, toHalfFloat } from "./half-float.ts";
 export {
   createCanvasTexture,
   createDataTextureHandle,
   createDepthTexture,
   createStorageTexture,
 } from "./handle-base.ts";
-export { decodeHalfWords, fromHalfFloat, toHalfFloat } from "./half-float.ts";
 export {
   createCheckerTexture,
   cubeFaceIndex,

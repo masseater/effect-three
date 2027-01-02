@@ -1,4 +1,4 @@
-import { ONE, THREE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Array as EffArray, Effect, Option, Predicate, Record as EffRecord, pipe } from "effect";
@@ -44,6 +44,9 @@ import {
   vectorKeyframeTrack,
 } from "./index.ts";
 
+/** @hime5 effect-three.test.clip-parity.sample-table */
+const SAMPLE = { n3: 3 } as const;
+
 /** @hime5 effect-three.test.clip-parity.plan */
 const CLIP_PLAN = {
   tolerance: 1e-5,
@@ -68,8 +71,8 @@ const MODES = {
 /** @hime5 effect-three.test.clip-parity.steps */
 const STEPS = { none: 0, tiny: 0.1, quarter: 0.25, half: 0.5 } as const;
 
-/** @hime5 effect-three.test.clip-parity.values */
-const VALUES = { low: -2, half: -0.5, zero: 0, small: 0.25, same: 0.25, high: 2 } as const;
+/** @hime5 effect-three.test.clip-parity.levels */
+const LEVELS = { low: -2, half: -0.5, zero: 0, small: 0.25, same: 0.25, high: 2 } as const;
 
 /** @hime5 effect-three.test.clip-parity.seed */
 const FIRST_SEED = 1;
@@ -127,18 +130,18 @@ const keyTimes = ({ steps }: KeyPlan): readonly number[] => {
 
 const trackSpecs = (plan: KeyPlan): TrackSpecs => {
   const times = [...keyTimes(plan)];
-  const first = (count: number): number[] => plan.values.slice(ZERO, times.length * count);
+  const first = (count: number): number[] => plan.values.slice(NOTHING, times.length * count);
   const turns = EffArray.flatMap((key: number) => {
     const part = plan.values.slice(key * CLIP_PLAN.size, (key + FIRST_SEED) * CLIP_PLAN.size);
     return [...part.slice(FIRST_SEED), CLIP_PLAN.size];
   })([...times.keys()]);
-  const single = first(ONE);
+  const single = first(WHOLE);
   return {
     times,
-    vector: first(THREE),
+    vector: first(SAMPLE.n3),
     quaternion: turns,
     number: single,
-    flags: EffArray.map((value: number) => value > ZERO)(single),
+    flags: EffArray.map((value: number) => value > NOTHING)(single),
     labels: EffArray.map((value: number) => String(Math.round(value)))(single),
     inTangents: [...single, ...single],
     outTangents: [...single, ...single],
@@ -292,7 +295,7 @@ const clipPairs = (plan: EditPlan): Readonly<Record<string, readonly [OwnClip, A
         upstreamClip(plan),
         startFrame,
         upstreamClip(plan).trim(),
-        ZERO,
+        NOTHING,
       ),
     ],
     morph: [
@@ -345,10 +348,10 @@ const pathChecks = Effect.fn(function* pathChecks({ trackName }: Readonly<{ trac
 
 const orderChecks = ({ values }: KeyPlan): Readonly<Record<string, boolean>> => {
   const order = keyframeOrder(values);
-  const sorted = AnimationUtils.sortedArray([...values], ONE, [...order]);
+  const sorted = AnimationUtils.sortedArray([...values], WHOLE, [...order]);
   return {
     order: isSame(order, AnimationUtils.getKeyframeOrder([...values])),
-    sorted: isSame(sortKeyframes(values, ONE, order), sorted),
+    sorted: isSame(sortKeyframes(values, WHOLE, order), sorted),
   };
 };
 
@@ -392,7 +395,7 @@ const allChecks = Effect.fn(function* allChecks(plan: EditPlan & Readonly<{ trac
 const step = constantFrom(...EffRecord.values(STEPS));
 
 /** @hime5 effect-three.test.clip-parity.key-value */
-const keyValue = constantFrom(...EffRecord.values(VALUES));
+const keyValue = constantFrom(...EffRecord.values(LEVELS));
 
 /** @hime5 effect-three.test.clip-parity.morph-name */
 const morphName = constantFrom(...MORPH_NAMES);

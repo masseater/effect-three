@@ -1,6 +1,6 @@
 import { mat4Identity, vec2 } from "@effect-three/math/math";
-import { EIGHT, HALF, ONE, SIX, ZERO } from "@effect-three/numbers";
-import { tslUniform } from "@effect-three/tsl/tsl";
+import { BOX_CORNERS, MIDPOINT, NOTHING, WHOLE } from "@effect-three/numbers";
+import { freshName, tslUniform } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
 import { createDataTextureHandle, createDepthTexture } from "#/textures/index.ts";
@@ -12,7 +12,7 @@ type UniformOf<TVal> = ReturnType<typeof tslUniform<TVal>>;
 export type ShadowMapShape = "flat" | "cube";
 
 /** @hime5 effect-three.lights.shadow-map.layers */
-const LAYERS: Readonly<Record<ShadowMapShape, number>> = { flat: ONE, cube: SIX };
+const LAYERS: Readonly<Record<ShadowMapShape, number>> = { flat: 1, cube: 6 };
 
 type UvShift = Pick<ReturnType<typeof createDepthTexture>, "offset" | "repeat" | "center">;
 
@@ -36,12 +36,8 @@ export interface ShadowMap {
   readonly far: UniformOf<number>;
 }
 
-/** @hime5 effect-three.lights.shadow-map.serial */
-const SERIAL = { next: ZERO };
-
 export const createShadowMap = (owner: string, shape: ShadowMapShape = "flat"): ShadowMap => {
-  SERIAL.next += ONE;
-  const id = `${owner}-shadow-${String(SERIAL.next)}`;
+  const id = freshName(`${owner}-shadow`);
   return {
     shape,
     depthTexture: createDepthTexture({ id, depth: LAYERS[shape] }),
@@ -52,14 +48,14 @@ export const createShadowMap = (owner: string, shape: ShadowMapShape = "flat"): 
       magFilter: "linear",
     }),
     matrix: tslUniform(mat4Identity(), "mat4"),
-    mapSize: tslUniform(vec2(ONE, ONE), "vec2"),
-    bias: tslUniform(ZERO, "float"),
-    normalBias: tslUniform(ZERO, "float"),
-    radius: tslUniform(ONE, "float"),
-    intensity: tslUniform(ONE, "float"),
-    blurSamples: tslUniform(EIGHT, "float"),
-    near: tslUniform(HALF, "float"),
-    far: tslUniform(ONE, "float"),
+    mapSize: tslUniform(vec2(WHOLE, WHOLE), "vec2"),
+    bias: tslUniform(NOTHING, "float"),
+    normalBias: tslUniform(NOTHING, "float"),
+    radius: tslUniform(WHOLE, "float"),
+    intensity: tslUniform(WHOLE, "float"),
+    blurSamples: tslUniform(BOX_CORNERS, "float"),
+    near: tslUniform(MIDPOINT, "float"),
+    far: tslUniform(WHOLE, "float"),
   };
 };
 
@@ -87,13 +83,14 @@ const samplingFor = (
 const syncDepthTexture = (
   { shape, depthTexture }: Pick<ShadowMap, "shape" | "depthTexture">,
   config: Pick<ShadowConfig, "filter" | "mapSize" | "depthFormat">,
-): void => {
+): ShadowMap["depthTexture"] => {
   const { width, height } = config.mapSize;
   const sampling = samplingFor(shape, config.filter);
   Object.assign(depthTexture, { ...sampling, format: config.depthFormat });
   if (depthTexture.width !== width || depthTexture.height !== height) {
     depthTexture.setSize(width, height);
   }
+  return depthTexture;
 };
 
 export const syncShadowMap = (map: ShadowMap, config: ShadowConfig): void => {

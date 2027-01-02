@@ -2,16 +2,8 @@ import { lockedCache } from "@r_masseater/msch/locked-inputs";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  msch: {
+  presets: {
     oracles: true,
-    devDependencies: {
-      "naga-wasm validates generated WGSL and GLSL shaders in tests": {
-        dependencies: ["naga-wasm"],
-      },
-      "fast-check runs seeded property tests for TSL evaluation and codegen": {
-        dependencies: ["fast-check"],
-      },
-    },
   },
   run: {
     tasks: {

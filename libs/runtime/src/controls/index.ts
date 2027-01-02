@@ -1,15 +1,4 @@
 export {
-  createMapControls,
-  createOrbitControls,
-  createTrackballControls,
-  panOrbitControls,
-  rotateOrbitControls,
-  updateMapControls,
-  updateOrbitControls,
-  updateTrackballControls,
-  zoomOrbitControls,
-} from "./orbit.ts";
-export {
   applyTransformDrag,
   createArcballControls,
   createDragControls,
@@ -26,3 +15,14 @@ export {
   updateFirstPersonControls,
   updateFlyControls,
 } from "./free.ts";
+export {
+  createMapControls,
+  createOrbitControls,
+  createTrackballControls,
+  panOrbitControls,
+  rotateOrbitControls,
+  updateMapControls,
+  updateOrbitControls,
+  updateTrackballControls,
+  zoomOrbitControls,
+} from "./orbit.ts";

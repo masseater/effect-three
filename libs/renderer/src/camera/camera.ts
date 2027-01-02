@@ -1,27 +1,27 @@
 import { mat4Multiply } from "@effect-three/math/math";
-import { HALF, ONE, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 import type { CameraInput, CameraState, Mat4 } from "#/types.ts";
 
 /** @hime5 effect-three.camera.clip-gl-to-gpu */
 const CLIP_GL_TO_GPU: Mat4 = [
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  HALF,
-  ZERO,
-  ZERO,
-  ZERO,
-  HALF,
-  ONE,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  MIDPOINT,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  MIDPOINT,
+  WHOLE,
 ];
 
 export const isMutableCamera = (cam: CameraInput): cam is Exclude<CameraInput, CameraState> =>

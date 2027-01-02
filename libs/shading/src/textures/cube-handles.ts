@@ -1,4 +1,4 @@
-import { ONE, SIX, ZERO } from "@effect-three/numbers";
+import { CUBE_FACES, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { TextureDataArray, TextureLevel } from "#/types.ts";
@@ -31,7 +31,7 @@ const initCubeFaces = (
   source: readonly (TextureDataArray | undefined)[] | undefined,
 ): (TextureDataArray | undefined)[] => {
   const faces: (TextureDataArray | undefined)[] = [];
-  for (let idx = ZERO; idx < SIX; idx += ONE) {
+  for (let idx = 0; idx < CUBE_FACES; idx += STEP) {
     if (Predicate.isNotUndefined(source)) {
       faces.push(source[idx]);
     } else {
@@ -48,12 +48,12 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
   #mipCountOverride: number | undefined;
 
   public constructor(options: CubeTextureHandleOptions) {
-    const dim = clampPositiveInt(options.size ?? options.width ?? ONE);
+    const dim = clampPositiveInt(options.size ?? options.width ?? WHOLE);
     super("cube", {
       ...options,
       width: clampPositiveInt(options.width ?? dim),
       height: clampPositiveInt(options.height ?? dim),
-      depth: SIX,
+      depth: 6,
     });
     this.isRenderTargetTexture = options.isRenderTargetTexture ?? false;
     this.#faces = initCubeFaces(options.faces);
@@ -70,7 +70,7 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
       return clampPositiveInt(this.#mipCountOverride);
     }
     if (!this.mipmaps) {
-      return ONE;
+      return WHOLE;
     }
     return mipLevelCount(this.width, this.height);
   }
@@ -81,7 +81,7 @@ class CubeTextureCore extends MutableTextureCore<"cube"> implements CubeTextureH
 
   public setFace(faceIndex: number, data: TextureDataArray | undefined): void {
     const idx = Math.trunc(faceIndex);
-    if (idx >= ZERO && idx < SIX) {
+    if (idx >= NOTHING && idx < CUBE_FACES) {
       this.#faces[idx] = data;
       this.needsUpdate = true;
     }

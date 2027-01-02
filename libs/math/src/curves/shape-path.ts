@@ -1,4 +1,11 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  MIDPOINT,
+  NOTHING,
+  PAIR_SIZE,
+  TRIANGLE_CORNERS,
+  WHOLE,
+  Y_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Order, Predicate, pipe } from "effect";
 
 import {
@@ -53,7 +60,7 @@ interface NestedOutline extends Outline {
 const crossingsAt = (polygon: readonly Vec2[], height: number): readonly number[] => {
   const crossings: number[] = [];
   for (const [index, from] of polygon.entries()) {
-    const to = polygon[(index + ONE) % polygon.length] ?? from;
+    const to = polygon[(index + Y_OFFSET) % polygon.length] ?? from;
     if (from.y > height !== to.y > height) {
       crossings.push(from.x + ((height - from.y) * (to.x - from.x)) / (to.y - from.y));
     }
@@ -78,7 +85,7 @@ const interiorPoint = (polygon: readonly Vec2[], box: Outline["box"]): Vec2 => {
     crossingsAt(polygon, center.y),
   );
   if (Predicate.isNotUndefined(first) && Predicate.isNotUndefined(second)) {
-    return vec2((first + second) * HALF, center.y);
+    return vec2((first + second) * MIDPOINT, center.y);
   }
   return center;
 };
@@ -86,7 +93,7 @@ const interiorPoint = (polygon: readonly Vec2[], box: Outline["box"]): Vec2 => {
 const outlineOf = (path: Path): Option.Option<Outline> => {
   const points = path.getPoints();
   const area = shapeArea(points);
-  if (points.length < THREE || area === ZERO) {
+  if (points.length < TRIANGLE_CORNERS || area === NOTHING) {
     return Option.none();
   }
   const box = box2FromPoints(points);
@@ -102,9 +109,9 @@ const outlineOf = (path: Path): Option.Option<Outline> => {
 
 const isFilled = (winding: number, fillRule: FillRule): boolean => {
   if (fillRule === "nonzero") {
-    return winding !== ZERO;
+    return winding !== NOTHING;
   }
-  return winding % TWO !== ZERO;
+  return winding % PAIR_SIZE !== NOTHING;
 };
 
 const innermostContainer = (
@@ -133,7 +140,7 @@ const nestOutline = (
   fillRule: FillRule,
 ): NestedOutline => {
   const found = innermostContainer(outline, larger);
-  const outer = Option.match(found, { onNone: () => ZERO, onSome: ({ winding }) => winding });
+  const outer = Option.match(found, { onNone: () => NOTHING, onSome: ({ winding }) => winding });
   const winding = outline.winding + outer;
   const container = pipe(found, Option.flatMap(visibleContainer));
   return {
@@ -178,11 +185,10 @@ const assembleShapes = (outlines: readonly NestedOutline[]): readonly Shape[] =>
   return shapes;
 };
 
-/** @hime5 effect-three.curves.shape-path.largest-first */
 const LARGEST_FIRST = Order.flip(Order.mapInput(Order.Number, ({ size }: Outline) => size));
 
 class ShapePathBase implements ShapePath {
-  public readonly color = createColor(color(ONE, ONE, ONE));
+  public readonly color = createColor(color(WHOLE, WHOLE, WHOLE));
   #subPaths: readonly Path[] = [];
 
   public get subPaths(): readonly Path[] {

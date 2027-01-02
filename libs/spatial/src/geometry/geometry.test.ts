@@ -22,20 +22,23 @@ import {
   torusGeometry,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.geometry.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.geometry.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.geometry.one */
-const ONE = 1;
+/** @hime5 effect-three.test.geometry.sample-table */
+const SAMPLE = { n2: 2 } as const;
 
-/** @hime5 effect-three.test.geometry.two */
-const TWO = 2;
+/** @hime5 effect-three.test.geometry.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.geometry.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.geometry.runs */
 const RUNS = 100;
 
 /** @hime5 effect-three.test.geometry.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.geometry.authority */
 const AUTHORITY = "three@0.188.0 procedural BufferGeometry builders";
@@ -68,13 +71,13 @@ const planArb = record({
 
 const ownVerts = (geom: BufferGeometry): number =>
   Option.match(EffRecord.get(geom.attributes, "position"), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (attr) => attr.count,
   });
 
 const ownIndices = (geom: BufferGeometry): number =>
   Option.match(geom.index, {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (attr) => attr.count,
   });
 
@@ -82,14 +85,14 @@ const refIndices = (
   geom: BoxGeometry | PlaneGeometry | SphereGeometry | CylinderGeometry | TorusGeometry,
 ): number =>
   Option.match(Option.fromNullishOr(geom.index), {
-    onNone: () => ZERO,
+    onNone: () => NOTHING,
     onSome: (attr) => attr.count,
   });
 
 const boxBoundsGap = (ownBox: BufferGeometry, refBox: BoxGeometry): number => {
   refBox.computeBoundingBox();
   const refArr = Option.match(Option.fromNullishOr(refBox.boundingBox), {
-    onNone: () => [ZERO, ZERO, ZERO, ZERO, ZERO, ZERO],
+    onNone: () => [NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING],
     onSome: (entry) => [
       entry.min.x,
       entry.min.y,
@@ -100,7 +103,7 @@ const boxBoundsGap = (ownBox: BufferGeometry, refBox: BoxGeometry): number => {
     ],
   });
   const ownArr = Option.match(ownBox.boundingBox, {
-    onNone: () => [ZERO, ZERO, ZERO, ZERO, ZERO, ZERO],
+    onNone: () => [NOTHING, NOTHING, NOTHING, NOTHING, NOTHING, NOTHING],
     onSome: (entry) => [
       entry.min.x,
       entry.min.y,
@@ -110,8 +113,8 @@ const boxBoundsGap = (ownBox: BufferGeometry, refBox: BoxGeometry): number => {
       entry.max.zz,
     ],
   });
-  let worst = ZERO;
-  for (let index = ZERO; index < refArr.length; index += ONE) {
+  let worst = 0;
+  for (let index = 0; index < refArr.length; index += STEP) {
     const gap = Math.abs((ownArr[index] ?? Number.NaN) - (refArr[index] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -130,12 +133,12 @@ const buildRefGeometries = (
   tor: TorusGeometry;
   ico: IcosahedronGeometry;
 }> => ({
-  box: new BoxGeometry(plan.width, plan.height, plan.depth, TWO, TWO, TWO),
+  box: new BoxGeometry(plan.width, plan.height, plan.depth, SAMPLE.n2, SAMPLE.n2, SAMPLE.n2),
   plane: new PlaneGeometry(plan.width, plan.height, plan.segs, plan.segs),
   sphere: new SphereGeometry(plan.width, plan.segs, plan.segs),
-  cyl: new CylinderGeometry(plan.width, plan.height, plan.depth, plan.segs, ONE),
+  cyl: new CylinderGeometry(plan.width, plan.height, plan.depth, plan.segs, WHOLE),
   tor: new TorusGeometry(plan.width, TUBE, plan.segs, plan.segs),
-  ico: new IcosahedronGeometry(plan.width, ONE),
+  ico: new IcosahedronGeometry(plan.width, WHOLE),
 });
 
 const buildOwnGeometries = (
@@ -152,9 +155,9 @@ const buildOwnGeometries = (
     width: plan.width,
     height: plan.height,
     depth: plan.depth,
-    widthSegments: TWO,
-    heightSegments: TWO,
-    depthSegments: TWO,
+    widthSegments: 2,
+    heightSegments: 2,
+    depthSegments: 2,
   }),
   plane: planeGeometry({
     width: plan.width,
@@ -172,7 +175,7 @@ const buildOwnGeometries = (
     radiusBottom: plan.height,
     height: plan.depth,
     radialSegments: plan.segs,
-    heightSegments: ONE,
+    heightSegments: 1,
   }),
   tor: torusGeometry({
     radius: plan.width,
@@ -180,7 +183,7 @@ const buildOwnGeometries = (
     radialSegments: plan.segs,
     tubularSegments: plan.segs,
   }),
-  ico: icosahedronGeometry(plan.width, ONE),
+  ico: icosahedronGeometry(plan.width, WHOLE),
 });
 
 const countsMatchPair = (
@@ -240,7 +243,7 @@ oracleProperty({
     "src/geometry/rounds.ts#sphereGeometry",
     "src/geometry/solids.ts#cylinderGeometry",
     "src/geometry/rounds.ts#torusGeometry",
-    "src/geometry/polyhedra.ts#icosahedronGeometry",
+    "src/geometry/polyhedra/polyhedra.ts#icosahedronGeometry",
   ],
   law: {
     statement:
@@ -254,7 +257,7 @@ oracleProperty({
     fixedSeeds: FIXED_SEEDS,
   },
   model: (plan) => ({
-    planeVerts: (plan.segs + ONE) * (plan.segs + ONE),
+    planeVerts: (plan.segs + STEP) * (plan.segs + STEP),
     parityOk: true,
   }),
   driver: (plan, observe) => {

@@ -1,10 +1,10 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { LAST_OFFSET, NOTHING, STEP } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
 export class Partition<TItem> {
   readonly #items: TItem[] = [];
   readonly #places = new Map<TItem, number>();
-  #boundary = ZERO;
+  #boundary = NOTHING;
 
   public get boundary(): number {
     return this.#boundary;
@@ -46,11 +46,11 @@ export class Partition<TItem> {
 
   public moveToFront(item: TItem): void {
     this.#swap(item, this.#boundary);
-    this.#boundary += ONE;
+    this.#boundary += STEP;
   }
 
   public moveToBack(item: TItem): void {
-    this.#boundary -= ONE;
+    this.#boundary -= STEP;
     this.#swap(item, this.#boundary);
   }
 
@@ -58,7 +58,7 @@ export class Partition<TItem> {
     if (this.isFront(item)) {
       this.moveToBack(item);
     }
-    this.#swap(item, this.#items.length - ONE);
+    this.#swap(item, this.#items.length - LAST_OFFSET);
     this.#items.pop();
     this.#places.delete(item);
   }

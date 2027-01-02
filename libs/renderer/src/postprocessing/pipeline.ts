@@ -1,4 +1,18 @@
-import { FOUR, HALF, NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  FLIPPED,
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  SMOOTH_SLOPE,
+  STEP,
+  TWICE,
+  VEC4_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { PassKind, PostPassDescriptor } from "#/types.ts";
@@ -92,8 +106,8 @@ export const createPipeline = (
   height: number,
   passes: readonly PostPassDescriptor[] = [],
 ): PostPipelineDescriptor => ({
-  width: Math.max(ONE, Math.trunc(width)),
-  height: Math.max(ONE, Math.trunc(height)),
+  width: Math.max(WHOLE, Math.trunc(width)),
+  height: Math.max(WHOLE, Math.trunc(height)),
   passes,
 });
 
@@ -122,37 +136,37 @@ export const togglePass = (
 };
 
 export const countEnabledPasses = (pipeline: PostPipelineDescriptor): number => {
-  let count = ZERO;
+  let count = 0;
   for (const pass of pipeline.passes) {
     if (pass.enabled) {
-      count += ONE;
+      count += STEP;
     }
   }
   return count;
 };
 
 const luminance = (rgb: PixelRgb): number =>
-  LUMA_R * rgb[ZERO] + LUMA_G * rgb[ONE] + LUMA_B * rgb[TWO];
+  LUMA_R * rgb[X_OFFSET] + LUMA_G * rgb[Y_OFFSET] + LUMA_B * rgb[Z_OFFSET];
 
 const bloomMask = (rgb: PixelRgb, threshold: number): number => {
   const lin = EffNumber.clamp((luminance(rgb) - threshold) / BLOOM_SMOOTH, {
-    minimum: ZERO,
-    maximum: ONE,
+    minimum: 0,
+    maximum: 1,
   });
-  return lin * lin * (THREE - TWO * lin);
+  return lin * lin * (SMOOTH_SLOPE - TWICE * lin);
 };
 
 const vignetteMixFactor = (meta: PixelMeta, offset: number): number => {
-  const dx = (meta.uCoord - HALF) * offset;
-  const dy = (meta.vCoord - HALF) * offset;
-  return EffNumber.clamp(dx * dx + dy * dy, { minimum: ZERO, maximum: ONE });
+  const dx = (meta.uCoord - MIDPOINT) * offset;
+  const dy = (meta.vCoord - MIDPOINT) * offset;
+  return EffNumber.clamp(dx * dx + dy * dy, { minimum: 0, maximum: 1 });
 };
 
 const filmGrain = (idx: number, timeSeed: number): number => {
   const raw = Math.sin((idx + timeSeed) * GRAIN_A + GRAIN_B) * GRAIN_HASH_SCALE;
   return EffNumber.clamp(FILM_NOISE_BASE + (raw - Math.floor(raw)), {
-    minimum: ZERO,
-    maximum: ONE,
+    minimum: 0,
+    maximum: 1,
   });
 };
 
@@ -162,45 +176,49 @@ const sampleClampedRgb = (
   coords: GridCoords,
 ): PixelRgb => {
   const clampedCol = EffNumber.clamp(Math.round(coords.col), {
-    minimum: ZERO,
-    maximum: meta.width - ONE,
+    minimum: 0,
+    maximum: meta.width - LAST_OFFSET,
   });
   const clampedRow = EffNumber.clamp(Math.round(coords.row), {
-    minimum: ZERO,
-    maximum: meta.height - ONE,
+    minimum: 0,
+    maximum: meta.height - LAST_OFFSET,
   });
-  const off = (clampedRow * meta.width + clampedCol) * FOUR;
-  return [input[off] ?? ZERO, input[off + ONE] ?? ZERO, input[off + TWO] ?? ZERO];
+  const off = (clampedRow * meta.width + clampedCol) * VEC4_SIZE;
+  return [
+    input[off] ?? NOTHING,
+    input[off + Y_OFFSET] ?? NOTHING,
+    input[off + Z_OFFSET] ?? NOTHING,
+  ];
 };
 
 const sampleCrossNeighbors = (
   ctx: SampleContext,
 ): readonly [PixelRgb, PixelRgb, PixelRgb, PixelRgb] => [
-  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col + NEG_ONE, row: ctx.meta.row }),
-  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col + ONE, row: ctx.meta.row }),
-  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col, row: ctx.meta.row + NEG_ONE }),
-  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col, row: ctx.meta.row + ONE }),
+  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col + FLIPPED, row: ctx.meta.row }),
+  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col + STEP, row: ctx.meta.row }),
+  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col, row: ctx.meta.row + FLIPPED }),
+  sampleClampedRgb(ctx.input, ctx.meta, { col: ctx.meta.col, row: ctx.meta.row + STEP }),
 ];
 
 const averageRgb = (samples: readonly PixelRgb[]): PixelRgb => {
-  let red = ZERO;
-  let green = ZERO;
-  let blue = ZERO;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
   for (const item of samples) {
-    red += item[ZERO];
-    green += item[ONE];
-    blue += item[TWO];
+    red += item[X_OFFSET];
+    green += item[Y_OFFSET];
+    blue += item[Z_OFFSET];
   }
-  const count = Math.max(ONE, samples.length);
+  const count = Math.max(WHOLE, samples.length);
   return [red / count, green / count, blue / count];
 };
 
 const lerpRgb = (first: PixelRgb, second: PixelRgb, weight: number): PixelRgb => {
-  const mixAmt = EffNumber.clamp(weight, { minimum: ZERO, maximum: ONE });
+  const mixAmt = EffNumber.clamp(weight, { minimum: 0, maximum: 1 });
   return [
-    first[ZERO] + (second[ZERO] - first[ZERO]) * mixAmt,
-    first[ONE] + (second[ONE] - first[ONE]) * mixAmt,
-    first[TWO] + (second[TWO] - first[TWO]) * mixAmt,
+    first[X_OFFSET] + (second[X_OFFSET] - first[X_OFFSET]) * mixAmt,
+    first[Y_OFFSET] + (second[Y_OFFSET] - first[Y_OFFSET]) * mixAmt,
+    first[Z_OFFSET] + (second[Z_OFFSET] - first[Z_OFFSET]) * mixAmt,
   ];
 };
 
@@ -216,7 +234,7 @@ const neighborLumaSpan = (centerLuma: number, neighbors: readonly PixelRgb[]): n
 };
 
 const resolveEdgeThreshold = (threshold: number): number => {
-  if (threshold > ZERO) {
+  if (threshold > NOTHING) {
     return threshold;
   }
   return DEFAULT_EDGE_THRESHOLD;
@@ -227,19 +245,19 @@ const applyScenePass: PassHandler = (ctx) => ctx.rgb;
 const applyBloomPass: PassHandler = (ctx, pass) => {
   const boost = bloomMask(ctx.rgb, pass.threshold) * pass.strength;
   return [
-    ctx.rgb[ZERO] * (ONE + boost),
-    ctx.rgb[ONE] * (ONE + boost),
-    ctx.rgb[TWO] * (ONE + boost),
+    ctx.rgb[X_OFFSET] * (STEP + boost),
+    ctx.rgb[Y_OFFSET] * (STEP + boost),
+    ctx.rgb[Z_OFFSET] * (STEP + boost),
   ];
 };
 
 const applyVignettePass: PassHandler = (ctx, pass) => {
   const factor = vignetteMixFactor(ctx.meta, pass.radius);
-  const target = ONE - EffNumber.clamp(pass.strength, { minimum: ZERO, maximum: ONE });
+  const target = WHOLE - EffNumber.clamp(pass.strength, { minimum: 0, maximum: 1 });
   return [
-    ctx.rgb[ZERO] + (target - ctx.rgb[ZERO]) * factor,
-    ctx.rgb[ONE] + (target - ctx.rgb[ONE]) * factor,
-    ctx.rgb[TWO] + (target - ctx.rgb[TWO]) * factor,
+    ctx.rgb[X_OFFSET] + (target - ctx.rgb[X_OFFSET]) * factor,
+    ctx.rgb[Y_OFFSET] + (target - ctx.rgb[Y_OFFSET]) * factor,
+    ctx.rgb[Z_OFFSET] + (target - ctx.rgb[Z_OFFSET]) * factor,
   ];
 };
 
@@ -253,17 +271,17 @@ const applyAntiAliasPass: PassHandler = (ctx, pass) => {
 
 const applyOutlinePass: PassHandler = (ctx, pass) => {
   const neighbors = sampleCrossNeighbors(ctx);
-  const gradX = luminance(neighbors[ONE]) - luminance(neighbors[ZERO]);
-  const gradY = luminance(neighbors[THREE]) - luminance(neighbors[TWO]);
+  const gradX = luminance(neighbors[Y_OFFSET]) - luminance(neighbors[X_OFFSET]);
+  const gradY = luminance(neighbors[W_OFFSET]) - luminance(neighbors[Z_OFFSET]);
   const edge = Math.hypot(gradX, gradY) * pass.strength;
-  return [ctx.rgb[ZERO] + edge, ctx.rgb[ONE] + edge, ctx.rgb[TWO] + edge];
+  return [ctx.rgb[X_OFFSET] + edge, ctx.rgb[Y_OFFSET] + edge, ctx.rgb[Z_OFFSET] + edge];
 };
 
 const applyAoPass: PassHandler = (ctx, pass) => {
   const avg = averageRgb(sampleCrossNeighbors(ctx));
-  const cavity = Math.max(ZERO, luminance(avg) - luminance(ctx.rgb));
-  const atten = ONE - EffNumber.clamp(cavity * pass.strength, { minimum: ZERO, maximum: ONE });
-  return [ctx.rgb[ZERO] * atten, ctx.rgb[ONE] * atten, ctx.rgb[TWO] * atten];
+  const cavity = Math.max(NOTHING, luminance(avg) - luminance(ctx.rgb));
+  const atten = WHOLE - EffNumber.clamp(cavity * pass.strength, { minimum: 0, maximum: 1 });
+  return [ctx.rgb[X_OFFSET] * atten, ctx.rgb[Y_OFFSET] * atten, ctx.rgb[Z_OFFSET] * atten];
 };
 
 const applyTemporalPass: PassHandler = (ctx, pass) => {
@@ -274,21 +292,21 @@ const applyTemporalPass: PassHandler = (ctx, pass) => {
 const applySsrPass: PassHandler = (ctx, pass) => {
   const reflected = sampleClampedRgb(ctx.input, ctx.meta, {
     col: ctx.meta.col,
-    row: ctx.meta.height - ONE - ctx.meta.row,
+    row: ctx.meta.height - LAST_OFFSET - ctx.meta.row,
   });
-  return lerpRgb(ctx.rgb, reflected, pass.strength * (ONE - ctx.meta.vCoord) * HALF);
+  return lerpRgb(ctx.rgb, reflected, pass.strength * (WHOLE - ctx.meta.vCoord) * MIDPOINT);
 };
 
 const applyDofPass: PassHandler = (ctx, pass) => {
-  const focus = paramOf(pass, "focus", HALF);
-  const dist = Math.hypot(ctx.meta.uCoord - HALF, ctx.meta.vCoord - HALF);
+  const focus = paramOf(pass, "focus", MIDPOINT);
+  const dist = Math.hypot(ctx.meta.uCoord - MIDPOINT, ctx.meta.vCoord - MIDPOINT);
   const weight = Math.abs(dist - focus) * pass.strength * pass.radius;
   return lerpRgb(ctx.rgb, averageRgb(sampleCrossNeighbors(ctx)), weight);
 };
 
 const applyMotionBlurPass: PassHandler = (ctx, pass) => {
-  const velX = paramOf(pass, "velX", ONE);
-  const velY = paramOf(pass, "velY", ZERO);
+  const velX = paramOf(pass, "velX", WHOLE);
+  const velY = paramOf(pass, "velY", NOTHING);
   const tapA = sampleClampedRgb(ctx.input, ctx.meta, {
     col: ctx.meta.col + velX,
     row: ctx.meta.row + velY,
@@ -301,38 +319,38 @@ const applyMotionBlurPass: PassHandler = (ctx, pass) => {
 };
 
 const applyFilmPass: PassHandler = (ctx, pass) => {
-  const noise = filmGrain(ctx.meta.idx, paramOf(pass, "time", ZERO));
-  const factor = ONE + noise * EffNumber.clamp(pass.strength, { minimum: ZERO, maximum: ONE });
-  return [ctx.rgb[ZERO] * factor, ctx.rgb[ONE] * factor, ctx.rgb[TWO] * factor];
+  const noise = filmGrain(ctx.meta.idx, paramOf(pass, "time", NOTHING));
+  const factor = WHOLE + noise * EffNumber.clamp(pass.strength, { minimum: 0, maximum: 1 });
+  return [ctx.rgb[X_OFFSET] * factor, ctx.rgb[Y_OFFSET] * factor, ctx.rgb[Z_OFFSET] * factor];
 };
 
 const applyColorGradePass: PassHandler = (ctx, pass) => {
-  const addVal = paramOf(pass, "add", ZERO);
-  const powVal = Math.max(Number.EPSILON, paramOf(pass, "pow", ONE));
+  const addVal = paramOf(pass, "add", NOTHING);
+  const powVal = Math.max(Number.EPSILON, paramOf(pass, "pow", WHOLE));
   const mulVal = paramOf(pass, "mul", pass.strength);
   return [
-    mulVal * Math.max(ZERO, ctx.rgb[ZERO] + addVal) ** powVal,
-    mulVal * Math.max(ZERO, ctx.rgb[ONE] + addVal) ** powVal,
-    mulVal * Math.max(ZERO, ctx.rgb[TWO] + addVal) ** powVal,
+    mulVal * Math.max(NOTHING, ctx.rgb[X_OFFSET] + addVal) ** powVal,
+    mulVal * Math.max(NOTHING, ctx.rgb[Y_OFFSET] + addVal) ** powVal,
+    mulVal * Math.max(NOTHING, ctx.rgb[Z_OFFSET] + addVal) ** powVal,
   ];
 };
 
 const applyLut3dPass: PassHandler = (ctx, pass) => {
   const gamma = Math.max(Number.EPSILON, paramOf(pass, "gamma", pass.strength));
   return [
-    Math.max(ZERO, ctx.rgb[ZERO]) ** gamma,
-    Math.max(ZERO, ctx.rgb[ONE]) ** gamma,
-    Math.max(ZERO, ctx.rgb[TWO]) ** gamma,
+    Math.max(NOTHING, ctx.rgb[X_OFFSET]) ** gamma,
+    Math.max(NOTHING, ctx.rgb[Y_OFFSET]) ** gamma,
+    Math.max(NOTHING, ctx.rgb[Z_OFFSET]) ** gamma,
   ];
 };
 
 const applyShaderPass: PassHandler = (ctx, pass) => {
   const gain = paramOf(pass, "gain", pass.strength);
-  const bias = paramOf(pass, "bias", ZERO);
+  const bias = paramOf(pass, "bias", NOTHING);
   return [
-    Math.max(ZERO, ctx.rgb[ZERO] * gain + bias),
-    Math.max(ZERO, ctx.rgb[ONE] * gain + bias),
-    Math.max(ZERO, ctx.rgb[TWO] * gain + bias),
+    Math.max(NOTHING, ctx.rgb[X_OFFSET] * gain + bias),
+    Math.max(NOTHING, ctx.rgb[Y_OFFSET] * gain + bias),
+    Math.max(NOTHING, ctx.rgb[Z_OFFSET] * gain + bias),
   ];
 };
 
@@ -362,17 +380,17 @@ const writeMrtPixel = (
   dims: Readonly<{ width: number; height: number }>,
   idx: number,
 ): void => {
-  const off = idx * FOUR;
-  const uCoord = ((idx % dims.width) + HALF) / dims.width;
-  const vCoord = (Math.floor(idx / dims.width) + HALF) / dims.height;
-  buffers.normal.set([uCoord * TWO - ONE, vCoord * TWO - ONE, ONE, ONE], off);
+  const off = idx * VEC4_SIZE;
+  const uCoord = ((idx % dims.width) + MIDPOINT) / dims.width;
+  const vCoord = (Math.floor(idx / dims.width) + MIDPOINT) / dims.height;
+  buffers.normal.set([uCoord * TWICE - STEP, vCoord * TWICE - STEP, WHOLE, WHOLE], off);
   const lum = luminance([
-    buffers.color[off] ?? ZERO,
-    buffers.color[off + ONE] ?? ZERO,
-    buffers.color[off + TWO] ?? ZERO,
+    buffers.color[off] ?? NOTHING,
+    buffers.color[off + Y_OFFSET] ?? NOTHING,
+    buffers.color[off + Z_OFFSET] ?? NOTHING,
   ]);
-  buffers.depth[idx] = EffNumber.clamp(lum, { minimum: ZERO, maximum: ONE });
-  buffers.velocity.set([uCoord - HALF, vCoord - HALF], idx * TWO);
+  buffers.depth[idx] = EffNumber.clamp(lum, { minimum: 0, maximum: 1 });
+  buffers.velocity.set([uCoord - MIDPOINT, vCoord - MIDPOINT], idx * TWICE);
 };
 
 export const evaluateMrtScenePass = (
@@ -380,16 +398,16 @@ export const evaluateMrtScenePass = (
   height: number,
   inputRgba: Float32Array,
 ): MrtSceneBuffers => {
-  const safeW = Math.max(ONE, Math.trunc(width));
-  const safeH = Math.max(ONE, Math.trunc(height));
-  const pixelCount = Math.floor(inputRgba.length / FOUR);
+  const safeW = Math.max(WHOLE, Math.trunc(width));
+  const safeH = Math.max(WHOLE, Math.trunc(height));
+  const pixelCount = Math.floor(inputRgba.length / VEC4_SIZE);
   const buffers: MrtSceneBuffers = {
     color: cloneFloat32(inputRgba),
     normal: new Float32Array(inputRgba.length),
     depth: new Float32Array(pixelCount),
-    velocity: new Float32Array(pixelCount * TWO),
+    velocity: new Float32Array(pixelCount * TWICE),
   };
-  for (let idx = ZERO; idx < pixelCount; idx += ONE) {
+  for (let idx = 0; idx < pixelCount; idx += STEP) {
     writeMrtPixel(buffers, { width: safeW, height: safeH }, idx);
   }
   return buffers;
@@ -402,23 +420,26 @@ const writePassPixel = (
 ): void => {
   const col = idx % state.width;
   const row = Math.floor(idx / state.width);
-  const off = idx * FOUR;
+  const off = idx * VEC4_SIZE;
   const meta: PixelMeta = {
     idx,
     col,
     row,
     width: state.width,
     height: state.height,
-    uCoord: (col + HALF) / state.width,
-    vCoord: (row + HALF) / state.height,
+    uCoord: (col + MIDPOINT) / state.width,
+    vCoord: (row + MIDPOINT) / state.height,
   };
   const rgb: PixelRgb = [
-    state.source[off] ?? ZERO,
-    state.source[off + ONE] ?? ZERO,
-    state.source[off + TWO] ?? ZERO,
+    state.source[off] ?? NOTHING,
+    state.source[off + Y_OFFSET] ?? NOTHING,
+    state.source[off + Z_OFFSET] ?? NOTHING,
   ];
   const out = PASS_HANDLERS[pass.kind]({ rgb, input: state.source, meta }, pass);
-  state.output.set([out[ZERO], out[ONE], out[TWO], state.source[off + THREE] ?? ONE], off);
+  state.output.set(
+    [out[X_OFFSET], out[Y_OFFSET], out[Z_OFFSET], state.source[off + W_OFFSET] ?? WHOLE],
+    off,
+  );
 };
 
 const runSinglePass = (
@@ -428,13 +449,13 @@ const runSinglePass = (
 ): Float32Array => {
   const output = new Float32Array(source.length);
   const state = {
-    width: Math.max(ONE, pipeline.width),
-    height: Math.max(ONE, pipeline.height),
+    width: Math.max(WHOLE, pipeline.width),
+    height: Math.max(WHOLE, pipeline.height),
     source,
     output,
   };
-  const pixelCount = Math.floor(source.length / FOUR);
-  for (let idx = ZERO; idx < pixelCount; idx += ONE) {
+  const pixelCount = Math.floor(source.length / VEC4_SIZE);
+  for (let idx = 0; idx < pixelCount; idx += STEP) {
     writePassPixel(state, pass, idx);
   }
   return output;

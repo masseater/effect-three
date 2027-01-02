@@ -2,8 +2,6 @@ export { tslBloom } from "./bloom-node.ts";
 export { createCustomNode } from "./custom-node.ts";
 export { tslFxaa } from "./fxaa-node.ts";
 export { tslGtao } from "./gtao-node.ts";
-export { tslRenderOutput } from "./render-output.ts";
-export { tslConvertToTexture, tslRtt } from "./render-to-texture.ts";
 export {
   bloomPass,
   colorGradingPass,
@@ -32,6 +30,8 @@ export {
   togglePass,
 } from "./pipeline.ts";
 export { createRenderPipeline, tslPass } from "./render-graph.ts";
+export { tslRenderOutput } from "./render-output.ts";
+export { tslConvertToTexture, tslRtt } from "./render-to-texture.ts";
 export {
   compileFullscreenVertexGlsl,
   compileFullscreenVertexWgsl,

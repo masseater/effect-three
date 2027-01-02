@@ -18,20 +18,20 @@ import {
   perspectiveCamera,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.mutable-cams.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.mutable-cams.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.mutable-cams.one */
-const ONE = 1;
+/** @hime5 effect-three.test.mutable-cams.sample-table */
+const SAMPLE = { n2: 2, n5: 5, n10: 10 } as const;
 
-/** @hime5 effect-three.test.mutable-cams.two */
-const TWO = 2;
+/** @hime5 effect-three.test.mutable-cams.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.mutable-cams.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.mutable-cams.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.mutable-cams.ten */
-const TEN = 10;
+/** @hime5 effect-three.test.mutable-cams.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.mutable-cams.fov-min */
 const FOV_MIN = 25;
@@ -73,7 +73,7 @@ const OBLIQUE_VAL = -1.25;
 const RUNS = 100;
 
 /** @hime5 effect-three.test.mutable-cams.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.mutable-cams.tol */
 const TOL = 1e-4;
@@ -85,15 +85,15 @@ const AUTHORITY = "three@0.188.0 PerspectiveCamera and OrthographicCamera setVie
 const viewPlanArb = record({
   fov: double({ min: FOV_MIN, max: FOV_MAX, noNaN: true }),
   aspect: double({ min: ASPECT_MIN, max: ASPECT_MAX, noNaN: true }),
-  offX: double({ min: ZERO, max: OFF_MAX, noNaN: true }),
-  offY: double({ min: ZERO, max: OFF_MAX, noNaN: true }),
+  offX: double({ min: 0, max: OFF_MAX, noNaN: true }),
+  offY: double({ min: 0, max: OFF_MAX, noNaN: true }),
   tileW: double({ min: TILE_MIN, max: TILE_MAX, noNaN: true }),
   tileH: double({ min: TILE_MIN, max: TILE_MAX, noNaN: true }),
 });
 
 const maxGap = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let idx = ZERO; idx < right.length; idx += ONE) {
+  let worst = 0;
+  for (let idx = 0; idx < right.length; idx += STEP) {
     const gap = Math.abs((left[idx] ?? Number.NaN) - (right[idx] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -149,10 +149,10 @@ const checkOrthoViewOffset = (
   }>,
 ): boolean => {
   const own = createOrthographicCameraHandle({
-    left: -TEN,
-    right: TEN,
-    top: FIVE,
-    bottom: -FIVE,
+    left: -SAMPLE.n10,
+    right: 10,
+    top: 5,
+    bottom: -SAMPLE.n5,
     near: NEAR_VAL,
     far: FAR_VAL,
     depthMode: "webgl-neg-one-to-one",
@@ -165,7 +165,7 @@ const checkOrthoViewOffset = (
     width: plan.tileW,
     height: plan.tileH,
   });
-  const ref = new ThreeOrtho(-TEN, TEN, FIVE, -FIVE, NEAR_VAL, FAR_VAL);
+  const ref = new ThreeOrtho(-SAMPLE.n10, SAMPLE.n10, SAMPLE.n5, -SAMPLE.n5, NEAR_VAL, FAR_VAL);
   ref.coordinateSystem = WebGLCoordinateSystem;
   ref.setViewOffset(FULL_W, FULL_H, plan.offX, plan.offY, plan.tileW, plan.tileH);
   return maxGap([...own.projectionMatrix.elements], [...ref.projectionMatrix.elements]) <= TOL;
@@ -173,11 +173,11 @@ const checkOrthoViewOffset = (
 
 const checkImmutableCameraLookAt = (): boolean => {
   const refCam = new ThreePerspective();
-  refCam.position.set(ZERO, ZERO, FIVE);
-  refCam.lookAt(FIVE, ZERO, ZERO);
+  refCam.position.set(NOTHING, NOTHING, SAMPLE.n5);
+  refCam.lookAt(SAMPLE.n5, NOTHING, NOTHING);
   const ownCam = cameraLookAt(
-    perspectiveCamera({ position: vec3(ZERO, ZERO, FIVE) }),
-    vec3(FIVE, ZERO, ZERO),
+    perspectiveCamera({ position: vec3(NOTHING, NOTHING, SAMPLE.n5) }),
+    vec3(SAMPLE.n5, NOTHING, NOTHING),
   );
   return Math.abs(ownCam.quaternion.y - refCam.quaternion.y) <= TOL;
 };
@@ -185,22 +185,22 @@ const checkImmutableCameraLookAt = (): boolean => {
 const checkWritableProjectionAndLookAt = (): boolean => {
   const own = createPerspectiveCameraHandle({
     fov: FOV_MIN,
-    aspect: TWO,
+    aspect: 2,
     near: NEAR_VAL,
     far: FAR_VAL,
-    position: vec3(ZERO, ZERO, TEN),
+    position: vec3(NOTHING, NOTHING, SAMPLE.n10),
   });
-  own.lookAt(vec3(FIVE, ZERO, ZERO)).updateMatrixWorld(true);
-  const ref = new ThreePerspective(FOV_MIN, TWO, NEAR_VAL, FAR_VAL);
-  ref.position.set(ZERO, ZERO, TEN);
-  ref.lookAt(FIVE, ZERO, ZERO);
+  own.lookAt(vec3(SAMPLE.n5, NOTHING, NOTHING)).updateMatrixWorld(true);
+  const ref = new ThreePerspective(FOV_MIN, SAMPLE.n2, NEAR_VAL, FAR_VAL);
+  ref.position.set(NOTHING, NOTHING, SAMPLE.n10);
+  ref.lookAt(SAMPLE.n5, NOTHING, NOTHING);
   ref.updateMatrixWorld(true);
   const ownDir = own.getWorldDirection();
   const refDir = ref.getWorldDirection(new ThreeVec3());
-  own.projectionMatrix.elements[TWO] = OBLIQUE_VAL;
+  own.projectionMatrix.elements[Z_OFFSET] = OBLIQUE_VAL;
   return (
     own.isCamera &&
-    own.projectionMatrix.elements[TWO] === OBLIQUE_VAL &&
+    own.projectionMatrix.elements[Z_OFFSET] === OBLIQUE_VAL &&
     maxGap([ownDir.x, ownDir.y, ownDir.zz], [refDir.x, refDir.y, refDir.z]) <= TOL &&
     checkImmutableCameraLookAt()
   );

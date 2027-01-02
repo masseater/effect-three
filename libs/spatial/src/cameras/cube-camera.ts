@@ -1,5 +1,5 @@
 import { createVec3, vec3 } from "@effect-three/math/math";
-import { NEG_ONE, ONE, ZERO } from "@effect-three/numbers";
+import { FLIPPED, NOTHING, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import { objectClass } from "#/scene/index.ts";
@@ -20,20 +20,20 @@ interface FaceAim {
 /** @hime5 effect-three.cameras.cube.aims */
 const FACE_AIMS = {
   webgl: [
-    { toward: vec3(ONE, ZERO, ZERO), up: vec3(ZERO, ONE, ZERO) },
-    { toward: vec3(NEG_ONE, ZERO, ZERO), up: vec3(ZERO, ONE, ZERO) },
-    { toward: vec3(ZERO, ONE, ZERO), up: vec3(ZERO, ZERO, NEG_ONE) },
-    { toward: vec3(ZERO, NEG_ONE, ZERO), up: vec3(ZERO, ZERO, ONE) },
-    { toward: vec3(ZERO, ZERO, ONE), up: vec3(ZERO, ONE, ZERO) },
-    { toward: vec3(ZERO, ZERO, NEG_ONE), up: vec3(ZERO, ONE, ZERO) },
+    { toward: vec3(WHOLE, NOTHING, NOTHING), up: vec3(NOTHING, WHOLE, NOTHING) },
+    { toward: vec3(FLIPPED, NOTHING, NOTHING), up: vec3(NOTHING, WHOLE, NOTHING) },
+    { toward: vec3(NOTHING, WHOLE, NOTHING), up: vec3(NOTHING, NOTHING, FLIPPED) },
+    { toward: vec3(NOTHING, FLIPPED, NOTHING), up: vec3(NOTHING, NOTHING, WHOLE) },
+    { toward: vec3(NOTHING, NOTHING, WHOLE), up: vec3(NOTHING, WHOLE, NOTHING) },
+    { toward: vec3(NOTHING, NOTHING, FLIPPED), up: vec3(NOTHING, WHOLE, NOTHING) },
   ],
   webgpu: [
-    { toward: vec3(NEG_ONE, ZERO, ZERO), up: vec3(ZERO, NEG_ONE, ZERO) },
-    { toward: vec3(ONE, ZERO, ZERO), up: vec3(ZERO, NEG_ONE, ZERO) },
-    { toward: vec3(ZERO, ONE, ZERO), up: vec3(ZERO, ZERO, ONE) },
-    { toward: vec3(ZERO, NEG_ONE, ZERO), up: vec3(ZERO, ZERO, NEG_ONE) },
-    { toward: vec3(ZERO, ZERO, ONE), up: vec3(ZERO, NEG_ONE, ZERO) },
-    { toward: vec3(ZERO, ZERO, NEG_ONE), up: vec3(ZERO, NEG_ONE, ZERO) },
+    { toward: vec3(FLIPPED, NOTHING, NOTHING), up: vec3(NOTHING, FLIPPED, NOTHING) },
+    { toward: vec3(WHOLE, NOTHING, NOTHING), up: vec3(NOTHING, FLIPPED, NOTHING) },
+    { toward: vec3(NOTHING, WHOLE, NOTHING), up: vec3(NOTHING, NOTHING, WHOLE) },
+    { toward: vec3(NOTHING, FLIPPED, NOTHING), up: vec3(NOTHING, NOTHING, FLIPPED) },
+    { toward: vec3(NOTHING, NOTHING, WHOLE), up: vec3(NOTHING, FLIPPED, NOTHING) },
+    { toward: vec3(NOTHING, NOTHING, FLIPPED), up: vec3(NOTHING, FLIPPED, NOTHING) },
   ],
 } as const;
 
@@ -59,7 +59,7 @@ class CubeCameraImpl<TTarget> extends objectClass() implements CubeCamera<TTarge
   public readonly faces: readonly MutablePerspectiveCamera[];
   public renderTarget: TTarget;
   public coordinateSystem: Option.Option<CubeCoordinates> = Option.none();
-  public activeMipmapLevel = ZERO;
+  public activeMipmapLevel = NOTHING;
 
   public constructor({ near, far, renderTarget }: CubeCameraOptions<TTarget>) {
     super("object");

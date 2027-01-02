@@ -28,7 +28,6 @@ const MATH_PLAN = {
 /** @hime5 effect-three.test.math-parity.extent */
 const EXTENT = { x: 1, y: 2 } as const;
 
-/** @hime5 effect-three.test.math-parity.seeds */
 const FIXED_SEEDS = [EXTENT.x];
 
 /** @hime5 effect-three.test.math-parity.arrays */
@@ -154,7 +153,7 @@ const isSameTurn = (
 oracleProperty({
   id: "effect-three.math.box2-and-math-utils-match-three",
   owns: [
-    "src/math/mutable-box2.ts#createBox2",
+    "src/math/mutable/mutable-box2.ts#createBox2",
     "src/math/random.ts#createSeededRandom",
     "src/math/random.ts#createUuid",
     "src/math/components.ts#normalizeComponent",

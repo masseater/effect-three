@@ -1,4 +1,4 @@
-import { NEG_ONE, ONE } from "@effect-three/numbers";
+import { FLIPPED, WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { ObjectCopySource } from "#/types.ts";
@@ -38,10 +38,10 @@ class MutableOrthographicCameraImpl extends MutableCameraBase implements Mutable
 
   public constructor(options: OrthographicCameraHandleOptions = {}) {
     super(options);
-    this.left = options.left ?? NEG_ONE;
-    this.right = options.right ?? ONE;
-    this.top = options.top ?? ONE;
-    this.bottom = options.bottom ?? NEG_ONE;
+    this.left = options.left ?? FLIPPED;
+    this.right = options.right ?? WHOLE;
+    this.top = options.top ?? WHOLE;
+    this.bottom = options.bottom ?? FLIPPED;
     this.updateMatrixWorld(true);
     this.updateProjectionMatrix();
   }

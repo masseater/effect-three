@@ -23,14 +23,23 @@ import {
   namedMeshSpec,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.exporters.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.exporters.lone-item */
+const LONE_ITEM = 1;
 
-/** @hime5 effect-three.test.exporters.one */
-const ONE = 1;
+/** @hime5 effect-three.test.exporters.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.exporters.three */
-const THREE = 3;
+/** @hime5 effect-three.test.exporters.no-items */
+const NO_ITEMS = 0;
+
+/** @hime5 effect-three.test.exporters.sample-table */
+const SAMPLE = { n3: 3 } as const;
+
+/** @hime5 effect-three.test.exporters.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.exporters.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.exporters.runs */
 const RUNS = 100;
@@ -69,14 +78,14 @@ interface ExportPlan {
 }
 
 /** @hime5 effect-three.test.exporters.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.exporters.plan-arb */
 const exportPlanArb = record({
-  width: double({ min: ONE, max: MAX_SIZE, noNaN: true }),
-  height: double({ min: ONE, max: MAX_SIZE, noNaN: true }),
-  depth: double({ min: ONE, max: MAX_SIZE, noNaN: true }),
-  luminance: double({ min: ONE, max: MAX_SIZE, noNaN: true }),
+  width: double({ min: 1, max: MAX_SIZE, noNaN: true }),
+  height: double({ min: 1, max: MAX_SIZE, noNaN: true }),
+  depth: double({ min: 1, max: MAX_SIZE, noNaN: true }),
+  luminance: double({ min: 1, max: MAX_SIZE, noNaN: true }),
 });
 
 const toExactArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
@@ -127,7 +136,7 @@ const isUsdzAligned = (bytes: Uint8Array): boolean => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const nameLen = view.getUint16(ZIP_NAME_LEN_OFF, true);
   const extraLen = view.getUint16(ZIP_EXTRA_LEN_OFF, true);
-  return (ZIP_FIXED_HDR + nameLen + extraLen) % USDZ_ALIGN === ZERO;
+  return (ZIP_FIXED_HDR + nameLen + extraLen) % USDZ_ALIGN === NOTHING;
 };
 
 const checkThreeLoadersAcceptExports = (plan: ExportPlan): boolean => {
@@ -140,27 +149,29 @@ const checkThreeLoadersAcceptExports = (plan: ExportPlan): boolean => {
   const stlPos = stlBin.getAttribute("position");
   const plyPos = plyBin.getAttribute("position");
   return (
-    objParsed.children.length >= ONE &&
-    stlAscii.getAttribute("position").count === BOX_TRIS * THREE &&
-    stlPos.count === BOX_TRIS * THREE &&
-    plyAscii.getAttribute("position").count > ZERO &&
-    plyPos.count > ZERO
+    objParsed.children.length >= LONE_ITEM &&
+    stlAscii.getAttribute("position").count === BOX_TRIS * SAMPLE.n3 &&
+    stlPos.count === BOX_TRIS * SAMPLE.n3 &&
+    plyAscii.getAttribute("position").count > NO_ITEMS &&
+    plyPos.count > NO_ITEMS
   );
 };
 
-const checkHdrRoundTrip = (luminance: number): Effect.Effect<boolean> =>
-  Effect.gen(function* verifyHdr() {
-    const hdrBytes = encodeRgbeHdr(ONE, ONE, new Float32Array([luminance, ONE, ONE]));
+const checkHdrRoundTrip = Effect.fn(
+  function* checkHdrRoundTrip(luminance: number) {
+    const hdrBytes = encodeRgbeHdr(WHOLE, WHOLE, new Float32Array([luminance, WHOLE, WHOLE]));
     const hdrTex = yield* parseRgbeHdr(hdrBytes);
     const redVal = Option.match(hdrTex.data, {
-      onNone: () => ZERO,
-      onSome: (arr) => arr[ZERO] ?? ZERO,
+      onNone: () => NOTHING,
+      onSome: (arr) => arr[X_OFFSET] ?? NOTHING,
     });
     return Math.abs(redVal - luminance) <= Math.max(TOL, luminance * TOL);
-  }).pipe(Effect.orElseSucceed(() => false));
+  },
+  Effect.orElseSucceed(() => false),
+);
 
-const checkArchivesAndHdr = (plan: ExportPlan): Effect.Effect<boolean> =>
-  Effect.gen(function* verifyArchives() {
+const checkArchivesAndHdr = Effect.fn(
+  function* checkArchivesAndHdr(plan: ExportPlan) {
     const geo = boxGeometry({ width: plan.width, height: plan.height, depth: plan.depth });
     const spec = [namedMeshSpec("box", geo)];
     const gltfStr = yield* exportGltfJson(spec);
@@ -171,14 +182,16 @@ const checkArchivesAndHdr = (plan: ExportPlan): Effect.Effect<boolean> =>
     const usdzBytes = yield* exportUsdzArchive(spec);
     const hdrOk = yield* checkHdrRoundTrip(plan.luminance);
     return (
-      gltfStr.length > ZERO &&
-      glbDoc.meshes.length === ONE &&
-      threeGlbChildren === ONE &&
-      threeGltfChildren === ONE &&
+      gltfStr.length > NO_ITEMS &&
+      glbDoc.meshes.length === LONE_ITEM &&
+      threeGlbChildren === WHOLE &&
+      threeGltfChildren === WHOLE &&
       isUsdzAligned(usdzBytes) &&
       hdrOk
     );
-  }).pipe(Effect.orElseSucceed(() => false));
+  },
+  Effect.orElseSucceed(() => false),
+);
 
 const readObs = (observations: readonly Observation[], key: string): unknown => {
   for (const item of observations) {

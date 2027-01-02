@@ -1,4 +1,13 @@
-import { EIGHT, HALF, NEG_ONE, ONE, QUARTER, TWELVE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  BOX_CORNERS,
+  BOX_EDGES,
+  FLIPPED,
+  MIDPOINT,
+  NOTHING,
+  QUARTER_SHARE,
+  TWICE,
+  WHOLE,
+} from "@effect-three/numbers";
 import {
   tslAbs,
   tslBool,
@@ -17,7 +26,11 @@ import {
 
 import type { TslVec2Expr, TslVec4Expr } from "./texture-input.ts";
 
+/** @hime5 effect-three.post.fxaa-expr.pace */
+const PACE = { slow: 1.5, steady: 2, fast: 4 } as const;
+
 type FloatExpr = ReturnType<typeof tslFloat>;
+
 type BoolExpr = ReturnType<typeof tslBool>;
 
 /** @hime5 effect-three.post.fxaa-expr.nums */
@@ -29,8 +42,13 @@ const FXAA = {
   blue: 0.11,
 } as const;
 
-/** @hime5 effect-three.post.fxaa-expr.later-steps */
-const LATER_STEPS: readonly number[] = [ONE + HALF, TWO, TWO, TWO, TWO * TWO];
+const LATER_STEPS: readonly number[] = [
+  PACE.slow,
+  PACE.steady,
+  PACE.steady,
+  PACE.steady,
+  PACE.fast,
+];
 
 /** @hime5 effect-three.post.fxaa-expr.sampler */
 export type ColorAt = (uv: TslVec2Expr) => TslVec4Expr;
@@ -78,11 +96,11 @@ const readNeighborhood = (image: ImageProbe, uv: TslVec2Expr): Neighborhood => {
     const shift = image.texel.mul(tslVec2(right, down));
     return brightnessAt(image, tslVec2(uv.add(shift))).toConst();
   };
-  const mid = at(ZERO, ZERO);
-  const north = at(ZERO, NEG_ONE);
-  const east = at(ONE, ZERO);
-  const south = at(ZERO, ONE);
-  const west = at(NEG_ONE, ZERO);
+  const mid = at(NOTHING, NOTHING);
+  const north = at(NOTHING, FLIPPED);
+  const east = at(WHOLE, NOTHING);
+  const south = at(NOTHING, WHOLE);
+  const west = at(FLIPPED, NOTHING);
   const highest = tslFloat(south.max(east).max(north).max(west).max(mid)).toConst();
   const lowest = south.min(east).min(north).min(west).min(mid);
   return {
@@ -91,34 +109,34 @@ const readNeighborhood = (image: ImageProbe, uv: TslVec2Expr): Neighborhood => {
     east,
     south,
     west,
-    northEast: at(ONE, NEG_ONE),
-    northWest: at(NEG_ONE, NEG_ONE),
-    southEast: at(ONE, ONE),
-    southWest: at(NEG_ONE, ONE),
+    northEast: at(WHOLE, FLIPPED),
+    northWest: at(FLIPPED, FLIPPED),
+    southEast: at(WHOLE, WHOLE),
+    southWest: at(FLIPPED, WHOLE),
     highest,
     contrast: tslFloat(highest.sub(lowest)).toConst(),
   };
 };
 
 const pixelBlend = (near: Neighborhood): FloatExpr => {
-  const sides = near.south.add(near.east).add(near.north).add(near.west).mul(TWO);
+  const sides = near.south.add(near.east).add(near.north).add(near.west).mul(TWICE);
   const corners = near.southEast.add(near.southWest).add(near.northEast).add(near.northWest);
-  const average = sides.add(corners).mul(ONE / TWELVE);
-  const share = tslAbs(average.sub(near.mid)).div(tslMax(near.contrast, ZERO));
-  const smooth = tslSmoothstep(ZERO, ONE, share.clamp(ZERO, ONE));
+  const average = sides.add(corners).mul(WHOLE / BOX_EDGES);
+  const share = tslAbs(average.sub(near.mid)).div(tslMax(near.contrast, NOTHING));
+  const smooth = tslSmoothstep(NOTHING, WHOLE, share.clamp(NOTHING, WHOLE));
   return tslFloat(smooth.mul(smooth)).toConst();
 };
 
 const bend = (first: FloatExpr, middle: FloatExpr, last: FloatExpr): FloatExpr =>
-  tslFloat(first.add(last).sub(middle.mul(TWO)).abs());
+  tslFloat(first.add(last).sub(middle.mul(TWICE)).abs());
 
 const readEdge = (near: Neighborhood, texel: TslVec2Expr): Edge => {
   const across = bend(near.south, near.mid, near.north)
-    .mul(TWO)
+    .mul(TWICE)
     .add(bend(near.southEast, near.east, near.northEast))
     .add(bend(near.southWest, near.west, near.northWest));
   const along = bend(near.east, near.mid, near.west)
-    .mul(TWO)
+    .mul(TWICE)
     .add(bend(near.southEast, near.south, near.southWest))
     .add(bend(near.northEast, near.north, near.northWest));
   const isHorizontal = tslBool(across.greaterThanEqual(along)).toConst();
@@ -158,7 +176,7 @@ const walkEdge = (image: ImageProbe, walk: EdgeWalk, step: TslVec2Expr): EdgeEnd
     });
   }
   tslIf(isOpen(), () => {
-    at.addAssign(step.mul(EIGHT));
+    at.addAssign(step.mul(BOX_CORNERS));
   });
   const offset = at.sub(walk.uv);
   return {
@@ -173,17 +191,17 @@ const startWalk = (
   spot: Readonly<{ uv: TslVec2Expr; edge: Edge }>,
 ): EdgeWalk => {
   const { uv, edge } = spot;
-  const half = edge.pixelStep.mul(HALF);
-  const shift = tslSelect(edge.isHorizontal, tslVec2(ZERO, half), tslVec2(half, ZERO));
+  const half = edge.pixelStep.mul(MIDPOINT);
+  const shift = tslSelect(edge.isHorizontal, tslVec2(NOTHING, half), tslVec2(half, NOTHING));
   const { x: across, y: down } = image.texel;
-  const step = tslSelect(edge.isHorizontal, tslVec2(across, ZERO), tslVec2(ZERO, down));
+  const step = tslSelect(edge.isHorizontal, tslVec2(across, NOTHING), tslVec2(NOTHING, down));
   return {
     uv,
     edge,
     step: tslVec2(step).toConst(),
     start: tslVec2(uv.add(shift)).toConst(),
-    brightness: tslFloat(near.mid.add(edge.opposite).mul(HALF)).toConst(),
-    limit: tslFloat(edge.gradient.mul(QUARTER)).toConst(),
+    brightness: tslFloat(near.mid.add(edge.opposite).mul(MIDPOINT)).toConst(),
+    limit: tslFloat(edge.gradient.mul(QUARTER_SHARE)).toConst(),
   };
 };
 
@@ -199,9 +217,9 @@ const edgeBlend = (
   const nearest = tslMin(ahead.distance, behind.distance);
   const endDelta = tslSelect(isAheadNearer, ahead.delta, behind.delta);
   const midDelta = near.mid.sub(walk.brightness);
-  const isSameSide = endDelta.greaterThanEqual(ZERO).equal(midDelta.greaterThanEqual(ZERO));
-  const share = tslFloat(HALF).sub(nearest.div(ahead.distance.add(behind.distance)));
-  return tslFloat(tslSelect(isSameSide, ZERO, share));
+  const isSameSide = endDelta.greaterThanEqual(NOTHING).equal(midDelta.greaterThanEqual(NOTHING));
+  const share = tslFloat(MIDPOINT).sub(nearest.div(ahead.distance.add(behind.distance)));
+  return tslFloat(tslSelect(isSameSide, NOTHING, share));
 };
 
 export const buildFxaa = (colorAt: ColorAt, texelSize: TslVec2Expr): TslVec4Expr => {
@@ -216,7 +234,9 @@ export const buildFxaa = (colorAt: ColorAt, texelSize: TslVec2Expr): TslVec4Expr
       const edge = readEdge(near, texel);
       const blend = tslMax(pixelBlend(near), edgeBlend(image, near, { uv, edge }));
       const shift = edge.pixelStep.mul(blend);
-      target.addAssign(tslSelect(edge.isHorizontal, tslVec2(ZERO, shift), tslVec2(shift, ZERO)));
+      target.addAssign(
+        tslSelect(edge.isHorizontal, tslVec2(NOTHING, shift), tslVec2(shift, NOTHING)),
+      );
     });
     return colorAt(target);
   });

@@ -1,6 +1,6 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { texture2D } from "@effect-three/shading/textures";
-import { tslFloat, tslTexture } from "@effect-three/tsl/tsl";
+import { freshName, tslFloat, tslTexture } from "@effect-three/tsl/tsl";
 import type { tslVec4 } from "@effect-three/tsl/tsl";
 import { Effect, Option, Predicate, Record as EffRecord } from "effect";
 
@@ -27,8 +27,7 @@ import {
   collectGraphUpdaters,
   createPassRenderTarget,
   createQuadMat,
-  registerOwnedTex,
-  unregisterTexNameOwner,
+  registerAstOwner,
 } from "./pass-target.ts";
 import type { NodeFrameContext } from "./pass-target.ts";
 import { tslRenderOutput } from "./render-output.ts";
@@ -36,17 +35,18 @@ import { compilePassSceneMaterials } from "./scene-materials.ts";
 import { resolveVec4TslExpr } from "./texture-input.ts";
 
 type TslTexHandle = ReturnType<typeof tslTexture>;
+
 type TslFloatExpr = ReturnType<typeof tslFloat>;
+
 type TslVec4Expr = ReturnType<typeof tslVec4>;
+
 /** @hime5 effect-three.post.render-graph.node-updater-fn */
 type NodeUpdaterFn = (frame: NodeFrameContext) => Effect.Effect<unknown>;
+
 type RenderSceneArg = Parameters<RendererHostLike["renderScene"]>[0];
 
 /** @hime5 effect-three.post.render-graph.min-viewz-denom */
 const MIN_VIEWZ_DENOM = 0.0001;
-
-/** @hime5 effect-three.post.render-graph.pass-counter */
-const PASS_COUNTER = { id: ZERO };
 
 /** @hime5 effect-three.post.render-graph.pass-options */
 export interface TslPassOptions {
@@ -133,10 +133,10 @@ const applyMrtToTarget = (rt: RenderTargetHandle, mrt: PassMrtInput): void => {
 };
 
 const emptyStats = (frame: NodeFrameContext): RenderStats => ({
-  frame: frame.frameId ?? ZERO,
-  drawCalls: ZERO,
-  triangles: ZERO,
-  instances: ZERO,
+  frame: frame.frameId ?? NOTHING,
+  drawCalls: 0,
+  triangles: 0,
+  instances: 0,
   backend: frame.renderer.backend,
 });
 
@@ -144,6 +144,34 @@ const resolvePassAttachmentTex = (rt: RenderTargetHandle, name: string): Texture
   Option.getOrElse(rt.getAttachment(name), () =>
     texture2D({ id: `${rt.id}-${name}`, width: rt.width, height: rt.height }),
   );
+
+/** @hime5 effect-three.renderer.render-graph.drawable-pass */
+interface DrawablePass {
+  readonly rt: RenderTargetHandle;
+  readonly scale: number;
+  readonly viewport: Option.Option<ViewportRect>;
+  readonly syncTextures: () => void;
+}
+
+const drawScenePass = Effect.fn(function* drawScenePass(
+  pass: DrawablePass,
+  { renderer }: NodeFrameContext,
+  sceneInput: RenderSceneArg,
+): Effect.fn.Return<RenderStats> {
+  const dims = yield* renderer.getDrawingBufferSize;
+  pass.rt.setSize(
+    Math.max(WHOLE, Math.round(dims.width * pass.scale)),
+    Math.max(WHOLE, Math.round(dims.height * pass.scale)),
+  );
+  pass.syncTextures();
+  const prevRt = yield* renderer.getRenderTarget;
+  yield* renderer.setRenderTarget(pass.rt);
+  yield* renderer.setViewport(Option.getOrNull(pass.viewport));
+  const stats = yield* renderer.renderScene(sceneInput);
+  yield* renderer.setViewport(Option.getOrNull(Option.none()));
+  yield* renderer.setRenderTarget(Option.getOrNull(prevRt));
+  return stats;
+});
 
 class PassNodeState {
   public readonly rt: RenderTargetHandle;
@@ -154,19 +182,19 @@ class PassNodeState {
   #ownerOpt: Option.Option<PassGraphNode> = Option.none();
 
   public constructor(id: string, options: TslPassOptions) {
-    this.scale = Math.max(Number.EPSILON, options.resolutionScale ?? ONE);
+    this.scale = Math.max(Number.EPSILON, options.resolutionScale ?? WHOLE);
     this.rt = createPassRenderTarget(`${id}-rt`, {
-      width: options.width ?? ONE,
-      height: options.height ?? ONE,
+      width: options.width ?? WHOLE,
+      height: options.height ?? WHOLE,
       format: options.format ?? "rgba8unorm",
-      samples: options.samples ?? ZERO,
+      samples: options.samples ?? NOTHING,
       hasDepth: true,
     });
   }
 
   #linkOwner(tex: TslTexHandle): void {
     if (Option.isSome(this.#ownerOpt)) {
-      registerOwnedTex(tex, this.#ownerOpt.value);
+      registerAstOwner(tex.ast, this.#ownerOpt.value);
       Object.defineProperty(tex, "source", { value: this.#ownerOpt.value, configurable: true });
     }
   }
@@ -199,34 +227,13 @@ class PassNodeState {
     if (this.disposed) {
       return Effect.succeed(emptyStats(frame));
     }
-    const { rt, scale, viewport } = this;
-    const sync = (): void => {
-      this.syncTextures();
-    };
-    return Effect.gen(function* runScenePass() {
-      const dims = yield* frame.renderer.getDrawingBufferSize;
-      rt.setSize(
-        Math.max(ONE, Math.round(dims.width * scale)),
-        Math.max(ONE, Math.round(dims.height * scale)),
-      );
-      sync();
-      const prevRt = yield* frame.renderer.getRenderTarget;
-      yield* frame.renderer.setRenderTarget(rt);
-      yield* frame.renderer.setViewport(Option.getOrNull(viewport));
-      const stats = yield* frame.renderer.renderScene(sceneInput);
-      yield* frame.renderer.setViewport(Option.getOrNull(Option.none()));
-      yield* frame.renderer.setRenderTarget(Option.getOrNull(prevRt));
-      return stats;
-    });
+    return drawScenePass(this, frame, sceneInput);
   }
 
   public dispose(): void {
     if (!this.disposed) {
       this.disposed = true;
       this.rt.dispose();
-      for (const tex of this.#texNodes.values()) {
-        unregisterTexNameOwner(tex.textureName);
-      }
     }
   }
 }
@@ -275,8 +282,7 @@ export const tslPass = (
   camera: CameraInput,
   options: TslPassOptions = {},
 ): PassGraphNode => {
-  PASS_COUNTER.id += ONE;
-  const id = options.id ?? `scene-pass-${String(PASS_COUNTER.id)}`;
+  const id = options.id ?? freshName("scene-pass");
   const state = new PassNodeState(id, options);
   const sceneInput = buildPassInputFull(scene, camera, options);
   const node: PassGraphNode = {
@@ -318,13 +324,15 @@ export const tslPass = (
   return node;
 };
 
-const isRenderStatsObj = (val: unknown): val is RenderStats =>
-  Predicate.isObject(val) &&
-  Predicate.isNumber(val["frame"]) &&
-  Predicate.isNumber(val["drawCalls"]) &&
-  Predicate.isNumber(val["triangles"]) &&
-  Predicate.isNumber(val["instances"]) &&
-  Predicate.isString(val["backend"]);
+const isRenderStatsObj = Predicate.compose(
+  Predicate.isObject,
+  (val): val is RenderStats & typeof val =>
+    Predicate.isNumber(val["frame"]) &&
+    Predicate.isNumber(val["drawCalls"]) &&
+    Predicate.isNumber(val["triangles"]) &&
+    Predicate.isNumber(val["instances"]) &&
+    Predicate.isString(val["backend"]),
+);
 
 /** @hime5 effect-three.post.render-graph.output-cache */
 interface OutputCache {
@@ -374,20 +382,19 @@ const pickToneMapping = (
   return Effect.succeedNone;
 };
 
-const runPipelineSteps = (
+const runPipelineSteps = Effect.fn(function* runPipelineSteps(
   frame: NodeFrameContext,
   updaters: readonly NodeUpdaterFn[],
-): Effect.Effect<RenderStats> =>
-  Effect.gen(function* execSteps() {
-    let lastStats = emptyStats(frame);
-    for (const runStep of updaters) {
-      const res = yield* runStep(frame);
-      if (isRenderStatsObj(res)) {
-        lastStats = res;
-      }
+): Effect.fn.Return<RenderStats> {
+  let lastStats = emptyStats(frame);
+  for (const runStep of updaters) {
+    const res = yield* runStep(frame);
+    if (isRenderStatsObj(res)) {
+      lastStats = res;
     }
-    return lastStats;
-  });
+  }
+  return lastStats;
+});
 
 export const createRenderPipeline = (
   renderer: RendererHostLike,
@@ -404,7 +411,7 @@ export const createRenderPipeline = (
       return disposed;
     },
     render: Effect.gen(function* runPipeline() {
-      const frameId = yield* renderer.updateFrame(ZERO);
+      const frameId = yield* renderer.updateFrame(NOTHING);
       const frame: NodeFrameContext = { renderer, frameId };
       for (const dep of deps) {
         yield* dep.updateBefore(frame);
@@ -414,7 +421,7 @@ export const createRenderPipeline = (
       const outMat = quadCache.resolve(handle.outputNode, toneMapping);
       const activeTarget = yield* renderer.getRenderTarget;
       yield* renderer.renderFullscreenQuad(Option.getOrNull(activeTarget), outMat);
-      return { ...lastStats, frame: frameId, drawCalls: lastStats.drawCalls + ONE };
+      return { ...lastStats, frame: frameId, drawCalls: lastStats.drawCalls + STEP };
     }),
     dispose: (): void => {
       if (!disposed) {

@@ -1,4 +1,4 @@
-import { NEG_ONE } from "@effect-three/numbers";
+import { FLIPPED } from "@effect-three/numbers";
 
 /** @hime5 effect-three.math.components.limits */
 const LIMITS = {
@@ -25,7 +25,7 @@ export const normalizeComponent = (value: number, format: ComponentFormat): numb
 
 export const denormalizeComponent = (value: number, format: ComponentFormat): number => {
   if (isWholeFormat(format)) {
-    return Math.max(value / LIMITS[format], NEG_ONE);
+    return Math.max(value / LIMITS[format], FLIPPED);
   }
   return value;
 };

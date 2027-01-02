@@ -1,5 +1,15 @@
 import { clamp, vec2, vec3, vec3Normalize } from "@effect-three/math/math";
-import { HALF, NEG_ONE, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
+import {
+  FLIPPED,
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  STEP,
+  TRIANGLE_CORNERS,
+  TWICE,
+  TWO_PI,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Array as EffArray } from "effect";
 
 import type { BufferGeometry, GeometryGroup } from "#/types.ts";
@@ -37,8 +47,8 @@ interface ProfilePoint {
 }
 
 const torsoSlope = ({ height, radiusBottom, radiusTop }: Readonly<typeof CYLINDER>): number => {
-  if (height === ZERO) {
-    return ZERO;
+  if (height === NOTHING) {
+    return NOTHING;
   }
   return (radiusBottom - radiusTop) / height;
 };
@@ -54,11 +64,11 @@ const torsoVertices = (cylinder: Readonly<typeof CYLINDER>): readonly SurfaceVer
     return {
       position: vec3(
         reach * Math.sin(angle),
-        height * HALF - down * height,
+        height * MIDPOINT - down * height,
         reach * Math.cos(angle),
       ),
       normal: vec3Normalize(vec3(Math.sin(angle), slope, Math.cos(angle))),
-      uv: vec2(across, ONE - down),
+      uv: vec2(across, WHOLE - down),
     };
   });
 };
@@ -68,22 +78,22 @@ const torsoCell = (
   row: number,
   column: number,
 ): readonly number[] => {
-  const near = row * (cylinder.radialSegments + ONE) + column;
-  const far = near + cylinder.radialSegments + ONE;
+  const near = row * (cylinder.radialSegments + STEP) + column;
+  const far = near + cylinder.radialSegments + STEP;
   const indices: number[] = [];
-  if (cylinder.radiusTop > ZERO || row !== ZERO) {
-    indices.push(near, far, near + ONE);
+  if (cylinder.radiusTop > NOTHING || row !== NOTHING) {
+    indices.push(near, far, near + STEP);
   }
-  if (cylinder.radiusBottom > ZERO || row !== cylinder.heightSegments - ONE) {
-    indices.push(far, far + ONE, near + ONE);
+  if (cylinder.radiusBottom > NOTHING || row !== cylinder.heightSegments - LAST_OFFSET) {
+    indices.push(far, far + STEP, near + STEP);
   }
   return indices;
 };
 
 const torsoPatch = (cylinder: Readonly<typeof CYLINDER>): SurfacePatch => {
   const indices: number[] = [];
-  for (let column = ZERO; column < cylinder.radialSegments; column += ONE) {
-    for (let row = ZERO; row < cylinder.heightSegments; row += ONE) {
+  for (let column = 0; column < cylinder.radialSegments; column += STEP) {
+    for (let row = 0; row < cylinder.heightSegments; row += STEP) {
       indices.push(...torsoCell(cylinder, row, column));
     }
   }
@@ -95,15 +105,15 @@ const capVertices = (
   reach: number,
   side: number,
 ): readonly SurfaceVertex[] => {
-  const height = cylinder.height * HALF * side;
-  const normal = vec3(ZERO, side, ZERO);
-  const center = { position: vec3(ZERO, height, ZERO), normal, uv: vec2(HALF, HALF) };
-  const rim = EffArray.makeBy(cylinder.radialSegments + ONE, (step) => {
+  const height = cylinder.height * MIDPOINT * side;
+  const normal = vec3(NOTHING, side, NOTHING);
+  const center = { position: vec3(NOTHING, height, NOTHING), normal, uv: vec2(MIDPOINT, MIDPOINT) };
+  const rim = EffArray.makeBy(cylinder.radialSegments + STEP, (step) => {
     const angle = (step / cylinder.radialSegments) * cylinder.thetaLength + cylinder.thetaStart;
     return {
       position: vec3(reach * Math.sin(angle), height, reach * Math.cos(angle)),
       normal,
-      uv: vec2(Math.cos(angle) * HALF + HALF, Math.sin(angle) * HALF * side + HALF),
+      uv: vec2(Math.cos(angle) * MIDPOINT + MIDPOINT, Math.sin(angle) * MIDPOINT * side + MIDPOINT),
     };
   });
   return [...EffArray.replicate(center, cylinder.radialSegments), ...rim];
@@ -115,12 +125,12 @@ const capPatch = (
   side: number,
 ): SurfacePatch => {
   const indices: number[] = [];
-  for (let center = ZERO; center < cylinder.radialSegments; center += ONE) {
+  for (let center = 0; center < cylinder.radialSegments; center += STEP) {
     const rim = cylinder.radialSegments + center;
-    if (side > ZERO) {
-      indices.push(rim, rim + ONE, center);
+    if (side > NOTHING) {
+      indices.push(rim, rim + STEP, center);
     } else {
-      indices.push(rim + ONE, rim, center);
+      indices.push(rim + STEP, rim, center);
     }
   }
   return { vertices: capVertices(cylinder, reach, side), indices };
@@ -129,12 +139,12 @@ const capPatch = (
 const cylinderPatches = (
   cylinder: Readonly<typeof CYLINDER>,
 ): readonly Readonly<{ patch: SurfacePatch; materialIndex: number }>[] => {
-  const patches = [{ patch: torsoPatch(cylinder), materialIndex: ZERO }];
-  if (!cylinder.openEnded && cylinder.radiusTop > ZERO) {
-    patches.push({ patch: capPatch(cylinder, cylinder.radiusTop, ONE), materialIndex: ONE });
+  const patches = [{ patch: torsoPatch(cylinder), materialIndex: 0 }];
+  if (!cylinder.openEnded && cylinder.radiusTop > NOTHING) {
+    patches.push({ patch: capPatch(cylinder, cylinder.radiusTop, WHOLE), materialIndex: 1 });
   }
-  if (!cylinder.openEnded && cylinder.radiusBottom > ZERO) {
-    patches.push({ patch: capPatch(cylinder, cylinder.radiusBottom, NEG_ONE), materialIndex: TWO });
+  if (!cylinder.openEnded && cylinder.radiusBottom > NOTHING) {
+    patches.push({ patch: capPatch(cylinder, cylinder.radiusBottom, FLIPPED), materialIndex: 2 });
   }
   return patches;
 };
@@ -160,28 +170,28 @@ export const cylinderGeometry = (
 };
 
 export const coneGeometry = ({
-  radius = ONE,
+  radius = WHOLE,
   ...options
 }: Readonly<
   Partial<{ radius: number } & Omit<typeof CYLINDER, "radiusTop" | "radiusBottom">>
-> = {}): BufferGeometry => cylinderGeometry({ ...options, radiusTop: ZERO, radiusBottom: radius });
+> = {}): BufferGeometry => cylinderGeometry({ ...options, radiusTop: 0, radiusBottom: radius });
 
 const lowerCapPoint = (
   { radius, height }: Readonly<typeof CAPSULE>,
   progress: number,
 ): ProfilePoint => {
-  const angle = progress * Math.PI * HALF;
+  const angle = progress * Math.PI * MIDPOINT;
   const rise = -radius * Math.cos(angle);
   return {
     reach: radius * Math.sin(angle),
-    height: rise - height * HALF,
+    height: rise - height * MIDPOINT,
     rise,
     travelled: angle * radius,
   };
 };
 
 const upperCapPoint = (capsule: Readonly<typeof CAPSULE>, progress: number): ProfilePoint => {
-  const mirrored = lowerCapPoint(capsule, ONE - progress);
+  const mirrored = lowerCapPoint(capsule, WHOLE - progress);
   const total = Math.PI * capsule.radius + capsule.height;
   return {
     reach: mirrored.reach,
@@ -202,25 +212,25 @@ const capsulePoint = (capsule: Readonly<typeof CAPSULE>, row: number): ProfilePo
   const climbed = ((row - capSegments) / heightSegments) * height;
   return {
     reach: radius,
-    height: climbed - height * HALF,
-    rise: ZERO,
-    travelled: Math.PI * HALF * radius + climbed,
+    height: climbed - height * MIDPOINT,
+    rise: 0,
+    travelled: Math.PI * MIDPOINT * radius + climbed,
   };
 };
 
 const tipShift = (row: number, rows: number, columns: number): number => {
-  if (row === ZERO) {
-    return -HALF / columns;
+  if (row === NOTHING) {
+    return -MIDPOINT / columns;
   }
   if (row === rows) {
-    return HALF / columns;
+    return MIDPOINT / columns;
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const capsuleVertices = (capsule: Readonly<typeof CAPSULE>): readonly SurfaceVertex[] => {
   const columns = capsule.radialSegments;
-  const rows = capsule.capSegments * TWO + capsule.heightSegments;
+  const rows = capsule.capSegments * TWICE + capsule.heightSegments;
   const total = Math.PI * capsule.radius + capsule.height;
   return gridVertices({ rows, columns }, (row, column) => {
     const point = capsulePoint(capsule, row);
@@ -230,7 +240,10 @@ const capsuleVertices = (capsule: Readonly<typeof CAPSULE>): readonly SurfaceVer
     return {
       position: side,
       normal: vec3Normalize({ ...side, y: point.rise }),
-      uv: vec2(across + tipShift(row, rows, columns), clamp(point.travelled / total, ZERO, ONE)),
+      uv: vec2(
+        across + tipShift(row, rows, columns),
+        clamp(point.travelled / total, NOTHING, WHOLE),
+      ),
     };
   });
 };
@@ -241,12 +254,12 @@ export const capsuleGeometry = (
   const asked = { ...CAPSULE, ...options };
   const capsule = {
     radius: asked.radius,
-    height: Math.max(ZERO, asked.height),
-    capSegments: Math.max(ONE, Math.floor(asked.capSegments)),
-    radialSegments: Math.max(THREE, Math.floor(asked.radialSegments)),
-    heightSegments: Math.max(ONE, Math.floor(asked.heightSegments)),
+    height: Math.max(NOTHING, asked.height),
+    capSegments: Math.max(WHOLE, Math.floor(asked.capSegments)),
+    radialSegments: Math.max(TRIANGLE_CORNERS, Math.floor(asked.radialSegments)),
+    heightSegments: Math.max(WHOLE, Math.floor(asked.heightSegments)),
   };
-  const rows = capsule.capSegments * TWO + capsule.heightSegments;
+  const rows = capsule.capSegments * TWICE + capsule.heightSegments;
   return patchGeometry({
     vertices: capsuleVertices(capsule),
     indices: gridIndices(

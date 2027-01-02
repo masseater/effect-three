@@ -1,4 +1,16 @@
-import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
+import {
+  CUBIC_WEIGHT,
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  NO_ITEMS,
+  PAIR_SIZE,
+  STEP,
+  TWICE,
+  TWO_PI,
+  WHOLE,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import { vec2, vec3, vec3Add, vec3Sub } from "#/math/index.ts";
@@ -29,27 +41,27 @@ const nonUniformCatmull = (
   const [dt0, dt1, dt2] = dts;
   const t1 = ((p1 - p0) / dt0 - (p2 - p0) / (dt0 + dt1) + (p2 - p1) / dt1) * dt1;
   const t2 = ((p2 - p1) / dt1 - (p3 - p1) / (dt1 + dt2) + (p3 - p2) / dt2) * dt1;
-  const c2 = -THREE * p1 + THREE * p2 - TWO * t1 - t2;
-  const c3 = TWO * p1 - TWO * p2 + t1 + t2;
+  const c2 = -CUBIC_WEIGHT * p1 + CUBIC_WEIGHT * p2 - TWICE * t1 - t2;
+  const c3 = TWICE * p1 - TWICE * p2 + t1 + t2;
   return cubicPoly([p1, t1, c2, c3], param);
 };
 
-const catmullRomValue = (vals: ScalarQuad, param: number, tension = HALF): number => {
+const catmullRomValue = (vals: ScalarQuad, param: number, tension = MIDPOINT): number => {
   const [p0, p1, p2, p3] = vals;
   const v0 = (p2 - p0) * tension;
   const v1 = (p3 - p1) * tension;
   const w2 = param * param;
   const w3 = w2 * param;
   return (
-    (TWO * p1 - TWO * p2 + v0 + v1) * w3 +
-    (-THREE * p1 + THREE * p2 - TWO * v0 - v1) * w2 +
+    (TWICE * p1 - TWICE * p2 + v0 + v1) * w3 +
+    (-CUBIC_WEIGHT * p1 + CUBIC_WEIGHT * p2 - TWICE * v0 - v1) * w2 +
     v0 * param +
     p1
   );
 };
 
 export const lineCurve2Point = (start: Vec2, end: Vec2, param: number): Vec2 => {
-  if (param === ONE) {
+  if (param === WHOLE) {
     return vec2(end.x, end.y);
   }
   return {
@@ -59,7 +71,7 @@ export const lineCurve2Point = (start: Vec2, end: Vec2, param: number): Vec2 => 
 };
 
 export const lineCurve3Point = (start: Vec3, end: Vec3, param: number): Vec3 => {
-  if (param === ONE) {
+  if (param === WHOLE) {
     return end;
   }
   return {
@@ -71,17 +83,17 @@ export const lineCurve3Point = (start: Vec3, end: Vec3, param: number): Vec3 => 
 
 const quadBezier = (param: number, vals: readonly [number, number, number]): number => {
   const [p0, p1, p2] = vals;
-  const inv = ONE - param;
-  return inv * inv * p0 + TWO * inv * param * p1 + param * param * p2;
+  const inv = WHOLE - param;
+  return inv * inv * p0 + TWICE * inv * param * p1 + param * param * p2;
 };
 
 const cubicBezier = (param: number, vals: ScalarQuad): number => {
   const [p0, p1, p2, p3] = vals;
-  const inv = ONE - param;
+  const inv = WHOLE - param;
   return (
     inv * inv * inv * p0 +
-    THREE * inv * inv * param * p1 +
-    THREE * inv * param * param * p2 +
+    CUBIC_WEIGHT * inv * inv * param * p1 +
+    CUBIC_WEIGHT * inv * param * param * p2 +
     param * param * param * p3
   );
 };
@@ -128,7 +140,7 @@ export const cubicBezier3Point = (
 
 const wrapFullTurn = (rawDelta: number): number => {
   let delta = rawDelta;
-  while (delta < ZERO) {
+  while (delta < NOTHING) {
     delta += TWO_PI;
   }
   while (delta > TWO_PI) {
@@ -149,7 +161,7 @@ const ellipseDeltaAngle = (startAngle: number, endAngle: number, clockwise: bool
   const same = Math.abs(raw) < Number.EPSILON;
   let delta = wrapFullTurn(raw);
   if (delta < Number.EPSILON && same) {
-    return ZERO;
+    return NOTHING;
   }
   if (delta < Number.EPSILON) {
     delta = TWO_PI;
@@ -191,31 +203,31 @@ export const ellipseCurvePoint = (
     options.centerX + options.radiusX * Math.cos(angle),
     options.centerY + options.radiusY * Math.sin(angle),
   );
-  if (options.rotation === ZERO) {
+  if (options.rotation === NOTHING) {
     return raw;
   }
   return rotateEllipsePoint(raw, options);
 };
 
 const clampedIndex = (index: number, count: number): number =>
-  EffNumber.clamp(index, { minimum: ZERO, maximum: count - ONE });
+  EffNumber.clamp(index, { minimum: 0, maximum: count - LAST_OFFSET });
 
 const clampedPoint2 = (points: readonly Vec2[], index: number, fallback: Vec2): Vec2 =>
   points[clampedIndex(index, points.length)] ?? fallback;
 
 const splineCtrl = (points: readonly Vec2[], index: number): readonly [Vec2, Vec2, Vec2, Vec2] => {
-  const p0 = clampedPoint2(points, index - ONE, vec2());
+  const p0 = clampedPoint2(points, index - STEP, vec2());
   const p1 = clampedPoint2(points, index, p0);
-  const p2 = clampedPoint2(points, index + ONE, p1);
-  return [p0, p1, p2, clampedPoint2(points, index + TWO, p2)];
+  const p2 = clampedPoint2(points, index + STEP, p1);
+  return [p0, p1, p2, clampedPoint2(points, index + Z_OFFSET, p2)];
 };
 
 export const splineCurve2Point = (points: readonly Vec2[], param: number): Vec2 => {
   const count = points.length;
-  if (count === ZERO) {
+  if (count === NO_ITEMS) {
     return vec2();
   }
-  const scaled = (count - ONE) * param;
+  const scaled = (count - LAST_OFFSET) * param;
   const index = Math.floor(scaled);
   const [p0, p1, p2, p3] = splineCtrl(points, index);
   const weight = scaled - index;
@@ -240,11 +252,11 @@ const pickCurvePoint = (points: readonly Vec3[], raw: number, closed: boolean): 
   if (closed) {
     return pointAt(points, (raw + count) % count);
   }
-  if (raw < ZERO) {
-    return extrapolateFrom(points, ZERO, ONE);
+  if (raw < NOTHING) {
+    return extrapolateFrom(points, NOTHING, WHOLE);
   }
   if (raw >= count) {
-    return extrapolateFrom(points, count - ONE, count - TWO);
+    return extrapolateFrom(points, count - LAST_OFFSET, count - PAIR_SIZE);
   }
   return pointAt(points, raw);
 };
@@ -266,7 +278,7 @@ const catmullDts = (
   pow: number,
 ): readonly [number, number, number] => {
   const [p0, p1, p2, p3] = pts;
-  const dt1 = clampDt(vec3DistSq(p1, p2) ** pow, ONE);
+  const dt1 = clampDt(vec3DistSq(p1, p2) ** pow, WHOLE);
   return [clampDt(vec3DistSq(p0, p1) ** pow, dt1), dt1, clampDt(vec3DistSq(p2, p3) ** pow, dt1)];
 };
 
@@ -274,7 +286,7 @@ const segmentCountOf = (count: number, closed: boolean): number => {
   if (closed) {
     return count;
   }
-  return count - ONE;
+  return count - LAST_OFFSET;
 };
 
 const resolveCatmullSegment = (
@@ -286,11 +298,11 @@ const resolveCatmullSegment = (
   const scaled = segCount * param;
   const index = Math.floor(scaled);
   const weight = scaled - index;
-  if (closed && index <= ZERO) {
-    return { index: index + (Math.floor(Math.abs(index) / count) + ONE) * count, weight };
+  if (closed && index <= NOTHING) {
+    return { index: index + (Math.floor(Math.abs(index) / count) + STEP) * count, weight };
   }
-  if (!closed && weight === ZERO && index === segCount) {
-    return { index: segCount - ONE, weight: ONE };
+  if (!closed && weight === NOTHING && index === segCount) {
+    return { index: segCount - LAST_OFFSET, weight: 1 };
   }
   return { index, weight };
 };
@@ -308,7 +320,7 @@ interface CatmullOptions {
 const evalCatmullVec3 = (
   ctrl: readonly [Vec3, Vec3, Vec3, Vec3],
   weight: number,
-  { curveType = "centripetal", tension = HALF }: CatmullOptions,
+  { curveType = "centripetal", tension = MIDPOINT }: CatmullOptions,
 ): Vec3 => {
   const [p0, p1, p2, p3] = ctrl;
   if (curveType === "catmullrom") {
@@ -318,9 +330,9 @@ const evalCatmullVec3 = (
       catmullRomValue([p0.zz, p1.zz, p2.zz, p3.zz], weight, tension),
     );
   }
-  let pow = CENTRIPETAL_ALPHA * HALF;
+  let pow = CENTRIPETAL_ALPHA * MIDPOINT;
   if (curveType === "chordal") {
-    pow = HALF;
+    pow = MIDPOINT;
   }
   const dts = catmullDts(ctrl, pow);
   return vec3(
@@ -336,16 +348,16 @@ export const catmullRomCurve3Point = (
   options: CatmullOptions = {},
 ): Vec3 => {
   const count = points.length;
-  if (count === ZERO) {
+  if (count === NO_ITEMS) {
     return vec3();
   }
   const closed = options.closed ?? false;
   const { index, weight } = resolveCatmullSegment(count, param, closed);
   const ctrl: readonly [Vec3, Vec3, Vec3, Vec3] = [
-    pickCurvePoint(points, index - ONE, closed),
+    pickCurvePoint(points, index - STEP, closed),
     pickCurvePoint(points, index, closed),
-    pickCurvePoint(points, index + ONE, closed),
-    pickCurvePoint(points, index + TWO, closed),
+    pickCurvePoint(points, index + STEP, closed),
+    pickCurvePoint(points, index + Z_OFFSET, closed),
   ];
   return evalCatmullVec3(ctrl, weight, options);
 };

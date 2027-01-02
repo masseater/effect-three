@@ -1,9 +1,8 @@
-import { ZERO } from "@effect-three/numbers";
+import { NO_ITEMS } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
-import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";
-
 import type { TslAst, TslBuiltinName, TslFnDef, TslProgram, TslStatement } from "./ast.ts";
+import type { TslTypeTag } from "./contract.ts";
 
 type TslTextureAst = Extract<
   TslAst,
@@ -56,13 +55,6 @@ export interface ShaderTextureDialect {
     render: (node: TslAst) => string,
   ) => string;
 }
-
-export const builtinTargetName = (name: TslBuiltinName, key?: string): string => {
-  if (Predicate.isNotUndefined(key) && key !== "") {
-    return `tsl_${name}_${key}`;
-  }
-  return `tsl_${name}`;
-};
 
 export const emitShaderTexture = (
   ast: TslTextureAst,
@@ -316,30 +308,6 @@ export const stmtChildBlocks = (stmt: TslStatement): readonly (readonly TslState
   return [];
 };
 
-export const emitShaderBlockLines = (
-  stmts: readonly TslStatement[],
-  renderStmt: (stmt: TslStatement) => readonly string[],
-): readonly string[] => {
-  const out: string[] = [];
-  for (const stmt of stmts) {
-    out.push(...renderStmt(stmt));
-  }
-  return out;
-};
-
-export const emitShaderIfLines = (
-  stmt: Extract<TslStatement, { readonly kind: "if" }>,
-  condCode: string,
-  renderStmt: (node: TslStatement) => readonly string[],
-): readonly string[] => {
-  const inner = emitShaderBlockLines(stmt.thenBody, renderStmt);
-  const alt = emitShaderBlockLines(stmt.elseBody, renderStmt);
-  if (alt.length === ZERO) {
-    return [`if (${condCode}) {`, ...inner, "}"];
-  }
-  return [`if (${condCode}) {`, ...inner, "} else {", ...alt, "}"];
-};
-
 const builtinsInStmts = (stmts: readonly TslStatement[]): readonly TslBuiltinName[] => {
   const out: TslBuiltinName[] = [];
   for (const stmt of stmts) {
@@ -368,52 +336,8 @@ export const collectProgramBuiltins = (program: TslProgram): ReadonlySet<TslBuil
     ...collectHelperBuiltins(program.helpers),
     ...builtinsInStmts(program.statements),
   ];
-  if (program.output.op !== "literal" || program.output.values.length > ZERO) {
+  if (program.output.op !== "literal" || program.output.values.length > NO_ITEMS) {
     found.push(...builtinsInAst(program.output));
   }
   return new Set(found);
-};
-
-const isUintAst = (node?: TslAst): boolean =>
-  Predicate.isNotUndefined(node) && "type" in node && node.type === "uint";
-
-const resolveLoopIndexType = (
-  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
-): TslIntScalarTag => {
-  if (isUintAst(stmt.start)) {
-    return "uint";
-  }
-  if (Predicate.isUndefined(stmt.start) && isUintAst(stmt.end)) {
-    return "uint";
-  }
-  return "int";
-};
-
-const pickBoundCode = (
-  node: TslAst | undefined,
-  fallback: string,
-  render: (item: TslAst) => string,
-): string => {
-  if (Predicate.isNotUndefined(node)) {
-    return render(node);
-  }
-  return fallback;
-};
-
-export const resolveLoopBounds = (
-  stmt: Extract<TslStatement, { readonly kind: "loop" }>,
-  intSuffix: string,
-  render: (node: TslAst) => string,
-): Readonly<{ idxType: TslIntScalarTag; startCode: string; endCode: string; suffix: string }> => {
-  const idxType = resolveLoopIndexType(stmt);
-  let suffix = intSuffix;
-  if (idxType === "uint") {
-    suffix = "u";
-  }
-  return {
-    idxType,
-    startCode: pickBoundCode(stmt.start, `0${suffix}`, render),
-    endCode: pickBoundCode(stmt.end, `${stmt.count}${suffix}`, render),
-    suffix,
-  };
 };

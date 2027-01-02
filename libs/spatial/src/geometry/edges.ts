@@ -1,5 +1,5 @@
 import { degToRad, triangleNormal, vec3Dot } from "@effect-three/math/math";
-import { ONE } from "@effect-three/numbers";
+import { WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 
 import type { BufferAttribute, BufferGeometry, Vec3 } from "#/types.ts";
@@ -98,7 +98,7 @@ const outlineWith = (
     },
   });
 
-export const edgesGeometry = (geometry: BufferGeometry, thresholdAngle = ONE): BufferGeometry =>
+export const edgesGeometry = (geometry: BufferGeometry, thresholdAngle = WHOLE): BufferGeometry =>
   outlineWith(geometry, (triangles) =>
     sharpSides(
       EffArray.filter<TrianglePoints>(Predicate.not(isCollapsed))(triangles),

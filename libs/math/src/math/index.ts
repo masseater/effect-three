@@ -39,6 +39,7 @@ export {
   linearToSrgb,
   srgbToLinear,
 } from "./color.ts";
+export { denormalizeComponent, normalizeComponent } from "./components.ts";
 export {
   frustumFromProjection,
   frustumIntersectsBox,
@@ -107,20 +108,22 @@ export {
   mat4ToFloat32,
   vec3ApplyMat4,
 } from "./mat.ts";
-export { createBox2 } from "./mutable-box2.ts";
-export { createBox3 } from "./mutable-box3.ts";
-export { createColor } from "./mutable-color.ts";
-export { createEuler } from "./mutable-euler.ts";
-export { createLinkedRotation } from "./linked-rotation.ts";
-export { createFrustum } from "./mutable-frustum.ts";
-export { createLine3 } from "./mutable-line3.ts";
-export { createMat3 } from "./mutable-mat3.ts";
-export { createMat4 } from "./mutable-mat4.ts";
-export { createQuat } from "./mutable-quat.ts";
-export { createSphere } from "./mutable-sphere.ts";
-export { createVec2 } from "./mutable-vec2.ts";
-export { createVec3 } from "./mutable-vec3.ts";
-export { createVec4 } from "./mutable-vec4.ts";
+export {
+  createBox2,
+  createBox3,
+  createColor,
+  createEuler,
+  createFrustum,
+  createLine3,
+  createLinkedRotation,
+  createMat3,
+  createMat4,
+  createQuat,
+  createSphere,
+  createVec2,
+  createVec3,
+  createVec4,
+} from "./mutable/index.ts";
 export {
   mat4LookAt,
   mat4MakeOrthographic,
@@ -130,9 +133,8 @@ export {
   perspectiveWebGl,
   perspectiveWebGpu,
 } from "./projections.ts";
-export { createSeededRandom, createUuid, randFloat, randFloatSpread, randInt } from "./random.ts";
 export { quatFromProperEuler } from "./proper-euler.ts";
-export { denormalizeComponent, normalizeComponent } from "./components.ts";
+export { createSeededRandom, createUuid, randFloat, randFloatSpread, randInt } from "./random.ts";
 export {
   euler,
   eulerFromQuat,

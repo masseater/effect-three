@@ -4,7 +4,6 @@ import { Array as EffArray, Option, Record as EffRecord, pipe } from "effect";
 import { double, record } from "fast-check";
 import { Box3, Euler, Matrix3, Matrix4, Quaternion, Vector3 } from "three";
 
-import type { quat } from "./index.ts";
 import {
   box3ApplyMat4,
   eulerFromQuat,
@@ -48,6 +47,7 @@ import {
   vec3Reflect,
   vec3TransformDirection,
 } from "./index.ts";
+import type { quat } from "./index.ts";
 
 /** @hime5 effect-three.test.matrix-parity.plan */
 const MATRIX_PLAN = { tolerance: 1e-9, runs: 300, reach: 3, least: 0.2, one: 1, zero: 0 } as const;
@@ -73,13 +73,13 @@ interface PosePlan {
 }
 
 /** @hime5 effect-three.test.matrix-parity.comparison */
-interface NumberPair {
+interface ComparedElements {
   readonly own: readonly number[];
   readonly upstream: ArrayLike<number>;
 }
 
 /** @hime5 effect-three.test.matrix-parity.pair-table */
-type PairTable = Readonly<Record<string, NumberPair>>;
+type PairTable = Readonly<Record<string, ComparedElements>>;
 
 const list = ({ x, y, zz }: OwnVector): readonly number[] => [x, y, zz];
 
@@ -193,7 +193,7 @@ const decomposedPairs = ({ matrix, upstream }: Posed): PairTable => {
   };
 };
 
-const anglesOf = ({ turn, upstream }: Posed): NumberPair => {
+const anglesOf = ({ turn, upstream }: Posed): ComparedElements => {
   const { x, y, zz } = eulerFromQuat(turn);
   const euler = new Euler().setFromQuaternion(upstream.turn);
   return { own: [x, y, zz], upstream: [euler.x, euler.y, euler.z] };
@@ -326,7 +326,7 @@ const allPairs = ({ first, second, point, angle, alpha }: MatrixHistory): PairTa
   };
 };
 
-const isClose = ({ own, upstream }: NumberPair): boolean =>
+const isClose = ({ own, upstream }: ComparedElements): boolean =>
   own.length === upstream.length &&
   pipe(
     own,

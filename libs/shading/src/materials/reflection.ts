@@ -1,5 +1,5 @@
 import type { quatFromEuler } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { WHOLE } from "@effect-three/numbers";
 
 import type { TextureDescriptor } from "#/types.ts";
 
@@ -31,13 +31,13 @@ export interface MaterialReflection {
 const DEFAULT_REFRACTION_RATIO = 0.98;
 
 /** @hime5 effect-three.materials.reflection.no-turn */
-const NO_TURN: MaterialReflection["envMapRotation"] = { x: ZERO, y: ZERO, zz: ZERO, order: "XYZ" };
+const NO_TURN: MaterialReflection["envMapRotation"] = { x: 0, y: 0, zz: 0, order: "XYZ" };
 
 export const reflectionDefaults = (options: Partial<MaterialReflection>): MaterialReflection => ({
   envMap: options.envMap,
-  envMapIntensity: options.envMapIntensity ?? ONE,
+  envMapIntensity: options.envMapIntensity ?? WHOLE,
   envMapRotation: options.envMapRotation ?? NO_TURN,
   combine: options.combine ?? "multiply",
-  reflectivity: options.reflectivity ?? ONE,
+  reflectivity: options.reflectivity ?? WHOLE,
   refractionRatio: options.refractionRatio ?? DEFAULT_REFRACTION_RATIO,
 });

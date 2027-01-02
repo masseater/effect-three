@@ -1,5 +1,5 @@
 import { createMat4, createQuat, createVec3, vec3 } from "@effect-three/math/math";
-import { ELEVEN, ONE, ZERO } from "@effect-three/numbers";
+import { COLUMN_Z_ROW_W, NOTHING, WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import { objectClass } from "#/scene/index.ts";
@@ -58,7 +58,7 @@ export interface MutableCameraBaseHandle extends MutableObject3D {
 }
 
 /** @hime5 effect-three.cameras.mutable-camera-base.unit-scale */
-const UNIT_SCALE: Vec3 = vec3(ONE, ONE, ONE);
+const UNIT_SCALE: Vec3 = vec3(WHOLE, WHOLE, WHOLE);
 
 type LensSource = Readonly<
   Pick<
@@ -91,7 +91,7 @@ export class MutableCameraBase extends objectClass() implements MutableCameraBas
     super("object", { ...options, isCamera: true });
     this.near = options.near ?? DEFAULT_CAMERA_NEAR;
     this.far = options.far ?? DEFAULT_CAMERA_FAR;
-    this.zoom = options.zoom ?? ONE;
+    this.zoom = options.zoom ?? WHOLE;
     this.depthMode = options.depthMode ?? "webgpu-zero-to-one";
     this.reversedDepth = options.reversedDepth ?? false;
     this.view = Option.fromUndefinedOr(options.viewOffset);
@@ -158,7 +158,7 @@ export class MutableCameraBase extends objectClass() implements MutableCameraBas
   }
 
   #projectionKind(): CameraKind {
-    if (this.projectionMatrix.elements[ELEVEN] === ZERO) {
+    if (this.projectionMatrix.elements[COLUMN_Z_ROW_W] === NOTHING) {
       return "orthographic";
     }
     return "perspective";

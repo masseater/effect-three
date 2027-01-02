@@ -1,5 +1,5 @@
-import { ONE, ZERO } from "@effect-three/numbers";
-import { tslTexture } from "@effect-three/tsl/tsl";
+import { WHOLE } from "@effect-three/numbers";
+import { freshName, tslTexture } from "@effect-three/tsl/tsl";
 import { Effect } from "effect";
 
 import type {
@@ -9,12 +9,9 @@ import type {
   TextureFormat,
 } from "#/types.ts";
 
-import { createPassRenderTarget, registerOwnedTex, unregisterTexNameOwner } from "./pass-target.ts";
+import { createPassRenderTarget, registerAstOwner } from "./pass-target.ts";
 import type { NodeFrameContext } from "./pass-target.ts";
 import type { TslTexHandle } from "./texture-input.ts";
-
-/** @hime5 effect-three.post.offscreen-node.counter */
-const TARGET_COUNTER = { id: ZERO };
 
 /** @hime5 effect-three.post.offscreen-node.target */
 export interface OffscreenTarget {
@@ -38,13 +35,12 @@ export interface PixelSize {
 }
 
 export const createOffscreenTarget = (prefix: string, format: TextureFormat): OffscreenTarget => {
-  TARGET_COUNTER.id += ONE;
-  const id = `${prefix}-${String(TARGET_COUNTER.id)}`;
+  const id = freshName(prefix);
   const renderTarget = createPassRenderTarget(`${id}-rt`, {
-    width: ONE,
-    height: ONE,
+    width: 1,
+    height: 1,
     format,
-    samples: ONE,
+    samples: 1,
     hasDepth: false,
   });
   return { id, renderTarget, texNode: tslTexture(renderTarget.texture) };
@@ -61,8 +57,8 @@ export const scaleSize = (
   scale: number,
   round: (value: number) => number,
 ): PixelSize => ({
-  width: Math.max(ONE, round(size.width * scale)),
-  height: Math.max(ONE, round(size.height * scale)),
+  width: Math.max(WHOLE, round(size.width * scale)),
+  height: Math.max(WHOLE, round(size.height * scale)),
 });
 
 export const drawOffscreen = (
@@ -83,21 +79,21 @@ export const makeOffscreenNode = <TParts extends object>(
   const node = Object.assign(texNode, parts, {
     renderTarget,
     getTextureNode: (): TslTexHandle => texNode,
-    updateBefore: (frame: NodeFrameContext): Effect.Effect<void> =>
-      Effect.gen(function* update() {
-        if (!renderTarget.disposed) {
-          const size = yield* frame.renderer.getDrawingBufferSize;
-          yield* hooks.render(frame, size);
-        }
-      }),
+    updateBefore: Effect.fn(function* updateBefore(
+      frame: NodeFrameContext,
+    ): Effect.fn.Return<void> {
+      if (!renderTarget.disposed) {
+        const size = yield* frame.renderer.getDrawingBufferSize;
+        yield* hooks.render(frame, size);
+      }
+    }),
     dispose: (): void => {
       if (!renderTarget.disposed) {
         renderTarget.dispose();
         hooks.release();
-        unregisterTexNameOwner(texNode.textureName);
       }
     },
   });
-  registerOwnedTex(texNode, node);
+  registerAstOwner(texNode.ast, node);
   return node;
 };

@@ -1,4 +1,13 @@
-import { BYTE_MAX, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  BYTE_MAX,
+  NOTHING,
+  STEP,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option } from "effect";
 
 import type { TexelElement, TextureDataArray, TextureFormat } from "#/types.ts";
@@ -24,12 +33,12 @@ const same = (value: number): number => value;
 
 const unormCodec = (top: number): Pick<ElementCodec, "decode" | "encode"> => ({
   decode: (value) => value / top,
-  encode: (value) => Math.round(EffNumber.clamp(value, { minimum: ZERO, maximum: ONE }) * top),
+  encode: (value) => Math.round(EffNumber.clamp(value, { minimum: 0, maximum: 1 }) * top),
 });
 
 const snormCodec = (top: number): Pick<ElementCodec, "decode" | "encode"> => ({
-  decode: (value) => Math.max(-ONE, value / top),
-  encode: (value) => Math.round(EffNumber.clamp(value, { minimum: -ONE, maximum: ONE }) * top),
+  decode: (value) => Math.max(-WHOLE, value / top),
+  encode: (value) => Math.round(EffNumber.clamp(value, { minimum: -WHOLE, maximum: 1 }) * top),
 });
 
 /** @hime5 effect-three.textures.texel-codec.integers */
@@ -104,7 +113,7 @@ const sourceScale = (raw: TextureDataArray, element: TexelElement): number => {
   if (raw instanceof Uint16Array && element === "8unorm") {
     return LIMITS.word;
   }
-  return ONE;
+  return WHOLE;
 };
 
 const nativeTexels = (raw: TextureDataArray, element: TexelElement): TextureDataArray => {
@@ -132,9 +141,14 @@ const decodeChannels = (
     if (channel >= channels) {
       return missing;
     }
-    return codec.decode(data[start + channel] ?? ZERO);
+    return codec.decode(data[start + channel] ?? NOTHING);
   };
-  return [channelAt(ZERO, ZERO), channelAt(ONE, ZERO), channelAt(TWO, ZERO), channelAt(THREE, ONE)];
+  return [
+    channelAt(X_OFFSET, X_OFFSET),
+    channelAt(Y_OFFSET, X_OFFSET),
+    channelAt(Z_OFFSET, X_OFFSET),
+    channelAt(W_OFFSET, Y_OFFSET),
+  ];
 };
 
 export const decodeTexel = (
@@ -143,11 +157,11 @@ export const decodeTexel = (
   index: number,
 ): TexelRgba => {
   if (isPackedFormat(format)) {
-    return unpackTexel(format, data[index] ?? ZERO);
+    return unpackTexel(format, data[index] ?? NOTHING);
   }
   const { channels } = texelFormat(format);
   return Option.match(codecOf(format), {
-    onNone: (): TexelRgba => [data[index] ?? ZERO, ZERO, ZERO, ONE],
+    onNone: (): TexelRgba => [data[index] ?? NOTHING, NOTHING, NOTHING, WHOLE],
     onSome: (codec) => decodeChannels(data, index * channels, { channels, codec }),
   });
 };
@@ -161,10 +175,10 @@ export const encodeTexels = (
   const { channels } = texelFormat(stored);
   const codec = codecOf(stored).pipe(Option.getOrElse(() => CODECS["8unorm"]));
   const out = codec.make(count * channels);
-  for (let idx = ZERO; idx < count; idx += ONE) {
+  for (let idx = 0; idx < count; idx += STEP) {
     const texel = read(idx);
-    for (let channel = ZERO; channel < channels; channel += ONE) {
-      out[idx * channels + channel] = codec.encode(texel[channel] ?? ZERO);
+    for (let channel = 0; channel < channels; channel += STEP) {
+      out[idx * channels + channel] = codec.encode(texel[channel] ?? NOTHING);
     }
   }
   return out;
@@ -172,7 +186,7 @@ export const encodeTexels = (
 
 const texelStride = (format: TextureFormat): number => {
   if (isPackedFormat(format)) {
-    return ONE;
+    return WHOLE;
   }
   return texelFormat(format).channels;
 };

@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import {
   tslAcesFilmicToneMapping,
   tslAgxToneMapping,
@@ -46,14 +46,14 @@ export interface RenderOutputOptions {
 
 const encodeColor = (rgb: Vec3Expr, space: TextureColorSpace): Vec3Expr => {
   if (space === "srgb") {
-    return tslVec3(tslSrgbTransferOetf(rgb.max(ZERO)));
+    return tslVec3(tslSrgbTransferOetf(rgb.max(NOTHING)));
   }
   return rgb;
 };
 
 export const tslRenderOutput = (color: unknown, options: RenderOutputOptions = {}): TslVec4Expr => {
   const source = resolveVec4TslExpr(color);
-  const straight = tslUnpremultiplyAlpha(tslVec4(source.xyz, source.ww.clamp(ZERO, ONE)));
+  const straight = tslUnpremultiplyAlpha(tslVec4(source.xyz, source.ww.clamp(NOTHING, WHOLE)));
   const mapped = TONE_CURVES[options.toneMapping ?? "none"](
     tslVec3(straight.xyz),
     tslToneMappingExposure(),

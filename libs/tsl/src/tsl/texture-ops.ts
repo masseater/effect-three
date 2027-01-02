@@ -1,18 +1,17 @@
-import { ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
+import { exprOf } from "./ast.ts";
+import type { Expr, TslAst, TslBuiltinName, TslStatement } from "./ast.ts";
 import type {
   TslFloatVec23Tag,
   TslIntScalarTag,
   TslIntVec2Tag,
   TslNumericScalarTag,
   TslTypeTag,
-} from "#/types.ts";
+} from "./contract.ts";
 
-import { exprOf } from "./ast.ts";
-import type { Expr, TslAst, TslBuiltinName, TslStatement } from "./ast.ts";
-
-const truncUint = (value: number): number => Math.max(ZERO, Math.trunc(value));
+const truncUint = (value: number): number => Math.max(NOTHING, Math.trunc(value));
 
 export const ivec2Node = (x: number, y: number): Expr<"ivec2"> =>
   exprOf("ivec2", { op: "literal", type: "ivec2", values: [Math.trunc(x), Math.trunc(y)] });
@@ -191,7 +190,7 @@ export const dynamicLoopStmt = (
   body: readonly TslStatement[],
 ): TslStatement => ({
   kind: "loop",
-  count: ZERO,
+  count: 0,
   indexName,
   body,
   start: bounds.start.ast,

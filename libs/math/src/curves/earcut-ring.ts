@@ -1,4 +1,15 @@
-import { NEG_ONE, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  FLIPPED,
+  LAST_OFFSET,
+  NOTHING,
+  STEP,
+  VEC2_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import { vec2 } from "#/math/index.ts";
@@ -26,19 +37,19 @@ export const pointInTriExceptFirst = (tri: TriCoords, px: number, py: number): b
   !(tri.ax === px && tri.ay === py) && pointInTri(tri, px, py);
 
 const signOf = (value: number): number => {
-  if (value > ZERO) {
-    return ONE;
+  if (value > NOTHING) {
+    return WHOLE;
   }
-  if (value < ZERO) {
-    return NEG_ONE;
+  if (value < NOTHING) {
+    return FLIPPED;
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const signedRingArea = (points: readonly Vec2[]): number => {
-  let sum = ZERO;
+  let sum = 0;
   const count = points.length;
-  for (let idx = ZERO, prev = count - ONE; idx < count; prev = idx, idx += ONE) {
+  for (let idx = 0, prev = count - LAST_OFFSET; idx < count; prev = idx, idx += STEP) {
     const first = points[prev] ?? vec2();
     const second = points[idx] ?? vec2();
     sum += (first.x - second.x) * (first.y + second.y);
@@ -48,13 +59,13 @@ const signedRingArea = (points: readonly Vec2[]): number => {
 
 export const trimDupEndPt = (points: readonly Vec2[]): readonly Vec2[] => {
   const count = points.length;
-  if (count <= TWO) {
+  if (count <= VEC2_SIZE) {
     return points;
   }
-  const first = points[ZERO] ?? vec2();
-  const last = points[count - ONE] ?? vec2();
+  const first = points[X_OFFSET] ?? vec2();
+  const last = points[count - LAST_OFFSET] ?? vec2();
   if (first.x === last.x && first.y === last.y) {
-    return points.slice(ZERO, count - ONE);
+    return points.slice(NOTHING, count - LAST_OFFSET);
   }
   return points;
 };
@@ -93,15 +104,15 @@ export class EarcutRing {
   }
 
   public vx(id: number): number {
-    return this.#xs[id] ?? ZERO;
+    return this.#xs[id] ?? NOTHING;
   }
 
   public vy(id: number): number {
-    return this.#ys[id] ?? ZERO;
+    return this.#ys[id] ?? NOTHING;
   }
 
   public vidx(id: number): number {
-    return this.#idxs[id] ?? ZERO;
+    return this.#idxs[id] ?? NOTHING;
   }
 
   public prevOf(id: number): number {
@@ -119,7 +130,7 @@ export class EarcutRing {
 
   public insertNode(vertIdx: number, point: Vec2, last: number): number {
     const id = this.alloc(vertIdx, point.x, point.y);
-    if (last === NEG_ONE) {
+    if (last === FLIPPED) {
       return id;
     }
     const after = this.nextOf(last);
@@ -156,7 +167,7 @@ export class EarcutRing {
   }
 
   #collinearOnSeg(ori: number, seg: readonly [number, number], pt: number): boolean {
-    return ori === ZERO && this.#onSegment(seg[ZERO], pt, seg[ONE]);
+    return ori === NOTHING && this.#onSegment(seg[X_OFFSET], pt, seg[Y_OFFSET]);
   }
 
   #anyCollinearHit(
@@ -165,10 +176,10 @@ export class EarcutRing {
     second: readonly [number, number],
   ): boolean {
     return (
-      this.#collinearOnSeg(oris[ZERO], first, second[ZERO]) ||
-      this.#collinearOnSeg(oris[ONE], first, second[ONE]) ||
-      this.#collinearOnSeg(oris[TWO], second, first[ZERO]) ||
-      this.#collinearOnSeg(oris[THREE], second, first[ONE])
+      this.#collinearOnSeg(oris[X_OFFSET], first, second[X_OFFSET]) ||
+      this.#collinearOnSeg(oris[Y_OFFSET], first, second[Y_OFFSET]) ||
+      this.#collinearOnSeg(oris[Z_OFFSET], second, first[X_OFFSET]) ||
+      this.#collinearOnSeg(oris[W_OFFSET], second, first[Y_OFFSET])
     );
   }
 
@@ -191,37 +202,37 @@ export class EarcutRing {
   public locallyInside(first: number, second: number): boolean {
     const prev = this.prevOf(first);
     const next = this.nextOf(first);
-    if (this.area(prev, first, next) < ZERO) {
-      return this.area(first, second, next) >= ZERO && this.area(first, prev, second) >= ZERO;
+    if (this.area(prev, first, next) < NOTHING) {
+      return this.area(first, second, next) >= NOTHING && this.area(first, prev, second) >= NOTHING;
     }
-    return this.area(first, second, prev) < ZERO || this.area(first, next, second) < ZERO;
+    return this.area(first, second, prev) < NOTHING || this.area(first, next, second) < NOTHING;
   }
 
   public sectorContains(first: number, second: number): boolean {
     return (
-      this.area(this.prevOf(first), first, this.prevOf(second)) < ZERO &&
-      this.area(this.nextOf(second), first, this.nextOf(first)) < ZERO
+      this.area(this.prevOf(first), first, this.prevOf(second)) < NOTHING &&
+      this.area(this.nextOf(second), first, this.nextOf(first)) < NOTHING
     );
   }
 
   #buildRingDir(points: readonly Vec2[], startIdx: number, forward: boolean): number {
-    let last = NEG_ONE;
+    let last = -1;
     if (forward) {
-      for (let idx = ZERO; idx < points.length; idx += ONE) {
+      for (let idx = 0; idx < points.length; idx += STEP) {
         last = this.insertNode(startIdx + idx, points[idx] ?? vec2(), last);
       }
       return last;
     }
-    for (let idx = points.length - ONE; idx >= ZERO; idx -= ONE) {
+    for (let idx = points.length - LAST_OFFSET; idx >= NOTHING; idx -= STEP) {
       last = this.insertNode(startIdx + idx, points[idx] ?? vec2(), last);
     }
     return last;
   }
 
   public buildRing(points: readonly Vec2[], startIdx: number, clockwise: boolean): number {
-    const forward = clockwise === signedRingArea(points) < ZERO;
+    const forward = clockwise === signedRingArea(points) < NOTHING;
     const last = this.#buildRingDir(points, startIdx, forward);
-    if (last !== NEG_ONE && this.samePt(last, this.nextOf(last))) {
+    if (last !== FLIPPED && this.samePt(last, this.nextOf(last))) {
       this.removeNode(last);
       return this.nextOf(last);
     }
@@ -230,7 +241,7 @@ export class EarcutRing {
 
   #shouldDrop(id: number): boolean {
     const next = this.nextOf(id);
-    return this.samePt(id, next) || this.area(this.prevOf(id), id, next) === ZERO;
+    return this.samePt(id, next) || this.area(this.prevOf(id), id, next) === NOTHING;
   }
 
   #stepFilter(cur: number, end: number): Readonly<{ cur: number; end: number; again: boolean }> {
@@ -240,14 +251,14 @@ export class EarcutRing {
     this.removeNode(cur);
     const prev = this.prevOf(cur);
     if (prev === this.nextOf(prev)) {
-      return { cur: NEG_ONE, end: NEG_ONE, again: false };
+      return { cur: -1, end: -1, again: false };
     }
     return { cur: prev, end: prev, again: true };
   }
 
   public filterPoints(start: number, stopAt = start): number {
-    if (start === NEG_ONE) {
-      return NEG_ONE;
+    if (start === FLIPPED) {
+      return FLIPPED;
     }
     let state: Readonly<{ cur: number; end: number; again: boolean }> = {
       cur: start,
@@ -256,8 +267,8 @@ export class EarcutRing {
     };
     do {
       state = this.#stepFilter(state.cur, state.end);
-      if (state.cur === NEG_ONE) {
-        return NEG_ONE;
+      if (state.cur === FLIPPED) {
+        return FLIPPED;
       }
     } while (state.again || state.cur !== state.end);
     return state.end;

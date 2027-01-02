@@ -30,17 +30,26 @@ import {
   raycastMesh,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.interaction.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.interaction.lone-item */
+const LONE_ITEM = 1;
 
-/** @hime5 effect-three.test.interaction.one */
-const ONE = 1;
+/** @hime5 effect-three.test.interaction.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.interaction.two */
-const TWO = 2;
+/** @hime5 effect-three.test.interaction.sample-table */
+const SAMPLE = { n0: 0, n2: 2, n5: 5 } as const;
 
-/** @hime5 effect-three.test.interaction.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.interaction.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.interaction.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.interaction.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.interaction.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.interaction.runs */
 const RUNS = 100;
@@ -58,7 +67,7 @@ const TEST_FOV = 60;
 const TEST_FAR = 100;
 
 /** @hime5 effect-three.test.interaction.viewport */
-const VIEWPORT = { left: ZERO, top: ZERO, width: 100, height: 100 };
+const VIEWPORT = { left: 0, top: 0, width: 100, height: 100 };
 
 /** @hime5 effect-three.test.interaction.offset-max */
 const MAX_OFFSET = 0.8;
@@ -75,20 +84,23 @@ interface RayPlan {
 }
 
 /** @hime5 effect-three.test.interaction.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.interaction.plan-arb */
 const rayPlanArb = record({
   ox: double({ min: -MAX_OFFSET, max: MAX_OFFSET, noNaN: true }),
   oy: double({ min: -MAX_OFFSET, max: MAX_OFFSET, noNaN: true }),
-  radius: double({ min: ONE, max: TWO, noNaN: true }),
+  radius: double({ min: 1, max: 2, noNaN: true }),
 });
 
 const checkRayParity = (plan: RayPlan): boolean => {
-  const ray = createRay({ x: plan.ox, y: plan.oy, zz: FIVE }, { x: ZERO, y: ZERO, zz: -ONE });
-  const threeRay = new ThreeRay(new Vector3(plan.ox, plan.oy, FIVE), new Vector3(ZERO, ZERO, -ONE));
+  const ray = createRay({ x: plan.ox, y: plan.oy, zz: 5 }, { x: 0, y: 0, zz: -WHOLE });
+  const threeRay = new ThreeRay(
+    new Vector3(plan.ox, plan.oy, SAMPLE.n5),
+    new Vector3(NOTHING, NOTHING, -WHOLE),
+  );
   const sphereHit = rayIntersectSphere(ray, {
-    center: { x: ZERO, y: ZERO, zz: ZERO },
+    center: { x: 0, y: 0, zz: 0 },
     radius: plan.radius,
   });
   const threeSpherePt = threeRay.intersectSphere(
@@ -96,11 +108,11 @@ const checkRayParity = (plan: RayPlan): boolean => {
     new Vector3(),
   );
   const boxHit = rayIntersectBox3(ray, {
-    min: { x: -ONE, y: -ONE, zz: -ONE },
-    max: { x: ONE, y: ONE, zz: ONE },
+    min: { x: -WHOLE, y: -WHOLE, zz: -WHOLE },
+    max: { x: 1, y: 1, zz: 1 },
   });
   const threeBoxPt = threeRay.intersectBox(
-    new ThreeBox3(new Vector3(-ONE, -ONE, -ONE), new Vector3(ONE, ONE, ONE)),
+    new ThreeBox3(new Vector3(-WHOLE, -WHOLE, -WHOLE), new Vector3(WHOLE, WHOLE, WHOLE)),
     new Vector3(),
   );
   const sphereOk =
@@ -116,9 +128,9 @@ const checkRayParity = (plan: RayPlan): boolean => {
 };
 
 const checkCameraRayParity = (plan: RayPlan): boolean => {
-  const cam = new PerspectiveCamera(TEST_FOV, ONE + HALF_SCALE, HALF_SCALE, TEST_FAR);
-  cam.position.set(ZERO, TWO, FIVE);
-  cam.lookAt(ZERO, ZERO, ZERO);
+  const cam = new PerspectiveCamera(TEST_FOV, WHOLE + HALF_SCALE, HALF_SCALE, TEST_FAR);
+  cam.position.set(NOTHING, SAMPLE.n2, SAMPLE.n5);
+  cam.lookAt(NOTHING, NOTHING, NOTHING);
   cam.updateMatrixWorld();
   const invViewProj = new Matrix4()
     .multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
@@ -126,7 +138,7 @@ const checkCameraRayParity = (plan: RayPlan): boolean => {
   const rc = new Raycaster();
   rc.setFromCamera(new Vector2(plan.ox * HALF_SCALE, plan.oy * HALF_SCALE), cam);
   const ray = rayFromCamera(
-    vec3(ZERO, TWO, FIVE),
+    vec3(NOTHING, SAMPLE.n2, SAMPLE.n5),
     { x: plan.ox * HALF_SCALE, y: plan.oy * HALF_SCALE },
     invViewProj,
   );
@@ -138,60 +150,67 @@ const checkCameraRayParity = (plan: RayPlan): boolean => {
 };
 
 const checkParallelRayLine = (): boolean => {
-  const seg = new Float32Array([ZERO, ZERO, ZERO, FIVE + FIVE, ZERO, ZERO]);
+  const seg = new Float32Array([
+    NOTHING,
+    NOTHING,
+    NOTHING,
+    SAMPLE.n5 + SAMPLE.n5,
+    NOTHING,
+    NOTHING,
+  ]);
   const hit = raycastLine(
     seg,
     createRay(
-      vec3(FIVE + FIVE + HALF_SCALE * HALF_SCALE, HALF_SCALE * HALF_SCALE, ZERO),
-      vec3(ONE, ZERO, ZERO),
+      vec3(SAMPLE.n5 + SAMPLE.n5 + HALF_SCALE * HALF_SCALE, HALF_SCALE * HALF_SCALE, NOTHING),
+      vec3(WHOLE, NOTHING, NOTHING),
     ),
     HALF_SCALE,
   );
-  return hit.length === ONE;
+  return hit.length === LONE_ITEM;
 };
 
 const checkCameraLineAndNormal = (plan: RayPlan): boolean => {
   const lineHits = raycastLine(
-    new Float32Array([-FIVE, ZERO, ZERO, FIVE, ZERO, ZERO]),
-    createRay(vec3(FIVE - ONE, ZERO, FIVE), vec3(ZERO, ZERO, -ONE)),
+    new Float32Array([-SAMPLE.n5, SAMPLE.n0, SAMPLE.n0, SAMPLE.n5, SAMPLE.n0, SAMPLE.n0]),
+    createRay(vec3(SAMPLE.n5 - STEP, NOTHING, SAMPLE.n5), vec3(NOTHING, NOTHING, -WHOLE)),
     HALF_SCALE,
   );
-  const scaled = mat4Compose(vec3(), quatIdentity(), vec3(ONE, TWO, HALF_SCALE));
-  const meshHit = raycastMesh(boxGeometry({ width: TWO, height: TWO, depth: TWO }), scaled, {
-    ray: createRay(vec3(ZERO, ZERO, FIVE), vec3(ZERO, ZERO, -ONE)),
-  })[ZERO];
-  const coplanar = rayIntersectPlane(createRay(vec3(), vec3(ONE, ZERO, ZERO)), {
-    normal: vec3(ZERO, ONE, ZERO),
-    constant: ZERO,
+  const scaled = mat4Compose(vec3(), quatIdentity(), vec3(WHOLE, SAMPLE.n2, HALF_SCALE));
+  const meshHit = raycastMesh(boxGeometry({ width: 2, height: 2, depth: 2 }), scaled, {
+    ray: createRay(vec3(NOTHING, NOTHING, SAMPLE.n5), vec3(NOTHING, NOTHING, -WHOLE)),
+  })[X_OFFSET];
+  const coplanar = rayIntersectPlane(createRay(vec3(), vec3(WHOLE, NOTHING, NOTHING)), {
+    normal: vec3(NOTHING, WHOLE, NOTHING),
+    constant: 0,
   });
   return (
     checkCameraRayParity(plan) &&
     checkParallelRayLine() &&
-    lineHits.length === ONE &&
+    lineHits.length === LONE_ITEM &&
     Predicate.isNotUndefined(meshHit) &&
-    Math.abs(meshHit.normal.zz - ONE) <= TOL &&
+    Math.abs(meshHit.normal.zz - STEP) <= TOL &&
     Option.isSome(coplanar) &&
-    coplanar.value === ZERO
+    coplanar.value === NOTHING
   );
 };
 
 const checkGeometryAndBvh = (plan: RayPlan): boolean => {
-  const box = boxGeometry({ width: TWO, height: TWO, depth: TWO });
+  const box = boxGeometry({ width: 2, height: 2, depth: 2 });
   const bvh = buildGeometryBvh(box);
   const ray = createRay(
-    { x: plan.ox * HALF_SCALE, y: plan.oy * HALF_SCALE, zz: FIVE },
-    { x: ZERO, y: ZERO, zz: -ONE },
+    { x: plan.ox * HALF_SCALE, y: plan.oy * HALF_SCALE, zz: 5 },
+    { x: 0, y: 0, zz: -WHOLE },
   );
   const brute = raycastGeometry(box, ray);
   const accel = raycastBvh(box, bvh, { ray });
-  const firstBrute = brute[ZERO];
-  const firstAccel = accel[ZERO];
+  const firstBrute = brute[X_OFFSET];
+  const firstAccel = accel[X_OFFSET];
   const triHit = rayIntersectTriangle(ray, [
-    { x: -TWO, y: -TWO, zz: ZERO },
-    { x: TWO, y: -TWO, zz: ZERO },
-    { x: ZERO, y: TWO, zz: ZERO },
+    { x: -SAMPLE.n2, y: -SAMPLE.n2, zz: 0 },
+    { x: 2, y: -SAMPLE.n2, zz: 0 },
+    { x: 0, y: 2, zz: 0 },
   ]);
-  const ndc = ndcFromPointer(VIEWPORT.width / TWO, VIEWPORT.height / TWO, VIEWPORT);
+  const ndc = ndcFromPointer(VIEWPORT.width / TWICE, VIEWPORT.height / TWICE, VIEWPORT);
   return (
     Predicate.isNotUndefined(firstBrute) &&
     Predicate.isNotUndefined(firstAccel) &&

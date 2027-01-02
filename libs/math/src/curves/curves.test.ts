@@ -18,24 +18,31 @@ import {
   catmullRomCurve3Point,
   cubicBezier3Point,
   ellipseCurvePoint,
+  isClockWise,
   quadraticBezier2Point,
-} from "./curves.ts";
-import { isClockWise, shapeArea } from "./shapes.ts";
+  shapeArea,
+} from "./index.ts";
 
-/** @hime5 effect-three.test.curves.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.curves.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.curves.one */
-const ONE = 1;
+/** @hime5 effect-three.test.curves.sample-table */
+const SAMPLE = { n2: 2 } as const;
 
-/** @hime5 effect-three.test.curves.two */
-const TWO = 2;
+/** @hime5 effect-three.test.curves.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.curves.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.curves.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.curves.runs */
 const RUNS = 100;
 
 /** @hime5 effect-three.test.curves.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.curves.authority */
 const AUTHORITY = "three@0.188.0 Curve and ShapeUtils";
@@ -46,11 +53,11 @@ const TOLERANCE = 1e-4;
 /** @hime5 effect-three.test.curves.bound */
 const BOUND = 10;
 
-/** @hime5 effect-three.test.curves.three */
-const THREE_VAL = 3;
+/** @hime5 effect-three.test.curves.far-x */
+const FAR_X = 3;
 
-/** @hime5 effect-three.test.curves.four */
-const FOUR_VAL = 4;
+/** @hime5 effect-three.test.curves.corner-x */
+const CORNER_X = 4;
 
 /** @hime5 effect-three.test.curves.radius-x */
 const RADIUS_X = 3;
@@ -68,15 +75,15 @@ interface CurvePlan {
 
 /** @hime5 effect-three.test.curves.plan-arb */
 const planArb = record({
-  param: double({ min: ZERO, max: ONE, noNaN: true }),
+  param: double({ min: 0, max: 1, noNaN: true }),
   offsetX: double({ min: -BOUND, max: BOUND, noNaN: true }),
   offsetY: double({ min: -BOUND, max: BOUND, noNaN: true }),
   offsetZ: double({ min: -BOUND, max: BOUND, noNaN: true }),
 });
 
 const maxGap = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let index = ZERO; index < right.length; index += ONE) {
+  let worst = 0;
+  for (let index = 0; index < right.length; index += STEP) {
     const gap = Math.abs((left[index] ?? Number.NaN) - (right[index] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -99,32 +106,32 @@ const buildThreeCurveSamples = (
   plan: CurvePlan,
 ): Readonly<{ q2: ThreeVec2; c3: ThreeVec3; el: ThreeVec2; cr: ThreeVec3 }> => {
   const q2 = new QuadraticBezierCurve(
-    new ThreeVec2(ZERO, ZERO),
-    new ThreeVec2(ONE, plan.offsetY),
-    new ThreeVec2(TWO, ZERO),
+    new ThreeVec2(NOTHING, NOTHING),
+    new ThreeVec2(WHOLE, plan.offsetY),
+    new ThreeVec2(SAMPLE.n2, NOTHING),
   ).getPoint(plan.param);
   const c3 = new CubicBezierCurve3(
-    new ThreeVec3(ZERO, ZERO, ZERO),
-    new ThreeVec3(ONE, plan.offsetY, plan.offsetZ),
-    new ThreeVec3(TWO, plan.offsetX, ZERO),
-    new ThreeVec3(THREE_VAL, ZERO, plan.offsetZ),
+    new ThreeVec3(NOTHING, NOTHING, NOTHING),
+    new ThreeVec3(WHOLE, plan.offsetY, plan.offsetZ),
+    new ThreeVec3(SAMPLE.n2, plan.offsetX, NOTHING),
+    new ThreeVec3(FAR_X, NOTHING, plan.offsetZ),
   ).getPoint(plan.param);
   const el = new EllipseCurve(
     plan.offsetX,
     plan.offsetY,
     RADIUS_X,
     RADIUS_Y,
-    ZERO,
-    Math.PI * TWO,
+    NOTHING,
+    Math.PI * TWICE,
     false,
-    ZERO,
+    NOTHING,
   ).getPoint(plan.param);
   const cr = new CatmullRomCurve3(
     [
-      new ThreeVec3(ZERO, ZERO, ZERO),
-      new ThreeVec3(ONE, TWO, plan.offsetZ),
-      new ThreeVec3(THREE_VAL, -ONE, ZERO),
-      new ThreeVec3(FOUR_VAL, ONE, plan.offsetZ),
+      new ThreeVec3(NOTHING, NOTHING, NOTHING),
+      new ThreeVec3(WHOLE, SAMPLE.n2, plan.offsetZ),
+      new ThreeVec3(FAR_X, -WHOLE, NOTHING),
+      new ThreeVec3(CORNER_X, WHOLE, plan.offsetZ),
     ],
     false,
     "catmullrom",
@@ -135,10 +142,10 @@ const buildThreeCurveSamples = (
 const runThreeCurves = (plan: CurvePlan): CurveParityResult => {
   const { q2, c3, el, cr } = buildThreeCurveSamples(plan);
   const contour = [
-    new ThreeVec2(ZERO, ZERO),
-    new ThreeVec2(FOUR_VAL, ZERO),
-    new ThreeVec2(FOUR_VAL, THREE_VAL),
-    new ThreeVec2(ZERO, THREE_VAL),
+    new ThreeVec2(NOTHING, NOTHING),
+    new ThreeVec2(CORNER_X, NOTHING),
+    new ThreeVec2(CORNER_X, FAR_X),
+    new ThreeVec2(NOTHING, FAR_X),
   ];
   return {
     quad: [q2.x, q2.y],
@@ -159,15 +166,15 @@ const buildOwnCurveSamples = (
   cr: ReturnType<typeof catmullRomCurve3Point>;
 }> => ({
   q2: quadraticBezier2Point(
-    [vec2(ZERO, ZERO), vec2(ONE, plan.offsetY), vec2(TWO, ZERO)],
+    [vec2(NOTHING, NOTHING), vec2(WHOLE, plan.offsetY), vec2(SAMPLE.n2, NOTHING)],
     plan.param,
   ),
   c3: cubicBezier3Point(
     [
-      vec3(ZERO, ZERO, ZERO),
-      vec3(ONE, plan.offsetY, plan.offsetZ),
-      vec3(TWO, plan.offsetX, ZERO),
-      vec3(THREE_VAL, ZERO, plan.offsetZ),
+      vec3(NOTHING, NOTHING, NOTHING),
+      vec3(WHOLE, plan.offsetY, plan.offsetZ),
+      vec3(SAMPLE.n2, plan.offsetX, NOTHING),
+      vec3(FAR_X, NOTHING, plan.offsetZ),
     ],
     plan.param,
   ),
@@ -177,19 +184,19 @@ const buildOwnCurveSamples = (
       centerY: plan.offsetY,
       radiusX: RADIUS_X,
       radiusY: RADIUS_Y,
-      startAngle: ZERO,
-      endAngle: Math.PI * TWO,
+      startAngle: 0,
+      endAngle: Math.PI * TWICE,
       clockwise: false,
-      rotation: ZERO,
+      rotation: 0,
     },
     plan.param,
   ),
   cr: catmullRomCurve3Point(
     [
-      vec3(ZERO, ZERO, ZERO),
-      vec3(ONE, TWO, plan.offsetZ),
-      vec3(THREE_VAL, -ONE, ZERO),
-      vec3(FOUR_VAL, ONE, plan.offsetZ),
+      vec3(NOTHING, NOTHING, NOTHING),
+      vec3(WHOLE, SAMPLE.n2, plan.offsetZ),
+      vec3(FAR_X, -WHOLE, NOTHING),
+      vec3(CORNER_X, WHOLE, plan.offsetZ),
     ],
     plan.param,
     { closed: false, curveType: "catmullrom" },
@@ -199,10 +206,10 @@ const buildOwnCurveSamples = (
 const runOwnCurves = (plan: CurvePlan): CurveParityResult => {
   const { q2, c3, el, cr } = buildOwnCurveSamples(plan);
   const contour = [
-    vec2(ZERO, ZERO),
-    vec2(FOUR_VAL, ZERO),
-    vec2(FOUR_VAL, THREE_VAL),
-    vec2(ZERO, THREE_VAL),
+    vec2(NOTHING, NOTHING),
+    vec2(CORNER_X, NOTHING),
+    vec2(CORNER_X, FAR_X),
+    vec2(NOTHING, FAR_X),
   ];
   return {
     quad: [q2.x, q2.y],
@@ -242,7 +249,7 @@ oracleProperty({
     runs: RUNS,
     fixedSeeds: FIXED_SEEDS,
   },
-  model: () => ({ rectArea: FOUR_VAL * THREE_VAL, parityOk: true }),
+  model: () => ({ rectArea: CORNER_X * FAR_X, parityOk: true }),
   driver: (plan, observe) => {
     const ref = runThreeCurves(plan);
     const own = runOwnCurves(plan);

@@ -1,5 +1,13 @@
 import { vec3 } from "@effect-three/math/math";
-import { FIVE, HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  MIDPOINT,
+  NOTHING,
+  PHYSICAL_DECAY,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 import { tslTexture, tslVec3 } from "@effect-three/tsl/tsl";
 import { Option, Predicate } from "effect";
 
@@ -17,6 +25,9 @@ import type {
 } from "#/types.ts";
 
 import { areaLightTable } from "./area-table.ts";
+
+/** @hime5 effect-three.lights.descriptors.shadow-reach */
+const SHADOW_REACH = 5;
 
 /** @hime5 effect-three.lights.descriptors.default-map-size */
 const DEFAULT_SHADOW_MAP_SIZE = 512;
@@ -47,12 +58,12 @@ export interface PmremConfig {
 }
 
 /** @hime5 effect-three.lights.descriptors.white */
-const WHITE: RgbColor = { red: ONE, green: ONE, blue: ONE };
+const WHITE: RgbColor = { red: 1, green: 1, blue: 1 };
 
 const makeZeroSh = (): readonly number[] => {
   const coeffs: number[] = [];
-  for (let idx = ZERO; idx < SH_COEFF_COUNT; idx += ONE) {
-    coeffs.push(ZERO);
+  for (let idx = 0; idx < SH_COEFF_COUNT; idx += STEP) {
+    coeffs.push(NOTHING);
   }
   return coeffs;
 };
@@ -68,19 +79,19 @@ export const resolveShadowMapSize = (
   }
   const width = input.width ?? DEFAULT_SHADOW_MAP_SIZE;
   return {
-    width: Math.max(ONE, Math.trunc(width)),
-    height: Math.max(ONE, Math.trunc(input.height ?? width)),
+    width: Math.max(WHOLE, Math.trunc(width)),
+    height: Math.max(WHOLE, Math.trunc(input.height ?? width)),
   };
 };
 
 export const resolveShadowFrustum = (
   bounds: Partial<ReadonlyShadowFrustumBounds> = {},
 ): ShadowFrustumBounds => ({
-  minX: bounds.minX ?? -FIVE,
-  maxX: bounds.maxX ?? FIVE,
-  minY: bounds.minY ?? -FIVE,
-  maxY: bounds.maxY ?? FIVE,
-  nearPlane: bounds.nearPlane ?? HALF,
+  minX: bounds.minX ?? -SHADOW_REACH,
+  maxX: bounds.maxX ?? SHADOW_REACH,
+  minY: bounds.minY ?? -SHADOW_REACH,
+  maxY: bounds.maxY ?? SHADOW_REACH,
+  nearPlane: bounds.nearPlane ?? MIDPOINT,
   farPlane: bounds.farPlane ?? DEFAULT_SHADOW_FAR,
 });
 
@@ -127,9 +138,9 @@ const lightCoreDefaults = (
   kind,
   color: options.color ?? WHITE,
   groundColor: options.groundColor ?? WHITE,
-  intensity: options.intensity ?? ONE,
-  position: options.position ?? vec3(ZERO, ONE, ZERO),
-  target: options.target ?? vec3(ZERO, ZERO, ZERO),
+  intensity: options.intensity ?? WHOLE,
+  position: options.position ?? vec3(NOTHING, WHOLE, NOTHING),
+  target: options.target ?? vec3(NOTHING, NOTHING, NOTHING),
 });
 
 const lightFalloffDefaults = (
@@ -138,10 +149,10 @@ const lightFalloffDefaults = (
   LightDescriptor,
   "distance" | "decay" | "angle" | "penumbra" | "projection" | "shCoefficients" | "shadow"
 > => ({
-  distance: options.distance ?? ZERO,
-  decay: options.decay ?? TWO,
-  angle: options.angle ?? Math.PI / (TWO + ONE),
-  penumbra: options.penumbra ?? ZERO,
+  distance: options.distance ?? NOTHING,
+  decay: options.decay ?? PHYSICAL_DECAY,
+  angle: options.angle ?? Math.PI / (VEC2_SIZE + WHOLE),
+  penumbra: options.penumbra ?? NOTHING,
   projection: options.projection ?? Option.none(),
   shCoefficients: options.shCoefficients ?? ZERO_SH,
   shadow: options.shadow ?? shadowConfig(),
@@ -152,7 +163,7 @@ const panelDefaults = (
 ): Pick<LightDescriptor, "width" | "height" | "up" | "areaTable"> => ({
   width: options.width ?? DEFAULT_RECT_SIZE,
   height: options.height ?? DEFAULT_RECT_SIZE,
-  up: options.up ?? vec3(ZERO, ONE, ZERO),
+  up: options.up ?? vec3(NOTHING, WHOLE, NOTHING),
   areaTable: options.areaTable ?? Option.none(),
 });
 
@@ -236,7 +247,7 @@ const projectorAspect = ({ aspect, map }: ProjectorLightOptions): number => {
   if (Predicate.isNotUndefined(map)) {
     return map.width / map.height;
   }
-  return ONE;
+  return WHOLE;
 };
 
 export const projectorLight = (options: ProjectorLightOptions = {}): LightDescriptor => {
@@ -256,9 +267,9 @@ export const fog = (
 ): FogDescriptor => ({
   kind: "linear",
   color: options.color ?? WHITE,
-  near: options.near ?? ONE,
+  near: options.near ?? WHOLE,
   far: options.far ?? DEFAULT_FOG_FAR,
-  density: ZERO,
+  density: 0,
 });
 
 export const fogExp2 = (
@@ -266,13 +277,13 @@ export const fogExp2 = (
 ): FogDescriptor => ({
   kind: "exp2",
   color: options.color ?? WHITE,
-  near: ZERO,
-  far: ZERO,
+  near: 0,
+  far: 0,
   density: options.density ?? DEFAULT_FOG_DENSITY,
 });
 
 export const pmremConfig = (options: Partial<PmremConfig> = {}): PmremConfig => ({
-  cubeSize: Math.max(TWO, Math.trunc(options.cubeSize ?? DEFAULT_SHADOW_MAP_SIZE / TWO)),
-  sigmaRadians: options.sigmaRadians ?? ZERO,
-  maxMipLevels: Math.max(ONE, Math.trunc(options.maxMipLevels ?? DEFAULT_CASCADES + TWO)),
+  cubeSize: Math.max(VEC2_SIZE, Math.trunc(options.cubeSize ?? DEFAULT_SHADOW_MAP_SIZE / TWICE)),
+  sigmaRadians: options.sigmaRadians ?? NOTHING,
+  maxMipLevels: Math.max(WHOLE, Math.trunc(options.maxMipLevels ?? DEFAULT_CASCADES + VEC2_SIZE)),
 });

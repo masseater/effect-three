@@ -11,44 +11,45 @@ import {
   planeGeometry,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.mutable-geo.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.mutable-geo.flipped */
+const FLIPPED = -1;
 
-/** @hime5 effect-three.test.mutable-geo.neg-one */
-const NEG_ONE = -1;
+/** @hime5 effect-three.test.mutable-geo.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.mutable-geo.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.mutable-geo.no-items */
+const NO_ITEMS = 0;
 
-/** @hime5 effect-three.test.mutable-geo.one */
-const ONE = 1;
+/** @hime5 effect-three.test.mutable-geo.sample-table */
+const SAMPLE = {
+  n0: 0,
+  half: 0.5,
+  n1: 1,
+  n2: 2,
+  n3: 3,
+  n4: 4,
+  n5: 5,
+  n6: 6,
+  n7: 7,
+  n8: 8,
+  n9: 9,
+  n12: 12,
+} as const;
 
-/** @hime5 effect-three.test.mutable-geo.two */
-const TWO = 2;
+/** @hime5 effect-three.test.mutable-geo.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.mutable-geo.three */
-const THREE = 3;
+/** @hime5 effect-three.test.mutable-geo.twice */
+const TWICE = 2;
 
-/** @hime5 effect-three.test.mutable-geo.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.mutable-geo.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.mutable-geo.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.mutable-geo.y-offset */
+const Y_OFFSET = 1;
 
-/** @hime5 effect-three.test.mutable-geo.six */
-const SIX = 6;
-
-/** @hime5 effect-three.test.mutable-geo.seven */
-const SEVEN = 7;
-
-/** @hime5 effect-three.test.mutable-geo.eight */
-const EIGHT = 8;
-
-/** @hime5 effect-three.test.mutable-geo.nine */
-const NINE = 9;
-
-/** @hime5 effect-three.test.mutable-geo.twelve */
-const TWELVE = 12;
+/** @hime5 effect-three.test.mutable-geo.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.mutable-geo.byte-max */
 const BYTE_MAX = 255;
@@ -66,57 +67,65 @@ const countRanges = (attr: Readonly<{ updateRanges: readonly unknown[] }>): numb
   attr.updateRanges.length;
 
 const checkAttributeRangesAndVersion = (): boolean => {
-  const attr = createBufferAttribute(new Float32Array(TWELVE), THREE, { usage: "dynamic-draw" });
+  const attr = createBufferAttribute(new Float32Array(SAMPLE.n12), SAMPLE.n3, {
+    usage: "dynamic-draw",
+  });
   const initialVersion = attr.version;
-  attr.setXYZ(ZERO, vec3(ONE, TWO, THREE)).setXYZ(ONE, [FOUR, FIVE, SIX]);
-  attr.addUpdateRange(ZERO, SIX).addUpdateRange(SIX, THREE);
+  attr
+    .setXYZ(NOTHING, vec3(WHOLE, SAMPLE.n2, SAMPLE.n3))
+    .setXYZ(WHOLE, [SAMPLE.n4, SAMPLE.n5, SAMPLE.n6]);
+  attr.addUpdateRange(NOTHING, SAMPLE.n6).addUpdateRange(SAMPLE.n6, SAMPLE.n3);
   attr.needsUpdate = true;
   const afterUpdate =
     attr.stepMode === "vertex" &&
     attr.dynamic &&
-    attr.count === FOUR &&
-    attr.version === initialVersion + ONE &&
-    countRanges(attr) === TWO &&
-    attr.getX(ZERO) === ONE &&
-    attr.getZ(ONE) === SIX;
+    attr.count === SAMPLE.n4 &&
+    attr.version === initialVersion + STEP &&
+    countRanges(attr) === SAMPLE.n2 &&
+    attr.getX(NOTHING) === WHOLE &&
+    attr.getZ(WHOLE) === SAMPLE.n6;
   attr.clearUpdateRanges();
-  return afterUpdate && countRanges(attr) === ZERO;
+  return afterUpdate && countRanges(attr) === NOTHING;
 };
 
 const checkNormalizedIntAttributes = (): boolean => {
-  const ownU8 = createBufferAttribute(new Uint8Array(THREE), THREE, { normalized: true });
-  const refU8 = new ThreeBufferAttribute(new Uint8Array(THREE), THREE, true);
-  ownU8.setXYZ(ZERO, vec3(ZERO, HALF, ONE));
-  refU8.setXYZ(ZERO, ZERO, HALF, ONE);
-  const readVec = createVec3().fromBufferAttribute(ownU8, ZERO);
-  const ownI8 = createBufferAttribute(new Int8Array([INT8_MIN, ZERO, BYTE_MAX]), THREE, {
+  const ownU8 = createBufferAttribute(new Uint8Array(SAMPLE.n3), SAMPLE.n3, { normalized: true });
+  const refU8 = new ThreeBufferAttribute(new Uint8Array(SAMPLE.n3), SAMPLE.n3, true);
+  ownU8.setXYZ(NOTHING, vec3(NOTHING, SAMPLE.half, WHOLE));
+  refU8.setXYZ(NOTHING, NOTHING, SAMPLE.half, WHOLE);
+  const readVec = createVec3().fromBufferAttribute(ownU8, NOTHING);
+  const ownI8 = createBufferAttribute(new Int8Array([INT8_MIN, NOTHING, BYTE_MAX]), SAMPLE.n3, {
     normalized: true,
   });
-  const refI8 = new ThreeBufferAttribute(new Int8Array([INT8_MIN, ZERO, BYTE_MAX]), THREE, true);
+  const refI8 = new ThreeBufferAttribute(
+    new Int8Array([INT8_MIN, NOTHING, BYTE_MAX]),
+    SAMPLE.n3,
+    true,
+  );
   return (
-    Math.abs(ownU8.getY(ZERO) - refU8.getY(ZERO)) <= TOL &&
-    Math.abs(ownU8.getZ(ZERO) - ONE) <= TOL &&
-    Math.abs(readVec.y - refU8.getY(ZERO)) <= TOL &&
-    ownI8.getX(ZERO) === NEG_ONE &&
-    ownI8.getX(ZERO) === refI8.getX(ZERO)
+    Math.abs(ownU8.getY(NOTHING) - refU8.getY(NOTHING)) <= TOL &&
+    Math.abs(ownU8.getZ(NOTHING) - STEP) <= TOL &&
+    Math.abs(readVec.y - refU8.getY(NOTHING)) <= TOL &&
+    ownI8.getX(NOTHING) === FLIPPED &&
+    ownI8.getX(NOTHING) === refI8.getX(NOTHING)
   );
 };
 
 const checkInstancedAttribute = (): boolean => {
-  const surf = createInstancedBufferAttribute(new Uint8Array(EIGHT), FOUR, {
+  const surf = createInstancedBufferAttribute(new Uint8Array(SAMPLE.n8), SAMPLE.n4, {
     normalized: false,
     usage: "dynamic-draw",
   });
-  surf.setXYZW(ZERO, vec4(ONE, TWO, { zz: THREE, ww: BYTE_MAX }));
-  surf.setComponent(ONE, TWO, SEVEN);
+  surf.setXYZW(NOTHING, vec4(WHOLE, SAMPLE.n2, { zz: 3, ww: BYTE_MAX }));
+  surf.setComponent(Y_OFFSET, Z_OFFSET, SAMPLE.n7);
   const cloned = surf.clone();
   const desc = surf.toDescriptor();
   return (
     surf.stepMode === "instance" &&
     !surf.normalized &&
     surf.dynamic &&
-    surf.getW(ZERO) === BYTE_MAX &&
-    surf.getComponent(ONE, TWO) === SEVEN &&
+    surf.getW(NOTHING) === BYTE_MAX &&
+    surf.getComponent(WHOLE, SAMPLE.n2) === SAMPLE.n7 &&
     cloned.stepMode === "instance" &&
     desc.stepMode === "instance" &&
     checkNormalizedIntAttributes()
@@ -126,15 +135,25 @@ const checkInstancedAttribute = (): boolean => {
 const buildTriangleHandle = (): ReturnType<typeof createBufferGeometryHandle> => {
   const geo = createBufferGeometryHandle();
   const pos = createBufferAttribute(
-    new Float32Array([ZERO, ZERO, ZERO, TWO, ZERO, ZERO, ZERO, TWO, ZERO]),
-    THREE,
+    new Float32Array([
+      SAMPLE.n0,
+      SAMPLE.n0,
+      SAMPLE.n0,
+      SAMPLE.n2,
+      SAMPLE.n0,
+      SAMPLE.n0,
+      SAMPLE.n0,
+      SAMPLE.n2,
+      SAMPLE.n0,
+    ]),
+    SAMPLE.n3,
   );
-  const surf = createBufferAttribute(new Uint8Array(TWELVE), FOUR, { normalized: true });
-  const shard = createInstancedBufferAttribute(new Float32Array(EIGHT), FOUR, {
+  const surf = createBufferAttribute(new Uint8Array(SAMPLE.n12), SAMPLE.n4, { normalized: true });
+  const shard = createInstancedBufferAttribute(new Float32Array(SAMPLE.n8), SAMPLE.n4, {
     usage: "dynamic-draw",
   });
   geo.setAttribute("position", pos).setAttribute("aSurf", surf).setAttribute("aShard", shard);
-  geo.setIndex([ZERO, ONE, TWO]).setDrawRange(ZERO, THREE);
+  geo.setIndex([SAMPLE.n0, SAMPLE.n1, SAMPLE.n2]).setDrawRange(NOTHING, SAMPLE.n3);
   return geo;
 };
 
@@ -146,14 +165,14 @@ const checkGeometryExtraAttrsAndDrawRange = (): boolean => {
     Predicate.isUndefined(geo.extraAttributes["position"]) &&
     Predicate.isNotUndefined(geo.extraAttributes["aSurf"]) &&
     Predicate.isNotUndefined(geo.extraAttributes["aShard"]) &&
-    geo.drawRange.count === THREE;
+    geo.drawRange.count === SAMPLE.n3;
   const sphere = geo.computeBoundingSphere();
   geo.deleteAttribute("aSurf");
   const desc = geo.toDescriptor();
   const descExtras = desc.extraAttributes;
   return (
     hasExtras &&
-    sphere.radius > ZERO &&
+    sphere.radius > NOTHING &&
     !geo.hasAttribute("aSurf") &&
     Predicate.isUndefined(geo.extraAttributes["aSurf"]) &&
     Predicate.isNotUndefined(descExtras) &&
@@ -162,20 +181,20 @@ const checkGeometryExtraAttrsAndDrawRange = (): boolean => {
 };
 
 const checkGeometryTranslate = (): boolean => {
-  const handle = createBufferGeometryHandle(planeGeometry({ width: TWO, height: TWO }));
-  const chained = handle.rotateX(Math.PI / TWO).translate(ONE, TWO, FIVE);
+  const handle = createBufferGeometryHandle(planeGeometry({ width: 2, height: 2 }));
+  const chained = handle.rotateX(Math.PI / TWICE).translate(WHOLE, SAMPLE.n2, SAMPLE.n5);
   const posAttr = handle.getAttribute("position");
   const shiftedOk = posAttr.pipe(
     Option.map((attr) => {
       const box = handle.computeBoundingBox();
       return (
-        Math.abs(box.min.x - ZERO) <= TOL &&
-        Math.abs(box.max.x - TWO) <= TOL &&
-        Math.abs(box.min.y - TWO) <= TOL &&
-        Math.abs(box.max.y - TWO) <= TOL &&
-        Math.abs(box.min.zz - FOUR) <= TOL &&
-        Math.abs(box.max.zz - SIX) <= TOL &&
-        attr.count > ZERO
+        Math.abs(box.min.x - NOTHING) <= TOL &&
+        Math.abs(box.max.x - SAMPLE.n2) <= TOL &&
+        Math.abs(box.min.y - SAMPLE.n2) <= TOL &&
+        Math.abs(box.max.y - SAMPLE.n2) <= TOL &&
+        Math.abs(box.min.zz - SAMPLE.n4) <= TOL &&
+        Math.abs(box.max.zz - SAMPLE.n6) <= TOL &&
+        attr.count > NO_ITEMS
       );
     }),
     Option.getOrElse(() => false),
@@ -184,11 +203,11 @@ const checkGeometryTranslate = (): boolean => {
 };
 
 const checkGeometryTransformAndDispose = (): boolean => {
-  const handle = createBufferGeometryHandle(planeGeometry({ width: TWO, height: TWO }));
-  handle.rotateX(Math.PI / TWO);
+  const handle = createBufferGeometryHandle(planeGeometry({ width: 2, height: 2 }));
+  handle.rotateX(Math.PI / TWICE);
   const posY = handle.getAttribute("position").pipe(
-    Option.map((attr) => Math.abs(attr.getY(ZERO))),
-    Option.getOrElse(() => NINE),
+    Option.map((attr) => Math.abs(attr.getY(NOTHING))),
+    Option.getOrElse(() => SAMPLE.n9),
   );
   const cloned = handle.clone();
   handle.dispose();

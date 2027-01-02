@@ -11,25 +11,42 @@ import {
 } from "three";
 
 import {
-  computeCsmSplits,
   directionalLight,
-  distanceAttenuation,
-  evaluateFogFactor,
-  evaluateLightContribution,
   fog,
   fogExp2,
   lightProbe,
   pointLight,
   rectAreaLight,
   shadowConfig,
+} from "./descriptors.ts";
+import {
+  computeCsmSplits,
+  distanceAttenuation,
+  evaluateFogFactor,
+  evaluateLightContribution,
   spotAttenuation,
-} from "./index.ts";
+} from "./evaluation.ts";
 
-/** @hime5 effect-three.test.lights.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.lights.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.lights.one */
-const ONE = 1;
+/** @hime5 effect-three.test.lights.sample-table */
+const SAMPLE = { n2: 2 } as const;
+
+/** @hime5 effect-three.test.lights.squared */
+const SQUARED = 2;
+
+/** @hime5 effect-three.test.lights.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.lights.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.lights.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.lights.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.lights.near */
 const NEAR = 1;
@@ -49,9 +66,6 @@ const RUNS = 100;
 /** @hime5 effect-three.test.lights.tol */
 const TOL = 1e-4;
 
-/** @hime5 effect-three.test.lights.two */
-const TWO = 2;
-
 /** @hime5 effect-three.test.lights.coeff-count */
 const COEFF_COUNT = 27;
 
@@ -59,7 +73,7 @@ const COEFF_COUNT = 27;
 const WHITE_HEX = 16_777_215;
 
 /** @hime5 effect-three.test.lights.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.lights.authority */
 const AUTHORITY =
@@ -75,16 +89,16 @@ interface LightPlan {
 /** @hime5 effect-three.test.lights.plan-arb */
 const lightPlanArb = record({
   depth: double({ min: NEAR, max: FAR, noNaN: true }),
-  distance: double({ min: ONE, max: FAR, noNaN: true }),
-  angle: double({ min: ZERO, max: Math.PI / TWO, noNaN: true }),
+  distance: double({ min: 1, max: FAR, noNaN: true }),
+  angle: double({ min: 0, max: Math.PI / TWICE, noNaN: true }),
 });
 
 const checkFogParity = (depth: number): boolean => {
   const refLin = new ThreeFog(WHITE_HEX, NEAR, FAR);
   const refExp = new ThreeFogExp2(WHITE_HEX, DENSITY);
   const ratio = (depth - NEAR) / (FAR - NEAR);
-  const linExpected = ratio * ratio * (TWO + ONE - TWO * ratio);
-  const expExpected = ONE - Math.exp(-((DENSITY * depth) ** TWO));
+  const linExpected = ratio * ratio * (SAMPLE.n2 + WHOLE - TWICE * ratio);
+  const expExpected = WHOLE - Math.exp(-((DENSITY * depth) ** SQUARED));
   return (
     Math.abs(evaluateFogFactor(fog({ near: refLin.near, far: refLin.far }), depth) - linExpected) <=
       TOL &&
@@ -94,18 +108,18 @@ const checkFogParity = (depth: number): boolean => {
 
 const checkSh3Parity = (): boolean => {
   const coeffs: number[] = [];
-  for (let idx = ZERO; idx < COEFF_COUNT; idx += ONE) {
-    coeffs.push(ZERO);
+  for (let idx = 0; idx < COEFF_COUNT; idx += STEP) {
+    coeffs.push(NOTHING);
   }
-  coeffs[ZERO] = ONE;
+  coeffs[X_OFFSET] = WHOLE;
   const refSh = new SphericalHarmonics3();
   refSh.fromArray(coeffs);
   const refIrr = new ThreeVec3();
-  refSh.getIrradianceAt(new ThreeVec3(ZERO, ONE, ZERO), refIrr);
+  refSh.getIrradianceAt(new ThreeVec3(NOTHING, WHOLE, NOTHING), refIrr);
   const ownProbe = evaluateLightContribution(
     lightProbe({ shCoefficients: coeffs }),
     vec3(),
-    vec3(ZERO, ONE, ZERO),
+    vec3(NOTHING, WHOLE, NOTHING),
   );
   return Math.abs(ownProbe.red - refIrr.x) <= TOL;
 };
@@ -116,31 +130,32 @@ const runLightsCheck = (plan: LightPlan): boolean => {
     evaluateLightContribution(
       directionalLight({ shadow: shadowConfig({ filter: "vsm", enabled: true }) }),
       vec3(),
-      vec3(ZERO, ONE, ZERO),
-    ).red >= ZERO;
+      vec3(NOTHING, WHOLE, NOTHING),
+    ).red >= NOTHING;
   const areaOk =
     evaluateLightContribution(
-      rectAreaLight({ position: vec3(ZERO, TWO, ZERO) }),
+      rectAreaLight({ position: vec3(NOTHING, SAMPLE.n2, NOTHING) }),
       vec3(),
-      vec3(ZERO, ONE, ZERO),
-    ).red >= ZERO;
+      vec3(NOTHING, WHOLE, NOTHING),
+    ).red >= NOTHING;
   const ptOk =
-    distanceAttenuation(plan.distance, FAR, TWO) <= distanceAttenuation(ONE, FAR, TWO) + TOL &&
-    distanceAttenuation(ZERO, ZERO, TWO) <= FAR &&
+    distanceAttenuation(plan.distance, FAR, SAMPLE.n2) <=
+      distanceAttenuation(WHOLE, FAR, SAMPLE.n2) + TOL &&
+    distanceAttenuation(NOTHING, NOTHING, SAMPLE.n2) <= FAR &&
     evaluateLightContribution(
-      pointLight({ position: vec3(ZERO, plan.distance, ZERO) }),
+      pointLight({ position: vec3(NOTHING, plan.distance, NOTHING) }),
       vec3(),
-      vec3(ZERO, ONE, ZERO),
-    ).red >= ZERO;
+      vec3(NOTHING, WHOLE, NOTHING),
+    ).red >= NOTHING;
   return (
     checkFogParity(plan.depth) &&
     checkSh3Parity() &&
     splits.length === CASCADES &&
-    (splits[CASCADES - ONE] ?? ZERO) >= FAR - TOL &&
+    (splits[CASCADES - STEP] ?? NOTHING) >= FAR - TOL &&
     dirOk &&
     areaOk &&
     ptOk &&
-    spotAttenuation(Math.cos(plan.angle), Math.PI / TWO, ONE) >= ZERO
+    spotAttenuation(Math.cos(plan.angle), Math.PI / TWICE, WHOLE) >= NOTHING
   );
 };
 

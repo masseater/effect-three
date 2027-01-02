@@ -1,4 +1,4 @@
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, STEP, TWICE, VEC3_SIZE, WHOLE } from "@effect-three/numbers";
 import {
   tslFloat,
   tslFn,
@@ -46,7 +46,7 @@ export const buildHighPass = ({
 }: BloomHighPassInput): TslVec4Expr => {
   const color = tslSafeHalfFloat(input);
   const kept = tslSmoothstep(threshold, threshold.add(smoothWidth), tslLuminance(color.xyz));
-  return tslVec4(tslMix(tslVec4(ZERO), color, kept));
+  return tslVec4(tslMix(tslVec4(NOTHING), color, kept));
 };
 
 /** @hime5 effect-three.post.bloom-expr.tap */
@@ -56,8 +56,8 @@ interface BlurTap {
 }
 
 const gaussianAt = (index: number, kernelRadius: number): number => {
-  const sigma = kernelRadius / THREE;
-  const falloff = Math.exp((-HALF * index * index) / (sigma * sigma));
+  const sigma = kernelRadius / VEC3_SIZE;
+  const falloff = Math.exp((-MIDPOINT * index * index) / (sigma * sigma));
   return (BLOOM_NUM.gaussianScale * falloff) / sigma;
 };
 
@@ -65,16 +65,16 @@ const weightAt = (index: number, kernelRadius: number): number => {
   if (index < kernelRadius) {
     return gaussianAt(index, kernelRadius);
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const blurTaps = (kernelRadius: number): readonly BlurTap[] =>
-  EffArray.makeBy(Math.floor(kernelRadius / TWO), (pair: number): BlurTap => {
-    const near = pair * TWO + ONE;
+  EffArray.makeBy(Math.floor(kernelRadius / TWICE), (pair: number): BlurTap => {
+    const near = pair * TWICE + WHOLE;
     const nearWeight = weightAt(near, kernelRadius);
-    const farWeight = weightAt(near + ONE, kernelRadius);
+    const farWeight = weightAt(near + STEP, kernelRadius);
     const weight = nearWeight + farWeight;
-    return { offset: (near * nearWeight + (near + ONE) * farWeight) / weight, weight };
+    return { offset: (near * nearWeight + (near + STEP) * farWeight) / weight, weight };
   });
 
 export const buildBlur = (
@@ -84,7 +84,7 @@ export const buildBlur = (
 ): TslVec4Expr => {
   const uv = tslUv();
   const blurred = tslFn(() => {
-    const center = source.sample(uv).xyz.mul(gaussianAt(ZERO, kernelRadius));
+    const center = source.sample(uv).xyz.mul(gaussianAt(NOTHING, kernelRadius));
     const sum = tslVec3(center).toVar();
     for (const { offset, weight } of blurTaps(kernelRadius)) {
       const shift = tslVec2(texelStep.mul(offset)).toConst();
@@ -92,7 +92,7 @@ export const buildBlur = (
       const behind = source.sample(uv.sub(shift)).xyz;
       sum.addAssign(ahead.add(behind).mul(weight));
     }
-    return tslVec4(sum, ONE);
+    return tslVec4(sum, WHOLE);
   });
   return tslVec4(blurred());
 };
@@ -105,10 +105,10 @@ export const buildComposite = (
   tints: readonly BloomTint[],
   uniforms: Readonly<{ strength: TslFloatUniform; radius: TslFloatUniform }>,
 ): TslVec4Expr => {
-  let sum = tslVec4(ZERO);
+  let sum = tslVec4(NOTHING);
   for (const [[blur, tint], { factor }] of EffArray.zip(EffArray.zip(blurs, tints), BLOOM_LEVELS)) {
     const weight = levelWeight(factor, uniforms.radius);
-    const scaled = tslVec4(tint, ONE).mul(weight);
+    const scaled = tslVec4(tint, WHOLE).mul(weight);
     const glow = blur.sample(tslUv());
     sum = tslVec4(sum.add(scaled.mul(glow)));
   }

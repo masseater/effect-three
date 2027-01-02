@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/numbers";
+import { WHOLE } from "@effect-three/numbers";
 import { Effect, Option, Predicate } from "effect";
 
 import type { TextureFormat } from "#/types.ts";
@@ -41,7 +41,7 @@ export const tslRtt = (source: unknown, options: RttOptions = {}): RttGraphNode 
   > = {
     kind: "rtt",
     source,
-    resolutionScale: options.resolutionScale ?? ONE,
+    resolutionScale: options.resolutionScale ?? WHOLE,
     autoUpdate: options.autoUpdate ?? true,
     textureNeedsUpdate: true,
   };
@@ -65,8 +65,11 @@ export const tslRtt = (source: unknown, options: RttOptions = {}): RttGraphNode 
 /** @hime5 effect-three.post.render-to-texture.sampler */
 type SampleNode = Readonly<{ kind: "sample"; sample: TslTexHandle["sample"] }>;
 
-const isSampleNode = (val: unknown): val is SampleNode =>
-  Predicate.isObject(val) && val["kind"] === "sample" && Predicate.isFunction(val["sample"]);
+const isSampleNode = Predicate.compose(
+  Predicate.isObject,
+  (val): val is SampleNode & typeof val =>
+    val["kind"] === "sample" && Predicate.isFunction(val["sample"]),
+);
 
 export const tslConvertToTexture = (
   source: unknown,

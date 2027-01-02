@@ -1,7 +1,20 @@
 import { createShape, triangulateShape } from "@effect-three/math/curves";
 import type { spatialCurve } from "@effect-three/math/curves";
 import { vec2, vec2Add, vec2Scale, vec3, vec3Add, vec3Scale } from "@effect-three/math/math";
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  NO_ITEMS,
+  STEP,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import type { BufferGeometry, GeometryGroup, Vec2, Vec3 } from "#/types.ts";
@@ -63,9 +76,9 @@ const sideUvs: UvGenerator["side"] = (corners) => {
   const isAcross = Math.abs(first.y - second.y) < Math.abs(first.x - second.x);
   return EffArray.map((corner: Vec3) => {
     if (isAcross) {
-      return vec2(corner.x, ONE - corner.zz);
+      return vec2(corner.x, WHOLE - corner.zz);
     }
-    return vec2(corner.y, ONE - corner.zz);
+    return vec2(corner.y, WHOLE - corner.zz);
   })(corners);
 };
 
@@ -80,13 +93,13 @@ const bevelOf = (options: ExtrudeOptions): typeof NO_BEVEL => {
   return {
     thickness: bevelThickness,
     size: options.bevelSize ?? bevelThickness - BEVEL.inset,
-    offset: options.bevelOffset ?? ZERO,
+    offset: options.bevelOffset ?? NOTHING,
     segments: options.bevelSegments ?? BEVEL.segments,
   };
 };
 
 const pushRing = (ring: readonly Vec2[], size: number): readonly Vec2[] => {
-  if (size === ZERO) {
+  if (size === NO_ITEMS) {
     return ring;
   }
   return EffArray.zipWith(ring, pushDirections(ring), (point, push) =>
@@ -104,13 +117,13 @@ const liftRings = ({ contour, holes }: ShapeRings, height: number): readonly Vec
 
 const bevelLayers = (rings: ShapeRings, options: ExtrudeOptions): Solid["layers"] => {
   const { offset, segments, size, thickness } = bevelOf(options);
-  return EffArray.map(EffArray.range(ZERO, segments), (step) => {
-    const angle = (step / Math.max(ONE, segments)) * Math.PI * HALF;
+  return EffArray.map(EffArray.range(NOTHING, segments), (step) => {
+    const angle = (step / Math.max(WHOLE, segments)) * Math.PI * MIDPOINT;
     return liftRings(
       pushRings(rings, size * Math.sin(angle) + offset),
       thickness * Math.cos(angle),
     );
-  }).slice(ZERO, segments);
+  }).slice(NOTHING, segments);
 };
 
 const mirrorLayer = (layer: readonly Vec3[]): readonly Vec3[] =>
@@ -127,7 +140,7 @@ const pathLayers = (
   steps: number,
 ): Solid["layers"] => {
   const { normals, binormals } = path.computeFrenetFrames(steps, path.closed);
-  const flat = liftRings(rings, ZERO);
+  const flat = liftRings(rings, NOTHING);
   return EffArray.map((center: Vec3, step) => {
     const across = normals[step] ?? vec3();
     const up = binormals[step] ?? vec3();
@@ -138,27 +151,27 @@ const pathLayers = (
 };
 
 const straightLayers = (rings: ShapeRings, options: ExtrudeOptions): Solid["layers"] => {
-  const { steps = ONE, depth = ONE } = options;
+  const { steps = WHOLE, depth = WHOLE } = options;
   const { offset, size } = bevelOf(options);
-  const widest = liftRings(pushRings(rings, size + offset), ZERO);
+  const widest = liftRings(pushRings(rings, size + offset), NOTHING);
   const slopes = bevelLayers(rings, options);
   return [
     ...EffArray.map(mirrorLayer)(slopes),
-    ...EffArray.makeBy(steps + ONE, (step) => raiseLayer((depth / steps) * step)(widest)),
+    ...EffArray.makeBy(steps + STEP, (step) => raiseLayer((depth / steps) * step)(widest)),
     ...EffArray.map(raiseLayer(depth))(EffArray.reverse(slopes)),
   ];
 };
 
 const lidRings = (rings: ShapeRings, options: ExtrudeOptions): ShapeRings => {
   const { offset, segments } = bevelOf(options);
-  if (segments === ZERO) {
+  if (segments === NOTHING) {
     return rings;
   }
   return pushRings(rings, offset);
 };
 
 const solidOf = (rings: ShapeRings, options: ExtrudeOptions): Solid => {
-  const { extrudePath, steps = ONE } = options;
+  const { extrudePath, steps = WHOLE } = options;
   const { contour, holes } = lidRings(rings, options);
   const faces = triangulateShape(contour, holes);
   if (Predicate.isNotUndefined(extrudePath)) {
@@ -202,10 +215,10 @@ const quadCorners = (
   uvs: UvGenerator,
 ): readonly Corner[] => {
   const [first = vec2(), second = vec2(), third = vec2(), fourth = vec2()] = uvs.side(quad);
-  const near = { position: quad[ZERO], uv: first };
-  const next = { position: quad[ONE], uv: second };
-  const far = { position: quad[TWO], uv: third };
-  const last = { position: quad[THREE], uv: fourth };
+  const near = { position: quad[X_OFFSET], uv: first };
+  const next = { position: quad[Y_OFFSET], uv: second };
+  const far = { position: quad[Z_OFFSET], uv: third };
+  const last = { position: quad[W_OFFSET], uv: fourth };
   return [near, next, last, next, far, last];
 };
 
@@ -215,10 +228,10 @@ const ringWalls = (
   uvs: UvGenerator,
 ): readonly Corner[] => {
   const corners: Corner[] = [];
-  for (let step = ring.size - ONE; step >= ZERO; step -= ONE) {
+  for (let step = ring.size - LAST_OFFSET; step >= NOTHING; step -= STEP) {
     const from = ring.start + step;
-    const to = ring.start + ((step + ring.size - ONE) % ring.size);
-    for (const [lower, upper] of EffArray.zip(layers, layers.slice(ONE))) {
+    const to = ring.start + ((step + ring.size - LAST_OFFSET) % ring.size);
+    for (const [lower, upper] of EffArray.zip(layers, layers.slice(WHOLE))) {
       corners.push(...quadCorners(wallQuad(lower, upper, { from, to }), uvs));
     }
   }
@@ -231,7 +244,7 @@ const wallCorners = (
   uvs: UvGenerator,
 ): readonly Corner[] => {
   const corners: Corner[] = [];
-  let start = ZERO;
+  let start = 0;
   for (const { length: size } of [contour, ...holes]) {
     corners.push(...ringWalls(solid, { start, size }, uvs));
     start += size;
@@ -255,8 +268,8 @@ const extrudeShape = (
   )(solid.faces);
   return {
     lids: [
-      ...lidCorners(solid.layers[ZERO] ?? [], bottom, uvs),
-      ...lidCorners(solid.layers[solid.layers.length - ONE] ?? [], solid.faces, uvs),
+      ...lidCorners(solid.layers[X_OFFSET] ?? [], bottom, uvs),
+      ...lidCorners(solid.layers[solid.layers.length - LAST_OFFSET] ?? [], solid.faces, uvs),
     ],
     walls: wallCorners(solid, rings, uvs),
   };
@@ -274,8 +287,8 @@ const cornersGeometry = (
   }
   const geometry = bufferGeometry(
     {
-      position: bufferAttribute(new Float32Array(positions), THREE),
-      uv: bufferAttribute(new Float32Array(uvs), TWO),
+      position: bufferAttribute(new Float32Array(positions), VEC3_SIZE),
+      uv: bufferAttribute(new Float32Array(uvs), VEC2_SIZE),
     },
     { groups },
   );
@@ -291,8 +304,8 @@ export const extrudeGeometry = (
   for (const shape of listShapes(shapes)) {
     const { lids, walls } = extrudeShape(shape, options);
     groups.push(
-      { start: corners.length, count: lids.length, materialIndex: ZERO },
-      { start: corners.length + lids.length, count: walls.length, materialIndex: ONE },
+      { start: corners.length, count: lids.length, materialIndex: 0 },
+      { start: corners.length + lids.length, count: walls.length, materialIndex: 1 },
     );
     corners.push(...lids, ...walls);
   }

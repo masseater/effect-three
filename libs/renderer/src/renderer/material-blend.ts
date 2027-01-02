@@ -1,4 +1,4 @@
-import { ZERO } from "@effect-three/numbers";
+import { NOTHING } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
@@ -14,12 +14,6 @@ type BlendPart = readonly [
   dst: BlendFactorMode,
   equation?: BlendEquationMode | undefined,
 ];
-
-export {
-  resolveGpuBlendFactor,
-  resolveGpuBlendOperation,
-  resolveGpuTextureFormat,
-} from "./texture-formats.ts";
 
 /** @hime5 effect-three.renderer.material-blend.spec */
 export interface MaterialBlend {
@@ -59,7 +53,7 @@ const customBlend = (material: MaterialDescriptor): MaterialBlend => ({
 });
 
 export const isTransmissive = ({ kind, transmission, hooks }: MaterialDescriptor): boolean =>
-  kind === "physical" && (transmission > ZERO || Option.isSome(hooks.transmissionNode));
+  kind === "physical" && (transmission > NOTHING || Option.isSome(hooks.transmissionNode));
 
 export const isOpaqueMaterial = (material: MaterialDescriptor): boolean =>
   !material.transparent && material.blending === "normal";

@@ -1,7 +1,10 @@
-import { FIFTEEN, HALF, ONE, SIXTEEN, TWO, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, STEP, TWICE, WHOLE } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import { dataTexture, decodeHalfWords, fromHalfFloat } from "#/textures/index.ts";
+
+/** @hime5 effect-three.materials.dfg-lut.lut-size */
+const LUT_SIZE = 16;
 
 /** @hime5 effect-three.materials.dfg-lut.rg16f-base64 */
 const DFG_RG16F_BASE64 =
@@ -13,8 +16,8 @@ const DFG_WORDS = decodeHalfWords(DFG_RG16F_BASE64);
 /** @hime5 effect-three.materials.dfg-lut.texture */
 const DFG_LUT_TEXTURE = dataTexture({
   id: "effect-three-dfg-lut",
-  width: SIXTEEN,
-  height: SIXTEEN,
+  width: LUT_SIZE,
+  height: LUT_SIZE,
   format: "rg16float",
   minFilter: "linear",
   magFilter: "linear",
@@ -22,15 +25,15 @@ const DFG_LUT_TEXTURE = dataTexture({
 });
 
 const readTexel = (col: number, row: number, channel: number): number =>
-  fromHalfFloat(DFG_WORDS[(row * SIXTEEN + col) * TWO + channel] ?? ZERO);
+  fromHalfFloat(DFG_WORDS[(row * LUT_SIZE + col) * TWICE + channel] ?? NOTHING);
 
 const texelAxis = (coord: number): Readonly<{ low: number; high: number; frac: number }> => {
-  const pos = coord * SIXTEEN - HALF;
+  const pos = coord * LUT_SIZE - MIDPOINT;
   const base = Math.floor(pos);
-  const bounds = { minimum: ZERO, maximum: FIFTEEN };
+  const bounds = { minimum: 0, maximum: LUT_SIZE - STEP };
   return {
     low: EffNumber.clamp(base, bounds),
-    high: EffNumber.clamp(base + ONE, bounds),
+    high: EffNumber.clamp(base + STEP, bounds),
     frac: pos - base,
   };
 };
@@ -42,7 +45,7 @@ export const sampleDfgLut = (
   nDotV: number,
   roughness: number,
 ): Readonly<{ scale: number; bias: number }> => {
-  const unit = { minimum: ZERO, maximum: ONE };
+  const unit = { minimum: 0, maximum: 1 };
   const col = texelAxis(EffNumber.clamp(roughness, unit));
   const row = texelAxis(EffNumber.clamp(nDotV, unit));
   const channel = (idx: number): number =>
@@ -51,7 +54,7 @@ export const sampleDfgLut = (
       mixNumber(readTexel(col.low, row.high, idx), readTexel(col.high, row.high, idx), col.frac),
       row.frac,
     );
-  return { scale: channel(ZERO), bias: channel(ONE) };
+  return { scale: channel(NOTHING), bias: channel(WHOLE) };
 };
 
 export const dfgLutTexture = (): ReturnType<typeof dataTexture> => DFG_LUT_TEXTURE;

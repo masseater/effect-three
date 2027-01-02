@@ -1,11 +1,15 @@
-import { ONE } from "@effect-three/numbers";
+import { STEP } from "@effect-three/numbers";
+import { comparePixels, renderAll, sceneBatches } from "@effect-three/pixel-scenes/comparison";
 import { Array as EffArray, Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ALL_CASES } from "./all-cases.ts";
-import { comparePixels } from "./pixels.ts";
-import { renderAll } from "./scenes.ts";
-import type { FramePair, PixelBackend } from "./scenes.ts";
+type PixelBackend = Parameters<typeof renderAll>[0];
+
+type Frames = Effect.Success<ReturnType<typeof renderAll>>;
+
+type FramePair = NonNullable<ReturnType<Frames["get"]>>;
+
+type Scenes = ReturnType<typeof sceneBatches>[number];
 
 /** @hime5 effect-three.test.pixel-match.limits */
 const LIMITS = { largest: 1, leastLit: 2000, timeoutMs: 60_000, batchSize: 40 } as const;
@@ -16,10 +20,7 @@ const BACKENDS: readonly PixelBackend[] = ["webgl2", "webgpu"];
 /** @hime5 effect-three.test.pixel-match.blank */
 const BLANK: FramePair = { upstream: [], port: [] };
 
-const findMismatches = (
-  frames: ReadonlyMap<string, FramePair>,
-  surfaces: typeof ALL_CASES,
-): readonly string[] => {
+const findMismatches = (frames: Frames, surfaces: Scenes): readonly string[] => {
   const mismatches: string[] = [];
   for (const { name, leastLit = LIMITS.leastLit } of surfaces) {
     const pair = frames.get(name) ?? BLANK;
@@ -35,16 +36,16 @@ const findMismatches = (
 interface SceneBatch {
   readonly name: string;
   readonly backend: PixelBackend;
-  readonly surfaces: typeof ALL_CASES;
+  readonly surfaces: Scenes;
 }
 
 /** @hime5 effect-three.test.pixel-match.batches */
 const BATCHES: readonly SceneBatch[] = EffArray.flatMap((backend: PixelBackend) =>
-  EffArray.map((surfaces: typeof ALL_CASES, index) => ({
-    name: `${backend}, batch ${String(index + ONE)}`,
+  EffArray.map((surfaces: Scenes, index) => ({
+    name: `${backend}, batch ${String(index + STEP)}`,
     backend,
     surfaces,
-  }))(EffArray.chunksOf(ALL_CASES, LIMITS.batchSize)),
+  }))(sceneBatches(LIMITS.batchSize)),
 )(BACKENDS);
 
 describe("materials and lights draw the pixels that three draws", () => {

@@ -12,16 +12,16 @@ import {
 } from "three";
 import type { CoordinateSystem } from "three";
 
-import { perspectiveCamera } from "./cameras.ts";
+import { perspectiveCamera } from "./index.ts";
 
-/** @hime5 effect-three.test.cameras.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.cameras.column-y-row-y */
+const COLUMN_Y_ROW_Y = 5;
 
-/** @hime5 effect-three.test.cameras.one */
-const ONE = 1;
+/** @hime5 effect-three.test.cameras.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.cameras.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.cameras.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.cameras.deg-full */
 const DEG_FULL = 360;
@@ -30,7 +30,7 @@ const DEG_FULL = 360;
 const RUNS = 100;
 
 /** @hime5 effect-three.test.cameras.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.cameras.authority */
 const AUTHORITY = "three@0.188.0 PerspectiveCamera";
@@ -71,8 +71,8 @@ const planArb = record({
 });
 
 const maxElementDelta = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let index = ZERO; index < right.length; index += ONE) {
+  let worst = 0;
+  for (let index = 0; index < right.length; index += STEP) {
     const gap = Math.abs((left[index] ?? Number.NaN) - (right[index] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -99,7 +99,7 @@ const runCameraParity = (
   const dummy = new ThreeMatrix4().compose(
     new ThreeVec3(),
     new ThreeQuat(),
-    new ThreeVec3(ONE, ONE, ONE),
+    new ThreeVec3(WHOLE, WHOLE, WHOLE),
   );
   const ownGl = perspectiveCamera({
     fovDegrees: plan.fov,
@@ -120,7 +120,7 @@ const runCameraParity = (
     maxElementDelta(ownGpu.projectionMatrix, threeGpu),
     maxElementDelta(ownGl.worldMatrix, dummy.elements),
   );
-  return { topScale: ownGl.projectionMatrix[FIVE], worstDelta };
+  return { topScale: ownGl.projectionMatrix[COLUMN_Y_ROW_Y], worstDelta };
 };
 
 const findObs = (observations: readonly Observation[], key: string): unknown => {
@@ -147,7 +147,7 @@ oracleProperty({
     fixedSeeds: FIXED_SEEDS,
   },
   model: (plan) => ({
-    glTopScale: ONE / Math.tan((plan.fov * Math.PI) / DEG_FULL),
+    glTopScale: WHOLE / Math.tan((plan.fov * Math.PI) / DEG_FULL),
     withinTolerance: true,
   }),
   driver: (plan, observe) => {

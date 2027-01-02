@@ -1,15 +1,16 @@
 import type { quatFromEuler } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
-import type { Color, MutableObject3D, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";
+import type { MutableObject3D, ObjectCopySource, SceneNodeBaseOptions } from "#/types.ts";
 
+import type { Color } from "./contract.ts";
 import { MutableObject3DBase } from "./mutable-object.ts";
 
 type EnvironmentRotation = Parameters<typeof quatFromEuler>[0];
 
 /** @hime5 effect-three.scene.mutable-scene.no-turn */
-const NO_TURN: EnvironmentRotation = { x: ZERO, y: ZERO, zz: ZERO, order: "XYZ" };
+const NO_TURN: EnvironmentRotation = { x: 0, y: 0, zz: 0, order: "XYZ" };
 
 /** @hime5 effect-three.scene.mutable-scene.options */
 export interface SceneHandleOptions extends SceneNodeBaseOptions {
@@ -44,7 +45,7 @@ class MutableSceneImpl extends MutableObject3DBase implements MutableScene {
     super("scene", options);
     this.background = Option.fromUndefinedOr(options.background);
     this.environment = Option.fromUndefinedOr(options.environment);
-    this.environmentIntensity = options.environmentIntensity ?? ONE;
+    this.environmentIntensity = options.environmentIntensity ?? WHOLE;
     this.environmentRotation = options.environmentRotation ?? NO_TURN;
     this.fog = Option.fromUndefinedOr(options.fog);
     this.fogNode = Option.fromUndefinedOr(options.fogNode);

@@ -4,32 +4,41 @@ import { Option, Predicate } from "effect";
 import { integer, record } from "fast-check";
 
 import type { DataArrayTextureHandle } from "./array-handle.ts";
+import { createDataArrayTexture } from "./array-handle.ts";
+import { createCubeTextureHandle } from "./cube-handles.ts";
+import { createCubeRenderTarget } from "./cube-target.ts";
+import { storageTexture } from "./descriptors.ts";
 import {
   createCanvasTexture,
-  createCubeRenderTarget,
-  createCubeTextureHandle,
-  createDataArrayTexture,
   createDataTextureHandle,
   createDepthTexture,
   createStorageTexture,
-  mipLevelCount,
-  storageTexture,
-} from "./index.ts";
+} from "./handle-base.ts";
+import { mipLevelCount } from "./sampling.ts";
 
-/** @hime5 effect-three.test.tex-handles.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.tex-handles.lone-item */
+const LONE_ITEM = 1;
 
-/** @hime5 effect-three.test.tex-handles.one */
-const ONE = 1;
+/** @hime5 effect-three.test.tex-handles.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.tex-handles.two */
-const TWO = 2;
+/** @hime5 effect-three.test.tex-handles.sample-table */
+const SAMPLE = { n2: 2, n4: 4, n6: 6 } as const;
 
-/** @hime5 effect-three.test.tex-handles.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.tex-handles.squared */
+const SQUARED = 2;
 
-/** @hime5 effect-three.test.tex-handles.six */
-const SIX = 6;
+/** @hime5 effect-three.test.tex-handles.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.tex-handles.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.tex-handles.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.tex-handles.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.tex-handles.runs */
 const RUNS = 100;
@@ -47,7 +56,7 @@ const MAX_LAYERS = 8;
 const CANVAS_HEIGHT = 32;
 
 /** @hime5 effect-three.test.tex-handles.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.tex-handles.authority */
 const AUTHORITY =
@@ -62,9 +71,9 @@ interface TextureHandlePlan {
 
 /** @hime5 effect-three.test.tex-handles.plan-arb */
 const handlePlanArb = record({
-  sizePow: integer({ min: ONE, max: MAX_POW }),
+  sizePow: integer({ min: 1, max: MAX_POW }),
   layers: integer({ min: MIN_LAYERS, max: MAX_LAYERS }),
-  targetLayer: integer({ min: ZERO, max: MAX_LAYERS - ONE }),
+  targetLayer: integer({ min: 0, max: MAX_LAYERS - STEP }),
 });
 
 const readNeedsUpdate = (tex: Readonly<Pick<DataArrayTextureHandle, "needsUpdate">>): boolean =>
@@ -75,24 +84,24 @@ const prepareArrayLayerTrack = (
   layers: number,
   validLayer: number,
 ): Readonly<{ arrTex: DataArrayTextureHandle; trackedOk: boolean; counter: { count: number } }> => {
-  const counter = { count: ZERO };
+  const counter = { count: 0 };
   const arrTex = createDataArrayTexture({
     width: size,
     height: size,
     layers,
     format: "rg8unorm",
     minFilter: "linear-mipmap-nearest",
-    data: new Uint8Array(size * size * layers * TWO),
+    data: new Uint8Array(size * size * layers * TWICE),
     dataReady: false,
     mipmapsAutoUpdate: false,
     onUpdate: (): void => {
-      counter.count += ONE;
+      counter.count += STEP;
     },
   });
   arrTex.addLayerUpdate(validLayer);
-  arrTex.addLayerUpdate(-ONE);
+  arrTex.addLayerUpdate(-WHOLE);
   arrTex.addLayerUpdate(layers);
-  const trackedOk = arrTex.layerUpdates.size === ONE && arrTex.layerUpdates.has(validLayer);
+  const trackedOk = arrTex.layerUpdates.size === LONE_ITEM && arrTex.layerUpdates.has(validLayer);
   return { arrTex, trackedOk, counter };
 };
 
@@ -104,16 +113,16 @@ const verifyDataArrayUpdates = (size: number, layers: number, rawLayer: number):
   const dirtyAfterTrigger = readNeedsUpdate(arrTex);
   arrTex.clearLayerUpdates();
   const sizeAfterClear = arrTex.layerUpdates.size;
-  arrTex.layers = layers + ONE;
+  arrTex.layers = layers + STEP;
   const desc = arrTex.toDescriptor();
   return (
     trackedOk &&
-    versionAfterDirty === ONE &&
-    counter.count === ONE &&
+    versionAfterDirty === WHOLE &&
+    counter.count === LONE_ITEM &&
     !dirtyAfterTrigger &&
-    sizeAfterClear === ZERO &&
-    arrTex.depth === layers + ONE &&
-    desc.depth === layers + ONE &&
+    sizeAfterClear === NOTHING &&
+    arrTex.depth === layers + STEP &&
+    desc.depth === layers + STEP &&
     desc.format === "rg8unorm" &&
     desc.minFilter === "linear-mipmap-nearest" &&
     Option.isSome(desc.data)
@@ -122,34 +131,34 @@ const verifyDataArrayUpdates = (size: number, layers: number, rawLayer: number):
 
 const verifyDataHandle = (size: number): boolean => {
   const dataTex = createDataTextureHandle({ width: size, height: size, format: "rg32float" });
-  dataTex.width = size * TWO;
-  dataTex.height = size * TWO;
-  dataTex.depth = TWO;
+  dataTex.width = size * TWICE;
+  dataTex.height = size * TWICE;
+  dataTex.depth = SAMPLE.n2;
   dataTex.data = new Uint16Array(size * size);
   const hasU16 = Option.isSome(dataTex.toDescriptor().data);
-  dataTex.data = new Float32Array(size * size * TWO);
+  dataTex.data = new Float32Array(size * size * TWICE);
   dataTex.needsUpdate = true;
   return (
     hasU16 &&
-    dataTex.width === size * TWO &&
-    dataTex.height === size * TWO &&
-    dataTex.depth === TWO &&
-    dataTex.version === ONE &&
+    dataTex.width === size * TWICE &&
+    dataTex.height === size * TWICE &&
+    dataTex.depth === SAMPLE.n2 &&
+    dataTex.version === WHOLE &&
     dataTex.toDescriptor().format === "rg32float"
   );
 };
 
 const verifyStorageHandle = (size: number): boolean => {
   const storage = createStorageTexture({ width: size, height: size });
-  storage.setSize(size * TWO, size);
+  storage.setSize(size * TWICE, size);
   const storageDesc = storage.toDescriptor();
   storage.dispose();
   const immStorage = storageTexture({ width: size, height: size });
   return (
     storageDesc.kind === "storage" &&
     storageDesc.format === "rgba16float" &&
-    storageDesc.width === size * TWO &&
-    storage.version === ONE &&
+    storageDesc.width === size * TWICE &&
+    storage.version === WHOLE &&
     storage.disposed &&
     immStorage.kind === "storage"
   );
@@ -170,7 +179,7 @@ const verifyDepthAndCanvasHandles = (size: number): boolean => {
     flipY: false,
     premultiplyAlpha: true,
     colorSpace: "srgb",
-    anisotropy: FOUR,
+    anisotropy: 4,
   });
   canvasTex.generateMipmaps = false;
   const blankCanvas = createCanvasTexture();
@@ -186,28 +195,28 @@ const verifyDepthAndCanvasHandles = (size: number): boolean => {
     !canvasDesc.flipY &&
     canvasDesc.premultiplyAlpha &&
     !canvasDesc.mipmaps &&
-    blankCanvas.width === ONE &&
-    canvasDesc.anisotropy === FOUR
+    blankCanvas.width === WHOLE &&
+    canvasDesc.anisotropy === SAMPLE.n4
   );
 };
 
 const verifyCubeTargetHandle = (size: number): boolean => {
   const target = createCubeRenderTarget(size, { format: "rgba16float", mipmaps: true });
-  target.size = size * TWO;
+  target.size = size * TWICE;
   target.format = "rgba8unorm";
-  target.samples = FOUR;
+  target.samples = SAMPLE.n4;
   const objTarget = createCubeRenderTarget({ size, hasDepth: false });
   const desc = target.toDescriptor();
   target.dispose();
   return (
-    target.width === size * TWO &&
-    target.height === size * TWO &&
+    target.width === size * TWICE &&
+    target.height === size * TWICE &&
     desc.format === "rgba8unorm" &&
-    target.samples === FOUR &&
-    target.texture.width === size * TWO &&
+    target.samples === SAMPLE.n4 &&
+    target.texture.width === size * TWICE &&
     desc.isCube &&
-    desc.depth === SIX &&
-    desc.samples === FOUR &&
+    desc.depth === SAMPLE.n6 &&
+    desc.samples === SAMPLE.n4 &&
     !objTarget.hasDepth &&
     target.disposed &&
     target.texture.disposed
@@ -219,27 +228,28 @@ const verifyCubeHandles = (size: number): boolean => {
     size,
     format: "rgba16float",
     mipmaps: true,
-    faces: [new Uint8Array(FOUR)],
+    faces: [new Uint8Array(SAMPLE.n4)],
   });
-  cube.setFace(TWO, new Uint8Array(FOUR));
-  const faceSetOk = cube.faces.length === SIX && Predicate.isNotUndefined(cube.faces[TWO]);
+  cube.setFace(SAMPLE.n2, new Uint8Array(SAMPLE.n4));
+  const faceSetOk =
+    cube.faces.length === SAMPLE.n6 && Predicate.isNotUndefined(cube.faces[Z_OFFSET]);
   const autoMipOk = cube.mipLevelCount === mipLevelCount(size, size);
   cube.mipmaps = false;
-  const flatMipOk = cube.mipLevelCount === ONE;
-  cube.mipLevelCount = FOUR;
-  const overrideMipOk = cube.mipLevelCount === FOUR;
+  const flatMipOk = cube.mipLevelCount === LONE_ITEM;
+  cube.mipLevelCount = SAMPLE.n4;
+  const overrideMipOk = cube.mipLevelCount === SAMPLE.n4;
   return (
     faceSetOk &&
     autoMipOk &&
     flatMipOk &&
     overrideMipOk &&
-    cube.version === ONE &&
+    cube.version === WHOLE &&
     verifyCubeTargetHandle(size)
   );
 };
 
 const checkTextureHandlePlan = (plan: TextureHandlePlan): boolean => {
-  const size = TWO ** plan.sizePow;
+  const size = SQUARED ** plan.sizePow;
   return (
     verifyDataArrayUpdates(size, plan.layers, plan.targetLayer) &&
     verifyDataHandle(size) &&

@@ -1,5 +1,5 @@
 import { createFrustum, createMat4 } from "@effect-three/math/math";
-import { ZERO } from "@effect-three/numbers";
+import { NO_ITEMS } from "@effect-three/numbers";
 import { Array as EffArray, pipe } from "effect";
 import type { Option } from "effect";
 
@@ -82,7 +82,7 @@ export const createFrustumArray = (views = NO_VIEWS): FrustumArray =>
   new FrustumArrayImpl().setFromArrayCamera(views);
 
 const hasViews = (camera: CameraMatrixSource): camera is CameraMatrixSource & CameraViews =>
-  "cameras" in camera && EffArray.isArray(camera.cameras) && camera.cameras.length > ZERO;
+  "cameras" in camera && EffArray.isArray(camera.cameras) && camera.cameras.length > NO_ITEMS;
 
 export const cullingFrustum = (camera: CameraMatrixSource): FrustumTest => {
   if (hasViews(camera)) {

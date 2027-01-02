@@ -1,8 +1,23 @@
-import { FOUR, HALF, ONE, SIX, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  CUBE_FACES,
+  CUBIC_WEIGHT,
+  MIDPOINT,
+  NOTHING,
+  PAIR_SIZE,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Array as EffArray, Number as EffNumber, Option } from "effect";
 
-import type { Quat } from "#/types.ts";
-
+import type { Quat } from "./contract.ts";
 import { quatNormalize, quatSlerp } from "./rotation.ts";
 
 /** @hime5 effect-three.math.interpolants.newton */
@@ -40,21 +55,21 @@ export interface SampleInterval {
 }
 
 const countStarted = (times: readonly number[], queryTime: number): number => {
-  let low = ZERO;
+  let low = 0;
   let high = times.length;
   while (low < high) {
-    const mid = Math.floor((low + high) / TWO);
-    if (queryTime < (times[mid] ?? ZERO)) {
+    const mid = Math.floor((low + high) / TWICE);
+    if (queryTime < (times[mid] ?? NOTHING)) {
       high = mid;
     } else {
-      low = mid + ONE;
+      low = mid + STEP;
     }
   }
   return low;
 };
 
 const sliceAt = <TValue>(values: readonly TValue[], index: number, stride: number): TValue[] =>
-  values.slice(index * stride, (index + ONE) * stride);
+  values.slice(index * stride, (index + STEP) * stride);
 
 export const sampleInterpolated = <TValue>(
   track: ValueTrack<TValue>,
@@ -63,14 +78,14 @@ export const sampleInterpolated = <TValue>(
 ): readonly TValue[] => {
   const { times, values, stride } = track;
   const right = countStarted(times, queryTime);
-  if (right === ZERO) {
-    return sliceAt(values, ZERO, stride);
+  if (right === NOTHING) {
+    return sliceAt(values, NOTHING, stride);
   }
   if (right === times.length) {
-    return sliceAt(values, right - ONE, stride);
+    return sliceAt(values, right - STEP, stride);
   }
-  const start = times[right - ONE] ?? ZERO;
-  const end = times[right] ?? ZERO;
+  const start = times[right - STEP] ?? NOTHING;
+  const end = times[right] ?? NOTHING;
   return interpolate({ right, start, end, weight: (queryTime - start) / (end - start) });
 };
 
@@ -79,7 +94,7 @@ export const sampleDiscrete = <TValue>(
   queryTime: number,
 ): readonly TValue[] =>
   sampleInterpolated(track, queryTime, ({ right }) =>
-    sliceAt(track.values, right - ONE, track.stride),
+    sliceAt(track.values, right - STEP, track.stride),
   );
 
 const blendLinear = (track: SampleTrack, { right, weight }: SampleInterval): readonly number[] => {
@@ -89,7 +104,8 @@ const blendLinear = (track: SampleTrack, { right, weight }: SampleInterval): rea
   return EffArray.makeBy(
     stride,
     (index) =>
-      (values[start + index] ?? ZERO) * (ONE - weight) + (values[end + index] ?? ZERO) * weight,
+      (values[start + index] ?? NOTHING) * (WHOLE - weight) +
+      (values[end + index] ?? NOTHING) * weight,
   );
 };
 
@@ -104,31 +120,34 @@ interface CubicNeighbour {
 
 const previousKey = (track: CubicTrack, { right, start, end }: SampleInterval): CubicNeighbour => {
   const { times, endingStart } = track;
-  if (right > ONE) {
-    return { index: right - TWO, time: times[right - TWO] ?? ZERO };
+  if (right > WHOLE) {
+    return { index: right - PAIR_SIZE, time: times[right - PAIR_SIZE] ?? NOTHING };
   }
   if (endingStart === "zero-slope") {
-    return { index: right, time: TWO * start - end };
+    return { index: right, time: TWICE * start - end };
   }
   if (endingStart === "wrap-around") {
-    const index = times.length - TWO;
-    return { index, time: start + (times[index] ?? ZERO) - (times[index + ONE] ?? ZERO) };
+    const index = times.length - VEC2_SIZE;
+    return {
+      index,
+      time: start + (times[index] ?? NOTHING) - (times[index + Y_OFFSET] ?? NOTHING),
+    };
   }
   return { index: right, time: end };
 };
 
 const nextKey = (track: CubicTrack, { right, start, end }: SampleInterval): CubicNeighbour => {
   const { times, endingEnd } = track;
-  if (right + ONE < times.length) {
-    return { index: right + ONE, time: times[right + ONE] ?? ZERO };
+  if (right + STEP < times.length) {
+    return { index: right + STEP, time: times[right + Y_OFFSET] ?? NOTHING };
   }
   if (endingEnd === "zero-slope") {
-    return { index: right, time: TWO * end - start };
+    return { index: right, time: TWICE * end - start };
   }
   if (endingEnd === "wrap-around") {
-    return { index: ONE, time: end + (times[ONE] ?? ZERO) - (times[ZERO] ?? ZERO) };
+    return { index: 1, time: end + (times[Y_OFFSET] ?? NOTHING) - (times[X_OFFSET] ?? NOTHING) };
   }
-  return { index: right - ONE, time: start };
+  return { index: right - STEP, time: start };
 };
 
 const cubicWeights = (
@@ -139,9 +158,12 @@ const cubicWeights = (
   const square = param * param;
   const cube = square * param;
   return [
-    -before * cube + TWO * before * square - before * param,
-    (ONE + before) * cube + (-(ONE + HALF) - TWO * before) * square + (before - HALF) * param + ONE,
-    (-ONE - after) * cube + (ONE + HALF + after) * square + HALF * param,
+    -before * cube + TWICE * before * square - before * param,
+    (STEP + before) * cube +
+      (-(WHOLE + MIDPOINT) - TWICE * before) * square +
+      (before - MIDPOINT) * param +
+      STEP,
+    (-WHOLE - after) * cube + (WHOLE + MIDPOINT + after) * square + MIDPOINT * param,
     after * cube - after * square,
   ];
 };
@@ -151,17 +173,17 @@ const blendCubic = (track: CubicTrack, interval: SampleInterval): readonly numbe
   const { right, start, end, weight } = interval;
   const previous = previousKey(track, interval);
   const next = nextKey(track, interval);
-  const halfSpan = (end - start) * HALF;
+  const halfSpan = (end - start) * MIDPOINT;
   const weights = cubicWeights(
     weight,
     halfSpan / (start - previous.time),
     halfSpan / (next.time - end),
   );
-  const keys = [previous.index, right - ONE, right, next.index] as const;
+  const keys = [previous.index, right - STEP, right, next.index] as const;
   return EffArray.makeBy(stride, (channel) => {
-    let sum = ZERO;
+    let sum = 0;
     for (const [slot, key] of keys.entries()) {
-      sum += (weights[slot] ?? ZERO) * (values[key * stride + channel] ?? ZERO);
+      sum += (weights[slot] ?? NOTHING) * (values[key * stride + channel] ?? NOTHING);
     }
     return sum;
   });
@@ -174,35 +196,35 @@ export const sampleCubic = (track: CubicTrack, queryTime: number): readonly numb
 type BezierControls = readonly [number, number, number, number];
 
 const bezierValue = (param: number, [first, second, third, last]: BezierControls): number => {
-  const rest = ONE - param;
+  const rest = WHOLE - param;
   return (
     rest * rest * rest * first +
-    THREE * rest * rest * param * second +
-    THREE * rest * param * param * third +
+    CUBIC_WEIGHT * rest * rest * param * second +
+    CUBIC_WEIGHT * rest * param * param * third +
     param * param * param * last
   );
 };
 
 const bezierSlope = (param: number, [first, second, third, last]: BezierControls): number => {
-  const rest = ONE - param;
+  const rest = WHOLE - param;
   return (
-    THREE * rest * rest * (second - first) +
-    SIX * rest * param * (third - second) +
-    THREE * param * param * (last - third)
+    CUBIC_WEIGHT * rest * rest * (second - first) +
+    CUBE_FACES * rest * param * (third - second) +
+    CUBIC_WEIGHT * param * param * (last - third)
   );
 };
 
 const solveBezier = (time: number, controls: BezierControls): number => {
   const [first] = controls;
-  const last = controls[THREE];
+  const last = controls[W_OFFSET];
   let param = (time - first) / (last - first);
-  for (let round = ZERO; round < NEWTON.rounds; round += ONE) {
+  for (let round = 0; round < NEWTON.rounds; round += STEP) {
     const error = bezierValue(param, controls) - time;
     const slope = bezierSlope(param, controls);
     if (Math.abs(error) < NEWTON.threshold || Math.abs(slope) < NEWTON.threshold) {
       return param;
     }
-    param = EffNumber.clamp(param - error / slope, { minimum: ZERO, maximum: ONE });
+    param = EffNumber.clamp(param - error / slope, { minimum: 0, maximum: 1 });
   }
   return param;
 };
@@ -216,19 +238,19 @@ const blendBezier = (
   const { incoming, outgoing } = tangents;
   const time = start + weight * (end - start);
   return EffArray.makeBy(stride, (channel) => {
-    const leaving = ((right - ONE) * stride + channel) * TWO;
-    const arriving = (right * stride + channel) * TWO;
+    const leaving = ((right - STEP) * stride + channel) * TWICE;
+    const arriving = (right * stride + channel) * TWICE;
     const param = solveBezier(time, [
       start,
-      outgoing[leaving] ?? ZERO,
-      incoming[arriving] ?? ZERO,
+      outgoing[leaving] ?? NOTHING,
+      incoming[arriving] ?? NOTHING,
       end,
     ]);
     return bezierValue(param, [
-      values[(right - ONE) * stride + channel] ?? ZERO,
-      outgoing[leaving + ONE] ?? ZERO,
-      incoming[arriving + ONE] ?? ZERO,
-      values[right * stride + channel] ?? ZERO,
+      values[(right - STEP) * stride + channel] ?? NOTHING,
+      outgoing[leaving + Y_OFFSET] ?? NOTHING,
+      incoming[arriving + Y_OFFSET] ?? NOTHING,
+      values[right * stride + channel] ?? NOTHING,
     ]);
   });
 };
@@ -247,10 +269,10 @@ export const sampleBezier = (track: BezierTrack, queryTime: number): readonly nu
 };
 
 const readQuatAt = (values: readonly number[], offset: number): Quat => ({
-  x: values[offset] ?? ZERO,
-  y: values[offset + ONE] ?? ZERO,
-  zz: values[offset + TWO] ?? ZERO,
-  ww: values[offset + THREE] ?? ONE,
+  x: values[offset] ?? NOTHING,
+  y: values[offset + Y_OFFSET] ?? NOTHING,
+  zz: values[offset + Z_OFFSET] ?? NOTHING,
+  ww: values[offset + W_OFFSET] ?? WHOLE,
 });
 
 export const slerpComponents = (
@@ -258,8 +280,8 @@ export const slerpComponents = (
   to: readonly number[],
   weight: number,
 ): readonly number[] => {
-  const start = readQuatAt(from, ZERO);
-  const end = readQuatAt(to, ZERO);
+  const start = readQuatAt(from, NOTHING);
+  const end = readQuatAt(to, NOTHING);
   const isStill =
     start.x === end.x && start.y === end.y && start.zz === end.zz && start.ww === end.ww;
   if (isStill) {
@@ -272,12 +294,12 @@ export const slerpComponents = (
 export const sampleQuaternionLinear = (track: SampleTrack, queryTime: number): readonly number[] =>
   sampleInterpolated(track, queryTime, ({ right, weight }) => {
     const { values, stride } = track;
-    const turns = EffArray.makeBy(Math.floor(stride / FOUR), (index) => {
-      const end = right * stride + index * FOUR;
+    const turns = EffArray.makeBy(Math.floor(stride / VEC4_SIZE), (index) => {
+      const end = right * stride + index * VEC4_SIZE;
       const start = end - stride;
       return slerpComponents(
-        values.slice(start, start + FOUR),
-        values.slice(end, end + FOUR),
+        values.slice(start, start + VEC4_SIZE),
+        values.slice(end, end + VEC4_SIZE),
         weight,
       );
     });
@@ -289,9 +311,9 @@ const hermiteWeights = (param: number): readonly [number, number, number, number
   const cube = square * param;
   return [
     cube - square,
-    -TWO * cube + THREE * square,
-    cube - TWO * square + param,
-    TWO * cube - THREE * square + ONE,
+    -TWICE * cube + CUBIC_WEIGHT * square,
+    cube - TWICE * square + param,
+    TWICE * cube - CUBIC_WEIGHT * square + STEP,
   ];
 };
 
@@ -299,34 +321,34 @@ const blendSpline = (
   track: SampleTrack,
   { right, start, end, weight }: SampleInterval,
 ): readonly number[] => {
-  const channels = track.stride / THREE;
+  const channels = track.stride / VEC3_SIZE;
   const [arriving, next, leaving, current] = hermiteWeights(weight);
   const span = end - start;
   return EffArray.makeBy(channels, (channel) => {
     const at = (key: number, part: number): number =>
-      track.values[key * track.stride + part * channels + channel] ?? ZERO;
+      track.values[key * track.stride + part * channels + channel] ?? NOTHING;
     return (
-      current * at(right - ONE, ONE) +
-      leaving * span * at(right - ONE, TWO) +
-      next * at(right, ONE) +
-      arriving * span * at(right, ZERO)
+      current * at(right - STEP, WHOLE) +
+      leaving * span * at(right - STEP, VEC2_SIZE) +
+      next * at(right, WHOLE) +
+      arriving * span * at(right, NOTHING)
     );
   });
 };
 
 export const sampleCubicSpline = (track: SampleTrack, queryTime: number): readonly number[] => {
-  const channels = track.stride / THREE;
+  const channels = track.stride / VEC3_SIZE;
   const sampled = sampleInterpolated(track, queryTime, (interval) => blendSpline(track, interval));
   if (sampled.length === channels) {
     return sampled;
   }
-  return sampled.slice(channels, channels * TWO);
+  return sampled.slice(channels, channels * TWICE);
 };
 
 export const sampleQuaternionCubicSpline = (
   track: SampleTrack,
   queryTime: number,
 ): readonly number[] => {
-  const turned = quatNormalize(readQuatAt(sampleCubicSpline(track, queryTime), ZERO));
+  const turned = quatNormalize(readQuatAt(sampleCubicSpline(track, queryTime), NOTHING));
   return [turned.x, turned.y, turned.zz, turned.ww];
 };

@@ -1,5 +1,14 @@
 import { vec2, vec3, vec3Normalize, vec3Scale } from "@effect-three/math/math";
-import { HALF, ONE, THREE, TWO, TWO_PI, ZERO } from "@effect-three/numbers";
+import {
+  LAST_OFFSET,
+  MIDPOINT,
+  NOTHING,
+  STEP,
+  TRIANGLE_CORNERS,
+  TWO_PI,
+  VEC2_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 
 import type { BufferGeometry, Vec3 } from "#/types.ts";
 
@@ -46,13 +55,13 @@ const poleShift = (
   thetaEnd: number,
   row: number,
 ): number => {
-  if (row === ZERO && thetaStart === ZERO) {
-    return HALF / widthSegments;
+  if (row === NOTHING && thetaStart === NOTHING) {
+    return MIDPOINT / widthSegments;
   }
   if (row === heightSegments && thetaEnd === Math.PI) {
-    return -HALF / widthSegments;
+    return -MIDPOINT / widthSegments;
   }
-  return ZERO;
+  return NOTHING;
 };
 
 const sphereVertex = (
@@ -72,10 +81,10 @@ const sphereIndices = (sphere: Readonly<typeof SPHERE>, thetaEnd: number): reado
     { rows: sphere.heightSegments, columns: sphere.widthSegments },
     ([near, far, farNext, nearNext], { row }) => {
       const indices: number[] = [];
-      if (row !== ZERO || sphere.thetaStart > ZERO) {
+      if (row !== NOTHING || sphere.thetaStart > NOTHING) {
         indices.push(nearNext, near, farNext);
       }
-      if (row !== sphere.heightSegments - ONE || thetaEnd < Math.PI) {
+      if (row !== sphere.heightSegments - LAST_OFFSET || thetaEnd < Math.PI) {
         indices.push(near, far, farNext);
       }
       return indices;
@@ -86,46 +95,46 @@ export const sphereGeometry = (options: Readonly<Partial<typeof SPHERE>> = {}): 
   const asked = { ...SPHERE, ...options };
   const sphere = {
     ...asked,
-    widthSegments: Math.max(THREE, Math.floor(asked.widthSegments)),
-    heightSegments: Math.max(TWO, Math.floor(asked.heightSegments)),
+    widthSegments: Math.max(TRIANGLE_CORNERS, Math.floor(asked.widthSegments)),
+    heightSegments: Math.max(VEC2_SIZE, Math.floor(asked.heightSegments)),
   };
   const thetaEnd = Math.min(sphere.thetaStart + sphere.thetaLength, Math.PI);
   const grid = { rows: sphere.heightSegments, columns: sphere.widthSegments };
   const vertices = gridVertices(grid, (row, column) => {
     const across = column / grid.columns;
     const down = row / grid.rows;
-    const uv = vec2(across + poleShift(sphere, thetaEnd, row), ONE - down);
+    const uv = vec2(across + poleShift(sphere, thetaEnd, row), WHOLE - down);
     return { ...sphereVertex(sphere, across, down), uv };
   });
   return patchGeometry({ vertices, indices: sphereIndices(sphere, thetaEnd) });
 };
 
 const fractionOfDisk = (along: number, radius: number): number => {
-  if (radius === ZERO) {
-    return HALF;
+  if (radius === NOTHING) {
+    return MIDPOINT;
   }
-  return (along / radius + ONE) * HALF;
+  return (along / radius + STEP) * MIDPOINT;
 };
 
 const diskVertex = (distance: number, angle: number, outerRadius: number): SurfaceVertex => {
-  const position = vec3(distance * Math.cos(angle), distance * Math.sin(angle), ZERO);
+  const position = vec3(distance * Math.cos(angle), distance * Math.sin(angle), NOTHING);
   return {
     position,
-    normal: vec3(ZERO, ZERO, ONE),
+    normal: vec3(NOTHING, NOTHING, WHOLE),
     uv: vec2(fractionOfDisk(position.x, outerRadius), fractionOfDisk(position.y, outerRadius)),
   };
 };
 
 export const circleGeometry = (options: Readonly<Partial<typeof CIRCLE>> = {}): BufferGeometry => {
   const { radius, segments, thetaStart, thetaLength } = { ...CIRCLE, ...options };
-  const columns = Math.max(THREE, segments);
-  const vertices: SurfaceVertex[] = [diskVertex(ZERO, ZERO, radius)];
+  const columns = Math.max(TRIANGLE_CORNERS, segments);
+  const vertices: SurfaceVertex[] = [diskVertex(NOTHING, NOTHING, radius)];
   const indices: number[] = [];
-  for (let step = ZERO; step <= columns; step += ONE) {
+  for (let step = 0; step <= columns; step += STEP) {
     vertices.push(diskVertex(radius, thetaStart + (step / columns) * thetaLength, radius));
   }
-  for (let step = ONE; step <= columns; step += ONE) {
-    indices.push(step, step + ONE, ZERO);
+  for (let step = 1; step <= columns; step += STEP) {
+    indices.push(step, step + STEP, NOTHING);
   }
   return patchGeometry({ vertices, indices });
 };
@@ -133,8 +142,8 @@ export const circleGeometry = (options: Readonly<Partial<typeof CIRCLE>> = {}): 
 export const ringGeometry = (options: Readonly<Partial<typeof RING>> = {}): BufferGeometry => {
   const ring = { ...RING, ...options };
   const grid = {
-    rows: Math.max(ONE, ring.phiSegments),
-    columns: Math.max(THREE, ring.thetaSegments),
+    rows: Math.max(WHOLE, ring.phiSegments),
+    columns: Math.max(TRIANGLE_CORNERS, ring.thetaSegments),
   };
   const step = (ring.outerRadius - ring.innerRadius) / grid.rows;
   const vertices = gridVertices(grid, (row, column) =>
@@ -152,7 +161,7 @@ const torusVertex = (
   around: number,
   across: number,
 ): Omit<SurfaceVertex, "uv"> => {
-  const outward = vec3(Math.cos(around), Math.sin(around), ZERO);
+  const outward = vec3(Math.cos(around), Math.sin(around), NOTHING);
   const reach = radius + tube * Math.cos(across);
   const ring: Vec3 = vec3Scale(outward, reach);
   const height = tube * Math.sin(across);

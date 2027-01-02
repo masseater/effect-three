@@ -14,28 +14,34 @@ import {
   WebGPUCoordinateSystem,
 } from "three";
 
-import { colorFromHex, colorFromHsl } from "./color.ts";
-import { mat4Compose, mat4Determinant, mat4Invert } from "./mat.ts";
 import {
+  colorFromHex,
+  colorFromHsl,
+  euler,
+  mat4Compose,
+  mat4Determinant,
+  mat4Invert,
   orthographicWebGl,
   orthographicWebGpu,
   perspectiveWebGl,
   perspectiveWebGpu,
-} from "./projections.ts";
-import { euler, quatFromEuler, quatSlerp, vec3ApplyQuat } from "./rotation.ts";
-import { vec3 } from "./vec3.ts";
+  quatFromEuler,
+  quatSlerp,
+  vec3,
+  vec3ApplyQuat,
+} from "./index.ts";
 
-/** @hime5 effect-three.test.math.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.math.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.math.one */
-const ONE = 1;
+/** @hime5 effect-three.test.math.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.math.runs */
 const RUNS = 100;
 
 /** @hime5 effect-three.test.math.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.math.authority */
 const AUTHORITY = "three@0.188.0 Matrix4, Quaternion, Euler, Vector3, and Color";
@@ -94,7 +100,7 @@ interface MathPlan {
 }
 
 /** @hime5 effect-three.test.math.unit-arb */
-const unitArb = double({ min: ZERO, max: ONE, noNaN: true });
+const unitArb = double({ min: 0, max: 1, noNaN: true });
 
 /** @hime5 effect-three.test.math.angle-arb */
 const angleArb = double({ min: -ANGLE_BOUND, max: ANGLE_BOUND, noNaN: true });
@@ -120,8 +126,8 @@ const transformArb = record({
 });
 
 const arrayDiff = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let index = ZERO; index < right.length; index += ONE) {
+  let worst = 0;
+  for (let index = 0; index < right.length; index += STEP) {
     const gap = Math.abs((left[index] ?? Number.NaN) - (right[index] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -132,46 +138,46 @@ const arrayDiff = (left: readonly number[], right: readonly number[]): number =>
 
 const projectionGap = (near: number, far: number): number => {
   const refGlP = new ThreeMatrix4().makePerspective(
-    -ONE,
-    ONE,
-    ONE,
-    -ONE,
+    -WHOLE,
+    WHOLE,
+    WHOLE,
+    -WHOLE,
     near,
     far,
     WebGLCoordinateSystem,
   );
   const refGpuP = new ThreeMatrix4().makePerspective(
-    -ONE,
-    ONE,
-    ONE,
-    -ONE,
+    -WHOLE,
+    WHOLE,
+    WHOLE,
+    -WHOLE,
     near,
     far,
     WebGPUCoordinateSystem,
   );
   const refGlO = new ThreeMatrix4().makeOrthographic(
-    -ONE,
-    ONE,
-    ONE,
-    -ONE,
+    -WHOLE,
+    WHOLE,
+    WHOLE,
+    -WHOLE,
     near,
     far,
     WebGLCoordinateSystem,
   );
   const refGpuO = new ThreeMatrix4().makeOrthographic(
-    -ONE,
-    ONE,
-    ONE,
-    -ONE,
+    -WHOLE,
+    WHOLE,
+    WHOLE,
+    -WHOLE,
     near,
     far,
     WebGPUCoordinateSystem,
   );
   return Math.max(
-    arrayDiff(perspectiveWebGl(-ONE, ONE, ONE, -ONE, near, far), refGlP.elements),
-    arrayDiff(perspectiveWebGpu(-ONE, ONE, ONE, -ONE, near, far), refGpuP.elements),
-    arrayDiff(orthographicWebGl(-ONE, ONE, ONE, -ONE, near, far), refGlO.elements),
-    arrayDiff(orthographicWebGpu(-ONE, ONE, ONE, -ONE, near, far), refGpuO.elements),
+    arrayDiff(perspectiveWebGl(-WHOLE, WHOLE, WHOLE, -WHOLE, near, far), refGlP.elements),
+    arrayDiff(perspectiveWebGpu(-WHOLE, WHOLE, WHOLE, -WHOLE, near, far), refGpuP.elements),
+    arrayDiff(orthographicWebGl(-WHOLE, WHOLE, WHOLE, -WHOLE, near, far), refGlO.elements),
+    arrayDiff(orthographicWebGpu(-WHOLE, WHOLE, WHOLE, -WHOLE, near, far), refGpuO.elements),
   );
 };
 
@@ -216,7 +222,7 @@ const transformGap = (plan: MathPlan): Readonly<{ detAbs: number; gap: number }>
   const pos = vec3(plan.posX, plan.posY, plan.posZ);
   const ownM = mat4Compose(pos, ownQ, vec3(plan.scaleX, plan.scaleY, plan.scaleZ));
   const ownRot = vec3ApplyQuat(pos, ownQ);
-  const ownSlerp = quatSlerp({ x: ZERO, y: ZERO, zz: ZERO, ww: ONE }, ownQ, plan.alpha);
+  const ownSlerp = quatSlerp({ x: 0, y: 0, zz: 0, ww: 1 }, ownQ, plan.alpha);
   const gap = Math.max(
     arrayDiff([ownQ.x, ownQ.y, ownQ.zz, ownQ.ww], [refQ.x, refQ.y, refQ.z, refQ.w]),
     arrayDiff(ownM, refM.elements),

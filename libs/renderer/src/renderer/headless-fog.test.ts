@@ -58,45 +58,46 @@ const fogAmount = ({ isLinear, distance, near, span, density }: Plan): number =>
   return along ** FORMULA.two * (FORMULA.three - FORMULA.two * along);
 };
 
-const drawCard = (plan: Plan): Effect.Effect<number, never, GpuRenderer> =>
-  Effect.gen(function* draw() {
-    const renderer = yield* GpuRenderer;
-    let mist = fogExp2({ color: COLOR.mist, density: plan.density });
-    if (plan.isLinear) {
-      mist = fog({ color: COLOR.mist, near: plan.near, far: plan.near + plan.span });
-    }
-    const card = meshNode({
-      id: "card",
-      materialId: "card",
-      geometry: planeGeometry({ width: FRAME.card, height: FRAME.card }),
-    });
-    const view = perspectiveCamera({
-      fovDegrees: FRAME.fov,
-      aspect: 1,
-      near: FRAME.near,
-      far: FRAME.far,
-      position: { x: 0, y: 0, zz: plan.distance },
-    });
-    yield* renderer.renderScene({
-      scene: sceneNode({ id: "root", children: [card] }),
-      camera: cameraLookAt(view, { x: 0, y: 0, zz: 0 }),
-      materials: { card: basicMaterial({ id: "card", color: COLOR.card, toneMapped: false }) },
-      fog: mist,
-    });
-    const [red = Number.NaN] = yield* renderer.readPixels({
-      x: FRAME.middle,
-      y: FRAME.middle,
-      width: 1,
-      height: 1,
-    });
-    return red;
+const drawCard = Effect.fn(function* drawCard(
+  plan: Plan,
+): Effect.fn.Return<number, never, GpuRenderer> {
+  const renderer = yield* GpuRenderer;
+  let mist = fogExp2({ color: COLOR.mist, density: plan.density });
+  if (plan.isLinear) {
+    mist = fog({ color: COLOR.mist, near: plan.near, far: plan.near + plan.span });
+  }
+  const card = meshNode({
+    id: "card",
+    materialId: "card",
+    geometry: planeGeometry({ width: FRAME.card, height: FRAME.card }),
   });
+  const view = perspectiveCamera({
+    fovDegrees: FRAME.fov,
+    aspect: 1,
+    near: FRAME.near,
+    far: FRAME.far,
+    position: { x: 0, y: 0, zz: plan.distance },
+  });
+  yield* renderer.renderScene({
+    scene: sceneNode({ id: "root", children: [card] }),
+    camera: cameraLookAt(view, { x: 0, y: 0, zz: 0 }),
+    materials: { card: basicMaterial({ id: "card", color: COLOR.card, toneMapped: false }) },
+    fog: mist,
+  });
+  const [red = Number.NaN] = yield* renderer.readPixels({
+    x: FRAME.middle,
+    y: FRAME.middle,
+    width: 1,
+    height: 1,
+  });
+  return red;
+});
 
 oracleProperty({
   id: "effect-three.renderer.headless-fog",
   owns: [
-    "src/renderer/headless-shading.ts#shadeFragment",
-    "src/renderer/scene-fog.ts#readSceneFog",
+    "src/renderer/headless/headless-shading.ts#shadeFragment",
+    "src/renderer/scene-input/scene-fog.ts#readSceneFog",
   ],
   law: {
     statement: "A card facing the camera blends towards the fog colour by its distance.",

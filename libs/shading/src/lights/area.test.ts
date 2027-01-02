@@ -2,12 +2,12 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { Array as EffArray, Option } from "effect";
 import { double, record } from "fast-check";
 
-import { evaluateLightContribution, rectAreaLight } from "./index.ts";
+import { rectAreaLight } from "./descriptors.ts";
+import { evaluateLightContribution } from "./evaluation.ts";
 
 /** @hime5 effect-three.test.area.formula */
 const FORMULA = { half: 0.5, one: 1, two: 2, tolerance: 0.01, runs: 200 } as const;
 
-/** @hime5 effect-three.test.area.fixed-seeds */
 const FIXED_SEEDS: readonly number[] = [FORMULA.one];
 
 /** @hime5 effect-three.test.area.plan */

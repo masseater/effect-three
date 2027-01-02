@@ -1,5 +1,16 @@
 import { vec3, vec3Normalize } from "@effect-three/math/math";
-import { HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  MIDPOINT,
+  NOTHING,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Number as EffNumber, Option, Record as EffRecord } from "effect";
 
 import type { BufferGeometry, NumericTypedArray, Vec3 } from "#/types.ts";
@@ -15,14 +26,14 @@ const DEFAULT_SEGMENTS = 16;
 const DEFAULT_TUBE = 0.4;
 
 const buildGridIndices = (rows: number, cols: number): Uint32Array => {
-  const stride = cols + ONE;
+  const stride = cols + STEP;
   const indices: number[] = [];
-  for (let row = ZERO; row < rows; row += ONE) {
-    for (let col = ZERO; col < cols; col += ONE) {
+  for (let row = 0; row < rows; row += STEP) {
+    for (let col = 0; col < cols; col += STEP) {
       const i0 = row * stride + col;
-      const i1 = (row + ONE) * stride + col;
-      const i2 = i1 + ONE;
-      const i3 = i0 + ONE;
+      const i1 = (row + STEP) * stride + col;
+      const i2 = i1 + WHOLE;
+      const i3 = i0 + WHOLE;
       indices.push(i0, i1, i3, i1, i2, i3);
     }
   }
@@ -34,13 +45,13 @@ const buildUvGridGeometry = (
   uvs: readonly number[],
   dims: readonly [number, number],
 ): BufferGeometry => {
-  const indexBuf = buildGridIndices(dims[ZERO], dims[ONE]);
+  const indexBuf = buildGridIndices(dims[X_OFFSET], dims[Y_OFFSET]);
   const base = bufferGeometry(
     {
-      position: bufferAttribute(new Float32Array(positions), THREE),
-      uv: bufferAttribute(new Float32Array(uvs), TWO),
+      position: bufferAttribute(new Float32Array(positions), VEC3_SIZE),
+      uv: bufferAttribute(new Float32Array(uvs), VEC2_SIZE),
     },
-    { index: Option.some(bufferAttribute(indexBuf, ONE)) },
+    { index: Option.some(bufferAttribute(indexBuf, WHOLE)) },
   );
   return withBounds(computeVertexNormals(base));
 };
@@ -52,9 +63,9 @@ export const parametricGeometry = (
 ): BufferGeometry => {
   const positions: number[] = [];
   const uvs: number[] = [];
-  for (let row = ZERO; row <= stacks; row += ONE) {
+  for (let row = 0; row <= stacks; row += STEP) {
     const vCoord = row / stacks;
-    for (let col = ZERO; col <= slices; col += ONE) {
+    for (let col = 0; col <= slices; col += STEP) {
       const uCoord = col / slices;
       const pt = fn(uCoord, vCoord);
       positions.push(pt.x, pt.y, pt.zz);
@@ -69,10 +80,10 @@ const roundedVertexSample = (
   vert: number,
   inner: Readonly<{ x: number; y: number; zz: number; radius: number }>,
 ): Readonly<{ pos: Vec3; dir: Vec3 }> => {
-  const off = vert * THREE;
-  const vx = posArray[off] ?? ZERO;
-  const vy = posArray[off + ONE] ?? ZERO;
-  const vz = posArray[off + TWO] ?? ZERO;
+  const off = vert * VEC3_SIZE;
+  const vx = posArray[off] ?? NOTHING;
+  const vy = posArray[off + Y_OFFSET] ?? NOTHING;
+  const vz = posArray[off + Z_OFFSET] ?? NOTHING;
   const cx = EffNumber.clamp(vx, { minimum: -inner.x, maximum: inner.x });
   const cy = EffNumber.clamp(vy, { minimum: -inner.y, maximum: inner.y });
   const cz = EffNumber.clamp(vz, { minimum: -inner.zz, maximum: inner.zz });
@@ -88,14 +99,14 @@ const writeRoundedBoxVert = (
   inner: Readonly<{ x: number; y: number; zz: number; radius: number }>,
   out: Readonly<{ next: Float32Array; nextNormals: Float32Array }>,
 ): void => {
-  const off = src.vert * THREE;
+  const off = src.vert * VEC3_SIZE;
   const { pos, dir } = roundedVertexSample(src.posArray, src.vert, inner);
   out.next[off] = pos.x;
-  out.next[off + ONE] = pos.y;
-  out.next[off + TWO] = pos.zz;
+  out.next[off + Y_OFFSET] = pos.y;
+  out.next[off + Z_OFFSET] = pos.zz;
   out.nextNormals[off] = dir.x;
-  out.nextNormals[off + ONE] = dir.y;
-  out.nextNormals[off + TWO] = dir.zz;
+  out.nextNormals[off + Y_OFFSET] = dir.y;
+  out.nextNormals[off + Z_OFFSET] = dir.zz;
 };
 
 const roundBoxVertices = (
@@ -107,7 +118,7 @@ const roundBoxVertices = (
     next: new Float32Array(posArray.length),
     nextNormals: new Float32Array(posArray.length),
   };
-  for (let vert = ZERO; vert < vertCount; vert += ONE) {
+  for (let vert = 0; vert < vertCount; vert += STEP) {
     writeRoundedBoxVert({ posArray, vert }, inner, out);
   }
   return out;
@@ -128,17 +139,17 @@ const resolveRoundedBoxSpec = (
   segCount: number;
   clampedR: number;
 }> => {
-  const width = options.width ?? ONE;
-  const height = options.height ?? ONE;
-  const depth = options.depth ?? ONE;
+  const width = options.width ?? WHOLE;
+  const height = options.height ?? WHOLE;
+  const depth = options.depth ?? WHOLE;
   return {
     width,
     height,
     depth,
-    segCount: Math.max(TWO, Math.floor(options.segments ?? TWO) * TWO),
+    segCount: Math.max(VEC2_SIZE, Math.floor(options.segments ?? VEC2_SIZE) * TWICE),
     clampedR: Math.min(
-      options.radius ?? DEFAULT_TUBE * HALF,
-      Math.min(width, height, depth) * HALF,
+      options.radius ?? DEFAULT_TUBE * MIDPOINT,
+      Math.min(width, height, depth) * MIDPOINT,
     ),
   };
 };
@@ -166,17 +177,17 @@ export const roundedBoxGeometry = (
     return base;
   }
   const { next, nextNormals } = roundBoxVertices(pos.value.array, pos.value.count, {
-    x: width * HALF - clampedR,
-    y: height * HALF - clampedR,
-    zz: depth * HALF - clampedR,
+    x: width * MIDPOINT - clampedR,
+    y: height * MIDPOINT - clampedR,
+    zz: depth * MIDPOINT - clampedR,
     radius: clampedR,
   });
   return withBounds({
     ...base,
     attributes: {
       ...base.attributes,
-      position: bufferAttribute(next, THREE),
-      normal: bufferAttribute(nextNormals, THREE),
+      position: bufferAttribute(next, VEC3_SIZE),
+      normal: bufferAttribute(nextNormals, VEC3_SIZE),
     },
   });
 };

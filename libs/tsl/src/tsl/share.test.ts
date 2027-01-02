@@ -18,7 +18,7 @@ import {
 const RUNS = 100;
 
 /** @hime5 effect-three.test.share.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -27,8 +27,7 @@ const NUM = {
   maxShaderLength: 4000,
 } as const;
 
-/** @hime5 effect-three.test.share.seeds */
-const SEEDS: readonly [number] = [NUM.one];
+const SEEDS: readonly [number] = [PROBE.one];
 
 /** @hime5 effect-three.test.share.authority */
 const AUTHORITY =
@@ -42,20 +41,20 @@ interface SharePlan {
 
 /** @hime5 effect-three.test.share.plan-arbitrary */
 const PLAN_ARBITRARY = record({
-  doublings: integer({ min: NUM.minDoublings, max: NUM.maxDoublings }),
-  start: constantFrom(NUM.one, NUM.two),
+  doublings: integer({ min: PROBE.minDoublings, max: PROBE.maxDoublings }),
+  start: constantFrom(PROBE.one, PROBE.two),
 });
 
 const doubledProgram = (plan: SharePlan): ReturnType<typeof shaderProgram> => {
   let total = tslFloat(tslUniform(plan.start, "float", "uStart"));
-  for (let step = NUM.zero; step < plan.doublings; step += NUM.one) {
+  for (let step = PROBE.zero; step < plan.doublings; step += PROBE.one) {
     total = tslFloat(total.add(total));
   }
   return shaderProgram("fragment", tslVec4(total));
 };
 
 const readDoubled = (plan: SharePlan): number => {
-  const [red = NUM.zero] = evalProgram(doubledProgram(plan), {
+  const [red = PROBE.zero] = evalProgram(doubledProgram(plan), {
     uniforms: { uStart: [plan.start] },
   });
   return red;
@@ -64,13 +63,13 @@ const readDoubled = (plan: SharePlan): number => {
 const isShort = (plan: SharePlan): boolean => {
   const program = doubledProgram(plan);
   return (
-    compileWgsl(program).length < NUM.maxShaderLength &&
-    compileGlsl300(program).length < NUM.maxShaderLength
+    compileWgsl(program).length < PROBE.maxShaderLength &&
+    compileGlsl300(program).length < PROBE.maxShaderLength
   );
 };
 
 const squareNext = (value: ReturnType<typeof tslFloat>): ReturnType<typeof tslFloat> => {
-  const next = tslFloat(value.add(NUM.one));
+  const next = tslFloat(value.add(PROBE.one));
   return tslFloat(next.mul(next));
 };
 
@@ -84,12 +83,12 @@ const readChangedVariable = (plan: SharePlan): number => {
   const program = shaderProgram("fragment", tslVec4(built), {
     statements: built.statements ?? [],
   });
-  const [red = NUM.zero] = evalProgram(program);
+  const [red = PROBE.zero] = evalProgram(program);
   return red;
 };
 
 const expectedChanged = (start: number): number =>
-  ((start + NUM.one) ** NUM.two + NUM.one) ** NUM.two;
+  ((start + PROBE.one) ** PROBE.two + PROBE.one) ** PROBE.two;
 
 const checkObservations = (
   observations: readonly Observation[],
@@ -109,7 +108,10 @@ const checkObservations = (
 
 oracleProperty({
   id: "effect-three.tsl.repeated-expressions-are-shared",
-  owns: ["src/tsl/share.ts#shareProgramExprs", "src/tsl/share.ts#shareRepeatedExprs"],
+  owns: [
+    "src/tsl/dialects/share.ts#shareProgramExprs",
+    "src/tsl/dialects/share.ts#shareRepeatedExprs",
+  ],
   law: {
     statement:
       "An expression used many times is written once in the shader, keeps its value, and is read again after a variable in it changes.",
@@ -118,7 +120,7 @@ oracleProperty({
   },
   histories: { arbitrary: PLAN_ARBITRARY, runs: RUNS, fixedSeeds: SEEDS },
   model: (plan) => ({
-    value: plan.start * NUM.two ** plan.doublings,
+    value: plan.start * PROBE.two ** plan.doublings,
     short: true,
     changed: expectedChanged(plan.start),
   }),

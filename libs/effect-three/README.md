@@ -46,7 +46,7 @@ The package ships agent skills in `skills/`. Add `permissions: { "@r_masseater/e
 
 ## Issues
 
-Report bugs and requests at https://github.com/masseater/masseater.dev/issues.
+Report bugs and requests at [masseater/masseater.dev](https://github.com/masseater/masseater.dev/issues).
 
 ## License
 

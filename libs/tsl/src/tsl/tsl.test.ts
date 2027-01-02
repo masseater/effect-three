@@ -68,20 +68,26 @@ import {
   vec4Node,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.tsl.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.tsl.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.tsl.one */
-const ONE = 1;
+/** @hime5 effect-three.test.tsl.sample-table */
+const SAMPLE = { half: 0.5, n2: 2, n4: 4 } as const;
 
-/** @hime5 effect-three.test.tsl.two */
-const TWO = 2;
+/** @hime5 effect-three.test.tsl.squared */
+const SQUARED = 2;
 
-/** @hime5 effect-three.test.tsl.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.tsl.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.tsl.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.tsl.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.tsl.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.tsl.x-offset */
+const X_OFFSET = 0;
 
 /** @hime5 effect-three.test.tsl.coord-min */
 const COORD_MIN = -20;
@@ -113,7 +119,7 @@ interface TslPlan {
 }
 
 /** @hime5 effect-three.test.tsl.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.tsl.plan-arb */
 const tslPlanArb = record({
@@ -121,11 +127,21 @@ const tslPlanArb = record({
   ay: double({ min: COORD_MIN, max: COORD_MAX, noNaN: true }),
   az: double({ min: COORD_MIN, max: COORD_MAX, noNaN: true }),
   scalar: double({ min: COORD_MIN, max: COORD_MAX, noNaN: true }),
-  alpha: double({ min: ZERO, max: ONE, noNaN: true }),
+  alpha: double({ min: 0, max: 1, noNaN: true }),
 });
 
 /** @hime5 effect-three.test.tsl.identity-mat3 */
-const IDENTITY_MAT3: readonly number[] = [ONE, ZERO, ZERO, ZERO, ONE, ZERO, ZERO, ZERO, ONE];
+const IDENTITY_MAT3: readonly number[] = [
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+];
 
 const hasAll = (text: string, needles: readonly string[]): boolean => {
   for (const needle of needles) {
@@ -146,16 +162,14 @@ const validateWithNaga = (wgsl: string, glslVulkan: string, stage: ShaderStage):
 const validateShaderCode = (plan: TslPlan): boolean => {
   const fragProgram = shaderProgram(
     "fragment",
-    vec4Node(plan.alpha, ONE - plan.alpha, { zz: ZERO, ww: ONE }),
+    vec4Node(plan.alpha, WHOLE - plan.alpha, { zz: 0, ww: 1 }),
   );
   const wgsl = compileWgsl(fragProgram);
   validateWithNaga(wgsl, compileGlslVulkan(fragProgram), "fragment");
   const kernel = computeKernel("main", {
-    bindings: [
-      { name: "counters", kind: "storage", type: "uint", bindingIndex: ZERO, atomic: true },
-    ],
+    bindings: [{ name: "counters", kind: "storage", type: "uint", bindingIndex: 0, atomic: true }],
     statements: [
-      atomicAddStmt("counters", uintNode(ZERO), uintNode(ONE)),
+      atomicAddStmt("counters", uintNode(NOTHING), uintNode(WHOLE)),
       barrierStmt("workgroup"),
     ],
   });
@@ -173,28 +187,28 @@ const runTslParity = (plan: TslPlan): Readonly<{ evalDelta: number; shadersValid
   const vecExpr = vec3Node(plan.ax, plan.ay, plan.az);
   const dotExpr = dotNode(vecExpr, uniformNode("vec3", "basis"));
   const mixExpr = mixNode(
-    floatNode(ZERO),
+    floatNode(NOTHING),
     mulNode(dotExpr, floatNode(plan.scalar)),
     floatNode(plan.alpha),
   );
-  const sumExpr = addNode(mixExpr, floatNode(ONE));
+  const sumExpr = addNode(mixExpr, floatNode(WHOLE));
   const out = evalAst(sumExpr.ast, {
-    uniforms: { basis: [ONE, ZERO, ONE] },
+    uniforms: { basis: [WHOLE, NOTHING, WHOLE] },
     attributes: {},
     varyings: {},
   });
-  const expected = (plan.ax + plan.az) * plan.scalar * plan.alpha + ONE;
+  const expected = (plan.ax + plan.az) * plan.scalar * plan.alpha + STEP;
   return {
-    evalDelta: Math.abs((out[ZERO] ?? ZERO) - expected),
+    evalDelta: Math.abs((out[X_OFFSET] ?? NOTHING) - expected),
     shadersValid: validateShaderCode(plan),
   };
 };
 
 const buildVertexStmts = (): readonly ReturnType<typeof letStmt>[] => {
   const mvpExpr = mat4MulMat4(uniformNode("mat4", "uViewProj"), uniformNode("mat4", "uModel"));
-  const pos4 = vec4FromVec3(attributeNode("vec3", "position"), floatNode(ONE));
+  const pos4 = vec4FromVec3(attributeNode("vec3", "position"), floatNode(WHOLE));
   const worldPos = mat4MulVec4(varRefNode("mat4", "mvp"), pos4);
-  const nextAcc = addNode(varRefNode("float", "scaleAcc"), floatNode(HALF));
+  const nextAcc = addNode(varRefNode("float", "scaleAcc"), floatNode(SAMPLE.half));
   const normWorld = mat3MulVec3(uniformNode("mat3", "uNormalMat"), attributeNode("vec3", "normal"));
   const uvAttr = attributeNode("vec2", "uv");
   const uvY = mulNode(swizzleNode(uvAttr, "y", "float"), varRefNode("float", "scaleAcc"));
@@ -202,8 +216,8 @@ const buildVertexStmts = (): readonly ReturnType<typeof letStmt>[] => {
   return [
     letStmt("mvp", mvpExpr),
     letStmt("worldPos", worldPos),
-    letStmt("scaleAcc", floatNode(ZERO)),
-    loopStmt(TWO, "iter", [assignStmt("scaleAcc", nextAcc)]),
+    letStmt("scaleAcc", floatNode(NOTHING)),
+    loopStmt(SAMPLE.n2, "iter", [assignStmt("scaleAcc", nextAcc)]),
     assignStmt("vNormal", normalizeNode(normWorld)),
     assignStmt("vUv", nextUv),
   ];
@@ -212,18 +226,18 @@ const buildVertexStmts = (): readonly ReturnType<typeof letStmt>[] => {
 const buildPairedVertexProgram = (): ReturnType<typeof shaderProgram> =>
   shaderProgram("vertex", varRefNode("vec4", "worldPos"), {
     bindings: [
-      { name: "uModel", kind: "uniform", type: "mat4", bindingIndex: ZERO },
-      { name: "uViewProj", kind: "uniform", type: "mat4", bindingIndex: ONE },
-      { name: "uNormalMat", kind: "uniform", type: "mat3", bindingIndex: TWO },
+      { name: "uModel", kind: "uniform", type: "mat4", bindingIndex: 0 },
+      { name: "uViewProj", kind: "uniform", type: "mat4", bindingIndex: 1 },
+      { name: "uNormalMat", kind: "uniform", type: "mat3", bindingIndex: 2 },
     ],
     attributes: [
-      { name: "position", type: "vec3", location: ZERO },
-      { name: "normal", type: "vec3", location: ONE },
-      { name: "uv", type: "vec2", location: TWO },
+      { name: "position", type: "vec3", location: 0 },
+      { name: "normal", type: "vec3", location: 1 },
+      { name: "uv", type: "vec2", location: 2 },
     ],
     varyings: [
-      { name: "vNormal", type: "vec3", location: ZERO },
-      { name: "vUv", type: "vec2", location: ONE },
+      { name: "vNormal", type: "vec3", location: 0 },
+      { name: "vUv", type: "vec2", location: 1 },
     ],
     statements: buildVertexStmts(),
   });
@@ -231,36 +245,36 @@ const buildPairedVertexProgram = (): ReturnType<typeof shaderProgram> =>
 const buildFragmentMathStmts = (): readonly ReturnType<typeof letStmt>[] => {
   const vNorm = varyingNode("vec3", "vNormal");
   const angle = atan2Node(swizzleNode(vNorm, "y", "float"), swizzleNode(vNorm, "x", "float"));
-  const wrapped = modNode(varRefNode("float", "angle"), floatNode(TWO));
-  const invLen = inverseSqrtNode(addNode(dotNode(vNorm, vNorm), floatNode(ONE)));
-  const nonNegWrap = gteNode(varRefNode("float", "wrapped"), floatNode(ZERO));
-  const nonNegInv = notNode(ltNode(varRefNode("float", "invLen"), floatNode(ZERO)));
+  const wrapped = modNode(varRefNode("float", "angle"), floatNode(SAMPLE.n2));
+  const invLen = inverseSqrtNode(addNode(dotNode(vNorm, vNorm), floatNode(WHOLE)));
+  const nonNegWrap = gteNode(varRefNode("float", "wrapped"), floatNode(NOTHING));
+  const nonNegInv = notNode(ltNode(varRefNode("float", "invLen"), floatNode(NOTHING)));
   const uvX = swizzleNode(varyingNode("vec2", "vUv"), "x", "float");
-  const stepBoost = stepNode(floatNode(HALF), uvX);
+  const stepBoost = stepNode(floatNode(SAMPLE.half), uvX);
   return [
     letStmt("angle", angle),
     letStmt("wrapped", wrapped),
     letStmt("invLen", invLen),
     letStmt("isPos", andNode(nonNegWrap, nonNegInv)),
-    letStmt("boost", floatNode(ZERO)),
+    letStmt("boost", floatNode(NOTHING)),
     ifStmt(
       varRefNode("bool", "isPos"),
       [assignStmt("boost", stepBoost)],
-      [assignStmt("boost", floatNode(ZERO))],
+      [assignStmt("boost", floatNode(NOTHING))],
     ),
   ];
 };
 
 const buildMathValExpr = (): ReturnType<typeof floatNode> => {
-  const expSum = addNode(expNode(floatNode(ZERO)), exp2Node(floatNode(ONE)));
-  const trigSum = addNode(acosNode(floatNode(HALF)), tanhNode(floatNode(ZERO)));
-  const logSign = addNode(log2Node(floatNode(TWO)), signNode(varRefNode("float", "angle")));
+  const expSum = addNode(expNode(floatNode(NOTHING)), exp2Node(floatNode(WHOLE)));
+  const trigSum = addNode(acosNode(floatNode(SAMPLE.half)), tanhNode(floatNode(NOTHING)));
+  const logSign = addNode(log2Node(floatNode(SAMPLE.n2)), signNode(varRefNode("float", "angle")));
   return addNode(expSum, addNode(logSign, trigSum));
 };
 
 const buildFragmentExtraStmts = (): readonly ReturnType<typeof letStmt>[] => {
   const vNorm = varyingNode("vec3", "vNormal");
-  const upVec = vec3Node(ZERO, ONE, ZERO);
+  const upVec = vec3Node(NOTHING, WHOLE, NOTHING);
   const wrappedVar = varRefNode("float", "wrapped");
   const deriv = addNode(
     dpdxNode(wrappedVar),
@@ -277,7 +291,7 @@ const buildFragmentExtraStmts = (): readonly ReturnType<typeof letStmt>[] => {
   );
   return [
     letStmt("refVec", reflectNode(vNorm, upVec)),
-    letStmt("refrVec", refractNode(vNorm, upVec, floatNode(HALF))),
+    letStmt("refrVec", refractNode(vNorm, upVec, floatNode(SAMPLE.half))),
     letStmt("mathVal", buildMathValExpr()),
     letStmt("deriv", deriv),
     letStmt("rgb", vec3FromVec2(rgbXy, rgbZ)),
@@ -292,8 +306,8 @@ const buildPairedFragmentProgram = (): ReturnType<typeof shaderProgram> => {
   });
   return shaderProgram("fragment", output, {
     varyings: [
-      { name: "vNormal", type: "vec3", location: ZERO },
-      { name: "vUv", type: "vec2", location: ONE },
+      { name: "vNormal", type: "vec3", location: 0 },
+      { name: "vUv", type: "vec2", location: 1 },
     ],
     statements: [...buildFragmentMathStmts(), ...buildFragmentExtraStmts()],
   });
@@ -301,16 +315,16 @@ const buildPairedFragmentProgram = (): ReturnType<typeof shaderProgram> => {
 
 const buildEarlyReturnProgram = (): ReturnType<typeof shaderProgram> => {
   const eqPair = andNode(
-    eqNode(floatNode(ONE), floatNode(ONE)),
-    neqNode(floatNode(ONE), floatNode(TWO)),
+    eqNode(floatNode(WHOLE), floatNode(WHOLE)),
+    neqNode(floatNode(WHOLE), floatNode(SAMPLE.n2)),
   );
   const cmpPair = andNode(
-    lteNode(floatNode(ONE), floatNode(TWO)),
-    gtNode(floatNode(TWO), floatNode(ONE)),
+    lteNode(floatNode(WHOLE), floatNode(SAMPLE.n2)),
+    gtNode(floatNode(SAMPLE.n2), floatNode(WHOLE)),
   );
-  const rgb = composeVec3(floatNode(ONE), floatNode(HALF), floatNode(ZERO));
-  const retVal = vec4FromVec3(rgb, floatNode(ONE));
-  return shaderProgram("fragment", vec4Node(ZERO, ZERO, { zz: ZERO, ww: ONE }), {
+  const rgb = composeVec3(floatNode(WHOLE), floatNode(SAMPLE.half), floatNode(NOTHING));
+  const retVal = vec4FromVec3(rgb, floatNode(WHOLE));
+  return shaderProgram("fragment", vec4Node(NOTHING, NOTHING, { zz: 0, ww: 1 }), {
     statements: [
       letStmt("early", orNode(eqPair, cmpPair)),
       ifStmt(varRefNode("bool", "early"), [returnStmt(retVal)]),
@@ -340,36 +354,38 @@ const checkFragmentDialectText = (wgsl: string, glsl300: string, glslVulkan: str
 
 const translationMat4 = (tx: number, ty: number, tz: number): readonly number[] => {
   const out: number[] = [];
-  for (let idx = ZERO; idx < FOUR * FOUR - FOUR; idx += ONE) {
-    out.push(Number(idx % (FOUR + ONE) === ZERO));
+  for (let idx = 0; idx < SAMPLE.n4 * SAMPLE.n4 - SAMPLE.n4; idx += STEP) {
+    out.push(Number(idx % (SAMPLE.n4 + WHOLE) === NOTHING));
   }
-  out.push(tx, ty, tz, ONE);
+  out.push(tx, ty, tz, WHOLE);
   return out;
 };
 
 const maxVecDiff = (actual: readonly number[], expected: readonly number[]): number => {
-  let maxGap = ZERO;
-  for (let idx = ZERO; idx < expected.length; idx += ONE) {
-    maxGap = Math.max(maxGap, Math.abs((actual[idx] ?? ZERO) - (expected[idx] ?? ZERO)));
+  let maxGap = 0;
+  for (let idx = 0; idx < expected.length; idx += STEP) {
+    maxGap = Math.max(maxGap, Math.abs((actual[idx] ?? NOTHING) - (expected[idx] ?? NOTHING)));
   }
   return maxGap;
 };
 
 const expectedFragValues = (plan: TslPlan): readonly number[] => {
-  const nx = ONE;
-  const ny = -HALF;
+  const nx = 1;
+  const ny = -SAMPLE.half;
   const angle = Math.atan2(ny, nx);
-  const wrapped = angle - TWO * Math.floor(angle / TWO);
-  const invLen = ONE / Math.sqrt(nx * nx + ny * ny + ONE);
-  const boost = Number(plan.alpha >= HALF);
-  const refrY = HALF * ny - (HALF * ny + Math.sqrt(ONE - HALF * HALF * (ONE - ny * ny)));
+  const wrapped = angle - TWICE * Math.floor(angle / TWICE);
+  const invLen = WHOLE / Math.sqrt(nx * nx + ny * ny + STEP);
+  const boost = Number(plan.alpha >= SAMPLE.half);
+  const refrY =
+    SAMPLE.half * ny -
+    (SAMPLE.half * ny + Math.sqrt(WHOLE - SAMPLE.half * SAMPLE.half * (WHOLE - ny * ny)));
   const mathVal =
-    Math.exp(ZERO) +
-    TWO ** ONE +
-    Math.log2(TWO) +
+    Math.exp(NOTHING) +
+    SQUARED ** WHOLE +
+    Math.log2(SAMPLE.n2) +
     Math.sign(angle) +
-    Math.acos(HALF) +
-    Math.tanh(ZERO);
+    Math.acos(SAMPLE.half) +
+    Math.tanh(NOTHING);
   return [wrapped, invLen, boost + -ny + refrY, mathVal];
 };
 
@@ -398,28 +414,28 @@ const runPairedShadersCheck = (
   validateWithNaga(compileWgsl(earlyProg), compileGlslVulkan(earlyProg), "fragment");
   const vertOut = evalProgram(vertProg, {
     uniforms: {
-      uModel: translationMat4(plan.scalar, ZERO, ONE),
-      uViewProj: translationMat4(ZERO, ZERO, ZERO),
+      uModel: translationMat4(plan.scalar, NOTHING, WHOLE),
+      uViewProj: translationMat4(NOTHING, NOTHING, NOTHING),
       uNormalMat: IDENTITY_MAT3,
     },
     attributes: {
       position: [plan.ax, plan.ay, plan.az],
-      normal: [ZERO, ONE, ZERO],
-      uv: [plan.alpha, ONE],
+      normal: [NOTHING, WHOLE, NOTHING],
+      uv: [plan.alpha, WHOLE],
     },
   });
   const fragOut = evalProgram(fragProg, {
-    varyings: { vNormal: [ONE, -HALF, ZERO], vUv: [plan.alpha, ONE] },
+    varyings: { vNormal: [WHOLE, -SAMPLE.half, NOTHING], vUv: [plan.alpha, WHOLE] },
   });
   const earlyOut = evalProgram(earlyProg);
   const delta = Math.max(
-    maxVecDiff(vertOut, [plan.ax + plan.scalar, plan.ay, plan.az + ONE, ONE]),
+    maxVecDiff(vertOut, [plan.ax + plan.scalar, plan.ay, plan.az + STEP, WHOLE]),
     maxVecDiff(fragOut, expectedFragValues(plan)),
-    maxVecDiff(earlyOut, [ONE, HALF, ZERO, ONE]),
+    maxVecDiff(earlyOut, [WHOLE, SAMPLE.half, NOTHING, WHOLE]),
   );
   return {
     evalDelta: delta,
-    shadersValid: validatePairedDialectOutputs(vertProg, fragProg) && earlyOut.length === FOUR,
+    shadersValid: validatePairedDialectOutputs(vertProg, fragProg) && earlyOut.length === SAMPLE.n4,
   };
 };
 
@@ -453,9 +469,9 @@ const TSL_HISTORIES = { arbitrary: tslPlanArb, runs: RUNS, fixedSeeds: FIXED_SEE
 oracleProperty({
   id: "effect-three.tsl.evaluates-and-validates-wgsl-glsl",
   owns: [
-    "src/tsl/eval.ts#evalAst",
-    "src/tsl/wgsl.ts#compileWgsl",
-    "src/tsl/glsl.ts#compileGlslVulkan",
+    "src/tsl/eval/eval.ts#evalAst",
+    "src/tsl/dialects/wgsl.ts#compileWgsl",
+    "src/tsl/dialects/glsl.ts#compileGlslVulkan",
   ],
   law: {
     statement:
@@ -477,10 +493,10 @@ oracleProperty({
 oracleProperty({
   id: "effect-three.tsl.paired-vertex-fragment-and-program-eval",
   owns: [
-    "src/tsl/eval.ts#evalProgram",
-    "src/tsl/wgsl.ts#compileWgsl",
-    "src/tsl/glsl.ts#compileGlslVulkan",
-    "src/tsl/glsl.ts#compileGlsl300",
+    "src/tsl/eval/eval.ts#evalProgram",
+    "src/tsl/dialects/wgsl.ts#compileWgsl",
+    "src/tsl/dialects/glsl.ts#compileGlslVulkan",
+    "src/tsl/dialects/glsl.ts#compileGlsl300",
   ],
   law: {
     statement:

@@ -7,46 +7,48 @@ import { ShapeUtils, Vector2 as ThreeVec2 } from "three";
 import { vec2 } from "#/math/index.ts";
 import type { Vec2 } from "#/types.ts";
 
-import { shapeArea, triangulateShape } from "./shapes.ts";
+import { shapeArea, triangulateShape } from "./index.ts";
 
-/** @hime5 effect-three.test.shapes.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.shapes.last-offset */
+const LAST_OFFSET = 1;
 
-/** @hime5 effect-three.test.shapes.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.shapes.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.shapes.one */
-const ONE = 1;
+/** @hime5 effect-three.test.shapes.no-items */
+const NO_ITEMS = 0;
 
-/** @hime5 effect-three.test.shapes.two */
-const TWO = 2;
+/** @hime5 effect-three.test.shapes.sample-table */
+const SAMPLE = {
+  half: 0.5,
+  n2: 2,
+  n3: 3,
+  n4: 4,
+  n5: 5,
+  n6: 6,
+  n7: 7,
+  n8: 8,
+  n10: 10,
+  n12: 12,
+} as const;
 
-/** @hime5 effect-three.test.shapes.three */
-const THREE = 3;
+/** @hime5 effect-three.test.shapes.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.shapes.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.shapes.x-offset */
+const X_OFFSET = 0;
 
-/** @hime5 effect-three.test.shapes.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.shapes.y-offset */
+const Y_OFFSET = 1;
 
-/** @hime5 effect-three.test.shapes.seven */
-const SEVEN = 7;
-
-/** @hime5 effect-three.test.shapes.eight */
-const EIGHT = 8;
-
-/** @hime5 effect-three.test.shapes.ten */
-const TEN = 10;
-
-/** @hime5 effect-three.test.shapes.twelve */
-const TWELVE = 12;
+/** @hime5 effect-three.test.shapes.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.shapes.runs */
 const RUNS = 100;
 
 /** @hime5 effect-three.test.shapes.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.shapes.authority */
 const AUTHORITY = "three@0.188.0 ShapeUtils.triangulateShape with holes";
@@ -97,16 +99,16 @@ const toThreeHoles = (holes: readonly (readonly Vec2[])[]): ThreeVec2[][] => {
 
 const trimClosed = (points: readonly Vec2[]): readonly Vec2[] => {
   const count = points.length;
-  const first = points[ZERO];
-  const last = points[count - ONE];
+  const first = points[X_OFFSET];
+  const last = points[count - LAST_OFFSET];
   if (
-    count > TWO &&
+    count > SAMPLE.n2 &&
     Predicate.isNotUndefined(first) &&
     Predicate.isNotUndefined(last) &&
     first.x === last.x &&
     first.y === last.y
   ) {
-    return points.slice(ZERO, count - ONE);
+    return points.slice(NOTHING, count - LAST_OFFSET);
   }
   return points;
 };
@@ -127,7 +129,7 @@ const triSignedArea = (verts: readonly Vec2[], face: readonly [number, number, n
   const p0 = verts[i0] ?? vec2();
   const p1 = verts[i1] ?? vec2();
   const p2 = verts[i2] ?? vec2();
-  return ((p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)) * HALF;
+  return ((p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)) * SAMPLE.half;
 };
 
 const sumExpectedArea = (contour: readonly Vec2[], holes: readonly (readonly Vec2[])[]): number => {
@@ -142,10 +144,10 @@ const sumPositiveTriAreas = (
   verts: readonly Vec2[],
   faces: readonly (readonly [number, number, number])[],
 ): number => {
-  let total = ZERO;
+  let total = 0;
   for (const face of faces) {
     const area = triSignedArea(verts, face);
-    if (area <= ZERO) {
+    if (area <= NOTHING) {
       return Number.NEGATIVE_INFINITY;
     }
     total += area;
@@ -168,73 +170,117 @@ const verifyTriangulation = (
 };
 
 const checkSquareWithHole = (): boolean => {
-  const outer = [vec2(ZERO, ZERO), vec2(TEN, ZERO), vec2(TEN, TEN), vec2(ZERO, TEN)];
-  const hole = [vec2(THREE, THREE), vec2(THREE, SEVEN), vec2(SEVEN, SEVEN), vec2(SEVEN, THREE)];
+  const outer = [
+    vec2(NOTHING, NOTHING),
+    vec2(SAMPLE.n10, NOTHING),
+    vec2(SAMPLE.n10, SAMPLE.n10),
+    vec2(NOTHING, SAMPLE.n10),
+  ];
+  const hole = [
+    vec2(SAMPLE.n3, SAMPLE.n3),
+    vec2(SAMPLE.n3, SAMPLE.n7),
+    vec2(SAMPLE.n7, SAMPLE.n7),
+    vec2(SAMPLE.n7, SAMPLE.n3),
+  ];
   return verifyTriangulation(outer, [hole]);
 };
 
 const checkDuplicateEndPtsAndReversedWinding = (): boolean => {
   const outerCw = [
-    vec2(ZERO, ZERO),
-    vec2(ZERO, TEN),
-    vec2(TEN, TEN),
-    vec2(TEN, ZERO),
-    vec2(ZERO, ZERO),
+    vec2(NOTHING, NOTHING),
+    vec2(NOTHING, SAMPLE.n10),
+    vec2(SAMPLE.n10, SAMPLE.n10),
+    vec2(SAMPLE.n10, NOTHING),
+    vec2(NOTHING, NOTHING),
   ];
   const holeCcw = [
-    vec2(THREE, THREE),
-    vec2(SEVEN, THREE),
-    vec2(SEVEN, SEVEN),
-    vec2(THREE, SEVEN),
-    vec2(THREE, THREE),
+    vec2(SAMPLE.n3, SAMPLE.n3),
+    vec2(SAMPLE.n7, SAMPLE.n3),
+    vec2(SAMPLE.n7, SAMPLE.n7),
+    vec2(SAMPLE.n3, SAMPLE.n7),
+    vec2(SAMPLE.n3, SAMPLE.n3),
   ];
   return verifyTriangulation(outerCw, [holeCcw]);
 };
 
 const checkMultipleHoles = (): boolean => {
-  const outer = [vec2(ZERO, ZERO), vec2(TWELVE, ZERO), vec2(TWELVE, TEN), vec2(ZERO, TEN)];
-  const holeA = [vec2(ONE, TWO), vec2(ONE, EIGHT), vec2(FOUR, EIGHT), vec2(FOUR, TWO)];
-  const holeB = [vec2(SEVEN, TWO), vec2(SEVEN, EIGHT), vec2(TEN, EIGHT), vec2(TEN, TWO)];
+  const outer = [
+    vec2(NOTHING, NOTHING),
+    vec2(SAMPLE.n12, NOTHING),
+    vec2(SAMPLE.n12, SAMPLE.n10),
+    vec2(NOTHING, SAMPLE.n10),
+  ];
+  const holeA = [
+    vec2(WHOLE, SAMPLE.n2),
+    vec2(WHOLE, SAMPLE.n8),
+    vec2(SAMPLE.n4, SAMPLE.n8),
+    vec2(SAMPLE.n4, SAMPLE.n2),
+  ];
+  const holeB = [
+    vec2(SAMPLE.n7, SAMPLE.n2),
+    vec2(SAMPLE.n7, SAMPLE.n8),
+    vec2(SAMPLE.n10, SAMPLE.n8),
+    vec2(SAMPLE.n10, SAMPLE.n2),
+  ];
   return verifyTriangulation(outer, [holeA, holeB]);
 };
 
 const checkConcaveWithHole = (): boolean => {
   const outer = [
-    vec2(ZERO, ZERO),
-    vec2(TWELVE, ZERO),
-    vec2(TWELVE, FIVE),
-    vec2(SEVEN, FIVE),
-    vec2(SEVEN, TWELVE),
-    vec2(ZERO, TWELVE),
+    vec2(NOTHING, NOTHING),
+    vec2(SAMPLE.n12, NOTHING),
+    vec2(SAMPLE.n12, SAMPLE.n5),
+    vec2(SAMPLE.n7, SAMPLE.n5),
+    vec2(SAMPLE.n7, SAMPLE.n12),
+    vec2(NOTHING, SAMPLE.n12),
   ];
-  const hole = [vec2(ONE, ONE), vec2(ONE, FOUR), vec2(FIVE, FOUR), vec2(FIVE, ONE)];
+  const hole = [
+    vec2(WHOLE, WHOLE),
+    vec2(WHOLE, SAMPLE.n4),
+    vec2(SAMPLE.n5, SAMPLE.n4),
+    vec2(SAMPLE.n5, WHOLE),
+  ];
   return verifyTriangulation(outer, [hole]);
 };
 
-/** @hime5 effect-three.test.shapes.six */
-const SIX = 6;
-
 const checkTouchingHolesSlopeOrder = (): boolean => {
-  const outer = [vec2(ZERO, ZERO), vec2(TEN, ZERO), vec2(TEN, TEN), vec2(ZERO, TEN)];
-  const holeA = [vec2(TWO, FIVE), vec2(SIX, FOUR), vec2(FOUR, TWO)];
-  const holeB = [vec2(TWO, FIVE), vec2(FIVE, EIGHT), vec2(FIVE, FIVE)];
+  const outer = [
+    vec2(NOTHING, NOTHING),
+    vec2(SAMPLE.n10, NOTHING),
+    vec2(SAMPLE.n10, SAMPLE.n10),
+    vec2(NOTHING, SAMPLE.n10),
+  ];
+  const holeA = [
+    vec2(SAMPLE.n2, SAMPLE.n5),
+    vec2(SAMPLE.n6, SAMPLE.n4),
+    vec2(SAMPLE.n4, SAMPLE.n2),
+  ];
+  const holeB = [
+    vec2(SAMPLE.n2, SAMPLE.n5),
+    vec2(SAMPLE.n5, SAMPLE.n8),
+    vec2(SAMPLE.n5, SAMPLE.n5),
+  ];
   const faces = triangulateShape(outer, [holeA, holeB]);
-  return faces.length === TEN && verifyTriangulation(outer, [holeA, holeB]);
+  return faces.length === SAMPLE.n10 && verifyTriangulation(outer, [holeA, holeB]);
 };
 
 const checkHoleTouchingOuterVertex = (): boolean => {
   const outer = [
-    vec2(ZERO, ZERO),
-    vec2(TEN, ZERO),
-    vec2(TEN, TEN),
-    vec2(ZERO, TEN),
-    vec2(ZERO, FIVE),
+    vec2(NOTHING, NOTHING),
+    vec2(SAMPLE.n10, NOTHING),
+    vec2(SAMPLE.n10, SAMPLE.n10),
+    vec2(NOTHING, SAMPLE.n10),
+    vec2(NOTHING, SAMPLE.n5),
   ];
-  const hole = [vec2(ZERO, FIVE), vec2(FOUR, SEVEN), vec2(FOUR, THREE)];
+  const hole = [vec2(NOTHING, SAMPLE.n5), vec2(SAMPLE.n4, SAMPLE.n7), vec2(SAMPLE.n4, SAMPLE.n3)];
   const faces = triangulateShape(outer, [hole]);
   let usesVert4 = false;
   for (const face of faces) {
-    if (face[ZERO] === FOUR || face[ONE] === FOUR || face[TWO] === FOUR) {
+    if (
+      face[X_OFFSET] === SAMPLE.n4 ||
+      face[Y_OFFSET] === SAMPLE.n4 ||
+      face[Z_OFFSET] === SAMPLE.n4
+    ) {
       usesVert4 = true;
     }
   }
@@ -242,7 +288,7 @@ const checkHoleTouchingOuterVertex = (): boolean => {
 };
 
 const checkDegenerate = (): boolean =>
-  triangulateShape([vec2(ZERO, ZERO), vec2(ONE, ZERO)], []).length === ZERO;
+  triangulateShape([vec2(NOTHING, NOTHING), vec2(WHOLE, NOTHING)], []).length === NO_ITEMS;
 
 const readObs = (observations: readonly Observation[], key: string): unknown => {
   for (const item of observations) {

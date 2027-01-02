@@ -1,5 +1,14 @@
 import { vec3, vec3Length, vec3Sub } from "@effect-three/math/math";
-import { ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  NOTHING,
+  STEP,
+  TWICE,
+  VEC3_SIZE,
+  WHOLE,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { Option, Record as EffRecord } from "effect";
 
 import type { BufferGeometry, Vec3 } from "#/types.ts";
@@ -17,7 +26,7 @@ import {
 const MAX_TESS_DEPTH = 4;
 
 const midpoint = (first: Vec3, second: Vec3): Vec3 => {
-  const half = ONE / TWO;
+  const half = WHOLE / TWICE;
   return vec3(
     (first.x + second.x) * half,
     (first.y + second.y) * half,
@@ -62,18 +71,18 @@ const splitTriangle = (
     vec3Length(vec3Sub(p2, p1)),
     vec3Length(vec3Sub(p0, p2)),
   ];
-  const longest = Math.max(lengths[ZERO], lengths[ONE], lengths[TWO]);
-  if (state.depth <= ZERO || longest * longest <= state.maxEdgeSq) {
+  const longest = Math.max(lengths[X_OFFSET], lengths[Y_OFFSET], lengths[Z_OFFSET]);
+  if (state.depth <= NOTHING || longest * longest <= state.maxEdgeSq) {
     return [p0.x, p0.y, p0.zz, p1.x, p1.y, p1.zz, p2.x, p2.y, p2.zz];
   }
   const [left, right] = bisectLongestEdge(tri, lengths);
-  const next = { depth: state.depth - ONE, maxEdgeSq: state.maxEdgeSq };
+  const next = { depth: state.depth - STEP, maxEdgeSq: state.maxEdgeSq };
   return [...splitTriangle(left, next), ...splitTriangle(right, next)];
 };
 
 export const tessellateGeometry = (
   geometry: BufferGeometry,
-  maxEdgeLength = ONE,
+  maxEdgeLength = WHOLE,
 ): BufferGeometry => {
   const pos = EffRecord.get(geometry.attributes, "position");
   if (Option.isNone(pos)) {
@@ -89,6 +98,6 @@ export const tessellateGeometry = (
     ];
     out.push(...splitTriangle(tri, { depth: MAX_TESS_DEPTH, maxEdgeSq }));
   });
-  const base = bufferGeometry({ position: bufferAttribute(new Float32Array(out), THREE) });
+  const base = bufferGeometry({ position: bufferAttribute(new Float32Array(out), VEC3_SIZE) });
   return withBounds(computeVertexNormals(base));
 };

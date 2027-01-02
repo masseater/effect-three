@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import {
   tslBool,
   tslFloat,
@@ -20,7 +20,9 @@ import type { ShadowMap } from "./shadow-map.ts";
 import { averageShadowTaps } from "./shadow-taps.ts";
 
 type FloatNode = ReturnType<typeof tslFloat>;
+
 type Vec2Node = ReturnType<typeof tslVec2>;
+
 type Vec3Node = ReturnType<typeof tslVec3>;
 
 /** @hime5 effect-three.lights.shadow-node.filter-context */
@@ -52,7 +54,7 @@ const compareAt = (map: ShadowMap, uv: Vec2Node, reference: FloatNode): FloatNod
   tslFloat(tslTexture(map.depthTexture, uv).compare(reference));
 
 const pcfFilter = (map: ShadowMap, coord: Vec3Node): FloatNode => {
-  const reach = map.radius.mul(tslVec2(ONE, ONE).div(map.mapSize));
+  const reach = map.radius.mul(tslVec2(WHOLE, WHOLE).div(map.mapSize));
   return averageShadowTaps((offset) => {
     const uv = tslVec2(coord.xy.add(offset.mul(reach)));
     return compareAt(map, uv, tslFloat(coord.zz));
@@ -63,12 +65,12 @@ const pcfFilter = (map: ShadowMap, coord: Vec3Node): FloatNode => {
 const VARIANCE = { least: 0.0000001, bleed: 0.3, range: 0.65 } as const;
 
 const vsmFilter = (map: ShadowMap, coord: Vec3Node): FloatNode => {
-  const moments = tslTexture(map.moments, tslVec2(coord.xy)).level(ZERO);
+  const moments = tslTexture(map.moments, tslVec2(coord.xy)).level(NOTHING);
   const variance = moments.y.mul(moments.y).max(VARIANCE.least);
   const behind = coord.zz.sub(moments.x);
   const reached = variance.div(variance.add(behind.mul(behind)));
-  const softened = reached.sub(VARIANCE.bleed).div(VARIANCE.range).clamp(ZERO, ONE);
-  return tslFloat(tslSelect(coord.zz.lessThanEqual(moments.x), ONE, softened));
+  const softened = reached.sub(VARIANCE.bleed).div(VARIANCE.range).clamp(NOTHING, WHOLE);
+  return tslFloat(tslSelect(coord.zz.lessThanEqual(moments.x), WHOLE, softened));
 };
 
 const sampleFilter = (source: ShadowSource, coord: Vec3Node): FloatNode => {
@@ -89,16 +91,16 @@ const sampledMap = ({ shadowMap, filter }: ShadowSource): ShadowFilterContext["d
 };
 
 const insideFrustum = (coord: Vec3Node): ReturnType<typeof tslBool> => {
-  const inX = coord.x.greaterThanEqual(ZERO).and(coord.x.lessThanEqual(ONE));
-  const inY = coord.y.greaterThanEqual(ZERO).and(coord.y.lessThanEqual(ONE));
-  return tslBool(inX.and(inY).and(coord.zz.lessThanEqual(ONE)));
+  const inX = coord.x.greaterThanEqual(NOTHING).and(coord.x.lessThanEqual(WHOLE));
+  const inY = coord.y.greaterThanEqual(NOTHING).and(coord.y.lessThanEqual(WHOLE));
+  return tslBool(inX.and(inY).and(coord.zz.lessThanEqual(WHOLE)));
 };
 
 const filtered = (source: ShadowSource, coord: Vec3Node): FloatNode => {
   if (Predicate.isNotUndefined(source.setupShadowFilter)) {
     return source.setupShadowFilter({ shadowCoord: coord, depthTexture: sampledMap(source) });
   }
-  return tslFloat(tslSelect(insideFrustum(coord), sampleFilter(source, coord), ONE));
+  return tslFloat(tslSelect(insideFrustum(coord), sampleFilter(source, coord), WHOLE));
 };
 
 const shadowCoordOf = (source: ShadowSource, position: ReturnType<typeof tslVec4>): Vec3Node => {
@@ -118,9 +120,9 @@ const litFraction = (source: ShadowSource, position: ReturnType<typeof tslVec4>)
 const buildShadowNode = (source: ShadowSource): FloatNode => {
   const map = source.shadowMap;
   const received = tslPositionWorld().add(tslNormalWorld().mul(map.normalBias));
-  const position = tslVec4(map.matrix.mul(tslVec4(received, ONE)));
+  const position = tslVec4(map.matrix.mul(tslVec4(received, WHOLE)));
   const lit = litFraction(source, position);
-  return tslFloat(tslMix(ONE, lit, map.intensity));
+  return tslFloat(tslMix(WHOLE, lit, map.intensity));
 };
 
 /** @hime5 effect-three.lights.shadow-node.cached */

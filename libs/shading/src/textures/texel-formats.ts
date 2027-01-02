@@ -1,4 +1,4 @@
-import { EIGHT, FOUR, ONE, SIXTEEN, THREE, TWO } from "@effect-three/numbers";
+import { VEC4_SIZE } from "@effect-three/numbers";
 import { Array as EffArray, Option, Record as EffRecord } from "effect";
 
 import type {
@@ -57,24 +57,24 @@ const ELEMENTS = {
 
 /** @hime5 effect-three.textures.texel-formats.texel */
 const TEXEL = {
-  channels: FOUR,
+  channels: 4,
   element: Option.none(),
   sampling: "float",
   isFloat: false,
   isBlock: false,
   hasSrgb: false,
-  blockWidth: ONE,
-  blockHeight: ONE,
-  blockBytes: FOUR,
+  blockWidth: 1,
+  blockHeight: 1,
+  blockBytes: 4,
 } as const satisfies Omit<TexelFormat, "stored">;
 
 /** @hime5 effect-three.textures.texel-formats.depth-bytes */
 const DEPTH_BYTES: Readonly<Record<DepthTextureFormat, number>> = {
-  depth16unorm: TWO,
-  depth24plus: FOUR,
-  "depth24plus-stencil8": FOUR,
-  depth32float: FOUR,
-  "depth32float-stencil8": EIGHT,
+  depth16unorm: 2,
+  depth24plus: 4,
+  "depth24plus-stencil8": 4,
+  depth32float: 4,
+  "depth32float-stencil8": 8,
 };
 
 type PlainBlock = Exclude<BlockTextureFormat, `astc-${AstcBlock}-unorm`>;
@@ -89,27 +89,27 @@ interface BlockShape {
 
 /** @hime5 effect-three.textures.texel-formats.blocks */
 const BLOCKS: Readonly<Record<PlainBlock, BlockShape>> = {
-  "bc1-rgb-unorm": { bytes: EIGHT, channels: THREE, hasSrgb: true },
-  "bc1-rgba-unorm": { bytes: EIGHT, channels: FOUR, hasSrgb: true },
-  "bc2-rgba-unorm": { bytes: SIXTEEN, channels: FOUR, hasSrgb: true },
-  "bc3-rgba-unorm": { bytes: SIXTEEN, channels: FOUR, hasSrgb: true },
-  "bc4-r-unorm": { bytes: EIGHT, channels: ONE },
-  "bc4-r-snorm": { bytes: EIGHT, channels: ONE },
-  "bc5-rg-unorm": { bytes: SIXTEEN, channels: TWO },
-  "bc5-rg-snorm": { bytes: SIXTEEN, channels: TWO },
-  "bc6h-rgb-ufloat": { bytes: SIXTEEN, channels: THREE },
-  "bc6h-rgb-float": { bytes: SIXTEEN, channels: THREE },
-  "bc7-rgba-unorm": { bytes: SIXTEEN, channels: FOUR, hasSrgb: true },
-  "etc2-rgb8unorm": { bytes: EIGHT, channels: THREE, hasSrgb: true },
-  "etc2-rgba8unorm": { bytes: SIXTEEN, channels: FOUR, hasSrgb: true },
-  "eac-r11unorm": { bytes: EIGHT, channels: ONE },
-  "eac-r11snorm": { bytes: EIGHT, channels: ONE },
-  "eac-rg11unorm": { bytes: SIXTEEN, channels: TWO },
-  "eac-rg11snorm": { bytes: SIXTEEN, channels: TWO },
-  "pvrtc1-2bpp-rgb-unorm": { bytes: EIGHT, channels: THREE, width: EIGHT },
-  "pvrtc1-4bpp-rgb-unorm": { bytes: EIGHT, channels: THREE },
-  "pvrtc1-2bpp-rgba-unorm": { bytes: EIGHT, channels: FOUR, width: EIGHT },
-  "pvrtc1-4bpp-rgba-unorm": { bytes: EIGHT, channels: FOUR },
+  "bc1-rgb-unorm": { bytes: 8, channels: 3, hasSrgb: true },
+  "bc1-rgba-unorm": { bytes: 8, channels: 4, hasSrgb: true },
+  "bc2-rgba-unorm": { bytes: 16, channels: 4, hasSrgb: true },
+  "bc3-rgba-unorm": { bytes: 16, channels: 4, hasSrgb: true },
+  "bc4-r-unorm": { bytes: 8, channels: 1 },
+  "bc4-r-snorm": { bytes: 8, channels: 1 },
+  "bc5-rg-unorm": { bytes: 16, channels: 2 },
+  "bc5-rg-snorm": { bytes: 16, channels: 2 },
+  "bc6h-rgb-ufloat": { bytes: 16, channels: 3 },
+  "bc6h-rgb-float": { bytes: 16, channels: 3 },
+  "bc7-rgba-unorm": { bytes: 16, channels: 4, hasSrgb: true },
+  "etc2-rgb8unorm": { bytes: 8, channels: 3, hasSrgb: true },
+  "etc2-rgba8unorm": { bytes: 16, channels: 4, hasSrgb: true },
+  "eac-r11unorm": { bytes: 8, channels: 1 },
+  "eac-r11snorm": { bytes: 8, channels: 1 },
+  "eac-rg11unorm": { bytes: 16, channels: 2 },
+  "eac-rg11snorm": { bytes: 16, channels: 2 },
+  "pvrtc1-2bpp-rgb-unorm": { bytes: 8, channels: 3, width: 8 },
+  "pvrtc1-4bpp-rgb-unorm": { bytes: 8, channels: 3 },
+  "pvrtc1-2bpp-rgba-unorm": { bytes: 8, channels: 4, width: 8 },
+  "pvrtc1-4bpp-rgba-unorm": { bytes: 8, channels: 4 },
 };
 
 /** @hime5 effect-three.textures.texel-formats.astc-blocks */
@@ -146,7 +146,7 @@ const texelEntries = (): readonly FormatEntry[] => {
           element: Option.some(element),
           sampling: kind.sampling,
           isFloat: kind.stored === "16float" || kind.stored === "32float",
-          hasSrgb: element === "8unorm" && storedCount === FOUR,
+          hasSrgb: element === "8unorm" && storedCount === VEC4_SIZE,
           blockBytes: storedCount * kind.bytes,
         },
       ]);
@@ -175,7 +175,7 @@ const isHeldAsIs = (
 
 const packedFormat = (format: PackedTextureFormat): TexelFormat => {
   if (isHeldAsIs(format)) {
-    return { ...TEXEL, stored: format, channels: THREE, isFloat: true };
+    return { ...TEXEL, stored: format, channels: 3, isFloat: true };
   }
   return { ...TEXEL, stored: "rgba8unorm" };
 };
@@ -188,7 +188,7 @@ const packedEntries = (): readonly FormatEntry[] => {
   for (const [format, blockBytes] of EffRecord.toEntries(DEPTH_BYTES)) {
     entries.push([
       format,
-      { ...TEXEL, stored: format, channels: ONE, sampling: "depth", blockBytes },
+      { ...TEXEL, stored: format, channels: 1, sampling: "depth", blockBytes },
     ]);
   }
   return entries;
@@ -197,13 +197,13 @@ const packedEntries = (): readonly FormatEntry[] => {
 const blockEntries = (): readonly FormatEntry[] => {
   const entries: FormatEntry[] = [];
   for (const [stored, shape] of EffRecord.toEntries(BLOCKS)) {
-    const { bytes, channels, hasSrgb = false, width = FOUR } = shape;
-    const block = { blockWidth: width, blockHeight: FOUR, blockBytes: bytes };
+    const { bytes, channels, hasSrgb = false, width = VEC4_SIZE } = shape;
+    const block = { blockWidth: width, blockHeight: 4, blockBytes: bytes };
     entries.push([stored, { ...TEXEL, ...block, stored, channels, hasSrgb, isBlock: true }]);
   }
   for (const [name, shape] of EffRecord.toEntries(ASTC_BLOCKS)) {
     const stored = `astc-${name}-unorm` as const;
-    const block = { ...shape, blockBytes: SIXTEEN };
+    const block = { ...shape, blockBytes: 16 };
     entries.push([stored, { ...TEXEL, ...block, stored, hasSrgb: true, isBlock: true }]);
   }
   return entries;

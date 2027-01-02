@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP } from "@effect-three/numbers";
 import { Option, String as Str, pipe } from "effect";
 
 /** @hime5 effect-three.runtime.track-path.pattern */
@@ -32,8 +32,8 @@ const splitSubObject = (path: TrackPath): TrackPath => {
     node,
     Str.lastIndexOf("."),
     Option.map((dot) => ({
-      node: Str.slice(ZERO, dot)(node),
-      part: Str.slice(dot + ONE)(node),
+      node: Str.slice(NOTHING, dot)(node),
+      part: Str.slice(dot + STEP)(node),
     })),
     Option.filter(({ part }) => SUB_OBJECTS.has(part)),
     Option.match({ onNone: () => path, onSome: (split) => ({ ...path, ...split }) }),

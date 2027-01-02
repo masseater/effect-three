@@ -1,8 +1,8 @@
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, TWICE, WHOLE, Y_OFFSET, Z_OFFSET } from "@effect-three/numbers";
 
 import type { Vec3 } from "#/types.ts";
 
-export const vec3 = (x = ZERO, y = ZERO, zz = ZERO): Vec3 => ({ x, y, zz });
+export const vec3 = (x = NOTHING, y = NOTHING, zz = NOTHING): Vec3 => ({ x, y, zz });
 
 export const vec3Add = (first: Vec3, second: Vec3): Vec3 => ({
   x: first.x + second.x,
@@ -53,10 +53,10 @@ export const vec3ManhattanLength = (value: Vec3): number =>
 
 export const vec3Normalize = (value: Vec3): Vec3 => {
   const len = vec3Length(value);
-  if (len === ZERO) {
+  if (len === NOTHING) {
     return vec3();
   }
-  return vec3Scale(value, ONE / len);
+  return vec3Scale(value, WHOLE / len);
 };
 
 export const vec3Lerp = (first: Vec3, second: Vec3, alpha: number): Vec3 => ({
@@ -66,11 +66,11 @@ export const vec3Lerp = (first: Vec3, second: Vec3, alpha: number): Vec3 => ({
 });
 
 export const vec3Reflect = (incident: Vec3, normal: Vec3): Vec3 =>
-  vec3Sub(incident, vec3Scale(normal, TWO * vec3Dot(incident, normal)));
+  vec3Sub(incident, vec3Scale(normal, TWICE * vec3Dot(incident, normal)));
 
 export const vec3ProjectOnVector = (value: Vec3, target: Vec3): Vec3 => {
   const denominator = vec3LengthSq(target);
-  if (denominator === ZERO) {
+  if (denominator === NOTHING) {
     return vec3();
   }
   return vec3Scale(target, vec3Dot(target, value) / denominator);
@@ -81,15 +81,15 @@ export const vec3ProjectOnPlane = (value: Vec3, planeNormal: Vec3): Vec3 =>
 
 export const vec3AngleTo = (first: Vec3, second: Vec3): number => {
   const denominator = Math.sqrt(vec3LengthSq(first) * vec3LengthSq(second));
-  if (denominator === ZERO) {
-    return Math.PI * (ONE / TWO);
+  if (denominator === NOTHING) {
+    return Math.PI * (WHOLE / TWICE);
   }
   const cosine = vec3Dot(first, second) / denominator;
-  if (cosine <= -ONE) {
+  if (cosine <= -WHOLE) {
     return Math.PI;
   }
-  if (cosine >= ONE) {
-    return ZERO;
+  if (cosine >= WHOLE) {
+    return NOTHING;
   }
   return Math.acos(cosine);
 };
@@ -121,8 +121,8 @@ export const vec3ToArray = (value: Vec3): readonly [number, number, number] => [
   value.zz,
 ];
 
-export const vec3FromArray = (source: readonly number[], offset = ZERO): Vec3 => ({
-  x: source[offset] ?? ZERO,
-  y: source[offset + ONE] ?? ZERO,
-  zz: source[offset + TWO] ?? ZERO,
+export const vec3FromArray = (source: readonly number[], offset = NOTHING): Vec3 => ({
+  x: source[offset] ?? NOTHING,
+  y: source[offset + Y_OFFSET] ?? NOTHING,
+  zz: source[offset + Z_OFFSET] ?? NOTHING,
 });

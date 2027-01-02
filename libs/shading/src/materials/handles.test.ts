@@ -8,33 +8,38 @@ import type { MeshPhysicalMaterial } from "three";
 import type { MaterialSetupContext, TslHookInput } from "#/types.ts";
 
 import type { MaterialDescriptor } from "./descriptors.ts";
-import type { NodeMaterialHandle, NodeMaterialHandleOptions } from "./handles.ts";
 import {
   basicMaterial,
   cloneMaterial,
+  nodeMaterial,
+  physicalMaterial,
+  standardMaterial,
+  withNodeHooks,
+} from "./descriptors.ts";
+import type { NodeMaterialHandle, NodeMaterialHandleOptions } from "./handles.ts";
+import {
   createLineBasicNodeMaterial,
   createMeshBasicNodeMaterial,
   createMeshPhysicalNodeMaterial,
   createMeshStandardNodeMaterial,
   createNodeMaterial,
-  nodeMaterial,
-  normalizeTslHook,
-  physicalMaterial,
-  standardMaterial,
-  withNodeHooks,
-} from "./index.ts";
+} from "./handles.ts";
+import { normalizeTslHook } from "./tsl-hook.ts";
 
-/** @hime5 effect-three.test.mat-handles.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.mat-handles.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.mat-handles.one */
-const ONE = 1;
+/** @hime5 effect-three.test.mat-handles.no-items */
+const NO_ITEMS = 0;
 
-/** @hime5 effect-three.test.mat-handles.two */
-const TWO = 2;
+/** @hime5 effect-three.test.mat-handles.sample-table */
+const SAMPLE = { half: 0.5 } as const;
 
-/** @hime5 effect-three.test.mat-handles.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.mat-handles.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.mat-handles.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.mat-handles.runs */
 const RUNS = 100;
@@ -49,7 +54,7 @@ const OFFSET_UNITS = -4;
 const SAMPLE_FRAME = 7;
 
 /** @hime5 effect-three.test.mat-handles.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.mat-handles.authority */
 const AUTHORITY =
@@ -61,17 +66,17 @@ type MaterialHandlePlan = Readonly<
 
 /** @hime5 effect-three.test.mat-handles.plan-arb */
 const matHandleArb = record({
-  roughness: double({ min: ZERO, max: ONE, noNaN: true }),
-  metalness: double({ min: ZERO, max: ONE, noNaN: true }),
-  clearcoat: double({ min: ZERO, max: ONE, noNaN: true }),
+  roughness: double({ min: 0, max: 1, noNaN: true }),
+  metalness: double({ min: 0, max: 1, noNaN: true }),
+  clearcoat: double({ min: 0, max: 1, noNaN: true }),
 });
 
 const buildNodeSlotOptions = (
   onDraw: (frame: number) => void,
 ): Partial<NodeMaterialHandleOptions> => {
-  const scalar = floatNode(HALF);
-  const vec3Expr = vec3Node(ONE, ZERO, ZERO);
-  const vec4Expr = vec4Node(ONE, HALF, { zz: ZERO, ww: ONE });
+  const scalar = floatNode(SAMPLE.half);
+  const vec3Expr = vec3Node(WHOLE, NOTHING, NOTHING);
+  const vec4Expr = vec4Node(WHOLE, SAMPLE.half, { zz: 0, ww: 1 });
   return {
     positionNode: vec3Expr,
     vertexNode: vec4Expr,
@@ -85,16 +90,16 @@ const buildNodeSlotOptions = (
     aoNode: scalar,
     clearcoatNode: scalar,
     clearcoatRoughnessNode: scalar,
-    outputNode: vec4Node(ONE, ONE, { zz: ONE, ww: ONE }),
+    outputNode: vec4Node(WHOLE, WHOLE, { zz: 1, ww: 1 }),
     mrtNode: "mrtOut",
     maskNode: boolNode(true),
     maskShadowNode: boolNode(true),
-    castShadowPositionNode: vec3Node(ZERO, ONE, ZERO),
+    castShadowPositionNode: vec3Node(NOTHING, WHOLE, NOTHING),
     castShadowNode: "castShadow",
     backdropNode: "backdrop",
     backdropAlphaNode: scalar,
-    setupPosition: (): TslHookInput => vec3Node(ZERO, ZERO, ZERO),
-    setupPositionView: (): TslHookInput => vec3Node(ZERO, ZERO, ONE),
+    setupPosition: (): TslHookInput => vec3Node(NOTHING, NOTHING, NOTHING),
+    setupPositionView: (): TslHookInput => vec3Node(NOTHING, NOTHING, WHOLE),
     setupFog: (_ctx: MaterialSetupContext, out: TslHookInput): TslHookInput => out,
     onBeforeDraw: (ctx): void => {
       onDraw(ctx.frameId);
@@ -168,7 +173,7 @@ const allCallbacksAndStatePresent = (desc: MaterialDescriptor): boolean =>
 
 const mutateClonedMaterial = (orig: Readonly<Pick<NodeMaterialHandle, "clone">>): boolean => {
   const cloned = orig.clone();
-  cloned.color.red = ZERO;
+  cloned.color.red = NOTHING;
   cloned.depthFunc = "greater";
   cloned.blending = "additive";
   cloned.maskNode = boolNode(false);
@@ -180,7 +185,7 @@ const mutateClonedMaterial = (orig: Readonly<Pick<NodeMaterialHandle, "clone">>)
 };
 
 const verifyPhysicalCloneAndCallbacks = (plan: MaterialHandlePlan): boolean => {
-  const tracker = { frame: ZERO };
+  const tracker = { frame: 0 };
   const orig = buildSamplePhysicalHandle(plan, (frame): void => {
     tracker.frame = frame;
   });
@@ -198,7 +203,7 @@ const verifyPhysicalCloneAndCallbacks = (plan: MaterialHandlePlan): boolean => {
     tracker.frame === SAMPLE_FRAME &&
     fogOk &&
     cloneOk &&
-    orig.color.red === ONE &&
+    orig.color.red === WHOLE &&
     orig.depthFunc === "greater-equal" &&
     orig.blending === "custom" &&
     !orig.disposed
@@ -206,16 +211,16 @@ const verifyPhysicalCloneAndCallbacks = (plan: MaterialHandlePlan): boolean => {
 };
 
 const verifyOtherFactoriesAndCompat = (): boolean => {
-  const nodeMat = createNodeMaterial({ hooks: { outputNode: Option.some(floatNode(ONE)) } });
+  const nodeMat = createNodeMaterial({ hooks: { outputNode: Option.some(floatNode(WHOLE)) } });
   const basicMat = createMeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
     depthFunc: "greater",
   });
-  const stdMat = createMeshStandardNodeMaterial({ roughness: HALF, metalness: HALF / TWO });
+  const stdMat = createMeshStandardNodeMaterial({ roughness: 0.5, metalness: SAMPLE.half / TWICE });
   const lineMat = createLineBasicNodeMaterial({ depthTest: false, transparent: true, fog: false });
   const imm = withNodeHooks(nodeMaterial(), {
-    outputNode: Option.some(vec4Node(ONE, ONE, { zz: ONE, ww: ONE })),
+    outputNode: Option.some(vec4Node(WHOLE, WHOLE, { zz: 1, ww: 1 })),
     maskNode: Option.some(boolNode(true)),
   });
   const immClone = cloneMaterial(imm);
@@ -225,13 +230,13 @@ const verifyOtherFactoriesAndCompat = (): boolean => {
     basicMat.kind === "basic" &&
     basicMat.toDescriptor().depthFunc === "greater" &&
     stdMat.kind === "standard" &&
-    stdMat.toDescriptor().roughness === HALF &&
+    stdMat.toDescriptor().roughness === SAMPLE.half &&
     lineMat.kind === "line-basic" &&
     !lineMat.toDescriptor().depthTest &&
     !lineMat.toDescriptor().fog &&
     basicMaterial().kind === "basic" &&
     standardMaterial().kind === "standard" &&
-    physicalMaterial().ior === ONE + HALF &&
+    physicalMaterial().ior === WHOLE + SAMPLE.half &&
     Option.isSome(immClone.hooks.outputNode) &&
     immClone.id === imm.id
   );
@@ -239,14 +244,14 @@ const verifyOtherFactoriesAndCompat = (): boolean => {
 
 const verifyTslHookNormalization = (): boolean => {
   const raw = normalizeTslHook("litColor * 0.9");
-  const fromExpr = normalizeTslHook(floatNode(HALF));
-  const fromAst = normalizeTslHook(vec3Node(ONE, ZERO, ZERO).ast);
+  const fromExpr = normalizeTslHook(floatNode(SAMPLE.half));
+  const fromAst = normalizeTslHook(vec3Node(WHOLE, NOTHING, NOTHING).ast);
   return (
     raw.kind === "raw" &&
     raw.code === "litColor * 0.9" &&
     fromExpr.kind === "ast" &&
-    fromExpr.wgsl.length > ZERO &&
-    fromExpr.glsl.length > ZERO &&
+    fromExpr.wgsl.length > NO_ITEMS &&
+    fromExpr.glsl.length > NO_ITEMS &&
     fromAst.kind === "ast" &&
     EffString.includes("vec3")(fromAst.wgsl) &&
     EffString.includes("vec3")(fromAst.glsl)

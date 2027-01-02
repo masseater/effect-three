@@ -11,10 +11,10 @@ import type { Scope } from "effect";
 import type { ToneMappingKind } from "#/types.ts";
 
 import { GpuRenderer, webGpuBackendLive } from "./index.ts";
-import type { WebGpuDeviceLike } from "./scene-types.ts";
+import type { WebGpuDeviceLike } from "./scene-input/index.ts";
 
 /** @hime5 effect-three.test.webgpu.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -65,43 +65,43 @@ const buildGpuScene = (): Readonly<{
     children: [
       meshNode({
         id: "box-a",
-        geometry: boxGeometry({ width: NUM.one, height: NUM.one, depth: NUM.one }),
+        geometry: boxGeometry({ width: PROBE.one, height: PROBE.one, depth: PROBE.one }),
         materialId: "mat-a",
-        position: { x: NUM.zero, y: NUM.zero, zz: NUM.zero },
+        position: { x: PROBE.zero, y: PROBE.zero, zz: PROBE.zero },
       }),
       meshNode({
         id: "box-b",
-        geometry: boxGeometry({ width: NUM.two, height: NUM.one, depth: NUM.one }),
+        geometry: boxGeometry({ width: PROBE.two, height: PROBE.one, depth: PROBE.one }),
         materialId: "mat-a",
-        position: { x: NUM.zero, y: NUM.zero, zz: -NUM.two },
+        position: { x: PROBE.zero, y: PROBE.zero, zz: -PROBE.two },
       }),
     ],
   }),
   camera: cameraLookAt(
     perspectiveCamera({
-      fovDegrees: NUM.fov,
-      aspect: NUM.one,
-      near: NUM.near,
-      far: NUM.far,
-      position: { x: NUM.zero, y: NUM.zero, zz: NUM.three },
+      fovDegrees: PROBE.fov,
+      aspect: PROBE.one,
+      near: PROBE.near,
+      far: PROBE.far,
+      position: { x: PROBE.zero, y: PROBE.zero, zz: PROBE.three },
       depthMode: "webgl-neg-one-to-one",
     }),
-    { x: NUM.zero, y: NUM.zero, zz: NUM.zero },
+    { x: PROBE.zero, y: PROBE.zero, zz: PROBE.zero },
   ),
   materials: { "mat-a": standardMaterial({ id: "mat-a" }) },
   lights: [
     directionalLight({
-      position: { x: NUM.two, y: NUM.three, zz: NUM.four },
-      intensity: NUM.lightInt,
+      position: { x: PROBE.two, y: PROBE.three, zz: PROBE.four },
+      intensity: PROBE.lightInt,
     }),
   ],
 });
 
 const countTrue = (flags: readonly boolean[]): number => {
-  let count = NUM.zero;
+  let count = PROBE.zero;
   for (const flag of flags) {
     if (flag) {
-      count += NUM.one;
+      count += PROBE.one;
     }
   }
   return count;
@@ -114,24 +114,24 @@ class RecordingGpuDevice implements WebGpuDeviceLike {
   readonly #bufferDestroyed: boolean[] = [];
   readonly #textureDestroyed: boolean[] = [];
   #hasDrawIndexed = false;
-  #renderPipelines = NUM.zero;
-  #computePipelines = NUM.zero;
-  #computeDispatches = NUM.zero;
-  #copyCalls = NUM.zero;
-  #submits = NUM.zero;
-  #writes = NUM.zero;
-  #computeBindEntries = NUM.zero;
+  #renderPipelines = PROBE.zero;
+  #computePipelines = PROBE.zero;
+  #computeDispatches = PROBE.zero;
+  #copyCalls = PROBE.zero;
+  #submits = PROBE.zero;
+  #writes = PROBE.zero;
+  #computeBindEntries = PROBE.zero;
   #destroyed = false;
 
   public readonly queue: WebGpuDeviceLike["queue"] = {
     writeBuffer: (): void => {
-      this.#writes += NUM.one;
+      this.#writes += PROBE.one;
     },
     writeTexture: (): void => {
-      this.#writes += NUM.one;
+      this.#writes += PROBE.one;
     },
     submit: (): void => {
-      this.#submits += NUM.one;
+      this.#submits += PROBE.one;
     },
   };
 
@@ -170,12 +170,12 @@ class RecordingGpuDevice implements WebGpuDeviceLike {
   }
 
   public createRenderPipeline(): ReturnType<WebGpuDeviceLike["createRenderPipeline"]> {
-    this.#renderPipelines += NUM.one;
+    this.#renderPipelines += PROBE.one;
     return { getBindGroupLayout: (): object => ({}) };
   }
 
   public createComputePipeline(): ReturnType<WebGpuDeviceLike["createComputePipeline"]> {
-    this.#computePipelines += NUM.one;
+    this.#computePipelines += PROBE.one;
     return { getBindGroupLayout: (): object => ({ isCompute: true }) };
   }
 
@@ -202,12 +202,12 @@ class RecordingGpuDevice implements WebGpuDeviceLike {
         setPipeline: EffFunction.constVoid,
         setBindGroup: EffFunction.constVoid,
         dispatchWorkgroups: (): void => {
-          this.#computeDispatches += NUM.one;
+          this.#computeDispatches += PROBE.one;
         },
         end: EffFunction.constVoid,
       }),
       copyTextureToBuffer: (): void => {
-        this.#copyCalls += NUM.one;
+        this.#copyCalls += PROBE.one;
       },
       finish: (): object => ({ writes: this.#writes }),
     };
@@ -238,103 +238,102 @@ class RecordingGpuDevice implements WebGpuDeviceLike {
 }
 
 const checkGpuSnapshot = (snap: MockGpuSnapshot): boolean =>
-  snap.shaderModuleCount >= NUM.four &&
-  snap.renderPipelines >= NUM.one &&
-  snap.computePipelines === NUM.one &&
+  snap.shaderModuleCount >= PROBE.four &&
+  snap.renderPipelines >= PROBE.one &&
+  snap.computePipelines === PROBE.one &&
   snap.hasDrawIndexed &&
-  snap.computeDispatches === NUM.one &&
-  snap.computeBindEntries === NUM.one &&
-  snap.copyToBufferCalls === NUM.one &&
-  snap.queueSubmits >= NUM.four &&
+  snap.computeDispatches === PROBE.one &&
+  snap.computeBindEntries === PROBE.one &&
+  snap.copyToBufferCalls === PROBE.one &&
+  snap.queueSubmits >= PROBE.four &&
   snap.allBuffersDestroyed &&
   snap.allTexturesDestroyed &&
   !snap.deviceDestroyed;
 
-const runComputeAndReadback = (
+const runComputeAndReadback = Effect.fn(function* runComputeAndReadback(
   ren: GpuRenderer["Service"],
   externalBuf: ReturnType<WebGpuDeviceLike["createBuffer"]>,
-): Effect.Effect<Readonly<{ pixelLen: number; compiledLen: number }>> =>
-  Effect.gen(function* execOps() {
-    yield* ren.dispatchCompute({
-      wgsl: "@compute @workgroup_size(1) fn main() {}",
-      workgroups: [NUM.four, NUM.two, NUM.one],
-      bindings: [{ binding: NUM.zero, buffer: externalBuf, size: NUM.canvasBytes }],
-    });
-    const pixels = yield* ren.readPixels({
-      x: NUM.zero,
-      y: NUM.zero,
-      width: NUM.four,
-      height: NUM.four,
-    });
-    const fib = yield* ren.compileAsync(
-      "@vertex fn main() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }",
-    );
-    const compiledLen = yield* Fiber.join(fib);
-    return { pixelLen: pixels.length, compiledLen };
+): Effect.fn.Return<Readonly<{ pixelLen: number; compiledLen: number }>> {
+  yield* ren.dispatchCompute({
+    wgsl: "@compute @workgroup_size(1) fn main() {}",
+    workgroups: [PROBE.four, PROBE.two, PROBE.one],
+    bindings: [{ binding: PROBE.zero, buffer: externalBuf, size: PROBE.canvasBytes }],
   });
+  const pixels = yield* ren.readPixels({
+    x: PROBE.zero,
+    y: PROBE.zero,
+    width: PROBE.four,
+    height: PROBE.four,
+  });
+  const fib = yield* ren.compileAsync(
+    "@vertex fn main() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }",
+  );
+  const compiledLen = yield* Fiber.join(fib);
+  return { pixelLen: pixels.length, compiledLen };
+});
 
-const runGpuSession = (
+const runGpuSession = Effect.fn(function* runGpuSession(
   snapFn: () => MockGpuSnapshot,
   resizeFn: (size: number) => void,
   externalBuf: ReturnType<WebGpuDeviceLike["createBuffer"]>,
-): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* execGpu() {
-    const ren = yield* GpuRenderer;
-    const sceneSpec = buildGpuScene();
-    const stats1 = yield* ren.renderScene(sceneSpec);
-    const bufs1 = snapFn().bufferCount;
-    yield* ren.renderScene(sceneSpec);
-    const pooledOk = bufs1 === snapFn().bufferCount;
-    resizeFn(NUM.thirtyTwo);
-    yield* ren.renderScene(sceneSpec);
-    const ops = yield* runComputeAndReadback(ren, externalBuf);
-    return (
-      stats1.backend === "webgpu" &&
-      pooledOk &&
-      snapFn().destroyedTextureCount >= NUM.two &&
-      ops.pixelLen === NUM.canvasBytes &&
-      ops.compiledLen > NUM.zero
-    );
-  });
+): Effect.fn.Return<boolean, never, GpuRenderer> {
+  const ren = yield* GpuRenderer;
+  const sceneSpec = buildGpuScene();
+  const stats1 = yield* ren.renderScene(sceneSpec);
+  const bufs1 = snapFn().bufferCount;
+  yield* ren.renderScene(sceneSpec);
+  const pooledOk = bufs1 === snapFn().bufferCount;
+  resizeFn(PROBE.thirtyTwo);
+  yield* ren.renderScene(sceneSpec);
+  const ops = yield* runComputeAndReadback(ren, externalBuf);
+  return (
+    stats1.backend === "webgpu" &&
+    pooledOk &&
+    snapFn().destroyedTextureCount >= PROBE.two &&
+    ops.pixelLen === PROBE.canvasBytes &&
+    ops.compiledLen > PROBE.zero
+  );
+});
 
-const verifyGpuPoolingAndResize = (mode: ToneMappingKind): Effect.Effect<boolean> =>
-  Effect.gen(function* runGpu() {
-    const device = new RecordingGpuDevice();
-    let curSize: number = NUM.sixteen;
-    const surface = {
-      get width(): number {
-        return curSize;
-      },
-      get height(): number {
-        return curSize;
-      },
-      getContext: (): null => Option.getOrNull(Option.none()),
-    };
-    const gpuRt = ManagedRuntime.make(
-      webGpuBackendLive({
-        width: NUM.sixteen,
-        height: NUM.sixteen,
-        canvas: surface,
-        gpuDevice: device,
-        toneMapping: mode,
-      }),
-    );
-    const externalBuf = device.createBuffer({ size: NUM.canvasBytes, usage: NUM.bufUsage });
-    const sessionOk = yield* Effect.promise(() =>
-      gpuRt.runPromise(
-        runGpuSession(
-          () => device.snapshot(),
-          (next) => {
-            curSize = next;
-          },
-          externalBuf,
-        ),
+const verifyGpuPoolingAndResize = Effect.fn(function* verifyGpuPoolingAndResize(
+  mode: ToneMappingKind,
+): Effect.fn.Return<boolean> {
+  const device = new RecordingGpuDevice();
+  let curSize: number = PROBE.sixteen;
+  const surface = {
+    get width(): number {
+      return curSize;
+    },
+    get height(): number {
+      return curSize;
+    },
+    getContext: (): null => Option.getOrNull(Option.none()),
+  };
+  const gpuRt = ManagedRuntime.make(
+    webGpuBackendLive({
+      width: PROBE.sixteen,
+      height: PROBE.sixteen,
+      canvas: surface,
+      gpuDevice: device,
+      toneMapping: mode,
+    }),
+  );
+  const externalBuf = device.createBuffer({ size: PROBE.canvasBytes, usage: PROBE.bufUsage });
+  const sessionOk = yield* Effect.promise(() =>
+    gpuRt.runPromise(
+      runGpuSession(
+        () => device.snapshot(),
+        (next) => {
+          curSize = next;
+        },
+        externalBuf,
       ),
-    );
-    externalBuf.destroy();
-    yield* Effect.promise(() => gpuRt.dispose());
-    return sessionOk && checkGpuSnapshot(device.snapshot());
-  });
+    ),
+  );
+  externalBuf.destroy();
+  yield* Effect.promise(() => gpuRt.dispose());
+  return sessionOk && checkGpuSnapshot(device.snapshot());
+});
 
 const makeNativeBufStub = (
   size: number,
@@ -348,7 +347,7 @@ const makeNativeBufStub = (
   destroy: () => void;
 }> => ({
   size,
-  usage: NUM.bufUsage,
+  usage: PROBE.bufUsage,
   mapState: "unmapped",
   mapAsync: (): Promise<void> => Promise.resolve(),
   getMappedRange: (): ArrayBuffer => new ArrayBuffer(size),
@@ -361,7 +360,7 @@ const makeNativeGpuStub = (): Readonly<{
   getState: () => Readonly<{ destroyed: boolean; bindGroupEntryCount: number }>;
 }> => {
   let destroyed = false;
-  let bindGroupEntryCount = NUM.zero;
+  let bindGroupEntryCount = PROBE.zero;
   const device = {
     features: new Set<string>(),
     limits: {},
@@ -429,17 +428,17 @@ const verifyNavigatorGpu = (): Effect.Effect<boolean> =>
       const stub = makeNativeGpuStub();
       yield* withStubbedNavigatorGpu(stub.device);
       const rt = ManagedRuntime.make(
-        webGpuBackendLive({ width: NUM.sixteen, height: NUM.sixteen }),
+        webGpuBackendLive({ width: PROBE.sixteen, height: PROBE.sixteen }),
       );
-      const extBuf = makeNativeBufStub(NUM.canvasBytes);
+      const extBuf = makeNativeBufStub(PROBE.canvasBytes);
       yield* Effect.promise(() =>
         rt.runPromise(
           Effect.gen(function* runNativeCompute() {
             const ren = yield* GpuRenderer;
             yield* ren.dispatchCompute({
               wgsl: "@compute @workgroup_size(1) fn main() {}",
-              workgroups: [NUM.one, NUM.one, NUM.one],
-              bindings: [{ binding: NUM.zero, buffer: extBuf, size: NUM.canvasBytes }],
+              workgroups: [PROBE.one, PROBE.one, PROBE.one],
+              bindings: [{ binding: PROBE.zero, buffer: extBuf, size: PROBE.canvasBytes }],
             });
           }),
         ),
@@ -447,7 +446,7 @@ const verifyNavigatorGpu = (): Effect.Effect<boolean> =>
       const before = stub.getState().destroyed;
       yield* Effect.promise(() => rt.dispose());
       const after = stub.getState();
-      return !before && after.destroyed && after.bindGroupEntryCount === NUM.one;
+      return !before && after.destroyed && after.bindGroupEntryCount === PROBE.one;
     }),
   );
 
@@ -468,7 +467,7 @@ const checkGpuObs = (observations: readonly Observation[], expected: boolean): V
 
 oracleProperty({
   id: "effect-three.renderer.webgpu-pooling-resize-compute-and-dispose",
-  owns: ["src/renderer/webgpu-backend.ts#createWebGpuRendererService"],
+  owns: ["src/renderer/webgpu/webgpu-backend.ts#createWebGpuRendererService"],
   law: {
     statement:
       "WebGPU pools per-frame uniform buffers, destroys replaced render targets on resize, preserves tracked and native GPUBuffer compute bindings, and destroys owned navigator.gpu devices on Scope exit.",

@@ -1,9 +1,8 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, X_OFFSET } from "@effect-three/numbers";
 import { Array as EffArray, String as EffString } from "effect";
 
-import type { TslScalarValueTag, TslTypeTag } from "#/types.ts";
-
 import type { TslAst, TslBinaryOp, TslBuiltinName, TslStageIo, TslUnaryOp } from "./ast.ts";
+import type { TslScalarValueTag, TslTypeTag } from "./contract.ts";
 import { emitShaderTexture, formatSmoothstepAlgebraic } from "./shared-texture.ts";
 import type { ShaderTextureDialect } from "./shared-texture.ts";
 
@@ -52,25 +51,6 @@ export const isSignedIntTag = (tag: TslTypeTag): boolean => tag === "int" || tag
 
 export const isUnsignedIntTag = (tag: TslTypeTag): boolean =>
   tag === "uint" || tag === "uvec2" || tag === "uvec3";
-
-/** @hime5 effect-three.tsl.shared.vector-widths */
-const VECTOR_WIDTHS: Readonly<Record<TslTypeTag, number>> = {
-  float: ONE,
-  int: ONE,
-  uint: ONE,
-  bool: ONE,
-  vec2: TWO,
-  vec3: THREE,
-  vec4: FOUR,
-  ivec2: TWO,
-  uvec2: TWO,
-  uvec3: THREE,
-  mat3: THREE,
-  mat4: FOUR,
-  void: ZERO,
-};
-
-export const vectorWidthOf = (tag: TslTypeTag): number => VECTOR_WIDTHS[tag];
 
 export const scalarTagOf = (tag: TslTypeTag): TslScalarValueTag => {
   if (tag === "int" || tag === "ivec2") {
@@ -162,7 +142,7 @@ const BINARY_SYMBOLS: Readonly<Record<TslBinaryOp, string>> = {
 const binaryInfixSymbol = (kind: TslBinaryOp): string => BINARY_SYMBOLS[kind];
 
 const formatBool = (val: number): string => {
-  if (val !== ZERO) {
+  if (val !== NOTHING) {
     return "true";
   }
   return "false";
@@ -188,7 +168,7 @@ const formatShaderScalar = (val: number, tag: TslTypeTag, intSuffix: string): st
     return `${Math.trunc(val)}${intSuffix}`;
   }
   if (tag === "uint") {
-    return `${Math.max(ZERO, Math.trunc(val))}u`;
+    return `${Math.max(NOTHING, Math.trunc(val))}u`;
   }
   if (tag === "bool") {
     return formatBool(val);
@@ -202,7 +182,7 @@ const formatShaderLiteral = (
   spec: Readonly<{ typeName: string; intSuffix: string }>,
 ): string => {
   if (isScalarTag(tag)) {
-    return formatShaderScalar(values[ZERO] ?? ZERO, tag, spec.intSuffix);
+    return formatShaderScalar(values[X_OFFSET] ?? NOTHING, tag, spec.intSuffix);
   }
   const elemTag = scalarTagOf(tag);
   const items: string[] = [];

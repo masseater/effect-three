@@ -1,9 +1,8 @@
-import { EIGHT, ONE, ZERO } from "@effect-three/numbers";
+import { BOX_CORNERS, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 
 import type {
   LightDescriptor,
   MutableRgbColor,
-  MutableVec3,
   ReadonlyShadowFrustumBounds,
   RgbColor,
   ShadowFilterKind,
@@ -14,6 +13,7 @@ import type {
   Vec3,
 } from "#/types.ts";
 
+import type { MutableVec3 } from "./contract.ts";
 import {
   directionalLight,
   resolveShadowFrustum,
@@ -97,7 +97,7 @@ export const cloneColor = (source: RgbColor): MutableRgbColor => ({
   blue: source.blue,
 });
 
-const clampLayer = (val: number): number => Math.max(ZERO, Math.trunc(val));
+const clampLayer = (val: number): number => Math.max(NOTHING, Math.trunc(val));
 
 class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public id: string;
@@ -110,11 +110,11 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public readonly frustum: ShadowFrustumBounds;
   public readonly shadowMap: ShadowMap;
   public filter: ShadowFilterKind = "pcf";
-  public bias = ZERO;
-  public normalBias = ZERO;
-  public radius = ONE;
-  public shadowIntensity = ONE;
-  public blurSamples = EIGHT;
+  public bias = NOTHING;
+  public normalBias = NOTHING;
+  public radius = WHOLE;
+  public shadowIntensity = WHOLE;
+  public blurSamples = BOX_CORNERS;
   public depthFormat: TextureFormat = "depth24plus";
   public shadowNode: TslHookInput | undefined;
   public setupShadowCoord: ShadowCoordHook | undefined;
@@ -122,18 +122,18 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public autoUpdate = true;
 
   #mapSize: ShadowMapSize;
-  #layer: number = ZERO;
+  #layer: number = NOTHING;
   #needsUpdate = true;
-  #version = ZERO;
+  #version = NOTHING;
   #disposed = false;
 
   public constructor(options: DirectionalShadowCasterOptions) {
     this.id = options.id ?? "directional-shadow-caster";
     this.castShadow = options.castShadow ?? true;
-    this.color = cloneColor(options.color ?? { red: ONE, green: ONE, blue: ONE });
-    this.intensity = options.intensity ?? ONE;
-    this.position = cloneVec3(options.position ?? { x: ZERO, y: ONE, zz: ZERO });
-    this.target = cloneVec3(options.target ?? { x: ZERO, y: ZERO, zz: ZERO });
+    this.color = cloneColor(options.color ?? { red: 1, green: 1, blue: 1 });
+    this.intensity = options.intensity ?? WHOLE;
+    this.position = cloneVec3(options.position ?? { x: 0, y: 1, zz: 0 });
+    this.target = cloneVec3(options.target ?? { x: 0, y: 0, zz: 0 });
     this.frustum = resolveShadowFrustum(options.frustum);
     this.#mapSize = resolveShadowMapSize(options.mapSize);
     this.shadowMap = createShadowMap(this.id);
@@ -141,13 +141,13 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   }
 
   #applyShadowTuning(options: DirectionalShadowCasterOptions): void {
-    this.#layer = clampLayer(options.layer ?? ZERO);
+    this.#layer = clampLayer(options.layer ?? NOTHING);
     this.filter = options.filter ?? "pcf";
-    this.bias = options.bias ?? ZERO;
-    this.normalBias = options.normalBias ?? ZERO;
-    this.radius = options.radius ?? ONE;
-    this.shadowIntensity = options.shadowIntensity ?? ONE;
-    this.blurSamples = options.blurSamples ?? EIGHT;
+    this.bias = options.bias ?? NOTHING;
+    this.normalBias = options.normalBias ?? NOTHING;
+    this.radius = options.radius ?? WHOLE;
+    this.shadowIntensity = options.shadowIntensity ?? WHOLE;
+    this.blurSamples = options.blurSamples ?? BOX_CORNERS;
     this.#applyShadowHooks(options);
   }
 
@@ -179,7 +179,7 @@ class DirectionalShadowCasterCore implements DirectionalShadowCasterHandle {
   public set needsUpdate(flag: boolean) {
     this.#needsUpdate = flag;
     if (flag) {
-      this.#version += ONE;
+      this.#version += STEP;
     }
   }
 

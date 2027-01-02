@@ -1,25 +1,32 @@
 import {
-  EIGHT,
-  ELEVEN,
-  FIFTEEN,
-  FIVE,
-  FOUR,
-  FOURTEEN,
-  NINE,
-  ONE,
-  SEVEN,
-  SIX,
-  SIXTEEN,
-  TEN,
-  THIRTEEN,
-  THREE,
-  TWELVE,
-  TWO,
-  ZERO,
+  COLUMN_W_ROW_W,
+  COLUMN_W_ROW_X,
+  COLUMN_W_ROW_Y,
+  COLUMN_W_ROW_Z,
+  COLUMN_Y_ROW_W,
+  COLUMN_Y_ROW_X,
+  COLUMN_Y_ROW_Y,
+  COLUMN_Y_ROW_Z,
+  COLUMN_Z_ROW_W,
+  COLUMN_Z_ROW_X,
+  COLUMN_Z_ROW_Y,
+  COLUMN_Z_ROW_Z,
+  MAT4_SIZE,
+  NOTHING,
+  PAIR_SIZE,
+  STEP,
+  VEC4_SIZE,
+  WHOLE,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
 } from "@effect-three/numbers";
 import { Predicate } from "effect";
 
-import type { Mat3, Mat4, Quat, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
+
+import type { Mat3, Mat4, Quat } from "./contract.ts";
 
 /** @hime5 effect-three.math.mat.mat2 */
 type Mat2 = readonly [number, number, number, number];
@@ -27,19 +34,39 @@ type Mat2 = readonly [number, number, number, number];
 /** @hime5 effect-three.math.mat.quad */
 type Quad = readonly [number, number, number, number];
 
-const row0 = (mat: Mat4): Quad => [mat[ZERO], mat[FOUR], mat[EIGHT], mat[TWELVE]];
+const row0 = (mat: Mat4): Quad => [
+  mat[X_OFFSET],
+  mat[COLUMN_Y_ROW_X],
+  mat[COLUMN_Z_ROW_X],
+  mat[COLUMN_W_ROW_X],
+];
 
-const row1 = (mat: Mat4): Quad => [mat[ONE], mat[FIVE], mat[NINE], mat[THIRTEEN]];
+const row1 = (mat: Mat4): Quad => [
+  mat[Y_OFFSET],
+  mat[COLUMN_Y_ROW_Y],
+  mat[COLUMN_Z_ROW_Y],
+  mat[COLUMN_W_ROW_Y],
+];
 
-const row2 = (mat: Mat4): Quad => [mat[TWO], mat[SIX], mat[TEN], mat[FOURTEEN]];
+const row2 = (mat: Mat4): Quad => [
+  mat[Z_OFFSET],
+  mat[COLUMN_Y_ROW_Z],
+  mat[COLUMN_Z_ROW_Z],
+  mat[COLUMN_W_ROW_Z],
+];
 
-const row3 = (mat: Mat4): Quad => [mat[THREE], mat[SEVEN], mat[ELEVEN], mat[FIFTEEN]];
+const row3 = (mat: Mat4): Quad => [
+  mat[W_OFFSET],
+  mat[COLUMN_Y_ROW_W],
+  mat[COLUMN_Z_ROW_W],
+  mat[COLUMN_W_ROW_W],
+];
 
 const dot4 = (first: Quad, second: Quad): number =>
-  first[ZERO] * second[ZERO] +
-  first[ONE] * second[ONE] +
-  first[TWO] * second[TWO] +
-  first[THREE] * second[THREE];
+  first[X_OFFSET] * second[X_OFFSET] +
+  first[Y_OFFSET] * second[Y_OFFSET] +
+  first[Z_OFFSET] * second[Z_OFFSET] +
+  first[W_OFFSET] * second[W_OFFSET];
 
 export const quatBasis = (
   rotation: Quat,
@@ -59,15 +86,15 @@ export const quatBasis = (
     wz: rotation.ww * z2,
   };
   return [
-    ONE - (yy + zz),
+    WHOLE - (yy + zz),
     pairs.xy - pairs.wz,
     pairs.xz + pairs.wy,
     pairs.xy + pairs.wz,
-    ONE - (xx + zz),
+    WHOLE - (xx + zz),
     pairs.yz - pairs.wx,
     pairs.xz - pairs.wy,
     pairs.yz + pairs.wx,
-    ONE - (xx + yy),
+    WHOLE - (xx + yy),
   ];
 };
 
@@ -84,12 +111,12 @@ const det3x3 = (
 
 const pickCols = (row: Quad, skipCol: number): readonly [number, number, number] => {
   const cols: number[] = [];
-  for (let colIdx = ZERO; colIdx < FOUR; colIdx += ONE) {
+  for (let colIdx = 0; colIdx < VEC4_SIZE; colIdx += STEP) {
     if (colIdx !== skipCol) {
-      cols.push(row[colIdx] ?? ZERO);
+      cols.push(row[colIdx] ?? NOTHING);
     }
   }
-  return [cols[ZERO] ?? ZERO, cols[ONE] ?? ZERO, cols[TWO] ?? ZERO];
+  return [cols[X_OFFSET] ?? NOTHING, cols[Y_OFFSET] ?? NOTHING, cols[Z_OFFSET] ?? NOTHING];
 };
 
 const minor3 = (
@@ -98,16 +125,16 @@ const minor3 = (
   skipCol: number,
 ): number => {
   const picked: (readonly [number, number, number])[] = [];
-  for (let rowIdx = ZERO; rowIdx < FOUR; rowIdx += ONE) {
+  for (let rowIdx = 0; rowIdx < VEC4_SIZE; rowIdx += STEP) {
     const row = rows[rowIdx];
     if (rowIdx !== skipRow && Predicate.isNotUndefined(row)) {
       picked.push(pickCols(row, skipCol));
     }
   }
   return det3x3(
-    picked[ZERO] ?? [ZERO, ZERO, ZERO],
-    picked[ONE] ?? [ZERO, ZERO, ZERO],
-    picked[TWO] ?? [ZERO, ZERO, ZERO],
+    picked[X_OFFSET] ?? [NOTHING, NOTHING, NOTHING],
+    picked[Y_OFFSET] ?? [NOTHING, NOTHING, NOTHING],
+    picked[Z_OFFSET] ?? [NOTHING, NOTHING, NOTHING],
   );
 };
 
@@ -117,7 +144,7 @@ const cofactorAt = (
   colIdx: number,
 ): number => {
   const raw = minor3(rows, rowIdx, colIdx);
-  if ((rowIdx + colIdx) % TWO === ZERO) {
+  if ((rowIdx + colIdx) % PAIR_SIZE === NOTHING) {
     return raw;
   }
   return -raw;
@@ -130,90 +157,115 @@ const mat4Rows = (mat: Mat4): readonly [Quad, Quad, Quad, Quad] => [
   row3(mat),
 ];
 
-export const mat2Identity = (): Mat2 => [ONE, ZERO, ZERO, ONE];
+export const mat2Identity = (): Mat2 => [WHOLE, NOTHING, NOTHING, WHOLE];
 
-export const mat3Identity = (): Mat3 => [ONE, ZERO, ZERO, ZERO, ONE, ZERO, ZERO, ZERO, ONE];
+export const mat3Identity = (): Mat3 => [
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+];
 
 export const mat4Identity = (): Mat4 => [
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
-  ZERO,
-  ZERO,
-  ZERO,
-  ZERO,
-  ONE,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  NOTHING,
+  WHOLE,
 ];
 
 export const mat4Multiply = (first: Mat4, second: Mat4): Mat4 => {
   const rows = mat4Rows(first);
-  const c0: Quad = [second[ZERO], second[ONE], second[TWO], second[THREE]];
-  const c1: Quad = [second[FOUR], second[FIVE], second[SIX], second[SEVEN]];
-  const c2: Quad = [second[EIGHT], second[NINE], second[TEN], second[ELEVEN]];
-  const c3: Quad = [second[TWELVE], second[THIRTEEN], second[FOURTEEN], second[FIFTEEN]];
+  const c0: Quad = [second[X_OFFSET], second[Y_OFFSET], second[Z_OFFSET], second[W_OFFSET]];
+  const c1: Quad = [
+    second[COLUMN_Y_ROW_X],
+    second[COLUMN_Y_ROW_Y],
+    second[COLUMN_Y_ROW_Z],
+    second[COLUMN_Y_ROW_W],
+  ];
+  const c2: Quad = [
+    second[COLUMN_Z_ROW_X],
+    second[COLUMN_Z_ROW_Y],
+    second[COLUMN_Z_ROW_Z],
+    second[COLUMN_Z_ROW_W],
+  ];
+  const c3: Quad = [
+    second[COLUMN_W_ROW_X],
+    second[COLUMN_W_ROW_Y],
+    second[COLUMN_W_ROW_Z],
+    second[COLUMN_W_ROW_W],
+  ];
   return [
-    dot4(rows[ZERO], c0),
-    dot4(rows[ONE], c0),
-    dot4(rows[TWO], c0),
-    dot4(rows[THREE], c0),
-    dot4(rows[ZERO], c1),
-    dot4(rows[ONE], c1),
-    dot4(rows[TWO], c1),
-    dot4(rows[THREE], c1),
-    dot4(rows[ZERO], c2),
-    dot4(rows[ONE], c2),
-    dot4(rows[TWO], c2),
-    dot4(rows[THREE], c2),
-    dot4(rows[ZERO], c3),
-    dot4(rows[ONE], c3),
-    dot4(rows[TWO], c3),
-    dot4(rows[THREE], c3),
+    dot4(rows[X_OFFSET], c0),
+    dot4(rows[Y_OFFSET], c0),
+    dot4(rows[Z_OFFSET], c0),
+    dot4(rows[W_OFFSET], c0),
+    dot4(rows[X_OFFSET], c1),
+    dot4(rows[Y_OFFSET], c1),
+    dot4(rows[Z_OFFSET], c1),
+    dot4(rows[W_OFFSET], c1),
+    dot4(rows[X_OFFSET], c2),
+    dot4(rows[Y_OFFSET], c2),
+    dot4(rows[Z_OFFSET], c2),
+    dot4(rows[W_OFFSET], c2),
+    dot4(rows[X_OFFSET], c3),
+    dot4(rows[Y_OFFSET], c3),
+    dot4(rows[Z_OFFSET], c3),
+    dot4(rows[W_OFFSET], c3),
   ];
 };
 
 export const mat4Determinant = (mat: Mat4): number => {
   const rows = mat4Rows(mat);
   return (
-    mat[ZERO] * cofactorAt(rows, ZERO, ZERO) +
-    mat[ONE] * cofactorAt(rows, ONE, ZERO) +
-    mat[TWO] * cofactorAt(rows, TWO, ZERO) +
-    mat[THREE] * cofactorAt(rows, THREE, ZERO)
+    mat[X_OFFSET] * cofactorAt(rows, X_OFFSET, X_OFFSET) +
+    mat[Y_OFFSET] * cofactorAt(rows, Y_OFFSET, X_OFFSET) +
+    mat[Z_OFFSET] * cofactorAt(rows, Z_OFFSET, X_OFFSET) +
+    mat[W_OFFSET] * cofactorAt(rows, W_OFFSET, X_OFFSET)
   );
 };
 
 export const mat4Invert = (mat: Mat4): Mat4 => {
   const rows = mat4Rows(mat);
   const det = mat4Determinant(mat);
-  if (det === ZERO) {
+  if (det === NOTHING) {
     return mat4Identity();
   }
-  const inv = ONE / det;
+  const inv = WHOLE / det;
   const cof = (rowIdx: number, colIdx: number): number => cofactorAt(rows, rowIdx, colIdx) * inv;
   return [
-    cof(ZERO, ZERO),
-    cof(ZERO, ONE),
-    cof(ZERO, TWO),
-    cof(ZERO, THREE),
-    cof(ONE, ZERO),
-    cof(ONE, ONE),
-    cof(ONE, TWO),
-    cof(ONE, THREE),
-    cof(TWO, ZERO),
-    cof(TWO, ONE),
-    cof(TWO, TWO),
-    cof(TWO, THREE),
-    cof(THREE, ZERO),
-    cof(THREE, ONE),
-    cof(THREE, TWO),
-    cof(THREE, THREE),
+    cof(X_OFFSET, X_OFFSET),
+    cof(X_OFFSET, Y_OFFSET),
+    cof(X_OFFSET, Z_OFFSET),
+    cof(X_OFFSET, W_OFFSET),
+    cof(Y_OFFSET, X_OFFSET),
+    cof(Y_OFFSET, Y_OFFSET),
+    cof(Y_OFFSET, Z_OFFSET),
+    cof(Y_OFFSET, W_OFFSET),
+    cof(Z_OFFSET, X_OFFSET),
+    cof(Z_OFFSET, Y_OFFSET),
+    cof(Z_OFFSET, Z_OFFSET),
+    cof(Z_OFFSET, W_OFFSET),
+    cof(W_OFFSET, X_OFFSET),
+    cof(W_OFFSET, Y_OFFSET),
+    cof(W_OFFSET, Z_OFFSET),
+    cof(W_OFFSET, W_OFFSET),
   ];
 };
 
@@ -223,40 +275,58 @@ export const mat4Compose = (position: Vec3, rotation: Quat, scale: Vec3): Mat4 =
     m11 * scale.x,
     m21 * scale.x,
     m31 * scale.x,
-    ZERO,
+    NOTHING,
     m12 * scale.y,
     m22 * scale.y,
     m32 * scale.y,
-    ZERO,
+    NOTHING,
     m13 * scale.zz,
     m23 * scale.zz,
     m33 * scale.zz,
-    ZERO,
+    NOTHING,
     position.x,
     position.y,
     position.zz,
-    ONE,
+    WHOLE,
   ];
 };
 
 export const vec3ApplyMat4 = (vector: Vec3, mat: Mat4): Vec3 => {
   const denom =
-    mat[THREE] * vector.x + mat[SEVEN] * vector.y + mat[ELEVEN] * vector.zz + mat[FIFTEEN];
-  let inv = ONE;
-  if (denom !== ZERO) {
-    inv = ONE / denom;
+    mat[W_OFFSET] * vector.x +
+    mat[COLUMN_Y_ROW_W] * vector.y +
+    mat[COLUMN_Z_ROW_W] * vector.zz +
+    mat[COLUMN_W_ROW_W];
+  let inv = 1;
+  if (denom !== NOTHING) {
+    inv = WHOLE / denom;
   }
   return {
-    x: (mat[ZERO] * vector.x + mat[FOUR] * vector.y + mat[EIGHT] * vector.zz + mat[TWELVE]) * inv,
-    y: (mat[ONE] * vector.x + mat[FIVE] * vector.y + mat[NINE] * vector.zz + mat[THIRTEEN]) * inv,
-    zz: (mat[TWO] * vector.x + mat[SIX] * vector.y + mat[TEN] * vector.zz + mat[FOURTEEN]) * inv,
+    x:
+      (mat[X_OFFSET] * vector.x +
+        mat[COLUMN_Y_ROW_X] * vector.y +
+        mat[COLUMN_Z_ROW_X] * vector.zz +
+        mat[COLUMN_W_ROW_X]) *
+      inv,
+    y:
+      (mat[Y_OFFSET] * vector.x +
+        mat[COLUMN_Y_ROW_Y] * vector.y +
+        mat[COLUMN_Z_ROW_Y] * vector.zz +
+        mat[COLUMN_W_ROW_Y]) *
+      inv,
+    zz:
+      (mat[Z_OFFSET] * vector.x +
+        mat[COLUMN_Y_ROW_Z] * vector.y +
+        mat[COLUMN_Z_ROW_Z] * vector.zz +
+        mat[COLUMN_W_ROW_Z]) *
+      inv,
   };
 };
 
 export const mat4ToFloat32 = (mat: Mat4): Float32Array => {
-  const out = new Float32Array(SIXTEEN);
-  for (let index = ZERO; index < SIXTEEN; index += ONE) {
-    out[index] = mat[index] ?? ZERO;
+  const out = new Float32Array(MAT4_SIZE);
+  for (let index = 0; index < MAT4_SIZE; index += STEP) {
+    out[index] = mat[index] ?? NOTHING;
   }
   return out;
 };

@@ -1,5 +1,5 @@
 import { createMat4, createSphere, vec3 } from "@effect-three/math/math";
-import { HALF, ONE, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, STEP } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type { Mat4Like, MutableBufferGeometry, MutableSphere, Vec2 } from "#/types.ts";
@@ -17,7 +17,7 @@ export const placedSphere = (ball: Ball, place: Mat4Like): MutableSphere =>
   ball.clone().applyMatrix4(place);
 
 export const spriteSphere = (center: Vec2): MutableSphere => {
-  const offset = Math.hypot(center.x - HALF, center.y - HALF);
+  const offset = Math.hypot(center.x - MIDPOINT, center.y - MIDPOINT);
   return createSphere(vec3(), Math.SQRT1_2 + offset);
 };
 
@@ -29,7 +29,7 @@ export const instancesSphere = (
   const ball = geometrySphere(geometry);
   const total = createSphere().makeEmpty();
   const place = createMat4();
-  for (let index = ZERO; index < count; index += ONE) {
+  for (let index = 0; index < count; index += STEP) {
     readPlace(index, place);
     total.union(placedSphere(ball, place));
   }

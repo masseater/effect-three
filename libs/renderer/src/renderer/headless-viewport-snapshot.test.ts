@@ -20,7 +20,7 @@ const AUTHORITY =
   "Headless renderScene snapshots opaque color and depth mid-pass before viewport-reading draws on Frame 1 and updates snapshots on Frame 2.";
 
 /** @hime5 effect-three.test.headless-vp.nums */
-const NUM = {
+const PROBE = {
   zero: 0,
   one: 1,
   two: 2,
@@ -41,23 +41,23 @@ const NUM = {
 const makeVpCamera = (): ReturnType<typeof cameraLookAt> =>
   cameraLookAt(
     perspectiveCamera({
-      fovDegrees: NUM.fov,
-      aspect: NUM.one,
-      near: NUM.near,
-      far: NUM.far,
-      position: { x: NUM.zero, y: NUM.zero, zz: NUM.camZ },
+      fovDegrees: PROBE.fov,
+      aspect: PROBE.one,
+      near: PROBE.near,
+      far: PROBE.far,
+      position: { x: PROBE.zero, y: PROBE.zero, zz: PROBE.camZ },
       depthMode: "webgpu-zero-to-one",
     }),
-    { x: NUM.zero, y: NUM.zero, zz: NUM.zero },
+    { x: PROBE.zero, y: PROBE.zero, zz: PROBE.zero },
   );
 
 const makePlaneGeom = (): ReturnType<typeof createBufferGeometryHandle> =>
-  createBufferGeometryHandle(planeGeometry({ width: NUM.four, height: NUM.four }));
+  createBufferGeometryHandle(planeGeometry({ width: PROBE.four, height: PROBE.four }));
 
 const makeFrame1FrontMat = (): ReturnType<typeof createNodeMaterial> => {
-  const invRaw = tslFloat(NUM.one).sub(tslViewportDepthTexture());
-  const invLin = tslFloat(NUM.one).sub(tslViewportLinearDepth());
-  const outputNode = tslVec4(tslViewportTexture().green, invRaw, invLin, NUM.one);
+  const invRaw = tslFloat(PROBE.one).sub(tslViewportDepthTexture());
+  const invLin = tslFloat(PROBE.one).sub(tslViewportLinearDepth());
+  const outputNode = tslVec4(tslViewportTexture().green, invRaw, invLin, PROBE.one);
   return createNodeMaterial({
     id: "hl-front-vp",
     transparent: true,
@@ -71,13 +71,13 @@ const makeFrame1Scene = (): ReturnType<typeof createSceneHandle> => {
   const geom = makePlaneGeom();
   const backMat = basicMaterial({
     id: "hl-back-opaque",
-    color: { red: NUM.zero, green: NUM.one, blue: NUM.zero },
+    color: { red: PROBE.zero, green: PROBE.one, blue: PROBE.zero },
     toneMapped: false,
   });
   const backMesh = createMesh(geom, backMat);
-  backMesh.position.set(NUM.zero, NUM.zero, NUM.backZ);
+  backMesh.position.set(PROBE.zero, PROBE.zero, PROBE.backZ);
   const frontMesh = createMesh(geom, makeFrame1FrontMat());
-  frontMesh.position.set(NUM.zero, NUM.zero, NUM.frontZ);
+  frontMesh.position.set(PROBE.zero, PROBE.zero, PROBE.frontZ);
   const scene = createSceneHandle({ name: "hl-vp-scene-1" });
   scene.add(backMesh);
   scene.add(frontMesh);
@@ -85,7 +85,7 @@ const makeFrame1Scene = (): ReturnType<typeof createSceneHandle> => {
 };
 
 const makeFrame2FrontMat = (): ReturnType<typeof createNodeMaterial> => {
-  const outputNode = tslVec4(tslViewportTexture().blue, NUM.zero, NUM.zero, NUM.one);
+  const outputNode = tslVec4(tslViewportTexture().blue, PROBE.zero, PROBE.zero, PROBE.one);
   return createNodeMaterial({
     id: "hl-front-vp-2",
     transparent: true,
@@ -99,13 +99,13 @@ const makeFrame2Scene = (): ReturnType<typeof createSceneHandle> => {
   const geom = makePlaneGeom();
   const backMat = basicMaterial({
     id: "hl-back-blue",
-    color: { red: NUM.zero, green: NUM.zero, blue: NUM.one },
+    color: { red: PROBE.zero, green: PROBE.zero, blue: PROBE.one },
     toneMapped: false,
   });
   const backMesh = createMesh(geom, backMat);
-  backMesh.position.set(NUM.zero, NUM.zero, NUM.backZ);
+  backMesh.position.set(PROBE.zero, PROBE.zero, PROBE.backZ);
   const frontMesh = createMesh(geom, makeFrame2FrontMat());
-  frontMesh.position.set(NUM.zero, NUM.zero, NUM.frontZ);
+  frontMesh.position.set(PROBE.zero, PROBE.zero, PROBE.frontZ);
   const scene = createSceneHandle({ name: "hl-vp-scene-2" });
   scene.add(backMesh);
   scene.add(frontMesh);
@@ -113,30 +113,33 @@ const makeFrame2Scene = (): ReturnType<typeof createSceneHandle> => {
 };
 
 const isFrame1PixelValid = (px: Uint8Array): boolean => {
-  const chR = px[NUM.zero] ?? NUM.zero;
-  const chG = px[NUM.one] ?? NUM.zero;
-  const chB = px[NUM.two] ?? NUM.zero;
+  const chR = px[PROBE.zero] ?? PROBE.zero;
+  const chG = px[PROBE.one] ?? PROBE.zero;
+  const chB = px[PROBE.two] ?? PROBE.zero;
   return (
-    chR > NUM.colorMin &&
-    chG > NUM.depthMin &&
-    chG < NUM.depthMax &&
-    chB > NUM.depthMin &&
-    chB < NUM.depthMax
+    chR > PROBE.colorMin &&
+    chG > PROBE.depthMin &&
+    chG < PROBE.depthMax &&
+    chB > PROBE.depthMin &&
+    chB < PROBE.depthMax
   );
 };
 
-const runHeadlessViewportCheck = (): Effect.Effect<boolean, never, GpuRenderer> =>
-  Effect.gen(function* check() {
-    const ren = yield* GpuRenderer;
-    const cam = makeVpCamera();
-    const clearColor = { red: NUM.zero, green: NUM.zero, blue: NUM.zero };
-    const region = { x: NUM.eight, y: NUM.eight, width: NUM.one, height: NUM.one };
-    yield* ren.renderScene({ scene: makeFrame1Scene(), camera: cam, materials: {}, clearColor });
-    const px1 = yield* ren.readPixels(region);
-    yield* ren.renderScene({ scene: makeFrame2Scene(), camera: cam, materials: {}, clearColor });
-    const px2 = yield* ren.readPixels(region);
-    return isFrame1PixelValid(px1) && (px2[NUM.zero] ?? NUM.zero) > NUM.colorMin;
-  });
+const runHeadlessViewportCheck = Effect.fn(function* runHeadlessViewportCheck(): Effect.fn.Return<
+  boolean,
+  never,
+  GpuRenderer
+> {
+  const ren = yield* GpuRenderer;
+  const cam = makeVpCamera();
+  const clearColor = { red: PROBE.zero, green: PROBE.zero, blue: PROBE.zero };
+  const region = { x: PROBE.eight, y: PROBE.eight, width: PROBE.one, height: PROBE.one };
+  yield* ren.renderScene({ scene: makeFrame1Scene(), camera: cam, materials: {}, clearColor });
+  const px1 = yield* ren.readPixels(region);
+  yield* ren.renderScene({ scene: makeFrame2Scene(), camera: cam, materials: {}, clearColor });
+  const px2 = yield* ren.readPixels(region);
+  return isFrame1PixelValid(px1) && (px2[PROBE.zero] ?? PROBE.zero) > PROBE.colorMin;
+});
 
 const checkObs = (
   observations: readonly Observation[],
@@ -163,7 +166,7 @@ const checkObs = (
 oracleProperty({
   id: "effect-three.renderer.headless-in-pass-viewport-snapshot",
   owns: [
-    "src/renderer/headless-surface-pool.ts#createHeadlessDrawTslSession",
+    "src/renderer/headless/headless-surface-pool.ts#createHeadlessDrawTslSession",
     "src/renderer/headless-backend.ts#headlessBackendLive",
   ],
   law: {
@@ -177,7 +180,7 @@ oracleProperty({
   model: () => ({ ok: true }),
   driver: (_plan, observe) => {
     const runtime = ManagedRuntime.make(
-      headlessBackendLive({ width: NUM.sixteen, height: NUM.sixteen }),
+      headlessBackendLive({ width: PROBE.sixteen, height: PROBE.sixteen }),
     );
     const runEffect = Effect.promise(() =>
       runtime.runPromise(

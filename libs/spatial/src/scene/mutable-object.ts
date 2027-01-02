@@ -1,5 +1,14 @@
 import { createMat4, createQuat, createUuid, createVec3 } from "@effect-three/math/math";
-import { EIGHT, FOURTEEN, NINE, ONE, TEN, THIRTEEN, TWELVE, ZERO } from "@effect-three/numbers";
+import {
+  COLUMN_W_ROW_X,
+  COLUMN_W_ROW_Y,
+  COLUMN_W_ROW_Z,
+  COLUMN_Z_ROW_X,
+  COLUMN_Z_ROW_Y,
+  COLUMN_Z_ROW_Z,
+  NOTHING,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Array as EffArray, Option, Predicate, Schema, Struct } from "effect";
 
 import { createEventDispatcher } from "#/events/index.ts";
@@ -57,9 +66,9 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
   public castShadow = false;
   public receiveShadow = false;
   public frustumCulled = true;
-  public renderOrder = ZERO;
+  public renderOrder = NOTHING;
   public freezeMatrixWorld = false;
-  public layers: MutableLayers = createLayers(ZERO);
+  public layers: MutableLayers = createLayers(NOTHING);
   public userData: Record<string, unknown> = {};
   public boundingSphere: Option.Option<MutableSphere> = Option.none();
   public onBeforeRender: Option.Option<BeforeRenderHook>;
@@ -74,7 +83,7 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
     this.isCamera = options.isCamera ?? false;
     Object.assign(this, givenFlags(options));
     this.onBeforeRender = Option.fromUndefinedOr(options.onBeforeRender);
-    this.layers.mask = options.layers ?? ONE;
+    this.layers.mask = options.layers ?? WHOLE;
   }
 
   public get uuid(): string {
@@ -204,11 +213,11 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
 
   #release(child: Object3DChildRef): void {
     const index = this.#children.indexOf(child);
-    if (index < ZERO) {
+    if (index < NOTHING) {
       return;
     }
     child.setParent(Option.none());
-    this.#children.splice(index, ONE);
+    this.#children.splice(index, WHOLE);
     child.dispatchEvent({ type: "removed" });
     this.dispatchEvent({ type: "childremoved", child });
   }
@@ -332,7 +341,11 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
   public getWorldPosition(target: Vec3Target = createVec3()): MutableVec3 {
     this.updateWorldMatrix(true, false);
     const cells = this.matrixWorld.elements;
-    return target.set(cells[TWELVE] ?? ZERO, cells[THIRTEEN] ?? ZERO, cells[FOURTEEN] ?? ZERO);
+    return target.set(
+      cells[COLUMN_W_ROW_X] ?? NOTHING,
+      cells[COLUMN_W_ROW_Y] ?? NOTHING,
+      cells[COLUMN_W_ROW_Z] ?? NOTHING,
+    );
   }
 
   public getWorldQuaternion(target: QuatTarget = createQuat()): MutableQuat {
@@ -352,7 +365,13 @@ export class MutableObject3DBase extends ObjectPose implements MutableObject3D {
   public getWorldDirection(target: Vec3Target = createVec3()): MutableVec3 {
     this.updateWorldMatrix(true, false);
     const cells = this.matrixWorld.elements;
-    return target.set(cells[EIGHT] ?? ZERO, cells[NINE] ?? ZERO, cells[TEN] ?? ZERO).normalize();
+    return target
+      .set(
+        cells[COLUMN_Z_ROW_X] ?? NOTHING,
+        cells[COLUMN_Z_ROW_Y] ?? NOTHING,
+        cells[COLUMN_Z_ROW_Z] ?? NOTHING,
+      )
+      .normalize();
   }
 
   public intersectsFrustum(_frustum: FrustumTest): boolean {

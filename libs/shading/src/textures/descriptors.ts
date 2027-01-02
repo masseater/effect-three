@@ -1,4 +1,4 @@
-import { ONE, SIX, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { Option } from "effect";
 
 import type {
@@ -57,7 +57,7 @@ interface RenderTargetOptions {
   readonly is3D?: boolean;
 }
 
-export const clampPositiveInt = (val: number): number => Math.max(ONE, Math.trunc(val));
+export const clampPositiveInt = (val: number): number => Math.max(WHOLE, Math.trunc(val));
 
 export const defaultFlipYForKind = (kind: TextureKind): boolean =>
   kind === "2d" || kind === "canvas" || kind === "video";
@@ -78,9 +78,9 @@ const textureSizeAndFormat = (
 > => ({
   id: options.id ?? `${kind}-texture`,
   kind,
-  width: clampPositiveInt(options.width ?? ONE),
-  height: clampPositiveInt(options.height ?? ONE),
-  depth: clampPositiveInt(options.depth ?? ONE),
+  width: clampPositiveInt(options.width ?? WHOLE),
+  height: clampPositiveInt(options.height ?? WHOLE),
+  depth: clampPositiveInt(options.depth ?? WHOLE),
   format: options.format ?? "rgba8unorm",
   colorSpace: options.colorSpace ?? "no-color-space",
   mapping: options.mapping ?? defaultMappingForKind(kind),
@@ -92,7 +92,7 @@ const textureWrapDefaults = (
   wrapS: options.wrapS ?? "clamp-to-edge",
   wrapT: options.wrapT ?? "clamp-to-edge",
   wrapR: options.wrapR ?? "clamp-to-edge",
-  anisotropy: Math.max(ONE, options.anisotropy ?? ONE),
+  anisotropy: Math.max(WHOLE, options.anisotropy ?? WHOLE),
 });
 
 const textureFilterDefaults = (
@@ -122,7 +122,7 @@ const makeTexture = (kind: TextureKind, options: TextureOptions = {}): TextureDe
   ...textureWrapDefaults(options),
   ...textureFilterDefaults(options),
   ...texturePayloadDefaults(kind, options),
-  channel: options.channel ?? ZERO,
+  channel: options.channel ?? NOTHING,
   uvMatrix: placeUv(options),
 });
 
@@ -141,7 +141,7 @@ export const compressedTexture = (options: TextureOptions = {}): TextureDescript
   makeTexture("compressed", { format: "bc7-rgba-unorm", ...options });
 
 export const cubeTexture = (options: TextureOptions = {}): TextureDescriptor =>
-  makeTexture("cube", { depth: SIX, ...options });
+  makeTexture("cube", { depth: 6, ...options });
 
 export const data3DTexture = (options: TextureOptions = {}): TextureDescriptor =>
   makeTexture("3d", { mipmaps: false, ...options });
@@ -189,16 +189,16 @@ export const withSamplerOptions = (
   minFilter: patch.minFilter ?? texture.minFilter,
   magFilter: patch.magFilter ?? texture.magFilter,
   mipmaps: patch.mipmaps ?? texture.mipmaps,
-  anisotropy: Math.max(ONE, patch.anisotropy ?? texture.anisotropy),
+  anisotropy: Math.max(WHOLE, patch.anisotropy ?? texture.anisotropy),
 });
 
 export const renderTarget = (options: RenderTargetOptions = {}): RenderTargetDescriptor => ({
   id: options.id ?? "render-target",
-  width: Math.max(ONE, Math.trunc(options.width ?? ONE)),
-  height: Math.max(ONE, Math.trunc(options.height ?? ONE)),
-  depth: Math.max(ONE, Math.trunc(options.depth ?? ONE)),
-  samples: Math.max(ONE, Math.trunc(options.samples ?? ONE)),
-  colorCount: Math.max(ZERO, Math.trunc(options.colorCount ?? ONE)),
+  width: Math.max(WHOLE, Math.trunc(options.width ?? WHOLE)),
+  height: Math.max(WHOLE, Math.trunc(options.height ?? WHOLE)),
+  depth: Math.max(WHOLE, Math.trunc(options.depth ?? WHOLE)),
+  samples: Math.max(WHOLE, Math.trunc(options.samples ?? WHOLE)),
+  colorCount: Math.max(NOTHING, Math.trunc(options.colorCount ?? WHOLE)),
   format: options.format ?? "rgba8unorm",
   hasDepth: options.hasDepth ?? true,
   isCube: options.isCube ?? false,
@@ -220,7 +220,7 @@ export const mrtRenderTarget = (
   renderTarget({ id: "mrt-target", width, height, colorCount, format: "rgba16float" });
 
 export const cubeRenderTarget = (size: number): RenderTargetDescriptor =>
-  renderTarget({ id: "cube-target", width: size, height: size, depth: SIX, isCube: true });
+  renderTarget({ id: "cube-target", width: size, height: size, depth: 6, isCube: true });
 
 export const arrayRenderTarget = (
   width: number,

@@ -1,4 +1,4 @@
-import { FOUR, ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, TWICE, WHOLE, X_OFFSET, Y_OFFSET, Z_OFFSET } from "@effect-three/numbers";
 import { layer as nodeFsLayer } from "@effect/platform-node-shared/NodeFileSystem";
 import { layer as nodePathLayer } from "@effect/platform-node-shared/NodePath";
 import {
@@ -35,6 +35,9 @@ import {
   makeWebXrManager,
   mountCanvas,
 } from "./index.ts";
+
+/** @hime5 effect-three.test.browser.sample-table */
+const SAMPLE = { n2: 2 } as const;
 
 const taggedError = Schema.TaggedError;
 
@@ -129,12 +132,12 @@ const decodeBrowserReport = Schema.decodeUnknownEffect(BrowserReportSchema);
 type BrowserReport = typeof BrowserReportSchema.Type;
 
 const linearToSrgbByte = (lin: number): number => {
-  const clamped = EffNumber.clamp(lin, { minimum: ZERO, maximum: ONE });
+  const clamped = EffNumber.clamp(lin, { minimum: 0, maximum: 1 });
   let srgb = clamped * PARITY.srgbSlope;
   if (clamped > PARITY.srgbThresh) {
-    srgb = PARITY.srgbScale * clamped ** (ONE / PARITY.srgbGamma) - PARITY.srgbOffset;
+    srgb = PARITY.srgbScale * clamped ** (WHOLE / PARITY.srgbGamma) - PARITY.srgbOffset;
   }
-  return Math.round(EffNumber.clamp(srgb, { minimum: ZERO, maximum: ONE }) * PARITY.byteMax);
+  return Math.round(EffNumber.clamp(srgb, { minimum: 0, maximum: 1 }) * PARITY.byteMax);
 };
 
 const tryPw = <Val>(thunk: () => Promise<Val>): Effect.Effect<Val, BrowserParityError> =>
@@ -279,51 +282,45 @@ const buildPbrAndDisposeLines = (): readonly string[] => [
   'document.body.dataset["ready"] = "1";',
 ];
 
-const mountBrowserRoutes = (
+const mountBrowserRoutes = Effect.fn(function* mountBrowserRoutes(
   page: Page,
   sources: BrowserSources,
-): Effect.Effect<void, BrowserParityError> =>
-  Effect.gen(function* setupRoutes() {
-    const routes: readonly (readonly [string, string, string])[] = [
-      ["http://parity.local/", "text/html", "<!doctype html><html><body></body></html>"],
-      ["http://parity.local/three.module.js", "application/javascript", sources.moduleJs],
-      ["http://parity.local/three.core.js", "application/javascript", sources.coreJs],
-      [
-        "http://parity.local/effect-three-renderer.js",
-        "application/javascript",
-        sources.effectBundleJs,
-      ],
-    ];
-    for (const [url, contentType, body] of routes) {
-      yield* tryPw(() => page.route(url, (route) => route.fulfill({ contentType, body })));
-    }
-  });
+): Effect.fn.Return<void, BrowserParityError> {
+  const routes: readonly (readonly [string, string, string])[] = [
+    ["http://parity.local/", "text/html", "<!doctype html><html><body></body></html>"],
+    ["http://parity.local/three.module.js", "application/javascript", sources.moduleJs],
+    ["http://parity.local/three.core.js", "application/javascript", sources.coreJs],
+    [
+      "http://parity.local/effect-three-renderer.js",
+      "application/javascript",
+      sources.effectBundleJs,
+    ],
+  ];
+  for (const [url, contentType, body] of routes) {
+    yield* tryPw(() => page.route(url, (route) => route.fulfill({ contentType, body })));
+  }
+});
 
-const runBrowserParityPage = (
+const runBrowserParityPage = Effect.fn(function* runBrowserParityPage(
   page: Page,
   sources: BrowserSources,
-): Effect.Effect<BrowserReport, BrowserParityError> =>
-  Effect.gen(function* runPage() {
-    yield* mountBrowserRoutes(page, sources);
-    yield* tryPw(() => page.goto("http://parity.local/"));
-    const script = EffArray.join(
-      [...buildToneParityLines(Math.floor(PARITY.canvasSize / TWO)), ...buildPbrAndDisposeLines()],
-      "\n",
-    );
-    yield* tryPw(() => page.addScriptTag({ type: "module", content: script }));
-    yield* tryPw(() => page.waitForFunction(() => document.body.dataset["ready"] === "1"));
-    const raw = yield* tryPw(() => page.evaluate(() => document.body.dataset["report"] ?? "{}"));
-    return yield* decodeBrowserReport(raw).pipe(
-      Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })),
-    );
-  });
+): Effect.fn.Return<BrowserReport, BrowserParityError> {
+  yield* mountBrowserRoutes(page, sources);
+  yield* tryPw(() => page.goto("http://parity.local/"));
+  const script = EffArray.join(
+    [...buildToneParityLines(Math.floor(PARITY.canvasSize / TWICE)), ...buildPbrAndDisposeLines()],
+    "\n",
+  );
+  yield* tryPw(() => page.addScriptTag({ type: "module", content: script }));
+  yield* tryPw(() => page.waitForFunction(() => document.body.dataset["ready"] === "1"));
+  const raw = yield* tryPw(() => page.evaluate(() => document.body.dataset["report"] ?? "{}"));
+  return yield* decodeBrowserReport(raw).pipe(
+    Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })),
+  );
+});
 
-const readBrowserSources = (): Effect.Effect<
-  BrowserSources,
-  BrowserParityError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* loadSources() {
+const readBrowserSources = Effect.fn(
+  function* readBrowserSources() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const pkgRoot = path.resolve(import.meta.dirname, "../..");
@@ -335,7 +332,9 @@ const readBrowserSources = (): Effect.Effect<
       path.join(pkgRoot, "src/__parity_entry__.ts"),
     );
     return { moduleJs, coreJs, effectBundleJs };
-  }).pipe(Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })));
+  },
+  Effect.mapError((cause) => BrowserParityError.make({ message: String(cause) })),
+);
 
 const runReconcilerStep = Effect.fn(function* runReconcilerStep() {
   const disposed: string[] = [];
@@ -359,7 +358,7 @@ const runBundleStep = Effect.fn(function* runBundleStep() {
     createDrawCommand(
       "quad",
       { geometryId: "g1", materialId: "m1" },
-      { indexCount: PARITY.vertCount, instanceCount: FOUR },
+      { indexCount: PARITY.vertCount, instanceCount: 4 },
     ),
   ]);
   const renderer = yield* GpuRenderer;
@@ -373,9 +372,9 @@ const runLifecycleCheck = Effect.fn(function* runLifecycleCheck() {
   const mount = yield* mountCanvas({
     width: PARITY.lifecycleSize,
     height: PARITY.lifecycleSize,
-    pixelRatio: ONE,
+    pixelRatio: 1,
     toneMapping: "agx",
-    toneMappingExposure: ONE,
+    toneMappingExposure: 1,
     preserveDrawingBuffer: false,
   });
   const clock = yield* createFrameClock({ mode: "manual" });
@@ -408,21 +407,21 @@ const runBrowserVerification = (): Effect.Effect<
 
 const assertToneParity = (report: BrowserReport): void => {
   const sample = { red: PARITY.sampleR, green: PARITY.sampleG, blue: PARITY.sampleB };
-  for (let idx = ZERO; idx < TONE_MODES.length; idx += ONE) {
+  for (let idx = 0; idx < TONE_MODES.length; idx += STEP) {
     const mode = TONE_MODES[idx] ?? "none";
-    const threeRgb = report.threePixels[idx] ?? [ZERO, ZERO, ZERO];
-    const effectRgb = report.effectPixels[idx] ?? [ZERO, ZERO, ZERO];
+    const threeRgb = report.threePixels[idx] ?? [NOTHING, NOTHING, NOTHING];
+    const effectRgb = report.effectPixels[idx] ?? [NOTHING, NOTHING, NOTHING];
     const mapped = applyToneMapping(mode, sample, PARITY.exposure);
     const refRgb: readonly [number, number, number] = [
       linearToSrgbByte(mapped.red),
       linearToSrgbByte(mapped.green),
       linearToSrgbByte(mapped.blue),
     ];
-    for (let ch = ZERO; ch <= TWO; ch += ONE) {
-      expect(Math.abs((threeRgb[ch] ?? ZERO) - (refRgb[ch] ?? ZERO))).toBeLessThanOrEqual(
+    for (let ch = 0; ch <= SAMPLE.n2; ch += STEP) {
+      expect(Math.abs((threeRgb[ch] ?? NOTHING) - (refRgb[ch] ?? NOTHING))).toBeLessThanOrEqual(
         PARITY.pixelTol,
       );
-      expect(Math.abs((effectRgb[ch] ?? ZERO) - (threeRgb[ch] ?? ZERO))).toBeLessThanOrEqual(
+      expect(Math.abs((effectRgb[ch] ?? NOTHING) - (threeRgb[ch] ?? NOTHING))).toBeLessThanOrEqual(
         PARITY.pixelTol,
       );
     }
@@ -430,24 +429,24 @@ const assertToneParity = (report: BrowserReport): void => {
 };
 
 const assertGlDisposal = (report: BrowserReport): void => {
-  expect(report.disposedBefore).toBe(ZERO);
-  expect(report.disposedAfter.buffers).toBeGreaterThan(ZERO);
-  expect(report.disposedAfter.vaos).toBeGreaterThan(ZERO);
-  expect(report.disposedAfter.programs).toBeGreaterThan(ZERO);
-  expect(report.disposedAfter.textures).toBeGreaterThan(ZERO);
-  expect(report.disposedAfter.framebuffers).toBeGreaterThan(ZERO);
-  expect(report.disposedAfter.renderbuffers).toBeGreaterThan(ZERO);
+  expect(report.disposedBefore).toBe(NOTHING);
+  expect(report.disposedAfter.buffers).toBeGreaterThan(NOTHING);
+  expect(report.disposedAfter.vaos).toBeGreaterThan(NOTHING);
+  expect(report.disposedAfter.programs).toBeGreaterThan(NOTHING);
+  expect(report.disposedAfter.textures).toBeGreaterThan(NOTHING);
+  expect(report.disposedAfter.framebuffers).toBeGreaterThan(NOTHING);
+  expect(report.disposedAfter.renderbuffers).toBeGreaterThan(NOTHING);
 };
 
 const assertPbrAndDisposal = (report: BrowserReport): void => {
   const postDiff =
-    Math.abs(report.postCenter[ZERO] - report.pbrCenter[ZERO]) +
-    Math.abs(report.postCenter[ONE] - report.pbrCenter[ONE]) +
-    Math.abs(report.postCenter[TWO] - report.pbrCenter[TWO]);
+    Math.abs(report.postCenter[X_OFFSET] - report.pbrCenter[X_OFFSET]) +
+    Math.abs(report.postCenter[Y_OFFSET] - report.pbrCenter[Y_OFFSET]) +
+    Math.abs(report.postCenter[Z_OFFSET] - report.pbrCenter[Z_OFFSET]);
 
-  expect(report.pbrCenter[ZERO] - report.pbrCenter[TWO]).toBeGreaterThan(PARITY.minDiff);
-  expect(report.pbrCenter[ZERO]).toBeGreaterThan(report.pbrCorner[ZERO] + PARITY.minDiff);
-  expect(postDiff).toBeGreaterThan(ZERO);
+  expect(report.pbrCenter[X_OFFSET] - report.pbrCenter[Z_OFFSET]).toBeGreaterThan(PARITY.minDiff);
+  expect(report.pbrCenter[X_OFFSET]).toBeGreaterThan(report.pbrCorner[X_OFFSET] + PARITY.minDiff);
+  expect(postDiff).toBeGreaterThan(NOTHING);
 
   assertGlDisposal(report);
 };
@@ -457,10 +456,10 @@ const assertLifecycleResult = (
 ): void => {
   expect(REVISION).toBe("188");
   expect(life.mount.width).toBe(PARITY.lifecycleSize);
-  expect(life.tick.steps).toBe(ONE);
+  expect(life.tick.steps).toBe(WHOLE);
   expect(life.stats.triangles).toBe(PARITY.expectedTris);
-  expect(life.compiledLen).toBeGreaterThan(ZERO);
-  expect(life.reconciled.active).toBe(ONE);
+  expect(life.compiledLen).toBeGreaterThan(NOTHING);
+  expect(life.reconciled.active).toBe(WHOLE);
   expect(life.reconciled.disposed).toContain("mesh-a");
   expect(life.xr.active).toBe(false);
 };

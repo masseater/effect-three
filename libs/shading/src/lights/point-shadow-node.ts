@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { tslCross, tslCubeTexture, tslFloat, tslSelect, tslVec3 } from "@effect-three/tsl/tsl";
 
 import type { ShadowFilterKind } from "#/types.ts";
@@ -7,6 +7,7 @@ import type { ShadowMap } from "./shadow-map.ts";
 import { averageShadowTaps } from "./shadow-taps.ts";
 
 type FloatNode = ReturnType<typeof tslFloat>;
+
 type Vec3Node = ReturnType<typeof tslVec3>;
 
 const longestAxis = (direction: Vec3Node): FloatNode => {
@@ -33,8 +34,8 @@ const softFilter = (
   const size = direction.abs();
   const helper = tslSelect(
     size.x.greaterThan(size.zz),
-    tslVec3(ZERO, ONE, ZERO),
-    tslVec3(ONE, ZERO, ZERO),
+    tslVec3(NOTHING, WHOLE, NOTHING),
+    tslVec3(WHOLE, NOTHING, NOTHING),
   );
   const tangent = tslVec3(tslCross(direction, helper)).normalize();
   const bitangent = tslVec3(tslCross(direction, tangent));
@@ -57,7 +58,7 @@ export const pointShadowFilter = (
   const inReach = viewDepth.lessThanEqual(map.far).and(viewDepth.greaterThanEqual(map.near));
   if (filter === "basic") {
     const reference = depthAt(tslFloat(viewDepth.div(distance)));
-    return tslFloat(tslSelect(inReach, compareAt(map, direction, reference), ONE));
+    return tslFloat(tslSelect(inReach, compareAt(map, direction, reference), WHOLE));
   }
-  return tslFloat(tslSelect(inReach, softFilter(map, direction, depthAt), ONE));
+  return tslFloat(tslSelect(inReach, softFilter(map, direction, depthAt), WHOLE));
 };

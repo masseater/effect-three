@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import { vec2, vec2Add, vec2Equals } from "#/math/index.ts";
@@ -43,10 +43,10 @@ export class PathBase extends CurvePathBase<Vec2> implements Path {
   }
 
   public setFromPoints(points: readonly Vec2[]): this {
-    for (const point of points.slice(ZERO, ONE)) {
+    for (const point of points.slice(NOTHING, WHOLE)) {
       this.moveTo(point);
     }
-    for (const point of points.slice(ONE)) {
+    for (const point of points.slice(WHOLE)) {
       this.lineTo(point);
     }
     return this;
@@ -78,7 +78,7 @@ export class PathBase extends CurvePathBase<Vec2> implements Path {
     return this.absarc({ ...options, ...this.#offsetCenter(options) });
   }
 
-  public absarc({ radius = ONE, ...options }: ArcOptions): this {
+  public absarc({ radius = WHOLE, ...options }: ArcOptions): this {
     return this.absellipse({ ...options, radiusX: radius, radiusY: radius });
   }
 
@@ -88,16 +88,16 @@ export class PathBase extends CurvePathBase<Vec2> implements Path {
 
   public absellipse(options: NonNullable<Parameters<typeof ellipseCurve>[0]>): this {
     const curve = ellipseCurve(options);
-    const start = curve.getPoint(ZERO);
-    if (this.curves.length > ZERO && !vec2Equals(start, this.#current)) {
+    const start = curve.getPoint(NOTHING);
+    if (this.curves.length > NO_ITEMS && !vec2Equals(start, this.#current)) {
       this.lineTo(start);
     }
-    return this.#extend(curve, curve.getPoint(ONE));
+    return this.#extend(curve, curve.getPoint(WHOLE));
   }
 
   #offsetCenter({
-    centerX = ZERO,
-    centerY = ZERO,
+    centerX = NOTHING,
+    centerY = NOTHING,
   }: Readonly<{ centerX?: number; centerY?: number }>): Readonly<{
     centerX: number;
     centerY: number;

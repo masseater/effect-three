@@ -5,25 +5,14 @@
   "description": "Browser tests that render the same scene with three and with effect-three and compare the pixels.",
   "type": "module",
   "sideEffects": false,
-  "imports": {
-    "#/*": "./src/*"
-  },
   "devDependencies": {
-    "@effect-three/math": "workspace:*",
     "@effect-three/numbers": "workspace:*",
-    "@effect-three/renderer": "workspace:*",
-    "@effect-three/runtime": "workspace:*",
-    "@effect-three/shading": "workspace:*",
-    "@effect-three/spatial": "workspace:*",
-    "@effect-three/tsl": "workspace:*",
+    "@effect-three/pixel-scenes": "workspace:*",
     "@r_masseater/msch": "catalog:",
-    "@types/three": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@webgpu/types": "catalog:",
-    "dejavu-fonts-ttf": "catalog:",
     "effect": "catalog:stack",
     "playwright": "catalog:",
-    "three": "catalog:",
     "vite-plus": "catalog:stack",
     "vitest": "catalog:"
   }

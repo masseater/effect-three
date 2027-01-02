@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 import { tslTextureSize, tslVec2, tslVec4 } from "@effect-three/tsl/tsl";
 import { Option } from "effect";
 
@@ -24,8 +24,8 @@ export const tslFxaa = (source: unknown): FxaaGraphNode => {
     Option.orElse(() => own),
     Option.getOrThrow,
   );
-  const texel = tslVec2(ONE).div(tslVec2(tslTextureSize(image, ZERO)));
-  const color = buildFxaa((uv) => tslVec4(image.sample(uv).level(ZERO)), tslVec2(texel));
+  const texel = tslVec2(WHOLE).div(tslVec2(tslTextureSize(image, NOTHING)));
+  const color = buildFxaa((uv) => tslVec4(image.sample(uv).level(NOTHING)), tslVec2(texel));
   return Object.assign(color, {
     kind: "fxaa" as const,
     source: image,

@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { compileGlsl300, compileWgsl, shaderProgram, vec4Node } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Effect, Fiber, Option, Predicate, Record as EffRecord } from "effect";
 
@@ -24,9 +24,9 @@ const readMatRgba = (raw: unknown): Option.Option<RgbaTuple> => {
   return Option.none();
 };
 
-const walkSceneMats = (node: unknown, onMat: (raw: unknown) => void): void => {
+const walkSceneMats = (node: unknown, onMat: (raw: unknown) => void): unknown => {
   if (!Predicate.isObject(node)) {
-    return;
+    return node;
   }
   onMat(node["material"]);
   if (EffArray.isArray(node["children"])) {
@@ -34,6 +34,7 @@ const walkSceneMats = (node: unknown, onMat: (raw: unknown) => void): void => {
       walkSceneMats(child, onMat);
     }
   }
+  return node;
 };
 
 const collectSceneRgbas = (
@@ -55,8 +56,8 @@ const collectSceneRgbas = (
     }
   }
   walkSceneMats(scene, push);
-  if (out.length === ZERO) {
-    out.push([ONE, ONE, ONE, ONE]);
+  if (out.length === NO_ITEMS) {
+    out.push([WHOLE, WHOLE, WHOLE, WHOLE]);
   }
   return out;
 };
@@ -64,7 +65,7 @@ const collectSceneRgbas = (
 const emitSceneMatShader = (rgba: RgbaTuple, isGlsl: boolean): string => {
   const [red, green, blue, alpha] = rgba;
   const prog = shaderProgram("fragment", vec4Node(red, green, { zz: blue, ww: alpha }), {
-    varyings: [{ name: "vUv", type: "vec2", location: ZERO }],
+    varyings: [{ name: "vUv", type: "vec2", location: 0 }],
   });
   if (isGlsl) {
     return compileGlsl300(prog);
@@ -72,17 +73,16 @@ const emitSceneMatShader = (rgba: RgbaTuple, isGlsl: boolean): string => {
   return compileWgsl(prog);
 };
 
-export const compilePassSceneMaterials = (
+export const compilePassSceneMaterials = Effect.fn(function* compilePassSceneMaterials(
   renderer: RendererHostLike,
   scene: SceneGraphInput,
   materials?: Readonly<Record<string, MaterialInput>>,
-): Effect.Effect<number> =>
-  Effect.gen(function* precompileAll() {
-    const rgbas = collectSceneRgbas(scene, materials);
-    const isGlsl = renderer.backend === "webgl2";
-    for (const rgba of rgbas) {
-      const fiber = yield* renderer.compileAsync(emitSceneMatShader(rgba, isGlsl));
-      yield* Fiber.join(fiber);
-    }
-    return rgbas.length;
-  });
+): Effect.fn.Return<number> {
+  const rgbas = collectSceneRgbas(scene, materials);
+  const isGlsl = renderer.backend === "webgl2";
+  for (const rgba of rgbas) {
+    const fiber = yield* renderer.compileAsync(emitSceneMatShader(rgba, isGlsl));
+    yield* Fiber.join(fiber);
+  }
+  return rgbas.length;
+});

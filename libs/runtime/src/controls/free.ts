@@ -12,10 +12,12 @@ import {
   vec3Normalize,
   vec3Scale,
 } from "@effect-three/math/math";
-import { HALF, ONE, ZERO } from "@effect-three/numbers";
+import { MIDPOINT, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
-import type { Quat, TransformGizmoAxis, TransformGizmoMode, Vec3 } from "#/types.ts";
+import type { Vec3 } from "#/types.ts";
+
+import type { Quat, TransformGizmoAxis, TransformGizmoMode } from "./contract.ts";
 
 /** @hime5 effect-three.runtime.controls.free-pose */
 export interface FreeControlsState {
@@ -29,7 +31,7 @@ export interface FreeControlsState {
 const PITCH_MARGIN_RAD = 0.0001;
 
 /** @hime5 effect-three.runtime.controls.pitch-limit */
-const MAX_PITCH_RAD = Math.PI * HALF - PITCH_MARGIN_RAD;
+const MAX_PITCH_RAD = Math.PI * MIDPOINT - PITCH_MARGIN_RAD;
 
 export const createFlyControls = (position: Vec3, quaternion: Quat): FreeControlsState => {
   const eul = eulerFromQuat(quaternion, "YXZ");
@@ -69,7 +71,7 @@ export const updateFirstPersonControls = (
     minimum: -MAX_PITCH_RAD,
     maximum: MAX_PITCH_RAD,
   });
-  const nextQuat = quatFromEuler({ x: pitch, y: yaw, zz: ZERO, order: "YXZ" });
+  const nextQuat = quatFromEuler({ x: pitch, y: yaw, zz: 0, order: "YXZ" });
   return {
     position: vec3Add(state.position, vec3ApplyQuat(moveLocal, nextQuat)),
     quaternion: nextQuat,
@@ -91,8 +93,8 @@ export const movePointerLockForward = (
   state: FreeControlsState,
   distance: number,
 ): FreeControlsState => {
-  const right = vec3ApplyQuat(vec3(ONE, ZERO, ZERO), state.quaternion);
-  const forwardXz = vec3Normalize(vec3Cross(vec3(ZERO, ONE, ZERO), right));
+  const right = vec3ApplyQuat(vec3(WHOLE, NOTHING, NOTHING), state.quaternion);
+  const forwardXz = vec3Normalize(vec3Cross(vec3(NOTHING, WHOLE, NOTHING), right));
   return { ...state, position: vec3Add(state.position, vec3Scale(forwardXz, distance)) };
 };
 
@@ -100,7 +102,7 @@ export const movePointerLockRight = (
   state: FreeControlsState,
   distance: number,
 ): FreeControlsState => {
-  const right = vec3ApplyQuat(vec3(ONE, ZERO, ZERO), state.quaternion);
+  const right = vec3ApplyQuat(vec3(WHOLE, NOTHING, NOTHING), state.quaternion);
   return { ...state, position: vec3Add(state.position, vec3Scale(right, distance)) };
 };
 
@@ -121,15 +123,15 @@ export const createTransformControls = (
 
 const axisMask = (axis: TransformGizmoAxis): Vec3 => {
   if (axis === "x") {
-    return vec3(ONE, ZERO, ZERO);
+    return vec3(WHOLE, NOTHING, NOTHING);
   }
   if (axis === "y") {
-    return vec3(ZERO, ONE, ZERO);
+    return vec3(NOTHING, WHOLE, NOTHING);
   }
   if (axis === "zz") {
-    return vec3(ZERO, ZERO, ONE);
+    return vec3(NOTHING, NOTHING, WHOLE);
   }
-  return vec3(ONE, ONE, ONE);
+  return vec3(WHOLE, WHOLE, WHOLE);
 };
 
 export const applyTransformDrag = (
@@ -144,9 +146,9 @@ export const applyTransformDrag = (
     const rot = quatFromAxisAngle(vec3Normalize(mask), delta);
     return { ...state, quaternion: quatNormalize(quatMultiply(rot, state.quaternion)) };
   }
-  const factor = Math.max(Number.EPSILON, ONE + delta);
+  const factor = Math.max(Number.EPSILON, STEP + delta);
   const scaleAxis = (value: number, maskVal: number): number => {
-    if (maskVal > ZERO) {
+    if (maskVal > NOTHING) {
       return value * factor;
     }
     return value;
@@ -184,11 +186,11 @@ export const createArcballControls = (quaternion: Quat): Readonly<{ quaternion: 
 
 export const projectArcballVec3 = (ndcX: number, ndcY: number): Vec3 => {
   const distSq = ndcX * ndcX + ndcY * ndcY;
-  if (distSq <= ONE) {
-    return vec3Normalize(vec3(ndcX, ndcY, Math.sqrt(ONE - distSq)));
+  if (distSq <= WHOLE) {
+    return vec3Normalize(vec3(ndcX, ndcY, Math.sqrt(WHOLE - distSq)));
   }
-  const inv = ONE / Math.max(Number.EPSILON, Math.sqrt(distSq));
-  return vec3(ndcX * inv, ndcY * inv, ZERO);
+  const inv = WHOLE / Math.max(Number.EPSILON, Math.sqrt(distSq));
+  return vec3(ndcX * inv, ndcY * inv, NOTHING);
 };
 
 export const updateArcballControls = (
@@ -208,9 +210,9 @@ export const updateArcballControls = (
     return state;
   }
   const dot = EffNumber.clamp(va.x * vb.x + va.y * vb.y + va.zz * vb.zz, {
-    minimum: -ONE,
-    maximum: ONE,
+    minimum: -WHOLE,
+    maximum: 1,
   });
-  const deltaQ = quatFromAxisAngle(vec3Scale(axis, ONE / axisLen), Math.acos(dot));
+  const deltaQ = quatFromAxisAngle(vec3Scale(axis, WHOLE / axisLen), Math.acos(dot));
   return { quaternion: quatNormalize(quatMultiply(deltaQ, state.quaternion)) };
 };

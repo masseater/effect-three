@@ -1,4 +1,12 @@
-import { DEG_TO_RAD, ONE, RAD_TO_DEG, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  DEG_TO_RAD,
+  NOTHING,
+  RAD_TO_DEG,
+  SMOOTH_SLOPE,
+  SQUARED,
+  TWICE,
+  WHOLE,
+} from "@effect-three/numbers";
 
 /** @hime5 effect-three.math.utils.smooth-six */
 const SMOOTH_SIX = 6;
@@ -21,10 +29,10 @@ export const clamp = (value: number, low: number, high: number): number => {
 
 const normalizedParam = (value: number, low: number, high: number): number => {
   if (value <= low) {
-    return ZERO;
+    return NOTHING;
   }
   if (value >= high) {
-    return ONE;
+    return WHOLE;
   }
   return (value - low) / (high - low);
 };
@@ -46,24 +54,24 @@ export const inverseLerp = (low: number, high: number, value: number): number =>
   if (low !== high) {
     return (value - low) / (high - low);
   }
-  return ZERO;
+  return NOTHING;
 };
 
 export const lerp = (start: number, end: number, alpha: number): number =>
-  (ONE - alpha) * start + alpha * end;
+  (WHOLE - alpha) * start + alpha * end;
 
 export const damp = (
   start: number,
   end: number,
   step: Readonly<{ lambda: number; delta: number }>,
-): number => lerp(start, end, ONE - Math.exp(-step.lambda * step.delta));
+): number => lerp(start, end, WHOLE - Math.exp(-step.lambda * step.delta));
 
-export const pingpong = (value: number, length = ONE): number =>
-  length - Math.abs(euclideanModulo(value, length * TWO) - length);
+export const pingpong = (value: number, length = WHOLE): number =>
+  length - Math.abs(euclideanModulo(value, length * TWICE) - length);
 
 export const smoothstep = (value: number, low: number, high: number): number => {
   const scaled = normalizedParam(value, low, high);
-  return scaled * scaled * (THREE - TWO * scaled);
+  return scaled * scaled * (SMOOTH_SLOPE - TWICE * scaled);
 };
 
 export const smootherstep = (value: number, low: number, high: number): number => {
@@ -76,8 +84,8 @@ export const degToRad = (degrees: number): number => degrees * DEG_TO_RAD;
 export const radToDeg = (radians: number): number => radians * RAD_TO_DEG;
 
 export const isPowerOfTwo = (value: number): boolean =>
-  value > ZERO && Number.isInteger(value) && TWO ** Math.round(Math.log2(value)) === value;
+  value > NOTHING && Number.isInteger(value) && SQUARED ** Math.round(Math.log2(value)) === value;
 
-export const ceilPowerOfTwo = (value: number): number => TWO ** Math.ceil(Math.log2(value));
+export const ceilPowerOfTwo = (value: number): number => SQUARED ** Math.ceil(Math.log2(value));
 
-export const floorPowerOfTwo = (value: number): number => TWO ** Math.floor(Math.log2(value));
+export const floorPowerOfTwo = (value: number): number => SQUARED ** Math.floor(Math.log2(value));

@@ -45,38 +45,32 @@ import {
   updateMatrixWorld,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.mutable-scene.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.mutable-scene.lone-item */
+const LONE_ITEM = 1;
 
-/** @hime5 effect-three.test.mutable-scene.neg-one */
-const NEG_ONE = -1;
+/** @hime5 effect-three.test.mutable-scene.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.mutable-scene.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.mutable-scene.sample-table */
+const SAMPLE = { half: 0.5, n2: 2, n3: 3, n4: 4, n5: 5, n10: 10, n12: 12 } as const;
 
-/** @hime5 effect-three.test.mutable-scene.one */
-const ONE = 1;
+/** @hime5 effect-three.test.mutable-scene.squared */
+const SQUARED = 2;
 
-/** @hime5 effect-three.test.mutable-scene.two */
-const TWO = 2;
+/** @hime5 effect-three.test.mutable-scene.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.mutable-scene.three */
-const THREE = 3;
+/** @hime5 effect-three.test.mutable-scene.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.mutable-scene.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.mutable-scene.x-offset */
+const X_OFFSET = 0;
 
-/** @hime5 effect-three.test.mutable-scene.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.mutable-scene.y-offset */
+const Y_OFFSET = 1;
 
-/** @hime5 effect-three.test.mutable-scene.six */
-const SIX = 6;
-
-/** @hime5 effect-three.test.mutable-scene.ten */
-const TEN = 10;
-
-/** @hime5 effect-three.test.mutable-scene.twelve */
-const TWELVE = 12;
+/** @hime5 effect-three.test.mutable-scene.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.mutable-scene.twenty */
 const TWENTY = 20;
@@ -91,7 +85,7 @@ const FIFTY = 50;
 const RUNS = 100;
 
 /** @hime5 effect-three.test.mutable-scene.fixed-seeds */
-const FIXED_SEEDS: readonly number[] = [ONE];
+const FIXED_SEEDS: readonly number[] = [WHOLE];
 
 /** @hime5 effect-three.test.mutable-scene.tol */
 const TOL = 1e-4;
@@ -115,18 +109,18 @@ interface BonePlan {
 
 /** @hime5 effect-three.test.mutable-scene.bone-plan-arb */
 const bonePlanArb = record({
-  rootX: double({ min: -TEN, max: TEN, noNaN: true }),
-  rootY: double({ min: -TEN, max: TEN, noNaN: true }),
-  rootZ: double({ min: -TEN, max: TEN, noNaN: true }),
+  rootX: double({ min: -SAMPLE.n10, max: 10, noNaN: true }),
+  rootY: double({ min: -SAMPLE.n10, max: 10, noNaN: true }),
+  rootZ: double({ min: -SAMPLE.n10, max: 10, noNaN: true }),
   rot1: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
   rot2: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
-  midY: double({ min: -FIVE, max: FIVE, noNaN: true }),
-  tipZ: double({ min: -FIVE, max: FIVE, noNaN: true }),
+  midY: double({ min: -SAMPLE.n5, max: 5, noNaN: true }),
+  tipZ: double({ min: -SAMPLE.n5, max: 5, noNaN: true }),
 });
 
 const maxGap = (left: readonly number[], right: readonly number[]): number => {
-  let worst = ZERO;
-  for (let idx = ZERO; idx < right.length; idx += ONE) {
+  let worst = 0;
+  for (let idx = 0; idx < right.length; idx += STEP) {
     const gap = Math.abs((left[idx] ?? Number.NaN) - (right[idx] ?? Number.NaN));
     if (Number.isNaN(gap) || gap > worst) {
       worst = gap;
@@ -136,15 +130,15 @@ const maxGap = (left: readonly number[], right: readonly number[]): number => {
 };
 
 const makeTestCamera = (posZ: number): CameraMatrixSource => {
-  const world = createMat4().makeTranslation(ZERO, ZERO, posZ);
+  const world = createMat4().makeTranslation(NOTHING, NOTHING, posZ);
   const worldInv = world.clone().invert();
   const proj = createMat4().copy(
     mat4MakePerspective({
-      left: NEG_ONE,
-      right: ONE,
-      top: ONE,
-      bottom: NEG_ONE,
-      near: ONE,
+      left: -1,
+      right: 1,
+      top: 1,
+      bottom: -1,
+      near: 1,
       far: FIFTY,
       depthMode: "webgpu-zero-to-one",
     }),
@@ -156,9 +150,9 @@ const makeTestCamera = (posZ: number): CameraMatrixSource => {
     depthMode: "webgpu-zero-to-one",
     getWorldPosition: (target?: Vec3Target): MutableVec3 => {
       if (Predicate.isNotUndefined(target)) {
-        return target.set(ZERO, ZERO, posZ);
+        return target.set(NOTHING, NOTHING, posZ);
       }
-      return createVec3(ZERO, ZERO, posZ);
+      return createVec3(NOTHING, NOTHING, posZ);
     },
   };
 };
@@ -173,24 +167,24 @@ const makeRefLayers = (channel: number, extra?: number): ThreeLayers => {
 };
 
 const checkLayersParity = (): boolean => {
-  const ownA = createLayers().set(TWO).enable(FIVE);
-  const ownB = createLayers().set(FIVE);
-  const refA = makeRefLayers(TWO, FIVE);
-  const refB = makeRefLayers(FIVE);
+  const ownA = createLayers().set(SAMPLE.n2).enable(SAMPLE.n5);
+  const ownB = createLayers().set(SAMPLE.n5);
+  const refA = makeRefLayers(SAMPLE.n2, SAMPLE.n5);
+  const refB = makeRefLayers(SAMPLE.n5);
   const firstMatch = ownA.mask === refA.mask && ownA.test(ownB) === refA.test(refB);
-  ownA.disable(FIVE);
-  refA.disable(FIVE);
+  ownA.disable(SAMPLE.n5);
+  refA.disable(SAMPLE.n5);
   const secondMatch = ownA.mask === refA.mask && ownA.test(ownB) === refA.test(refB);
   ownB.set(THIRTY);
-  return firstMatch && secondMatch && ownB.isEnabled(THIRTY) && ownB.mask === TWO ** THIRTY;
+  return firstMatch && secondMatch && ownB.isEnabled(THIRTY) && ownB.mask === SQUARED ** THIRTY;
 };
 
 const buildOwnBoneTip = (plan: BonePlan): ReturnType<typeof createBone> => {
   const root = createBone({ name: "root", position: vec3(plan.rootX, plan.rootY, plan.rootZ) });
-  root.quaternion.copy(quatFromEuler(euler(ZERO, plan.rot1, { zz: ZERO, order: "XYZ" })));
-  const mid = createBone({ name: "mid", position: vec3(ZERO, plan.midY, ZERO) });
-  mid.quaternion.copy(quatFromEuler(euler(plan.rot2, ZERO, { zz: ZERO, order: "XYZ" })));
-  const tip = createBone({ name: "tip", position: vec3(ZERO, ZERO, plan.tipZ) });
+  root.quaternion.copy(quatFromEuler(euler(NOTHING, plan.rot1, { zz: 0, order: "XYZ" })));
+  const mid = createBone({ name: "mid", position: vec3(NOTHING, plan.midY, NOTHING) });
+  mid.quaternion.copy(quatFromEuler(euler(plan.rot2, NOTHING, { zz: 0, order: "XYZ" })));
+  const tip = createBone({ name: "tip", position: vec3(NOTHING, NOTHING, plan.tipZ) });
   root.add(mid);
   mid.add(tip);
   updateMatrixWorld(root, true);
@@ -199,7 +193,7 @@ const buildOwnBoneTip = (plan: BonePlan): ReturnType<typeof createBone> => {
 
 const makeRefBone = (pos: readonly [number, number, number], rot: ThreeEuler): ThreeBone => {
   const bone = new ThreeBone();
-  bone.position.set(pos[ZERO], pos[ONE], pos[TWO]);
+  bone.position.set(pos[X_OFFSET], pos[Y_OFFSET], pos[Z_OFFSET]);
   bone.quaternion.setFromEuler(rot);
   return bone;
 };
@@ -207,10 +201,13 @@ const makeRefBone = (pos: readonly [number, number, number], rot: ThreeEuler): T
 const buildRefBoneTip = (plan: BonePlan): ThreeBone => {
   const root = makeRefBone(
     [plan.rootX, plan.rootY, plan.rootZ],
-    new ThreeEuler(ZERO, plan.rot1, ZERO, "XYZ"),
+    new ThreeEuler(NOTHING, plan.rot1, NOTHING, "XYZ"),
   );
-  const mid = makeRefBone([ZERO, plan.midY, ZERO], new ThreeEuler(plan.rot2, ZERO, ZERO, "XYZ"));
-  const tip = makeRefBone([ZERO, ZERO, plan.tipZ], new ThreeEuler());
+  const mid = makeRefBone(
+    [NOTHING, plan.midY, NOTHING],
+    new ThreeEuler(plan.rot2, NOTHING, NOTHING, "XYZ"),
+  );
+  const tip = makeRefBone([NOTHING, NOTHING, plan.tipZ], new ThreeEuler());
   root.add(mid);
   mid.add(tip);
   root.updateMatrixWorld(true);
@@ -224,8 +221,8 @@ const checkBoneTransformMetrics = (ownTip: Object3DChildRef, refTip: ThreeBone):
   const refQuat = refTip.getWorldQuaternion(new ThreeQuat());
   const ownDir = getWorldDirection(ownTip);
   const refDir = refTip.getWorldDirection(new ThreeVec3());
-  const ownLocal = localToWorld(ownTip, createVec3(ONE, TWO, THREE));
-  const refLocal = refTip.localToWorld(new ThreeVec3(ONE, TWO, THREE));
+  const ownLocal = localToWorld(ownTip, createVec3(WHOLE, SAMPLE.n2, SAMPLE.n3));
+  const refLocal = refTip.localToWorld(new ThreeVec3(WHOLE, SAMPLE.n2, SAMPLE.n3));
   return (
     maxGap([...ownTip.matrixWorld.elements], [...refTip.matrixWorld.elements]) <= TOL &&
     maxGap([ownPos.x, ownPos.y, ownPos.zz], [refPos.x, refPos.y, refPos.z]) <= TOL &&
@@ -242,60 +239,70 @@ const checkBoneHierarchyParity = (plan: BonePlan): boolean =>
   checkBoneTransformMetrics(buildOwnBoneTip(plan), buildRefBoneTip(plan));
 
 const checkLodDistance = (): boolean => {
-  const high = createMesh(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "high");
-  const low = createMesh(sphereGeometry({ radius: HALF }), "low");
-  const lod = createLod().addLevel(high, ZERO).addLevel(low, TEN, HYSTERESIS);
-  lod.update(makeTestCamera(FIVE));
-  const nearOk = lod.getCurrentLevel() === ZERO && high.visible && !low.visible;
+  const high = createMesh(boxGeometry({ width: 1, height: 1, depth: 1 }), "high");
+  const low = createMesh(sphereGeometry({ radius: 0.5 }), "low");
+  const lod = createLod().addLevel(high, NOTHING).addLevel(low, SAMPLE.n10, HYSTERESIS);
+  lod.update(makeTestCamera(SAMPLE.n5));
+  const nearOk = lod.getCurrentLevel() === NOTHING && high.visible && !low.visible;
   lod.update(makeTestCamera(TWENTY));
-  return nearOk && lod.getCurrentLevel() === ONE && !high.visible && low.visible;
+  return nearOk && lod.getCurrentLevel() === WHOLE && !high.visible && low.visible;
 };
 
 const checkLodCustomSight = (): boolean => {
-  const swapTarget = createMesh(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "mat");
-  const altGeo = createBufferGeometryHandle(sphereGeometry({ radius: ONE }));
+  const swapTarget = createMesh(boxGeometry({ width: 1, height: 1, depth: 1 }), "mat");
+  const altGeo = createBufferGeometryHandle(sphereGeometry({ radius: 1 }));
   const sight = createLod({
     onUpdate: () => {
       swapTarget.geometry = altGeo;
     },
   });
-  sight.update(makeTestCamera(ZERO));
+  sight.update(makeTestCamera(NOTHING));
   return swapTarget.geometry === altGeo;
 };
 
 const checkMultiDrawMesh = (): boolean => {
-  const cam = makeTestCamera(ZERO);
-  const quilt = createMultiDrawMesh(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "arena", {
-    maxDraws: FOUR,
+  const cam = makeTestCamera(NOTHING);
+  const quilt = createMultiDrawMesh(boxGeometry({ width: 1, height: 1, depth: 1 }), "arena", {
+    maxDraws: 4,
     ranges: [
-      { start: ZERO, count: SIX, boundingSphere: { center: vec3(ZERO, ZERO, -TEN), radius: ONE } },
-      { start: SIX, count: SIX, boundingSphere: { center: vec3(ZERO, ZERO, TEN), radius: ONE } },
-      { start: TWELVE, count: SIX, visible: false },
+      {
+        start: 0,
+        count: 6,
+        boundingSphere: { center: vec3(NOTHING, NOTHING, -SAMPLE.n10), radius: 1 },
+      },
+      {
+        start: 6,
+        count: 6,
+        boundingSphere: { center: vec3(NOTHING, NOTHING, SAMPLE.n10), radius: 1 },
+      },
+      { start: 12, count: 6, visible: false },
     ],
   });
   const culled = quilt.resolveRanges(cam);
-  const firstCulled = culled[ZERO];
+  const firstCulled = culled[X_OFFSET];
   const cullOk =
-    culled.length === ONE && Predicate.isNotUndefined(firstCulled) && firstCulled.start === ZERO;
-  quilt.setSelectRanges(Option.some(() => [{ start: TWELVE, count: THREE }]));
+    culled.length === LONE_ITEM &&
+    Predicate.isNotUndefined(firstCulled) &&
+    firstCulled.start === NOTHING;
+  quilt.setSelectRanges(Option.some(() => [{ start: 12, count: 3 }]));
   const dynamic = quilt.resolveRanges(cam);
-  const firstDyn = dynamic[ZERO];
+  const firstDyn = dynamic[X_OFFSET];
   return (
     cullOk &&
-    dynamic.length === ONE &&
+    dynamic.length === LONE_ITEM &&
     Predicate.isNotUndefined(firstDyn) &&
-    firstDyn.start === TWELVE
+    firstDyn.start === SAMPLE.n12
   );
 };
 
 const checkInstanceColors = (): boolean => {
-  const own = createInstancedMeshHandle(sphereGeometry({ radius: ONE }), "shards", FOUR);
-  const upstream = new ThreeInstancedMesh(new ThreeSphere(ONE), new ThreeBasic(), FOUR);
+  const own = createInstancedMeshHandle(sphereGeometry({ radius: 1 }), "shards", SAMPLE.n4);
+  const upstream = new ThreeInstancedMesh(new ThreeSphere(WHOLE), new ThreeBasic(), SAMPLE.n4);
   const readBack = new ThreeColor();
-  own.setColorAt(TWO, { red: HALF, green: ONE, blue: ZERO });
-  upstream.setColorAt(TWO, new ThreeColor(HALF, ONE, ZERO));
-  upstream.getColorAt(TWO, readBack);
-  const { red, green, blue } = own.getColorAt(TWO);
+  own.setColorAt(SAMPLE.n2, { red: 0.5, green: 1, blue: 0 });
+  upstream.setColorAt(SAMPLE.n2, new ThreeColor(SAMPLE.half, WHOLE, NOTHING));
+  upstream.getColorAt(SAMPLE.n2, readBack);
+  const { red, green, blue } = own.getColorAt(SAMPLE.n2);
   const written = [...(upstream.instanceColor ?? { array: [] }).array];
   const stored = [...(own.instanceColor ?? { array: [] }).array];
   return (
@@ -307,19 +314,19 @@ const checkInstanceColors = (): boolean => {
 
 const checkInstancedMesh = (): boolean => {
   const inst = createInstancedMeshHandle(
-    boxGeometry({ width: ONE, height: ONE, depth: ONE }),
+    boxGeometry({ width: 1, height: 1, depth: 1 }),
     "shards",
-    FOUR,
+    SAMPLE.n4,
   );
-  const written = createMat4().makeTranslation(THREE, FOUR, FIVE);
-  inst.setMatrixAt(TWO, written);
+  const written = createMat4().makeTranslation(SAMPLE.n3, SAMPLE.n4, SAMPLE.n5);
+  inst.setMatrixAt(SAMPLE.n2, written);
   const readBack = createMat4();
-  inst.getMatrixAt(TWO, readBack);
-  inst.count = THREE;
+  inst.getMatrixAt(SAMPLE.n2, readBack);
+  inst.count = SAMPLE.n3;
   return (
     checkInstanceColors() &&
     inst.instanceMatrix.stepMode === "instance" &&
-    inst.count === THREE &&
+    inst.count === SAMPLE.n3 &&
     maxGap([...readBack.elements], [...written.elements]) <= TOL
   );
 };
@@ -327,14 +334,14 @@ const checkInstancedMesh = (): boolean => {
 const invokeBeforeRender = (node: Object3DChildRef, scene: Object3DChildRef): void => {
   const hook = node.getBeforeRender();
   if (Option.isSome(hook)) {
-    hook.value(ZERO, scene, ZERO);
+    hook.value(NOTHING, scene, NOTHING);
   }
 };
 
 const checkSceneTraverseAndHooks = (): boolean => {
-  const scene = createSceneHandle({ name: "arena", environmentIntensity: HALF });
+  const scene = createSceneHandle({ name: "arena", environmentIntensity: 0.5 });
   const grp = createGroup({ name: "grp" });
-  const lines = createLineSegments(boxGeometry({ width: ONE, height: ONE, depth: ONE }), "wire", {
+  const lines = createLineSegments(boxGeometry({ width: 1, height: 1, depth: 1 }), "wire", {
     renderOrder: TWENTY,
   });
   const events: string[] = [];
@@ -351,7 +358,7 @@ const checkSceneTraverseAndHooks = (): boolean => {
     grp.isGroup &&
     lines.isLineSegments &&
     lines.renderOrder === TWENTY &&
-    events.length === FIVE
+    events.length === SAMPLE.n5
   );
 };
 

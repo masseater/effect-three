@@ -1,7 +1,8 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 import { createNodeMaterial } from "@effect-three/shading/materials";
 import { depthTexture, renderTarget, texture2D } from "@effect-three/shading/textures";
-import type { tslTexture, tslVec4 } from "@effect-three/tsl/tsl";
+import { lookupTslResource } from "@effect-three/tsl/tsl";
+import type { tslVec4 } from "@effect-three/tsl/tsl";
 import { Array as EffArray, Option, Predicate, Record as EffRecord } from "effect";
 import type { Effect } from "effect";
 
@@ -17,7 +18,6 @@ import type {
 } from "#/types.ts";
 
 type TslVec4Expr = ReturnType<typeof tslVec4>;
-type TslTexHandle = ReturnType<typeof tslTexture>;
 
 /** @hime5 effect-three.post.pass-target.ast-owners */
 const AST_OWNER_MAP = new WeakMap<object, unknown>();
@@ -25,45 +25,22 @@ const AST_OWNER_MAP = new WeakMap<object, unknown>();
 /** @hime5 effect-three.post.pass-target.node-extra-deps */
 const NODE_EXTRA_DEPS_MAP = new WeakMap<object, unknown>();
 
-/** @hime5 effect-three.post.pass-target.tex-name-owners */
-const TEX_NAME_OWNER_MAP = new Map<string, WeakRef<object>>();
+const ownerKey = (ast: object): object => Option.getOrElse(lookupTslResource(ast), () => ast);
 
-export const registerAstOwner = (ast: object, owner: unknown): void => {
-  AST_OWNER_MAP.set(ast, owner);
+export const registerAstOwner = <TOwner extends object>(ast: object, owner: TOwner): TOwner => {
+  AST_OWNER_MAP.set(ownerKey(ast), owner);
+  return owner;
 };
 
-export const registerNodeExtraDeps = (owner: object, dep: unknown): void => {
+export const registerNodeExtraDeps = <TOwner extends object>(
+  owner: TOwner,
+  dep: unknown,
+): TOwner => {
   NODE_EXTRA_DEPS_MAP.set(owner, dep);
+  return owner;
 };
 
-const lookupAstOwner = (ast: unknown): unknown => {
-  if (Predicate.isObject(ast)) {
-    return AST_OWNER_MAP.get(ast);
-  }
-  return Option.getOrUndefined(Option.none());
-};
-
-export const unregisterTexNameOwner = (name: string): void => {
-  TEX_NAME_OWNER_MAP.delete(name);
-};
-
-const lookupTexNameOwner = (name: string): unknown => {
-  const ref = TEX_NAME_OWNER_MAP.get(name);
-  if (Predicate.isUndefined(ref)) {
-    return Option.getOrUndefined(Option.none());
-  }
-  const resolved = ref.deref();
-  if (Predicate.isUndefined(resolved)) {
-    TEX_NAME_OWNER_MAP.delete(name);
-  }
-  return resolved;
-};
-
-const registerTexNameOwner = (name: string, owner: object): void => {
-  TEX_NAME_OWNER_MAP.set(name, new WeakRef(owner));
-};
-
-const clampDim = (val: number): number => Math.max(ONE, Math.trunc(val));
+const clampDim = (val: number): number => Math.max(WHOLE, Math.trunc(val));
 
 const buildPassTexture = (
   id: string,
@@ -101,7 +78,7 @@ class PassRenderTargetCore implements RenderTargetHandle {
   #width: number;
   #height: number;
   #depthTex: Option.Option<TextureDescriptor>;
-  #version = ZERO;
+  #version = NOTHING;
   #disposed = false;
 
   public constructor(id: string, dims: PassTargetSpec) {
@@ -167,7 +144,7 @@ class PassRenderTargetCore implements RenderTargetHandle {
     if (Option.isSome(this.#depthTex)) {
       this.#depthTex = Option.some({ ...this.#depthTex.value, width: safeW, height: safeH });
     }
-    this.#version += ONE;
+    this.#version += STEP;
   }
 
   public getAttachment(name: string): Option.Option<TextureDescriptor> {
@@ -187,18 +164,18 @@ class PassRenderTargetCore implements RenderTargetHandle {
     const existing = this.#attachmentMap.get(name);
     if (Predicate.isNotUndefined(existing)) {
       this.#attachmentMap.set(name, { ...existing, blendMode: mode });
-      this.#version += ONE;
+      this.#version += STEP;
     }
   }
 
   public addAttachment(spec: MrtAttachmentSpec): void {
     this.#attachmentMap.set(spec.name, { ...spec });
-    this.#version += ONE;
+    this.#version += STEP;
   }
 
   public dispose(): void {
     this.#disposed = true;
-    this.#version += ONE;
+    this.#version += STEP;
   }
 
   public toDescriptor(): RenderTargetDescriptor {
@@ -226,11 +203,6 @@ export const createQuadMat = (id: string, outputNode: TslVec4Expr): NodeMaterial
     depthWrite: false,
   });
 
-export const registerOwnedTex = (texNode: TslTexHandle, owner: object): void => {
-  registerAstOwner(texNode.ast, owner);
-  registerTexNameOwner(texNode.textureName, owner);
-};
-
 /** @hime5 effect-three.post.pass-target.frame-context */
 export interface NodeFrameContext {
   readonly renderer: RendererHostLike;
@@ -247,55 +219,46 @@ interface GraphNodeProbe {
   readonly updateBefore?: (frame: NodeFrameContext) => Effect.Effect<unknown>;
 }
 
-const isGraphProbe = (val: unknown): val is GraphNodeProbe => Predicate.isObject(val);
+const isGraphProbe = Predicate.compose(
+  Predicate.isObjectKeyword,
+  (val): val is GraphNodeProbe =>
+    !("updateBefore" in val) || Predicate.isFunction(val.updateBefore),
+);
 
-const isAstOrStmtObj = (val: unknown): val is Readonly<Record<string, unknown>> =>
-  Predicate.isObject(val) && ("op" in val || "kind" in val || "body" in val);
-
-const emitAstNodeOwners = (
-  ast: Readonly<Record<string, unknown>>,
-  visitGraph: (candidate: unknown) => void,
-): void => {
-  visitGraph(lookupAstOwner(ast));
-  if (Predicate.isString(ast["name"])) {
-    visitGraph(lookupTexNameOwner(ast["name"]));
-  }
-};
+const isAstOrStmtObj = Predicate.compose(
+  Predicate.isObject,
+  (val): val is Readonly<Record<string, unknown>> & typeof val =>
+    "op" in val || "kind" in val || "body" in val,
+);
 
 const walkAstTree = (
   raw: unknown,
   step: (node: Readonly<Record<string, unknown>>) => boolean,
   visitGraph: (candidate: unknown) => void,
-): void => {
+): unknown => {
   if (EffArray.isArray(raw)) {
     for (const item of raw) {
       walkAstTree(item, step, visitGraph);
     }
-    return;
+    return raw;
   }
-  if (!isAstOrStmtObj(raw) || !step(raw)) {
-    return;
-  }
-  emitAstNodeOwners(raw, visitGraph);
-  for (const val of EffRecord.values(raw)) {
-    if (EffArray.isArray(val) || isAstOrStmtObj(val)) {
-      walkAstTree(val, step, visitGraph);
+  if (isAstOrStmtObj(raw) && step(raw)) {
+    visitGraph(AST_OWNER_MAP.get(ownerKey(raw)));
+    for (const val of EffRecord.values(raw)) {
+      if (EffArray.isArray(val) || isAstOrStmtObj(val)) {
+        walkAstTree(val, step, visitGraph);
+      }
     }
   }
+  return raw;
 };
 
-const visitProbeEdges = (
-  item: GraphNodeProbe,
-  visit: (node: unknown) => void,
-  markAst: (ast: Readonly<Record<string, unknown>>) => boolean,
-): void => {
-  visit(item.source);
-  visit(item.depthNode);
-  visit(item.normalNode);
-  visit(NODE_EXTRA_DEPS_MAP.get(item));
-  walkAstTree(item.ast, markAst, visit);
-  walkAstTree(item.statements, markAst, visit);
-};
+const probeEdges = (item: GraphNodeProbe): readonly unknown[] => [
+  item.source,
+  item.depthNode,
+  item.normalNode,
+  NODE_EXTRA_DEPS_MAP.get(item),
+];
 
 export const collectGraphUpdaters = (
   root: unknown,
@@ -315,7 +278,11 @@ export const collectGraphUpdaters = (
       return;
     }
     seen.add(item);
-    visitProbeEdges(item, visit, markAst);
+    for (const edge of probeEdges(item)) {
+      visit(edge);
+    }
+    walkAstTree(item.ast, markAst, visit);
+    walkAstTree(item.statements, markAst, visit);
     if (Predicate.isFunction(item.updateBefore)) {
       const fn = item.updateBefore;
       out.push((frame) => fn(frame));

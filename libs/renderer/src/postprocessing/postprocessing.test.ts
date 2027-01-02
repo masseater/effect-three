@@ -34,20 +34,35 @@ import {
   vignettePass,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.post.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.post.last-offset */
+const LAST_OFFSET = 1;
 
-/** @hime5 effect-three.test.post.one */
-const ONE = 1;
+/** @hime5 effect-three.test.post.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.post.two */
-const TWO = 2;
+/** @hime5 effect-three.test.post.sample-table */
+const SAMPLE = { n2: 2, n4: 4 } as const;
 
-/** @hime5 effect-three.test.post.three */
-const THREE = 3;
+/** @hime5 effect-three.test.post.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.post.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.post.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.post.whole */
+const WHOLE = 1;
+
+/** @hime5 effect-three.test.post.w-offset */
+const W_OFFSET = 3;
+
+/** @hime5 effect-three.test.post.x-offset */
+const X_OFFSET = 0;
+
+/** @hime5 effect-three.test.post.y-offset */
+const Y_OFFSET = 1;
+
+/** @hime5 effect-three.test.post.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.post.runs */
 const RUNS = 100;
@@ -77,14 +92,14 @@ interface PostPlan {
 }
 
 /** @hime5 effect-three.test.post.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.post.plan-arb */
 const postPlanArb = record({
-  red: double({ min: ZERO, max: MAX_HDR, noNaN: true }),
-  green: double({ min: ZERO, max: MAX_HDR, noNaN: true }),
-  blue: double({ min: ZERO, max: MAX_HDR, noNaN: true }),
-  strength: double({ min: MIN_SPATIAL_STRENGTH, max: ONE, noNaN: true }),
+  red: double({ min: 0, max: MAX_HDR, noNaN: true }),
+  green: double({ min: 0, max: MAX_HDR, noNaN: true }),
+  blue: double({ min: 0, max: MAX_HDR, noNaN: true }),
+  strength: double({ min: MIN_SPATIAL_STRENGTH, max: 1, noNaN: true }),
 });
 
 const buildAllPassList = (strength: number): readonly ReturnType<typeof scenePass>[] => [
@@ -108,13 +123,13 @@ const buildAllPassList = (strength: number): readonly ReturnType<typeof scenePas
 ];
 
 const fillTestBuffer = (plan: PostPlan): Float32Array => {
-  const input = new Float32Array(TWO * TWO * FOUR);
-  for (let idx = ZERO; idx < TWO * TWO; idx += ONE) {
-    const off = idx * FOUR;
+  const input = new Float32Array(TWICE * TWICE * SAMPLE.n4);
+  for (let idx = 0; idx < TWICE * TWICE; idx += STEP) {
+    const off = idx * SAMPLE.n4;
     input[off] = plan.red;
-    input[off + ONE] = plan.green;
-    input[off + TWO] = plan.blue;
-    input[off + THREE] = TEST_ALPHA;
+    input[off + Y_OFFSET] = plan.green;
+    input[off + Z_OFFSET] = plan.blue;
+    input[off + W_OFFSET] = TEST_ALPHA;
   }
   return input;
 };
@@ -123,18 +138,18 @@ const fillTestBuffer = (plan: PostPlan): Float32Array => {
 const DARK_CONTRAST = 0.5;
 
 const buildContrastBuffer = (): Float32Array => {
-  const input = new Float32Array(TWO * TWO * FOUR);
+  const input = new Float32Array(TWICE * TWICE * SAMPLE.n4);
   input.fill(DARK_CONTRAST);
-  input.set([HIGH_CONTRAST, HIGH_CONTRAST, HIGH_CONTRAST, TEST_ALPHA], ZERO);
-  for (let idx = ONE; idx < TWO * TWO; idx += ONE) {
-    input[idx * FOUR + THREE] = TEST_ALPHA;
+  input.set([HIGH_CONTRAST, HIGH_CONTRAST, HIGH_CONTRAST, TEST_ALPHA], NOTHING);
+  for (let idx = 1; idx < TWICE * TWICE; idx += STEP) {
+    input[idx * SAMPLE.n4 + W_OFFSET] = TEST_ALPHA;
   }
   return input;
 };
 
 const differsFromInput = (input: Float32Array, output: Float32Array): boolean => {
-  for (let idx = ZERO; idx < input.length; idx += ONE) {
-    if (Math.abs((input[idx] ?? ZERO) - (output[idx] ?? ZERO)) > Number.EPSILON) {
+  for (let idx = 0; idx < input.length; idx += STEP) {
+    if (Math.abs((input[idx] ?? NOTHING) - (output[idx] ?? NOTHING)) > Number.EPSILON) {
       return true;
     }
   }
@@ -190,7 +205,7 @@ const checkSpatialNonIdentity = (strength: number): boolean => {
     ssrPass({ strength }),
   ];
   for (const item of spatialPasses) {
-    const out = evaluatePipelineBuffer(createPipeline(TWO, TWO, [item]), contrast);
+    const out = evaluatePipelineBuffer(createPipeline(SAMPLE.n2, SAMPLE.n2, [item]), contrast);
     if (!differsFromInput(contrast, out)) {
       return false;
     }
@@ -200,32 +215,32 @@ const checkSpatialNonIdentity = (strength: number): boolean => {
 
 const checkMrtAndFilm = (plan: PostPlan): boolean => {
   const input = fillTestBuffer(plan);
-  const mrt = evaluateMrtScenePass(TWO, TWO, input);
-  const black = new Float32Array([ZERO, ZERO, ZERO, TEST_ALPHA]);
+  const mrt = evaluateMrtScenePass(SAMPLE.n2, SAMPLE.n2, input);
+  const black = new Float32Array([NOTHING, NOTHING, NOTHING, TEST_ALPHA]);
   const filmOut = evaluatePipelineBuffer(
-    createPipeline(ONE, ONE, [filmPass({ strength: plan.strength })]),
+    createPipeline(WHOLE, WHOLE, [filmPass({ strength: plan.strength })]),
     black,
   );
   return (
     mrt.color.length === input.length &&
     mrt.normal.length === input.length &&
-    mrt.depth.length === FOUR &&
-    mrt.velocity.length === TWO * FOUR &&
-    (filmOut[ZERO] ?? -ONE) >= ZERO &&
-    (filmOut[THREE] ?? ZERO) === TEST_ALPHA
+    mrt.depth.length === SAMPLE.n4 &&
+    mrt.velocity.length === TWICE * SAMPLE.n4 &&
+    (filmOut[X_OFFSET] ?? -WHOLE) >= NOTHING &&
+    (filmOut[W_OFFSET] ?? NOTHING) === TEST_ALPHA
   );
 };
 
 const checkPostPipeline = (plan: PostPlan): boolean => {
   const passes = buildAllPassList(plan.strength);
-  const toggled = togglePass(createPipeline(TWO, TWO, passes), "film-pass", false);
+  const toggled = togglePass(createPipeline(SAMPLE.n2, SAMPLE.n2, passes), "film-pass", false);
   const extended = addPass(toggled, bloomPass({ id: "extra-bloom", strength: plan.strength }));
   const input = fillTestBuffer(plan);
   const output = evaluatePipelineBuffer(extended, input);
   return (
-    countEnabledPasses(toggled) === passes.length - ONE &&
+    countEnabledPasses(toggled) === passes.length - LAST_OFFSET &&
     output.length === input.length &&
-    (output[THREE] ?? ZERO) === TEST_ALPHA &&
+    (output[W_OFFSET] ?? NOTHING) === TEST_ALPHA &&
     checkMrtAndFilm(plan) &&
     checkSpatialNonIdentity(plan.strength) &&
     validateFullscreenVertexShaders() &&

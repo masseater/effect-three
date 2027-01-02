@@ -26,6 +26,11 @@ const EntrySchema = Schema.Struct({
 /** @hime5 effect-three.test.three-exports.ledger */
 const LedgerSchema = Schema.fromJsonString(Schema.Record(Schema.String, EntrySchema));
 
+/** @hime5 effect-three.test.three-exports.manifest */
+const ManifestSchema = Schema.fromJsonString(
+  Schema.Struct({ exports: Schema.Record(Schema.String, Schema.String) }),
+);
+
 type Ledger = typeof LedgerSchema.Type;
 /** @hime5 effect-three.test.three-exports.table */
 type ExportTable = Readonly<Record<string, readonly string[]>>;
@@ -60,22 +65,21 @@ const readExportEntries = Effect.fn(function* readExportEntries(file: string) {
   return entries;
 });
 
-const exportedNames = (
+const exportedNames = Effect.fn(function* read(
   file: string,
-): Effect.Effect<readonly string[], PlatformError.PlatformError, Files> =>
-  Effect.gen(function* read() {
-    const path = yield* Path.Path;
-    const names: string[] = [];
-    for (const { exportName, moduleRequest } of yield* readExportEntries(file)) {
-      if (exportName.kind !== "None") {
-        names.push(exportName.name ?? "default");
-      } else if (Predicate.isNotNull(moduleRequest) && Str.startsWith(".")(moduleRequest.value)) {
-        const target = path.resolve(path.dirname(file), moduleRequest.value);
-        names.push(...(yield* exportedNames(target)));
-      }
+): Effect.fn.Return<readonly string[], PlatformError.PlatformError, Files> {
+  const path = yield* Path.Path;
+  const names: string[] = [];
+  for (const { exportName, moduleRequest } of yield* readExportEntries(file)) {
+    if (exportName.kind !== "None") {
+      names.push(exportName.name ?? "default");
+    } else if (Predicate.isNotNull(moduleRequest) && Str.startsWith(".")(moduleRequest.value)) {
+      const target = path.resolve(path.dirname(file), moduleRequest.value);
+      names.push(...(yield* exportedNames(target)));
     }
-    return sortNames(names);
-  });
+  }
+  return sortNames(names);
+});
 
 const isAddonSource = (file: string): boolean =>
   Str.endsWith(".js")(file) && !Str.startsWith("libs/")(file) && file !== ADDONS.barrel;
@@ -130,11 +134,21 @@ const recordedNames = (ledger: Ledger): ExportTable => {
   return recorded;
 };
 
+const readSubpaths = Effect.fn(function* readSubpaths(root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const raw = yield* fs.readFileString(path.join(root, "package.json"));
+  const manifest = yield* Schema.decodeEffect(ManifestSchema)(raw);
+  return manifest.exports;
+});
+
 const isOwnExport = Effect.fn(function* isOwnExport(target: string) {
   const path = yield* Path.Path;
+  const root = path.join(import.meta.dirname, "..");
+  const subpaths = yield* readSubpaths(root);
   const [subpath, place = ""] = Str.split("#")(target);
   const [wanted] = Str.split(".")(place);
-  const names = yield* exportedNames(path.join(import.meta.dirname, subpath, "index.ts"));
+  const names = yield* exportedNames(path.join(root, subpaths[subpath] ?? subpath));
   return EffArray.every(Str.split(",")(wanted), (name) => EffArray.contains(name)(names));
 });
 

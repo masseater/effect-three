@@ -1,4 +1,4 @@
-import { ONE } from "@effect-three/numbers";
+import { WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Predicate } from "effect";
 
 import { createBufferGeometryHandle } from "#/geometry/index.ts";
@@ -43,7 +43,7 @@ export const copyMaterialSlot = (material: unknown): unknown => {
 export class MutableMeshImpl extends MutableObject3DBase implements MutableMesh {
   public geometry: MutableBufferGeometry;
   public material: unknown;
-  public count = ONE;
+  public count = WHOLE;
 
   public constructor(
     spec: Readonly<{

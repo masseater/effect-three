@@ -1,4 +1,4 @@
-import { ONE, TWELVE, ZERO } from "@effect-three/numbers";
+import { BOX_EDGES, LONE_ITEM, NOTHING, NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Option } from "effect";
 
 import type { Vec2 } from "#/types.ts";
@@ -19,10 +19,10 @@ export interface CurvePath<Point extends Vec2> extends Curve<Point> {
 }
 
 const fractionWithin = (length: number, remaining: number): number => {
-  if (length === ZERO) {
-    return ZERO;
+  if (length === NO_ITEMS) {
+    return NOTHING;
   }
-  return ONE - remaining / length;
+  return WHOLE - remaining / length;
 };
 
 export class CurvePathBase<Point extends Vec2>
@@ -56,8 +56,8 @@ export class CurvePathBase<Point extends Vec2>
   }
 
   public closePath(): void {
-    const start = this.#endPoint(EffArray.head(this.#curves), ZERO);
-    const end = this.#endPoint(EffArray.last(this.#curves), ONE);
+    const start = this.#endPoint(EffArray.head(this.#curves), NOTHING);
+    const end = this.#endPoint(EffArray.last(this.#curves), WHOLE);
     if (!this.space.isSame(start, end)) {
       this.add(this.space.segment(end, start));
     }
@@ -73,7 +73,7 @@ export class CurvePathBase<Point extends Vec2>
       return this.#sums.value;
     }
     const sums: number[] = [];
-    let total = ZERO;
+    let total = 0;
     for (const curve of this.#curves) {
       total += curve.getLength();
       sums.push(total);
@@ -83,7 +83,7 @@ export class CurvePathBase<Point extends Vec2>
   }
 
   public override getLength(): number {
-    return EffArray.last(this.getCurveLengths()).pipe(Option.getOrElse(() => ZERO));
+    return EffArray.last(this.getCurveLengths()).pipe(Option.getOrElse(() => NOTHING));
   }
 
   public getPoint(param: number): Point {
@@ -94,18 +94,18 @@ export class CurvePathBase<Point extends Vec2>
         return curve.getPointAt(fractionWithin(curve.getLength(), reached - target));
       }
     }
-    return this.#endPoint(EffArray.last(this.#curves), ONE);
+    return this.#endPoint(EffArray.last(this.#curves), WHOLE);
   }
 
   public override getSpacedPoints(divisions: number = SPACED_DIVISIONS): readonly Point[] {
     const points = sampleEvenly(divisions, (param) => this.getPoint(param));
     if (this.autoClose) {
-      return [...points, ...points.slice(ZERO, ONE)];
+      return [...points, ...points.slice(NOTHING, WHOLE)];
     }
     return points;
   }
 
-  public override getPoints(divisions: number = TWELVE): readonly Point[] {
+  public override getPoints(divisions: number = BOX_EDGES): readonly Point[] {
     const points: Point[] = [];
     for (const curve of this.#curves) {
       for (const point of curve.getPoints(curve.resolution(divisions))) {
@@ -120,8 +120,8 @@ export class CurvePathBase<Point extends Vec2>
   #closeLoop(points: readonly Point[]): readonly Point[] {
     const last = EffArray.last(points);
     const isOpen = Option.exists(EffArray.head(points), (point) => !this.#isRepeat(last, point));
-    if (this.autoClose && points.length > ONE && isOpen) {
-      return [...points, ...points.slice(ZERO, ONE)];
+    if (this.autoClose && points.length > LONE_ITEM && isOpen) {
+      return [...points, ...points.slice(NOTHING, WHOLE)];
     }
     return points;
   }

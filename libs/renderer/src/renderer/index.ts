@@ -1,4 +1,13 @@
 export {
+  acesFilmicToneMapping,
+  agxToneMapping,
+  applyToneMapping,
+  cineonToneMapping,
+  linearToneMapping,
+  neutralToneMapping,
+  reinhardToneMapping,
+} from "#/output-color/index.ts";
+export {
   GpuRenderer,
   createWebXrManager,
   defaultRendererConfig,
@@ -12,10 +21,6 @@ export {
   webGl2BackendLive,
   webGpuBackendLive,
 } from "./backends.ts";
-export {
-  createCanvasTargetHandle as createCanvasTarget,
-  createComputePass,
-} from "./canvas-targets.ts";
 export { advanceClock, createClockState, createFrameClock } from "./clock.ts";
 export {
   countBundleTriangles,
@@ -27,19 +32,13 @@ export {
   createResourceReconciler,
   describeOffscreenTarget,
 } from "./commands.ts";
-export { compileMaterialShaders } from "./material-shaders.ts";
-export { compileShadowMaterialShaders } from "./material-shadow-shaders.ts";
+export { combineFlags } from "./flag-bits.ts";
+export { compileMaterialShaders, compileShadowMaterialShaders } from "./material-program/index.ts";
 export { createPrewarmController } from "./prewarm.ts";
-export { combineFlags } from "./scene-types.ts";
-export { computeLightShadowMatrix } from "./shadow-camera.ts";
-export { createRenderTarget } from "./targets.ts";
+export { extractVertexLayoutSchema } from "./scene-input/index.ts";
+export { computeLightShadowMatrix } from "./shadow/index.ts";
 export {
-  acesFilmicToneMapping,
-  agxToneMapping,
-  applyToneMapping,
-  cineonToneMapping,
-  linearToneMapping,
-  neutralToneMapping,
-  reinhardToneMapping,
-} from "#/output-color/index.ts";
-export { extractVertexLayoutSchema } from "./vertex-layout.ts";
+  createCanvasTargetHandle as createCanvasTarget,
+  createComputePass,
+  createRenderTarget,
+} from "./targets/index.ts";

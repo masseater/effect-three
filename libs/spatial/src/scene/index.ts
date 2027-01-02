@@ -1,14 +1,13 @@
 export { createFrustumArray, cullingFrustum, viewFrustum } from "./frustum-array.ts";
-export { createInstancedMeshHandle } from "./mutable-instanced-mesh.ts";
-export { createLayers } from "./mutable-layers.ts";
-export { createLod } from "./mutable-lod.ts";
 export {
   createLine,
   createLineLoop,
   createLineSegments,
   createPoints,
 } from "./mutable-drawables.ts";
-export { createSprite } from "./mutable-sprite.ts";
+export { createInstancedMeshHandle } from "./mutable-instanced-mesh.ts";
+export { createLayers } from "./mutable-layers.ts";
+export { createLod } from "./mutable-lod.ts";
 export { createMesh } from "./mutable-mesh.ts";
 export { createMultiDrawMesh } from "./mutable-multi-draw.ts";
 export {
@@ -23,9 +22,9 @@ export {
   traverse,
   updateMatrixWorld,
 } from "./mutable-object.ts";
-export { boundingBoxOfObject } from "./object-bounds.ts";
-export { lineClass, meshClass, objectClass } from "./node-classes.ts";
 export { createSceneHandle } from "./mutable-scene.ts";
+export { createSprite } from "./mutable-sprite.ts";
+export { lineClass, meshClass, objectClass } from "./node-classes.ts";
 export {
   batchedMeshNode,
   boneNode,
@@ -48,3 +47,4 @@ export {
   traverseScene,
   updateWorldMatrices,
 } from "./nodes.ts";
+export { boundingBoxOfObject } from "./object-bounds.ts";

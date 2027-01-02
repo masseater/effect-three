@@ -1,6 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
-
-import type { TslIntScalarTag, TslTypeTag } from "#/types.ts";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 
 import { exprOf } from "./ast.ts";
 import type {
@@ -17,6 +15,7 @@ import type {
   TslUnaryOp,
   TslVectorTag,
 } from "./ast.ts";
+import type { TslIntScalarTag, TslTypeTag } from "./contract.ts";
 
 export const binNode = <TTag extends TslTypeTag>(
   kind: TslBinaryOp,
@@ -186,7 +185,7 @@ export const loopStmt = (
   count: number,
   indexName: string,
   body: readonly TslStatement[],
-): TslStatement => ({ kind: "loop", count: Math.max(ZERO, Math.trunc(count)), indexName, body });
+): TslStatement => ({ kind: "loop", count: Math.max(NOTHING, Math.trunc(count)), indexName, body });
 
 export const switchStmt = (
   expr: Expr<TslIntScalarTag>,
@@ -238,8 +237,8 @@ export const computeKernel = (
   bindings: spec.bindings ?? [],
   helpers: spec.helpers ?? [],
   statements: spec.statements,
-  output: { op: "literal", type: "float", values: [ZERO] },
-  workgroupSize: spec.workgroupSize ?? [ONE, ONE, ONE],
+  output: { op: "literal", type: "float", values: [NOTHING] },
+  workgroupSize: spec.workgroupSize ?? [WHOLE, WHOLE, WHOLE],
 });
 
 export const shaderProgram = (
@@ -260,7 +259,7 @@ export const shaderProgram = (
   helpers: options.helpers ?? [],
   statements: options.statements ?? [],
   output: output.ast,
-  workgroupSize: [ONE, ONE, ONE],
+  workgroupSize: [WHOLE, WHOLE, WHOLE],
   attributes: options.attributes ?? [],
   varyings: options.varyings ?? [],
 });

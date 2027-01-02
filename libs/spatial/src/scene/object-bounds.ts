@@ -1,5 +1,5 @@
 import { createBox3, createMat4, createVec3 } from "@effect-three/math/math";
-import { ONE, ZERO } from "@effect-three/numbers";
+import { STEP } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
 
 import type { Mat4Like, MutableBox3, MutableBufferGeometry, Object3DChildRef } from "#/types.ts";
@@ -40,7 +40,7 @@ const instancesBox = (
 ): MutableBox3 => {
   const total = createBox3();
   const place = createMat4();
-  for (let index = ZERO; index < source.count; index += ONE) {
+  for (let index = 0; index < source.count; index += STEP) {
     source.getMatrixAt(index, place);
     include(total, placedBox(box, place));
   }
@@ -59,7 +59,7 @@ const vertexBox = ({ geometry, matrixWorld }: Object3DChildRef & ShapedNode): Mu
   const total = createBox3();
   const positions = geometry.getAttribute("position");
   if (Option.isSome(positions)) {
-    for (let index = ZERO; index < positions.value.count; index += ONE) {
+    for (let index = 0; index < positions.value.count; index += STEP) {
       const vertex = createVec3().fromBufferAttribute(positions.value, index);
       total.expandByPoint(vertex.applyMatrix4(matrixWorld));
     }

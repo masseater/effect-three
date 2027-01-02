@@ -1,10 +1,9 @@
-import { FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, X_OFFSET } from "@effect-three/numbers";
 import { Option, Predicate } from "effect";
-
-import type { TslNumericScalarTag, TslScalarValueTag, TslTypeTag } from "#/types.ts";
 
 import { boolNode, floatNode, intNode, uintNode } from "./ast.ts";
 import type { Expr, TslAst, TslBinaryOp, TslConstructTag, TslTernaryOp } from "./ast.ts";
+import type { TslScalarValueTag, TslTypeTag } from "./contract.ts";
 import { hoistExprDependencies } from "./scope-state.ts";
 import {
   astTypeOf,
@@ -20,8 +19,10 @@ export { resizeVectorAst } from "./resize.ts";
 /** @hime5 effect-three.tsl.coerce.input */
 export type TslInput = Expr<TslTypeTag> | number | boolean;
 
-export const isExprInput = (input: unknown): input is Expr<TslTypeTag> =>
-  Predicate.isObject(input) && "ast" in input && "type" in input;
+export const isExprInput = Predicate.compose(
+  Predicate.isObjectKeyword,
+  (input): input is Expr<TslTypeTag> => "ast" in input && "type" in input,
+);
 
 const coerceNumberAst = (value: number, preferred?: TslTypeTag): TslAst => {
   if (Predicate.isNotUndefined(preferred) && isSignedIntTag(preferred)) {
@@ -52,7 +53,7 @@ const castScalarAst = (ast: TslAst, elemTag: TslScalarValueTag): TslAst => {
     return ast;
   }
   if (ast.op === "literal") {
-    return coerceAst(ast.values[ZERO] ?? ZERO, elemTag);
+    return coerceAst(ast.values[X_OFFSET] ?? NOTHING, elemTag);
   }
   return { op: "cast", type: elemTag, value: ast };
 };
@@ -199,63 +200,4 @@ export const broadcastTernaryAst = (
     second: splatAst(second, common),
     third: resolveTernaryThird(kind, third, common),
   };
-};
-
-export const swizzleScalarTag = (targetTag: TslTypeTag): TslNumericScalarTag => {
-  if (isSignedIntTag(targetTag)) {
-    return "int";
-  }
-  if (isUnsignedIntTag(targetTag)) {
-    return "uint";
-  }
-  return "float";
-};
-
-export const swizzleVec2Tag = (
-  targetTag: TslTypeTag,
-): Extract<TslTypeTag, "vec2" | "ivec2" | "uvec2"> => {
-  if (isSignedIntTag(targetTag)) {
-    return "ivec2";
-  }
-  if (isUnsignedIntTag(targetTag)) {
-    return "uvec2";
-  }
-  return "vec2";
-};
-
-export const swizzleVec3Tag = (targetTag: TslTypeTag): Extract<TslTypeTag, "vec3" | "uvec3"> => {
-  if (isUnsignedIntTag(targetTag)) {
-    return "uvec3";
-  }
-  return "vec3";
-};
-
-export const swizzleTypeTag = (targetTag: TslTypeTag, mask: string): TslTypeTag => {
-  const len = mask.length;
-  if (len === ONE) {
-    return swizzleScalarTag(targetTag);
-  }
-  if (len === TWO) {
-    return swizzleVec2Tag(targetTag);
-  }
-  if (len === THREE) {
-    return swizzleVec3Tag(targetTag);
-  }
-  if (len === FOUR) {
-    return "vec4";
-  }
-  return "float";
-};
-
-export const elementResultTag = (targetTag: TslTypeTag): TslTypeTag => {
-  if (targetTag === "mat4") {
-    return "vec4";
-  }
-  if (targetTag === "mat3") {
-    return "vec3";
-  }
-  if (isVectorLikeTag(targetTag)) {
-    return scalarTagOf(targetTag);
-  }
-  return targetTag;
 };

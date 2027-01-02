@@ -7,7 +7,7 @@ import {
   quatIdentity,
   vec3,
 } from "@effect-three/math/math";
-import { HALF, ONE, TWO, ZERO } from "@effect-three/numbers";
+import { NOTHING, PAIR_SIZE, SQUARED, STEP, WHOLE } from "@effect-three/numbers";
 import { Predicate } from "effect";
 import type { Option } from "effect";
 
@@ -16,7 +16,6 @@ import type {
   Box3,
   BufferAttribute,
   BufferGeometry,
-  Frustum,
   Mat4,
   Quat,
   SceneNodeKind,
@@ -24,19 +23,21 @@ import type {
   Vec3,
 } from "#/types.ts";
 
+import type { Frustum } from "./frustum.ts";
+
 /** @hime5 effect-three.scene.nodes.layer-mask */
 export type LayerMask = number;
 
 /** @hime5 effect-three.scene.nodes.max-layer-bits */
 const MAX_LAYER_BITS = 32;
 
-export const layerMaskOf = (layer: number): LayerMask => TWO ** layer;
+export const layerMaskOf = (layer: number): LayerMask => SQUARED ** layer;
 
 export const layerTest = (first: LayerMask, second: LayerMask): boolean => {
-  for (let bit = ZERO; bit < MAX_LAYER_BITS; bit += ONE) {
-    const unit = TWO ** bit;
-    const hasFirst = Math.floor(first / unit) % TWO !== ZERO;
-    const hasSecond = Math.floor(second / unit) % TWO !== ZERO;
+  for (let bit = 0; bit < MAX_LAYER_BITS; bit += STEP) {
+    const unit = SQUARED ** bit;
+    const hasFirst = Math.floor(first / unit) % PAIR_SIZE !== NOTHING;
+    const hasSecond = Math.floor(second / unit) % PAIR_SIZE !== NOTHING;
     if (hasFirst && hasSecond) {
       return true;
     }
@@ -121,14 +122,14 @@ export interface SceneNodeOptions {
 /** @hime5 effect-three.scene.nodes.defaults */
 const NODE_DEFAULTS = {
   visible: true,
-  layers: ONE,
+  layers: 1,
   castShadow: false,
   receiveShadow: false,
   frustumCulled: true,
-  renderOrder: ZERO,
+  renderOrder: 0,
   position: vec3(),
   quaternion: quatIdentity(),
-  scale: vec3(ONE, ONE, ONE),
+  scale: vec3(WHOLE, WHOLE, WHOLE),
   children: [] as readonly SceneNode[],
 };
 
@@ -198,9 +199,9 @@ export const spriteNode = (
   options: Omit<DrawnNodeOptions, "geometry"> &
     Readonly<{ center?: MeshNode["center"]; count?: number }>,
 ): MeshNode => {
-  const geometry = { ...spriteGeometry(), instanceCount: options.count ?? ONE };
+  const geometry = { ...spriteGeometry(), instanceCount: options.count ?? WHOLE };
   const node = drawnNode("sprite", { ...options, geometry });
-  return { ...node, center: options.center ?? { x: HALF, y: HALF } };
+  return { ...node, center: options.center ?? { x: 0.5, y: 0.5 } };
 };
 
 const withInstanceColor = ({
@@ -291,11 +292,12 @@ export const updateWorldMatrices = (
   return { ...node, localMatrix, worldMatrix, children };
 };
 
-export const traverseScene = (node: SceneNode, visit: (entry: SceneNode) => void): void => {
+export const traverseScene = (node: SceneNode, visit: (entry: SceneNode) => void): SceneNode => {
   visit(node);
   for (const child of node.children) {
     traverseScene(child, visit);
   }
+  return node;
 };
 
 export const boundingBoxOfNode = (node: MeshNode): Option.Option<Box3> => node.geometry.boundingBox;

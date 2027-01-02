@@ -1,4 +1,3 @@
-import { ONE, TWO, ZERO } from "@effect-three/numbers";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Option, Predicate } from "effect";
@@ -7,11 +6,17 @@ import { Quaternion as ThreeQuat, Vector3 as ThreeVec3 } from "three";
 
 import { createQuat, createVec3, vec3 } from "./index.ts";
 
+/** @hime5 effect-three.test.mutable-qv.nothing */
+const NOTHING = 0;
+
+/** @hime5 effect-three.test.mutable-qv.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.mutable-qv.whole */
+const WHOLE = 1;
+
 /** @hime5 effect-three.test.mutable-qv.neg-ten */
 const NEG_TEN = -10;
-
-/** @hime5 effect-three.test.mutable-qv.ten */
-const TEN = 10;
 
 /** @hime5 effect-three.test.mutable-qv.runs */
 const RUNS = 100;
@@ -46,10 +51,10 @@ interface MutableQvPlan {
 
 /** @hime5 effect-three.test.mutable-qv.arb */
 const planArb = record<MutableQvPlan>({
-  vx: double({ min: NEG_TEN, max: TEN, noNaN: true }),
-  vy: double({ min: NEG_TEN, max: TEN, noNaN: true }),
-  vz: double({ min: NEG_TEN, max: TEN, noNaN: true }),
-  scalar: double({ min: NEG_TEN, max: TEN, noNaN: true }),
+  vx: double({ min: NEG_TEN, max: 10, noNaN: true }),
+  vy: double({ min: NEG_TEN, max: 10, noNaN: true }),
+  vz: double({ min: NEG_TEN, max: 10, noNaN: true }),
+  scalar: double({ min: NEG_TEN, max: 10, noNaN: true }),
   angleA: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
   angleB: double({ min: -Math.PI, max: Math.PI, noNaN: true }),
 });
@@ -67,20 +72,26 @@ const checkVec3AddScalar = (plan: MutableQvPlan): boolean => {
 };
 
 const checkQuatAngleTo = (plan: MutableQvPlan): boolean => {
-  const axisY = vec3(ZERO, ONE, ZERO);
-  const axisX = vec3(ONE, ZERO, ZERO);
+  const axisY = vec3(NOTHING, WHOLE, NOTHING);
+  const axisX = vec3(WHOLE, NOTHING, NOTHING);
   const qa = createQuat().setFromAxisAngle(axisY, plan.angleA);
   const qb = createQuat().setFromAxisAngle(axisX, plan.angleB);
-  const refA = new ThreeQuat().setFromAxisAngle(new ThreeVec3(ZERO, ONE, ZERO), plan.angleA);
-  const refB = new ThreeQuat().setFromAxisAngle(new ThreeVec3(ONE, ZERO, ZERO), plan.angleB);
+  const refA = new ThreeQuat().setFromAxisAngle(
+    new ThreeVec3(NOTHING, WHOLE, NOTHING),
+    plan.angleA,
+  );
+  const refB = new ThreeQuat().setFromAxisAngle(
+    new ThreeVec3(WHOLE, NOTHING, NOTHING),
+    plan.angleB,
+  );
   const antipodal = createQuat(-qa.x, -qa.y, { zz: -qa.zz, ww: -qa.ww });
-  const quarter = createQuat().setFromAxisAngle(axisY, Math.PI / TWO);
+  const quarter = createQuat().setFromAxisAngle(axisY, Math.PI / TWICE);
   const ident = createQuat();
   return (
     Math.abs(qa.angleTo(qb) - refA.angleTo(refB)) <= TOL &&
     Math.abs(qa.angleTo(qa)) <= TOL &&
     Math.abs(qa.angleTo(antipodal)) <= TOL &&
-    Math.abs(ident.angleTo(quarter) - Math.PI / TWO) <= TOL
+    Math.abs(ident.angleTo(quarter) - Math.PI / TWICE) <= TOL
   );
 };
 
@@ -95,7 +106,7 @@ const readObs = (observations: readonly Observation[], key: string): unknown => 
 
 oracleProperty({
   id: "effect-three.math.mutable-vec3-add-scalar-and-quat-angle-to",
-  owns: ["src/math/mutable-quat.ts#createQuat"],
+  owns: ["src/math/mutable/mutable-quat.ts#createQuat"],
   law: {
     statement:
       "MutableVec3.addScalar and MutableQuat.angleTo match three@0.188.0 within 1e-4, including identity and antipodal quaternion invariance.",

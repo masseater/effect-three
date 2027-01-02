@@ -66,7 +66,7 @@ const FIRST_SEED = 1;
 /** @hime5 effect-three.test.curve-parity.seeds */
 const FIXED_SEEDS = [FIRST_SEED];
 
-/** @hime5 effect-three.test.curve-parity.pair */
+/** @hime5 effect-three.test.curve-parity.compared-curves */
 interface CurvePair {
   readonly own: unknown;
   readonly upstream: unknown;

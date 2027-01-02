@@ -30,62 +30,54 @@ import {
   tslMix,
   tslScreenCoordinate,
   tslStorageTexture,
-  tslUniform,
   tslUVec2,
   tslUVec3,
+  tslUniform,
   tslVec3,
   tslVec4,
   tslViewportDepthTexture,
   uintNode,
 } from "./index.ts";
 
-/** @hime5 effect-three.test.tsl-regressions.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.tsl-regressions.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.tsl-regressions.one */
-const ONE = 1;
+/** @hime5 effect-three.test.tsl-regressions.sample-table */
+const SAMPLE = {
+  quarter: 0.25,
+  half: 0.5,
+  n2: 2,
+  n3: 3,
+  n4: 4,
+  n5: 5,
+  n6: 6,
+  n7: 7,
+  n8: 8,
+  n9: 9,
+  n10: 10,
+  n16: 16,
+} as const;
 
-/** @hime5 effect-three.test.tsl-regressions.two */
-const TWO = 2;
+/** @hime5 effect-three.test.tsl-regressions.twice */
+const TWICE = 2;
 
-/** @hime5 effect-three.test.tsl-regressions.three */
-const THREE = 3;
+/** @hime5 effect-three.test.tsl-regressions.whole */
+const WHOLE = 1;
 
-/** @hime5 effect-three.test.tsl-regressions.four */
-const FOUR = 4;
+/** @hime5 effect-three.test.tsl-regressions.x-offset */
+const X_OFFSET = 0;
 
-/** @hime5 effect-three.test.tsl-regressions.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.tsl-regressions.y-offset */
+const Y_OFFSET = 1;
 
-/** @hime5 effect-three.test.tsl-regressions.six */
-const SIX = 6;
-
-/** @hime5 effect-three.test.tsl-regressions.seven */
-const SEVEN = 7;
-
-/** @hime5 effect-three.test.tsl-regressions.eight */
-const EIGHT = 8;
-
-/** @hime5 effect-three.test.tsl-regressions.nine */
-const NINE = 9;
-
-/** @hime5 effect-three.test.tsl-regressions.ten */
-const TEN = 10;
-
-/** @hime5 effect-three.test.tsl-regressions.sixteen */
-const SIXTEEN = 16;
+/** @hime5 effect-three.test.tsl-regressions.z-offset */
+const Z_OFFSET = 2;
 
 /** @hime5 effect-three.test.tsl-regressions.twenty */
 const TWENTY = 20;
 
 /** @hime5 effect-three.test.tsl-regressions.thirty-two */
 const THIRTY_TWO = 32;
-
-/** @hime5 effect-three.test.tsl-regressions.quarter */
-const QUARTER = 0.25;
-
-/** @hime5 effect-three.test.tsl-regressions.half */
-const HALF = 0.5;
 
 /** @hime5 effect-three.test.tsl-regressions.mix-expected */
 const MIX_EXPECTED = 12.5;
@@ -97,7 +89,7 @@ const TOL = 1e-4;
 const RUNS = 100;
 
 /** @hime5 effect-three.test.tsl-regressions.seeds */
-const SEEDS: readonly [number] = [ONE];
+const SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.tsl-regressions.authority */
 const AUTHORITY =
@@ -112,9 +104,9 @@ interface RegressionPlan {
 
 /** @hime5 effect-three.test.tsl-regressions.arb */
 const regressionPlanArb = record({
-  baseA: double({ min: ONE, max: TWENTY, noNaN: true }),
-  baseB: double({ min: ONE, max: TWENTY, noNaN: true }),
-  uintNum: integer({ min: ONE, max: THIRTY_TWO }),
+  baseA: double({ min: 1, max: TWENTY, noNaN: true }),
+  baseB: double({ min: 1, max: TWENTY, noNaN: true }),
+  uintNum: integer({ min: 1, max: THIRTY_TWO }),
 });
 
 const validateBoth = (wgsl: string, glslVulkan: string, stage: ShaderStage): void => {
@@ -125,12 +117,12 @@ const validateBoth = (wgsl: string, glslVulkan: string, stage: ShaderStage): voi
 };
 
 const near = (actual: number | undefined, expected: number): boolean =>
-  Math.abs((actual ?? ZERO) - expected) <= TOL;
+  Math.abs((actual ?? NOTHING) - expected) <= TOL;
 
 const checkFnHoistingAndNoCollision = (plan: RegressionPlan): boolean => {
   const pre = tslFn(() => {
     const first = tslFloat(plan.baseA).toVar();
-    return first.add(FIVE);
+    return first.add(SAMPLE.n5);
   })();
   const outArg = tslFn(() => {
     const second = tslFloat(plan.baseB).toVar();
@@ -140,76 +132,77 @@ const checkFnHoistingAndNoCollision = (plan: RegressionPlan): boolean => {
     const second = tslFloat(plan.baseB).toVar();
     return pre.add(second).add(pre);
   })();
-  const progArg = shaderProgram("fragment", tslVec4(outArg, ZERO, ZERO, ONE), {
+  const progArg = shaderProgram("fragment", tslVec4(outArg, NOTHING, NOTHING, WHOLE), {
     statements: outArg.statements ?? [],
   });
-  const progRecv = shaderProgram("fragment", tslVec4(outRecv, ZERO, ZERO, ONE), {
+  const progRecv = shaderProgram("fragment", tslVec4(outRecv, NOTHING, NOTHING, WHOLE), {
     statements: outRecv.statements ?? [],
   });
   validateBoth(compileWgsl(progArg), compileGlslVulkan(progArg), "fragment");
   validateBoth(compileWgsl(progRecv), compileGlslVulkan(progRecv), "fragment");
-  const expectedArg = plan.baseA + FIVE + plan.baseB;
-  const expectedRecv = (plan.baseA + FIVE) * TWO + plan.baseB;
+  const expectedArg = plan.baseA + SAMPLE.n5 + plan.baseB;
+  const expectedRecv = (plan.baseA + SAMPLE.n5) * TWICE + plan.baseB;
   return (
-    near(evalProgram(progArg)[ZERO], expectedArg) && near(evalProgram(progRecv)[ZERO], expectedRecv)
+    near(evalProgram(progArg)[X_OFFSET], expectedArg) &&
+    near(evalProgram(progRecv)[X_OFFSET], expectedRecv)
   );
 };
 
 const checkVectorShiftsAndUintDivMod = (plan: RegressionPlan): boolean => {
-  const shI2 = tslIVec2(EIGHT, SIXTEEN).shiftRight(ONE);
-  const shU2 = tslUVec2(EIGHT, SIXTEEN).shiftRight(ONE);
-  const shU3 = tslUVec3(EIGHT, SIXTEEN, THIRTY_TWO).shiftLeft(ONE);
+  const shI2 = tslIVec2(SAMPLE.n8, SAMPLE.n16).shiftRight(WHOLE);
+  const shU2 = tslUVec2(SAMPLE.n8, SAMPLE.n16).shiftRight(WHOLE);
+  const shU3 = tslUVec3(SAMPLE.n8, SAMPLE.n16, THIRTY_TWO).shiftLeft(WHOLE);
   const prog = shaderProgram(
     "fragment",
-    tslVec4(tslFloat(shI2.x), tslFloat(shU2.y), tslFloat(shU3.x), ONE),
+    tslVec4(tslFloat(shI2.x), tslFloat(shU2.y), tslFloat(shU3.x), WHOLE),
   );
   validateBoth(compileWgsl(prog), compileGlslVulkan(prog), "fragment");
-  const uDiv = evalAst(divNode(uintNode(plan.uintNum), uintNode(TWO)).ast)[ZERO];
-  const uMod = evalAst(modNode(uintNode(plan.uintNum), uintNode(FOUR)).ast)[ZERO];
-  const divSeven = evalAst(divNode(uintNode(SEVEN), uintNode(TWO)).ast)[ZERO];
+  const uDiv = evalAst(divNode(uintNode(plan.uintNum), uintNode(SAMPLE.n2)).ast)[X_OFFSET];
+  const uMod = evalAst(modNode(uintNode(plan.uintNum), uintNode(SAMPLE.n4)).ast)[X_OFFSET];
+  const divSeven = evalAst(divNode(uintNode(SAMPLE.n7), uintNode(SAMPLE.n2)).ast)[X_OFFSET];
   return (
-    evalAst(shI2.ast)[ZERO] === FOUR &&
-    evalAst(shU2.ast)[ONE] === EIGHT &&
-    evalAst(shU3.ast)[ZERO] === SIXTEEN &&
-    uDiv === Math.trunc(plan.uintNum / TWO) &&
-    uMod === plan.uintNum % FOUR &&
-    divSeven === THREE
+    evalAst(shI2.ast)[X_OFFSET] === SAMPLE.n4 &&
+    evalAst(shU2.ast)[Y_OFFSET] === SAMPLE.n8 &&
+    evalAst(shU3.ast)[X_OFFSET] === SAMPLE.n16 &&
+    uDiv === Math.trunc(plan.uintNum / TWICE) &&
+    uMod === plan.uintNum % SAMPLE.n4 &&
+    divSeven === SAMPLE.n3
   );
 };
 
 const checkSelectMixOrderAndBroadcast = (): boolean => {
-  const mixScalar = tslFloat(QUARTER).mix(TEN, TWENTY);
-  const mixVec = tslFloat(HALF).mix(ZERO, tslVec3(TWO, FOUR, SIX));
-  const mixFnVec = tslMix(ZERO, tslVec3(TWO, FOUR, SIX), HALF);
-  const selVec = tslBool(true).select(ZERO, tslVec3(ONE, TWO, THREE));
+  const mixScalar = tslFloat(SAMPLE.quarter).mix(SAMPLE.n10, TWENTY);
+  const mixVec = tslFloat(SAMPLE.half).mix(NOTHING, tslVec3(SAMPLE.n2, SAMPLE.n4, SAMPLE.n6));
+  const mixFnVec = tslMix(NOTHING, tslVec3(SAMPLE.n2, SAMPLE.n4, SAMPLE.n6), SAMPLE.half);
+  const selVec = tslBool(true).select(NOTHING, tslVec3(WHOLE, SAMPLE.n2, SAMPLE.n3));
   const prog = shaderProgram("fragment", tslVec4(mixScalar, mixVec.y, mixFnVec.zz, selVec.x));
   validateBoth(compileWgsl(prog), compileGlslVulkan(prog), "fragment");
   const evalMixVec = evalAst(mixVec.ast);
   const evalMixFn = evalAst(mixFnVec.ast);
   const evalSel = evalAst(selVec.ast);
   return (
-    near(evalAst(mixScalar.ast)[ZERO], MIX_EXPECTED) &&
-    near(evalMixVec[ONE], TWO) &&
-    near(evalMixFn[TWO], THREE) &&
-    near(evalSel[TWO], ZERO)
+    near(evalAst(mixScalar.ast)[X_OFFSET], MIX_EXPECTED) &&
+    near(evalMixVec[Y_OFFSET], SAMPLE.n2) &&
+    near(evalMixFn[Z_OFFSET], SAMPLE.n3) &&
+    near(evalSel[Z_OFFSET], NOTHING)
   );
 };
 
 const checkUintLodAndViewportDepth = (): boolean => {
-  const loaded = tslExpr(textureLoadNode("uTex", ivec2Node(ONE, TWO), uintNode(ZERO)));
-  const sized = tslExpr(textureSizeNode("uTex", { lod: uintNode(ZERO) }));
-  const depthNode = tslViewportDepthTexture(tslVec3(HALF, HALF, ZERO).xy);
-  const depthNdc = depthNode.mul(TWO).sub(ONE);
-  const lodProg = shaderProgram("fragment", tslVec4(loaded.x, tslFloat(sized.x), depthNdc, ONE), {
+  const loaded = tslExpr(textureLoadNode("uTex", ivec2Node(WHOLE, SAMPLE.n2), uintNode(NOTHING)));
+  const sized = tslExpr(textureSizeNode("uTex", { lod: uintNode(NOTHING) }));
+  const depthNode = tslViewportDepthTexture(tslVec3(SAMPLE.half, SAMPLE.half, NOTHING).xy);
+  const depthNdc = depthNode.mul(TWICE).sub(WHOLE);
+  const lodProg = shaderProgram("fragment", tslVec4(loaded.x, tslFloat(sized.x), depthNdc, WHOLE), {
     bindings: [
-      { name: "uTex", kind: "texture", type: "vec4", bindingIndex: ZERO },
-      { name: "uTex_sampler", kind: "sampler", type: "float", bindingIndex: ONE },
-      { name: "tsl_viewport_depth_texture", kind: "texture", type: "vec4", bindingIndex: TWO },
+      { name: "uTex", kind: "texture", type: "vec4", bindingIndex: 0 },
+      { name: "uTex_sampler", kind: "sampler", type: "float", bindingIndex: 1 },
+      { name: "tsl_viewport_depth_texture", kind: "texture", type: "vec4", bindingIndex: 2 },
       {
         name: "tsl_viewport_depth_texture_sampler",
         kind: "sampler",
         type: "float",
-        bindingIndex: THREE,
+        bindingIndex: 3,
       },
     ],
   });
@@ -224,11 +217,11 @@ const checkUintLodAndViewportDepth = (): boolean => {
 };
 
 const checkUniformInference = (): boolean => {
-  const mat4Uni = tslUniform({ elements: new Float32Array(SIXTEEN) });
-  const mat3Uni = tslUniform({ elements: new Float32Array(NINE) });
-  const vec4Uni = tslUniform(new Float32Array(FOUR));
-  const vec3Uni = tslUniform(new Float32Array(THREE));
-  const vec2Uni = tslUniform(new Float32Array(TWO));
+  const mat4Uni = tslUniform({ elements: new Float32Array(SAMPLE.n16) });
+  const mat3Uni = tslUniform({ elements: new Float32Array(SAMPLE.n9) });
+  const vec4Uni = tslUniform(new Float32Array(SAMPLE.n4));
+  const vec3Uni = tslUniform(new Float32Array(SAMPLE.n3));
+  const vec2Uni = tslUniform(new Float32Array(SAMPLE.n2));
   return (
     mat4Uni.type === "mat4" &&
     mat3Uni.type === "mat3" &&
@@ -243,9 +236,13 @@ const checkFragHelperBuiltin = (): boolean => {
     returnType: "float",
     body: [returnStmt(tslScreenCoordinate().x)],
   });
-  const fragProg = shaderProgram("fragment", tslVec4(callFnNode(fragHelper, []), ZERO, ZERO, ONE), {
-    helpers: [fragHelper],
-  });
+  const fragProg = shaderProgram(
+    "fragment",
+    tslVec4(callFnNode(fragHelper, []), NOTHING, NOTHING, WHOLE),
+    {
+      helpers: [fragHelper],
+    },
+  );
   const fragWgsl = compileWgsl(fragProg);
   validateBoth(fragWgsl, compileGlslVulkan(fragProg), "fragment");
   return EffString.includes("var<private> tsl_screen_coord: vec4<f32>;")(fragWgsl);
@@ -259,9 +256,9 @@ const checkComputeHelperBuiltin = (): boolean => {
   const dst = tslStorageTexture("uDst", "rgba16float");
   const helperCoord = tslUVec2(callFnNode(compHelper, []));
   const compProg = computeKernel("main", {
-    bindings: [dst.toBinding(ZERO)],
+    bindings: [dst.toBinding(NOTHING)],
     helpers: [compHelper],
-    statements: [textureStoreStmt("uDst", helperCoord, tslVec4(ONE, ZERO, ZERO, ONE))],
+    statements: [textureStoreStmt("uDst", helperCoord, tslVec4(WHOLE, NOTHING, NOTHING, WHOLE))],
   });
   const compWgsl = compileWgsl(compProg);
   validateBoth(compWgsl, compileGlslVulkan(compProg), "compute");
@@ -285,10 +282,10 @@ oracleProperty({
   id: "effect-three.tsl.wave1-regressions",
   owns: [
     "src/tsl/scope-state.ts#hoistExprDependencies",
-    "src/tsl/wgsl-dialect.ts#WGSL_DIALECT",
-    "src/tsl/glsl-dialect.ts#GLSL_VULKAN_DIALECT",
-    "src/tsl/fluent.ts#createFluentExpr",
-    "src/tsl/builtins.ts#tslViewportDepthTexture",
+    "src/tsl/dialects/wgsl-dialect.ts#WGSL_DIALECT",
+    "src/tsl/dialects/glsl-dialect.ts#GLSL_VULKAN_DIALECT",
+    "src/tsl/fluent/fluent.ts#createFluentExpr",
+    "src/tsl/resources/builtins.ts#tslViewportDepthTexture",
   ],
   law: {
     statement:

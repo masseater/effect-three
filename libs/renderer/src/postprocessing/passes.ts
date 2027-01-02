@@ -1,4 +1,4 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE } from "@effect-three/numbers";
 
 import type { PassKind, PostPassDescriptor } from "#/types.ts";
 
@@ -21,9 +21,9 @@ const makePass = (
   id: options.id ?? `${kind}-pass`,
   kind,
   enabled: options.enabled ?? true,
-  strength: options.strength ?? ONE,
-  threshold: options.threshold ?? ZERO,
-  radius: options.radius ?? ONE,
+  strength: options.strength ?? WHOLE,
+  threshold: options.threshold ?? NOTHING,
+  radius: options.radius ?? WHOLE,
   parameters: options.parameters ?? {},
 });
 

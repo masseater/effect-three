@@ -1,9 +1,26 @@
-import { BYTE_MAX, FOUR, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  BYTE_MAX,
+  NOTHING,
+  NO_ITEMS,
+  SQUARED,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC3_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+  WORD_BYTES,
+  W_OFFSET,
+  X_OFFSET,
+  Y_OFFSET,
+  Z_OFFSET,
+} from "@effect-three/numbers";
 import { dataTexture } from "@effect-three/shading/textures";
 import { Array as EffArray, Effect, Number as EffNumber, String as EffString } from "effect";
 
 import { IoFormatError } from "#/types.ts";
-import type { TextureDescriptor } from "#/types.ts";
+
+import type { TextureDescriptor } from "./texture-contract.ts";
 
 /** @hime5 effect-three.io.media.rgbe-bias */
 const RGBE_BIAS = 128;
@@ -36,55 +53,55 @@ interface HdrHeaderMeta {
 }
 
 const isBlankLineAt = (bytes: Uint8Array, idx: number): number => {
-  if (bytes[idx] === LF && bytes[idx + ONE] === LF) {
-    return idx + TWO;
+  if (bytes[idx] === LF && bytes[idx + Y_OFFSET] === LF) {
+    return idx + Z_OFFSET;
   }
   if (
-    idx + THREE < bytes.byteLength &&
+    idx + W_OFFSET < bytes.byteLength &&
     bytes[idx] === CR &&
-    bytes[idx + ONE] === LF &&
-    bytes[idx + TWO] === CR &&
-    bytes[idx + THREE] === LF
+    bytes[idx + Y_OFFSET] === LF &&
+    bytes[idx + Z_OFFSET] === CR &&
+    bytes[idx + W_OFFSET] === LF
   ) {
-    return idx + FOUR;
+    return idx + WORD_BYTES;
   }
-  return -ONE;
+  return -WHOLE;
 };
 
 const findBlankLineEnd = (bytes: Uint8Array): number => {
-  for (let idx = ZERO; idx + ONE < bytes.byteLength; idx += ONE) {
+  for (let idx = 0; idx + STEP < bytes.byteLength; idx += STEP) {
     const found = isBlankLineAt(bytes, idx);
-    if (found >= ZERO) {
+    if (found >= NOTHING) {
       return found;
     }
   }
-  return -ONE;
+  return -WHOLE;
 };
 
 const findResolutionLineEnd = (bytes: Uint8Array, start: number): number => {
-  for (let idx = start; idx < bytes.byteLength; idx += ONE) {
+  for (let idx = start; idx < bytes.byteLength; idx += STEP) {
     if (bytes[idx] === LF) {
-      return idx + ONE;
+      return idx + STEP;
     }
   }
-  return -ONE;
+  return -WHOLE;
 };
 
 const parseResolutionTokens = (
   resText: string,
   dataStart: number,
 ): Effect.Effect<HdrHeaderMeta, IoFormatError> => {
-  const tokens = EffArray.filter(EffString.split(" ")(resText), (item) => item.length > ZERO);
-  const height = Math.trunc(Number(tokens[ONE] ?? "0"));
-  const width = Math.trunc(Number(tokens[THREE] ?? "0"));
-  if (width <= ZERO || height <= ZERO) {
+  const tokens = EffArray.filter(EffString.split(" ")(resText), (item) => item.length > NO_ITEMS);
+  const height = Math.trunc(Number(tokens[Y_OFFSET] ?? "0"));
+  const width = Math.trunc(Number(tokens[W_OFFSET] ?? "0"));
+  if (width <= NOTHING || height <= NOTHING) {
     return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Invalid RGBE dimensions" }));
   }
   return Effect.succeed({
     width,
     height,
-    flipY: (tokens[ZERO] ?? "-Y") === "+Y",
-    flipX: (tokens[TWO] ?? "+X") === "-X",
+    flipY: (tokens[X_OFFSET] ?? "-Y") === "+Y",
+    flipX: (tokens[Z_OFFSET] ?? "+X") === "-X",
     dataStart,
   });
 };
@@ -94,7 +111,7 @@ const readHdrResolutionLine = (
   blankEnd: number,
 ): Effect.Effect<HdrHeaderMeta, IoFormatError> => {
   const dataStart = findResolutionLineEnd(bytes, blankEnd);
-  if (dataStart < ZERO) {
+  if (dataStart < NOTHING) {
     return Effect.fail(
       IoFormatError.make({ format: "hdr", reason: "Missing RGBE resolution line" }),
     );
@@ -105,12 +122,12 @@ const readHdrResolutionLine = (
 
 const parseHdrHeader = (bytes: Uint8Array): Effect.Effect<HdrHeaderMeta, IoFormatError> => {
   const blankEnd = findBlankLineEnd(bytes);
-  if (blankEnd < ZERO) {
+  if (blankEnd < NOTHING) {
     return Effect.fail(
       IoFormatError.make({ format: "hdr", reason: "Missing RGBE header terminator" }),
     );
   }
-  const magicText = new TextDecoder().decode(bytes.subarray(ZERO, blankEnd));
+  const magicText = new TextDecoder().decode(bytes.subarray(NOTHING, blankEnd));
   if (
     !EffString.startsWith("#?RADIANCE")(magicText) &&
     !EffString.startsWith("#?RGBE")(magicText)
@@ -136,8 +153,8 @@ const applyRleRun = (
   if (spec.dataPos >= buf.byteLength) {
     return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Truncated RGBE RLE run" }));
   }
-  scanline.fill(buf[spec.dataPos] ?? ZERO, spec.ptr, spec.ptr + spec.count);
-  return Effect.succeed({ pos: spec.dataPos + ONE, ptr: spec.ptr + spec.count });
+  scanline.fill(buf[spec.dataPos] ?? NOTHING, spec.ptr, spec.ptr + spec.count);
+  return Effect.succeed({ pos: spec.dataPos + STEP, ptr: spec.ptr + spec.count });
 };
 
 const applyRleLiteral = (
@@ -164,47 +181,47 @@ const decodeRlePacket = (
   scanline: Uint8Array,
   cursor: RleCursor,
 ): Effect.Effect<RleCursor, IoFormatError> => {
-  const { isRun, count } = rlePacketInfo(buf[cursor.pos] ?? ZERO);
-  if (count === ZERO || cursor.ptr + count > scanline.byteLength) {
+  const { isRun, count } = rlePacketInfo(buf[cursor.pos] ?? NOTHING);
+  if (count === NO_ITEMS || cursor.ptr + count > scanline.byteLength) {
     return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Corrupt RGBE RLE scanline" }));
   }
-  const spec = { dataPos: cursor.pos + ONE, ptr: cursor.ptr, count };
+  const spec = { dataPos: cursor.pos + STEP, ptr: cursor.ptr, count };
   if (isRun) {
     return applyRleRun(buf, scanline, spec);
   }
   return applyRleLiteral(buf, scanline, spec);
 };
 
-const decodeRleScanline = (
+const decodeRleScanline = Effect.fn(function* decodeRleScanline(
   buf: Uint8Array,
   startPos: number,
   width: number,
-): Effect.Effect<Readonly<{ scanline: Uint8Array; nextCursor: number }>, IoFormatError> =>
-  Effect.gen(function* readRow() {
-    const ptrEnd = width * FOUR;
-    const scanline = new Uint8Array(ptrEnd);
-    let cursor: RleCursor = { pos: startPos, ptr: ZERO };
-    while (cursor.ptr < ptrEnd && cursor.pos < buf.byteLength) {
-      cursor = yield* decodeRlePacket(buf, scanline, cursor);
-    }
-    if (cursor.ptr !== ptrEnd) {
-      return yield* IoFormatError.make({ format: "hdr", reason: "Incomplete RGBE scanline" });
-    }
-    return { scanline, nextCursor: cursor.pos };
-  });
+): Effect.fn.Return<Readonly<{ scanline: Uint8Array; nextCursor: number }>, IoFormatError> {
+  const ptrEnd = width * VEC4_SIZE;
+  const scanline = new Uint8Array(ptrEnd);
+  let cursor: RleCursor = { pos: startPos, ptr: 0 };
+  while (cursor.ptr < ptrEnd && cursor.pos < buf.byteLength) {
+    cursor = yield* decodeRlePacket(buf, scanline, cursor);
+  }
+  if (cursor.ptr !== ptrEnd) {
+    return yield* IoFormatError.make({ format: "hdr", reason: "Incomplete RGBE scanline" });
+  }
+  return { scanline, nextCursor: cursor.pos };
+});
 
 const scatterRleRow = (
   out: Uint8Array,
   scanline: Uint8Array,
   meta: Readonly<{ row: number; width: number }>,
-): void => {
-  for (let col = ZERO; col < meta.width; col += ONE) {
-    const dst = (meta.row * meta.width + col) * FOUR;
-    out[dst] = scanline[col] ?? ZERO;
-    out[dst + ONE] = scanline[col + meta.width] ?? ZERO;
-    out[dst + TWO] = scanline[col + meta.width * TWO] ?? ZERO;
-    out[dst + THREE] = scanline[col + meta.width * THREE] ?? ZERO;
+): Uint8Array => {
+  for (let col = 0; col < meta.width; col += STEP) {
+    const dst = (meta.row * meta.width + col) * VEC4_SIZE;
+    out[dst] = scanline[col] ?? NOTHING;
+    out[dst + Y_OFFSET] = scanline[col + meta.width] ?? NOTHING;
+    out[dst + Z_OFFSET] = scanline[col + meta.width * TWICE] ?? NOTHING;
+    out[dst + W_OFFSET] = scanline[col + meta.width * VEC3_SIZE] ?? NOTHING;
   }
+  return out;
 };
 
 const checkRowMarker = (
@@ -212,11 +229,11 @@ const checkRowMarker = (
   pos: number,
   width: number,
 ): Effect.Effect<void, IoFormatError> => {
-  if (pos + FOUR > buf.byteLength) {
+  if (pos + WORD_BYTES > buf.byteLength) {
     return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Truncated RGBE row header" }));
   }
-  const rowWidth = (buf[pos + TWO] ?? ZERO) * BYTE_SHIFT + (buf[pos + THREE] ?? ZERO);
-  if (buf[pos] !== TWO || buf[pos + ONE] !== TWO || rowWidth !== width) {
+  const rowWidth = (buf[pos + Z_OFFSET] ?? NOTHING) * BYTE_SHIFT + (buf[pos + W_OFFSET] ?? NOTHING);
+  if (buf[pos] !== VEC2_SIZE || buf[pos + Y_OFFSET] !== VEC2_SIZE || rowWidth !== width) {
     return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Invalid RGBE row marker" }));
   }
   return Effect.void;
@@ -224,77 +241,85 @@ const checkRowMarker = (
 
 const isRleHeader = (buf: Uint8Array, width: number): boolean =>
   EffNumber.between(width, { minimum: RLE_MIN_WIDTH, maximum: RLE_MAX_WIDTH }) &&
-  buf.byteLength >= FOUR &&
-  buf[ZERO] === TWO &&
-  buf[ONE] === TWO &&
-  (buf[TWO] ?? ZERO) < RGBE_BIAS;
+  buf.byteLength >= WORD_BYTES &&
+  buf[X_OFFSET] === VEC2_SIZE &&
+  buf[Y_OFFSET] === VEC2_SIZE &&
+  (buf[Z_OFFSET] ?? NOTHING) < RGBE_BIAS;
 
-const readRgbeBytes = (
+const readRleRows = Effect.fn(function* readRleRows(
   buf: Uint8Array,
   width: number,
   height: number,
-): Effect.Effect<Uint8Array, IoFormatError> => {
-  const expected = width * height * FOUR;
-  if (!isRleHeader(buf, width)) {
-    if (buf.byteLength < expected) {
-      return Effect.fail(IoFormatError.make({ format: "hdr", reason: "Truncated flat RGBE data" }));
-    }
-    return Effect.succeed(buf.subarray(ZERO, expected));
+): Effect.fn.Return<Uint8Array, IoFormatError> {
+  const out = new Uint8Array(width * height * VEC4_SIZE);
+  let pos = 0;
+  for (let row = 0; row < height; row += STEP) {
+    yield* checkRowMarker(buf, pos, width);
+    const res = yield* decodeRleScanline(buf, pos + WORD_BYTES, width);
+    pos = res.nextCursor;
+    scatterRleRow(out, res.scanline, { row, width });
   }
-  return Effect.gen(function* decodeAll() {
-    const out = new Uint8Array(expected);
-    let pos = ZERO;
-    for (let row = ZERO; row < height; row += ONE) {
-      yield* checkRowMarker(buf, pos, width);
-      const res = yield* decodeRleScanline(buf, pos + FOUR, width);
-      pos = res.nextCursor;
-      scatterRleRow(out, res.scanline, { row, width });
-    }
-    return out;
-  });
-};
+  return out;
+});
+
+const readRgbeBytes = Effect.fn(function* readRgbeBytes(
+  buf: Uint8Array,
+  width: number,
+  height: number,
+): Effect.fn.Return<Uint8Array, IoFormatError> {
+  if (isRleHeader(buf, width)) {
+    return yield* readRleRows(buf, width, height);
+  }
+  const expected = width * height * VEC4_SIZE;
+  if (buf.byteLength < expected) {
+    return yield* IoFormatError.make({ format: "hdr", reason: "Truncated flat RGBE data" });
+  }
+  return buf.subarray(NOTHING, expected);
+});
 
 const decodeRgbePixel = (
   bytes: Uint8Array,
   srcOff: number,
 ): readonly [number, number, number, number] => {
-  const exp = bytes[srcOff + THREE] ?? ZERO;
-  if (exp === ZERO) {
-    return [ZERO, ZERO, ZERO, ONE];
+  const exp = bytes[srcOff + W_OFFSET] ?? NOTHING;
+  if (exp === NOTHING) {
+    return [NOTHING, NOTHING, NOTHING, WHOLE];
   }
-  const scale = TWO ** (exp - RGBE_BIAS) / BYTE_MAX;
+  const scale = SQUARED ** (exp - RGBE_BIAS) / BYTE_MAX;
   return [
-    (bytes[srcOff] ?? ZERO) * scale,
-    (bytes[srcOff + ONE] ?? ZERO) * scale,
-    (bytes[srcOff + TWO] ?? ZERO) * scale,
-    ONE,
+    (bytes[srcOff] ?? NOTHING) * scale,
+    (bytes[srcOff + Y_OFFSET] ?? NOTHING) * scale,
+    (bytes[srcOff + Z_OFFSET] ?? NOTHING) * scale,
+    WHOLE,
   ];
 };
 
 const flippedIndex = (idx: number, limit: number, flip: boolean): number => {
   if (flip) {
-    return limit - ONE - idx;
+    return limit - STEP - idx;
   }
   return idx;
 };
 
 const rgbeToFloatRgba = (raw: Uint8Array, meta: HdrHeaderMeta): Float32Array => {
-  const rgba = new Float32Array(meta.width * meta.height * FOUR);
-  for (let row = ZERO; row < meta.height; row += ONE) {
+  const rgba = new Float32Array(meta.width * meta.height * VEC4_SIZE);
+  for (let row = 0; row < meta.height; row += STEP) {
     const dstRow = flippedIndex(row, meta.height, meta.flipY);
-    for (let col = ZERO; col < meta.width; col += ONE) {
+    for (let col = 0; col < meta.width; col += STEP) {
       const dstCol = flippedIndex(col, meta.width, meta.flipX);
       rgba.set(
-        decodeRgbePixel(raw, (row * meta.width + col) * FOUR),
-        (dstRow * meta.width + dstCol) * FOUR,
+        decodeRgbePixel(raw, (row * meta.width + col) * VEC4_SIZE),
+        (dstRow * meta.width + dstCol) * VEC4_SIZE,
       );
     }
   }
   return rgba;
 };
 
-export const parseRgbeHdr = (bytes: Uint8Array): Effect.Effect<TextureDescriptor, IoFormatError> =>
-  Effect.gen(function* loadHdr() {
+export const parseRgbeHdr: (bytes: Uint8Array) => Effect.Effect<TextureDescriptor, IoFormatError> =
+  Effect.fn(function* parseRgbeHdr(
+    bytes: Uint8Array,
+  ): Effect.fn.Return<TextureDescriptor, IoFormatError> {
     const meta = yield* parseHdrHeader(bytes);
     const raw = yield* readRgbeBytes(bytes.subarray(meta.dataStart), meta.width, meta.height);
     return dataTexture({
@@ -310,10 +335,10 @@ const readCString = (
   start: number,
 ): Readonly<{ text: string; next: number }> => {
   let end = start;
-  while (end < bytes.byteLength && bytes[end] !== ZERO) {
-    end += ONE;
+  while (end < bytes.byteLength && bytes[end] !== NOTHING) {
+    end += STEP;
   }
-  return { text: new TextDecoder().decode(bytes.subarray(start, end)), next: end + ONE };
+  return { text: new TextDecoder().decode(bytes.subarray(start, end)), next: end + STEP };
 };
 
 const readDataWindow = (
@@ -321,10 +346,13 @@ const readDataWindow = (
   valOff: number,
 ): Readonly<{ width: number; height: number }> => {
   const xMin = view.getInt32(valOff, true);
-  const yMin = view.getInt32(valOff + FOUR, true);
-  const xMax = view.getInt32(valOff + TWO * FOUR, true);
-  const yMax = view.getInt32(valOff + THREE * FOUR, true);
-  return { width: Math.max(ZERO, xMax - xMin + ONE), height: Math.max(ZERO, yMax - yMin + ONE) };
+  const yMin = view.getInt32(valOff + WORD_BYTES, true);
+  const xMax = view.getInt32(valOff + TWICE * WORD_BYTES, true);
+  const yMax = view.getInt32(valOff + VEC3_SIZE * WORD_BYTES, true);
+  return {
+    width: Math.max(NOTHING, xMax - xMin + STEP),
+    height: Math.max(NOTHING, yMax - yMin + STEP),
+  };
 };
 
 /** @hime5 effect-three.io.media.exr-scan */
@@ -342,8 +370,8 @@ const applyExrAttr = (
 ): ExrScanState => {
   if (
     meta.attrName === "dataWindow" &&
-    meta.size >= FOUR * FOUR &&
-    meta.valOff + FOUR * FOUR <= meta.byteLength
+    meta.size >= WORD_BYTES * WORD_BYTES &&
+    meta.valOff + WORD_BYTES * WORD_BYTES <= meta.byteLength
   ) {
     const dims = readDataWindow(view, meta.valOff);
     return { pos: meta.valOff + meta.size, width: dims.width, height: dims.height, done: false };
@@ -353,28 +381,28 @@ const applyExrAttr = (
 
 const stepExrAttribute = (bytes: Uint8Array, view: DataView, state: ExrScanState): ExrScanState => {
   const name = readCString(bytes, state.pos);
-  if (name.text.length === ZERO) {
+  if (name.text.length === NO_ITEMS) {
     return { ...state, done: true };
   }
   const attrType = readCString(bytes, name.next);
-  if (attrType.next + FOUR > bytes.byteLength) {
+  if (attrType.next + WORD_BYTES > bytes.byteLength) {
     return { ...state, done: true };
   }
   const size = view.getInt32(attrType.next, true);
-  if (size < ZERO || attrType.next + FOUR + size > bytes.byteLength) {
+  if (size < NO_ITEMS || attrType.next + WORD_BYTES + size > bytes.byteLength) {
     return { ...state, done: true };
   }
   return applyExrAttr(view, state, {
     attrName: name.text,
     size,
-    valOff: attrType.next + FOUR,
+    valOff: attrType.next + WORD_BYTES,
     byteLength: bytes.byteLength,
   });
 };
 
 const readExrDimensions = (bytes: Uint8Array): Readonly<{ width: number; height: number }> => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let state: ExrScanState = { pos: TWO * FOUR, width: ZERO, height: ZERO, done: false };
+  let state: ExrScanState = { pos: TWICE * WORD_BYTES, width: 0, height: 0, done: false };
   while (!state.done && state.pos < bytes.byteLength) {
     state = stepExrAttribute(bytes, view, state);
   }
@@ -387,13 +415,13 @@ export const parseUncompressedExr = (
   Readonly<{ magic: number; version: number; valid: boolean; width: number; height: number }>,
   IoFormatError
 > => {
-  if (bytes.byteLength < TWO * FOUR) {
+  if (bytes.byteLength < TWICE * WORD_BYTES) {
     return Effect.fail(
       IoFormatError.make({ format: "exr", reason: "Buffer shorter than EXR header" }),
     );
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const magic = view.getUint32(ZERO, true);
+  const magic = view.getUint32(NOTHING, true);
   if (magic !== EXR_MAGIC) {
     return Effect.fail(
       IoFormatError.make({ format: "exr", reason: "Invalid OpenEXR magic number" }),
@@ -402,7 +430,7 @@ export const parseUncompressedExr = (
   const dims = readExrDimensions(bytes);
   return Effect.succeed({
     magic,
-    version: view.getUint32(FOUR, true),
+    version: view.getUint32(WORD_BYTES, true),
     valid: true,
     width: dims.width,
     height: dims.height,

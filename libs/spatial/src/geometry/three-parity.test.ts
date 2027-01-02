@@ -77,7 +77,6 @@ const FIXED = {
   three: 3,
 } as const;
 
-/** @hime5 effect-three.test.three-parity.seeds */
 const FIXED_SEEDS = [FIXED.one];
 
 /** @hime5 effect-three.test.three-parity.plan */
@@ -104,7 +103,7 @@ interface Plan {
   readonly detail: number;
 }
 
-/** @hime5 effect-three.test.three-parity.pair */
+/** @hime5 effect-three.test.three-parity.compared-geometry */
 interface GeometryPair {
   readonly own: BufferGeometry;
   readonly upstream: Readonly<ThreeGeometry>;
@@ -444,7 +443,7 @@ oracleProperty({
     "src/geometry/edges.ts#edgesGeometry",
     "src/geometry/extrude.ts#extrudeGeometry",
     "src/geometry/outlines.ts#shapeGeometry",
-    "src/geometry/polyhedron.ts#polyhedronGeometry",
+    "src/geometry/polyhedra/polyhedron.ts#polyhedronGeometry",
     "src/geometry/rounds.ts#sphereGeometry",
     "src/geometry/solids.ts#cylinderGeometry",
     "src/geometry/sweeps.ts#tubeGeometry",

@@ -1,3 +1,4 @@
+export { createCurvePath } from "./curve-path.ts";
 export {
   catmullRomCurve3Point,
   cubicBezier2Point,
@@ -9,7 +10,6 @@ export {
   quadraticBezier3Point,
   splineCurve2Point,
 } from "./curves.ts";
-export { createCurvePath } from "./curve-path.ts";
 export {
   arcCurve,
   catmullRomCurve3,

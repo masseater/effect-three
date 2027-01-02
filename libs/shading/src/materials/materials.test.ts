@@ -4,6 +4,8 @@ import { Option, Predicate } from "effect";
 import { double, record } from "fast-check";
 import { MeshPhysicalMaterial } from "three";
 
+import { nodeMaterial, physicalMaterial, withNodeHooks } from "./descriptors.ts";
+import { sampleDfgLut } from "./dfg-lut.ts";
 import {
   anisotropicGgxD,
   clearcoatLobe,
@@ -11,22 +13,21 @@ import {
   fresnelSchlick,
   ggxDistribution,
   iridescenceFresnel,
-  nodeMaterial,
-  physicalMaterial,
-  sampleDfgLut,
   sheenCharlieD,
   sheenNeubeltV,
   smithGgxCorrelated,
   transmissionAttenuation,
   transmissionAttenuationRgb,
-  withNodeHooks,
-} from "./index.ts";
+} from "./pbr.ts";
 
-/** @hime5 effect-three.test.materials.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.materials.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.materials.one */
-const ONE = 1;
+/** @hime5 effect-three.test.materials.step */
+const STEP = 1;
+
+/** @hime5 effect-three.test.materials.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.materials.min-rough */
 const MIN_ROUGH = 0.05;
@@ -57,33 +58,33 @@ interface MaterialPlan {
 }
 
 /** @hime5 effect-three.test.materials.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.materials.plan-arb */
 const matPlanArb = record({
-  nDotH: double({ min: MIN_DOT, max: ONE, noNaN: true }),
-  nDotV: double({ min: MIN_DOT, max: ONE, noNaN: true }),
-  nDotL: double({ min: MIN_DOT, max: ONE, noNaN: true }),
-  roughness: double({ min: MIN_ROUGH, max: ONE, noNaN: true }),
-  metalness: double({ min: ZERO, max: ONE, noNaN: true }),
+  nDotH: double({ min: MIN_DOT, max: 1, noNaN: true }),
+  nDotV: double({ min: MIN_DOT, max: 1, noNaN: true }),
+  nDotL: double({ min: MIN_DOT, max: 1, noNaN: true }),
+  roughness: double({ min: MIN_ROUGH, max: 1, noNaN: true }),
+  metalness: double({ min: 0, max: 1, noNaN: true }),
 });
 
 const checkLobesNonNegative = (plan: MaterialPlan): boolean =>
-  ggxDistribution(plan.nDotH, plan.roughness) >= ZERO &&
-  anisotropicGgxD(
-    { tDotH: ZERO, bDotH: ZERO, nDotH: plan.nDotH },
+  ggxDistribution(plan.nDotH, plan.roughness) >= NOTHING &&
+  anisotropicGgxD({ tDotH: 0, bDotH: 0, nDotH: plan.nDotH }, plan.roughness, plan.roughness) >=
+    NOTHING &&
+  smithGgxCorrelated(plan.nDotV, plan.nDotL, plan.roughness) >= NOTHING &&
+  sheenCharlieD(plan.nDotH, plan.roughness) >= NOTHING &&
+  sheenNeubeltV(plan.nDotV, plan.nDotL) >= NOTHING &&
+  clearcoatLobe(
+    { nDotH: plan.nDotH, nDotV: plan.nDotV, nDotL: plan.nDotL },
+    WHOLE,
     plan.roughness,
-    plan.roughness,
-  ) >= ZERO &&
-  smithGgxCorrelated(plan.nDotV, plan.nDotL, plan.roughness) >= ZERO &&
-  sheenCharlieD(plan.nDotH, plan.roughness) >= ZERO &&
-  sheenNeubeltV(plan.nDotV, plan.nDotL) >= ZERO &&
-  clearcoatLobe({ nDotH: plan.nDotH, nDotV: plan.nDotV, nDotL: plan.nDotL }, ONE, plan.roughness) >=
-    ZERO &&
-  iridescenceFresnel(plan.nDotV, IOR, ONE).red >= ZERO &&
-  transmissionAttenuation(ONE, ONE) <= ONE &&
-  transmissionAttenuationRgb(ONE, Number.POSITIVE_INFINITY, { red: ZERO, green: ZERO, blue: ONE })
-    .red === ONE;
+  ) >= NOTHING &&
+  iridescenceFresnel(plan.nDotV, IOR, WHOLE).red >= NOTHING &&
+  transmissionAttenuation(WHOLE, WHOLE) <= WHOLE &&
+  transmissionAttenuationRgb(WHOLE, Number.POSITIVE_INFINITY, { red: 0, green: 0, blue: 1 }).red ===
+    WHOLE;
 
 const runMaterialCheck = (plan: MaterialPlan): boolean => {
   const refMat = new MeshPhysicalMaterial();
@@ -91,11 +92,11 @@ const runMaterialCheck = (plan: MaterialPlan): boolean => {
     castShadowNode: Option.some("shadowOut"),
     backdropNode: Option.some("backdropOut"),
   });
-  const fGrazing = fresnelSchlick(ZERO, { red: ZERO, green: ZERO, blue: ZERO });
+  const fGrazing = fresnelSchlick(NOTHING, { red: 0, green: 0, blue: 0 });
   const dfg = sampleDfgLut(plan.nDotV, plan.roughness);
   const brdf = evaluatePbrBrdf(
     { nDotH: plan.nDotH, nDotV: plan.nDotV, nDotL: plan.nDotL },
-    { red: ONE, green: ONE, blue: ONE },
+    { red: 1, green: 1, blue: 1 },
     { roughness: plan.roughness, metalness: plan.metalness },
   );
   return (
@@ -103,10 +104,10 @@ const runMaterialCheck = (plan: MaterialPlan): boolean => {
     Math.abs(refMat.sheenRoughness - physicalMaterial().sheenRoughness) <= TOL &&
     Option.isSome(hooked.hooks.castShadowNode) &&
     Option.isSome(hooked.hooks.backdropNode) &&
-    Math.abs(fGrazing.red - ONE) <= TOL &&
-    dfg.scale >= ZERO &&
-    dfg.bias >= ZERO &&
-    brdf.red >= ZERO &&
+    Math.abs(fGrazing.red - STEP) <= TOL &&
+    dfg.scale >= NOTHING &&
+    dfg.bias >= NOTHING &&
+    brdf.red >= NOTHING &&
     checkLobesNonNegative(plan)
   );
 };

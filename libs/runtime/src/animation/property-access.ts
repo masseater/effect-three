@@ -80,12 +80,13 @@ const readValue = (target: object, key: string): BoundValue => {
   return Number.NaN;
 };
 
-const writeValue = (target: object, key: string, value: BoundValue): void => {
+const writeValue = (target: object, key: string, value: BoundValue): object => {
   if (Predicate.isBoolean(rawValue(target, key))) {
     Object.assign(target, { [key]: Boolean(value) });
-    return;
+    return target;
   }
   Object.assign(target, { [key]: value });
+  return target;
 };
 
 /** @hime5 effect-three.runtime.property-access.slots */

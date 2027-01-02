@@ -1,5 +1,14 @@
 import { createMat4 } from "@effect-three/math/math";
-import { DEG_TO_RAD, EIGHT, HALF, NEG_ONE, ONE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  COLUMN_Z_ROW_X,
+  DEG_TO_RAD,
+  FLIPPED,
+  MIDPOINT,
+  NOTHING,
+  VEC2_SIZE,
+  WHOLE,
+  X_OFFSET,
+} from "@effect-three/numbers";
 
 import type { MutablePerspectiveCamera } from "./mutable-perspective-camera.ts";
 import { createPerspectiveCameraHandle } from "./mutable-perspective-camera.ts";
@@ -26,30 +35,32 @@ interface StereoCamera {
 }
 
 class StereoCameraImpl implements StereoCamera {
-  public aspect = ONE;
+  public aspect = WHOLE;
   public eyeSep = DEFAULT_EYE_SEP;
   public readonly cameraL = createPerspectiveCameraHandle({ matrixAutoUpdate: false });
   public readonly cameraR = createPerspectiveCameraHandle({ matrixAutoUpdate: false });
 
   public constructor() {
-    this.cameraL.layers.enable(ONE);
-    this.cameraR.layers.enable(TWO);
+    this.cameraL.layers.enable(WHOLE);
+    this.cameraR.layers.enable(VEC2_SIZE);
   }
 
   #aim(eye: StereoEye, side: number, camera: StereoSource): void {
-    const offset = side * this.eyeSep * HALF;
+    const offset = side * this.eyeSep * MIDPOINT;
     const shift = (-offset * camera.near) / camera.focus;
-    const top = (camera.near * Math.tan(DEG_TO_RAD * camera.fov * HALF)) / camera.zoom;
+    const top = (camera.near * Math.tan(DEG_TO_RAD * camera.fov * MIDPOINT)) / camera.zoom;
     const halfWidth = top * camera.aspect * this.aspect;
     eye.projectionMatrix.copy(camera.projectionMatrix);
-    eye.projectionMatrix.elements[ZERO] = camera.near / halfWidth;
-    eye.projectionMatrix.elements[EIGHT] = shift / halfWidth;
-    eye.matrix.copy(camera.matrixWorld).multiply(createMat4().makeTranslation(offset, ZERO, ZERO));
+    eye.projectionMatrix.elements[X_OFFSET] = camera.near / halfWidth;
+    eye.projectionMatrix.elements[COLUMN_Z_ROW_X] = shift / halfWidth;
+    eye.matrix
+      .copy(camera.matrixWorld)
+      .multiply(createMat4().makeTranslation(offset, NOTHING, NOTHING));
   }
 
   public update(camera: StereoSource): void {
-    this.#aim(this.cameraL, NEG_ONE, camera);
-    this.#aim(this.cameraR, ONE, camera);
+    this.#aim(this.cameraL, FLIPPED, camera);
+    this.#aim(this.cameraR, WHOLE, camera);
     this.cameraL.matrixWorldNeedsUpdate = true;
     this.cameraR.matrixWorldNeedsUpdate = true;
   }

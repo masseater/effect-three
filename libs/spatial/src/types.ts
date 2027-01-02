@@ -1,6 +1,5 @@
 import type {
   box3Empty,
-  color,
   createBox3,
   createEuler,
   createFrustum,
@@ -9,7 +8,6 @@ import type {
   createSphere,
   createVec3,
   frustumFromProjection,
-  mat3Identity,
   mat4Identity,
   quatIdentity,
   sphere,
@@ -20,23 +18,35 @@ import type {
 import type { Option } from "effect";
 
 export type Vec2 = ReturnType<typeof vec2>;
+
 export type Vec3 = ReturnType<typeof vec3>;
+
 export type Vec4 = ReturnType<typeof vec4>;
+
 export type Quat = ReturnType<typeof quatIdentity>;
-export type Mat3 = ReturnType<typeof mat3Identity>;
+
 export type Mat4 = ReturnType<typeof mat4Identity>;
+
 export type Box3 = ReturnType<typeof box3Empty>;
+
 export type Sphere = ReturnType<typeof sphere>;
-export type Frustum = ReturnType<typeof frustumFromProjection>;
-export type Color = ReturnType<typeof color>;
+
 export type DepthMode = Parameters<typeof frustumFromProjection>[1];
+
 export type MutableVec3 = ReturnType<typeof createVec3>;
+
 export type MutableQuat = ReturnType<typeof createQuat>;
+
 export type MutableEuler = ReturnType<typeof createEuler>;
+
 export type MutableMat4 = ReturnType<typeof createMat4>;
+
 export type MutableBox3 = ReturnType<typeof createBox3>;
+
 export type MutableSphere = ReturnType<typeof createSphere>;
+
 export type MutableFrustum = ReturnType<typeof createFrustum>;
+
 export type FrustumTest = Pick<MutableFrustum, "intersectsSphere">;
 
 /** @hime5 effect-three.types.numeric-typed-array */
@@ -49,9 +59,6 @@ export type NumericTypedArray =
   | Int32Array
   | Uint8Array
   | Int8Array;
-
-/** @hime5 effect-three.types.axis-key */
-export type AxisKey = "x" | "y" | "zz";
 
 /** @hime5 effect-three.types.buffer-usage */
 export type BufferUsage =

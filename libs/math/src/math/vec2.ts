@@ -1,8 +1,8 @@
-import { ONE, ZERO } from "@effect-three/numbers";
+import { NOTHING, WHOLE, Y_OFFSET } from "@effect-three/numbers";
 
 import type { Vec2 } from "#/types.ts";
 
-export const vec2 = (x = ZERO, y = ZERO): Vec2 => ({ x, y });
+export const vec2 = (x = NOTHING, y = NOTHING): Vec2 => ({ x, y });
 
 export const vec2Add = (first: Vec2, second: Vec2): Vec2 => ({
   x: first.x + second.x,
@@ -44,10 +44,10 @@ export const vec2ManhattanLength = (value: Vec2): number => Math.abs(value.x) + 
 
 export const vec2Normalize = (value: Vec2): Vec2 => {
   const len = vec2Length(value);
-  if (len === ZERO) {
+  if (len === NOTHING) {
     return vec2();
   }
-  return vec2Scale(value, ONE / len);
+  return vec2Scale(value, WHOLE / len);
 };
 
 export const vec2Lerp = (first: Vec2, second: Vec2, alpha: number): Vec2 => ({
@@ -75,9 +75,9 @@ export const vec2Equals = (first: Vec2, second: Vec2): boolean =>
 
 export const vec2ToArray = (value: Vec2): readonly [number, number] => [value.x, value.y];
 
-export const vec2FromArray = (source: readonly number[], offset = ZERO): Vec2 => ({
-  x: source[offset] ?? ZERO,
-  y: source[offset + ONE] ?? ZERO,
+export const vec2FromArray = (source: readonly number[], offset = NOTHING): Vec2 => ({
+  x: source[offset] ?? NOTHING,
+  y: source[offset + Y_OFFSET] ?? NOTHING,
 });
 
 export const vec2Min = (first: Vec2, second: Vec2): Vec2 => ({

@@ -7,26 +7,30 @@ import { double, integer, record } from "fast-check";
 import type { TslHookInput } from "#/types.ts";
 
 import type { DirectionalShadowCasterHandle } from "./handles.ts";
-import { createCustomPointLight, createDirectionalShadowCaster } from "./index.ts";
+import { createDirectionalShadowCaster } from "./handles.ts";
+import { createCustomPointLight } from "./point-handle.ts";
 import type { CustomPointLightHandle } from "./point-handle.ts";
 
-/** @hime5 effect-three.test.light-handles.zero */
-const ZERO = 0;
+/** @hime5 effect-three.test.light-handles.nothing */
+const NOTHING = 0;
 
-/** @hime5 effect-three.test.light-handles.one */
-const ONE = 1;
+/** @hime5 effect-three.test.light-handles.physical-decay */
+const PHYSICAL_DECAY = 2;
 
-/** @hime5 effect-three.test.light-handles.two */
-const TWO = 2;
+/** @hime5 effect-three.test.light-handles.sample-table */
+const SAMPLE = { half: 0.5, n2: 2, n5: 5, n10: 10 } as const;
 
-/** @hime5 effect-three.test.light-handles.five */
-const FIVE = 5;
+/** @hime5 effect-three.test.light-handles.squared */
+const SQUARED = 2;
 
-/** @hime5 effect-three.test.light-handles.ten */
-const TEN = 10;
+/** @hime5 effect-three.test.light-handles.step */
+const STEP = 1;
 
-/** @hime5 effect-three.test.light-handles.half */
-const HALF = 0.5;
+/** @hime5 effect-three.test.light-handles.twice */
+const TWICE = 2;
+
+/** @hime5 effect-three.test.light-handles.whole */
+const WHOLE = 1;
 
 /** @hime5 effect-three.test.light-handles.runs */
 const RUNS = 100;
@@ -47,7 +51,7 @@ const POINT_REACH = 130;
 const FAR_CLIP = 250;
 
 /** @hime5 effect-three.test.light-handles.fixed-seeds */
-const FIXED_SEEDS: readonly [number] = [ONE];
+const FIXED_SEEDS: readonly [number] = [WHOLE];
 
 /** @hime5 effect-three.test.light-handles.authority */
 const AUTHORITY =
@@ -64,9 +68,9 @@ interface LightHandlePlan {
 /** @hime5 effect-three.test.light-handles.plan-arb */
 const lightHandleArb = record({
   mapPow: integer({ min: MIN_MAP_POW, max: MAX_MAP_POW }),
-  span: double({ min: FIVE, max: POINT_REACH, noNaN: true }),
-  layer: integer({ min: ZERO, max: MAX_LAYER }),
-  intensity: double({ min: ZERO, max: TEN, noNaN: true }),
+  span: double({ min: 5, max: POINT_REACH, noNaN: true }),
+  layer: integer({ min: 0, max: MAX_LAYER }),
+  intensity: double({ min: 0, max: 10, noNaN: true }),
 });
 
 const mutateClonedCaster = (
@@ -75,39 +79,39 @@ const mutateClonedCaster = (
 ): boolean => {
   const cloned = orig.clone();
   cloned.layer = nextLayer;
-  cloned.setSpan(FIVE);
+  cloned.setSpan(SAMPLE.n5);
   cloned.dispose();
-  return cloned.disposed && cloned.frustum.maxX === FIVE;
+  return cloned.disposed && cloned.frustum.maxX === SAMPLE.n5;
 };
 
 const verifyShadowCasterHandle = (plan: LightHandlePlan): boolean => {
-  const mapDim = TWO ** plan.mapPow;
+  const mapDim = SQUARED ** plan.mapPow;
   const caster = createDirectionalShadowCaster({
     id: "sun-still",
     layer: plan.layer,
     mapSize: mapDim,
     autoUpdate: false,
-    shadowNode: floatNode(ONE),
-    setupShadowCoord: () => tslVec3(ZERO, ONE, ZERO),
+    shadowNode: floatNode(WHOLE),
+    setupShadowCoord: () => tslVec3(NOTHING, WHOLE, NOTHING),
     setupShadowFilter: (ctx) => tslFloat(ctx.shadowCoord.zz),
   });
   caster.setSpan(plan.span);
-  caster.setFrustum({ nearPlane: ONE, farPlane: FAR_CLIP });
-  caster.setMapSize(mapDim, mapDim / TWO);
+  caster.setFrustum({ nearPlane: 1, farPlane: FAR_CLIP });
+  caster.setMapSize(mapDim, mapDim / TWICE);
   const versionAfterChanges = caster.version;
   caster.consumeUpdate();
-  const cloneOk = mutateClonedCaster(caster, plan.layer + ONE);
+  const cloneOk = mutateClonedCaster(caster, plan.layer + STEP);
   const desc = caster.toDescriptor();
   return (
     caster.frustum.minX === -plan.span &&
     caster.frustum.maxX === plan.span &&
-    caster.frustum.nearPlane === ONE &&
+    caster.frustum.nearPlane === WHOLE &&
     caster.frustum.farPlane === FAR_CLIP &&
     caster.mapSize.width === mapDim &&
-    caster.mapSize.height === mapDim / TWO &&
+    caster.mapSize.height === mapDim / TWICE &&
     !caster.autoUpdate &&
     !caster.needsUpdate &&
-    versionAfterChanges === TWO + ONE &&
+    versionAfterChanges === SAMPLE.n2 + WHOLE &&
     caster.layer === plan.layer &&
     !caster.disposed &&
     cloneOk &&
@@ -121,10 +125,10 @@ const verifyShadowCasterHandle = (plan: LightHandlePlan): boolean => {
 
 const mutateClonedPointLight = (orig: Readonly<Pick<CustomPointLightHandle, "clone">>): boolean => {
   const cloned = orig.clone();
-  cloned.setColor(ZERO, ZERO, ONE);
-  cloned.setPosition(ZERO, ZERO, ZERO);
+  cloned.setColor(NOTHING, NOTHING, WHOLE);
+  cloned.setPosition(NOTHING, NOTHING, NOTHING);
   cloned.dispose();
-  return cloned.disposed && cloned.color.blue === ONE;
+  return cloned.disposed && cloned.color.blue === WHOLE;
 };
 
 const verifyCustomPointLightHandle = (plan: LightHandlePlan): boolean => {
@@ -132,26 +136,26 @@ const verifyCustomPointLightHandle = (plan: LightHandlePlan): boolean => {
     id: "combat-flash",
     intensity: plan.intensity,
     distance: POINT_REACH,
-    decay: TWO,
+    decay: PHYSICAL_DECAY,
     rangeNode: floatNode(POINT_REACH * POINT_REACH),
-    attenuationNode: floatNode(HALF),
+    attenuationNode: floatNode(SAMPLE.half),
     setupLight: (ctx): TslHookInput => ctx.lightVector,
   });
-  light.setColor(ONE, HALF, ZERO);
-  light.setPosition(TEN, FIVE, -TEN);
-  light.intensity = plan.intensity + ONE;
+  light.setColor(WHOLE, SAMPLE.half, NOTHING);
+  light.setPosition(SAMPLE.n10, SAMPLE.n5, -SAMPLE.n10);
+  light.intensity = plan.intensity + STEP;
   const desc = light.toDescriptor();
   const cloneOk = mutateClonedPointLight(light);
   const setupOk =
     Predicate.isNotUndefined(light.setupLight) &&
     light.setupLight({ lightVector: "lightVec" }) === "lightVec";
   return (
-    light.intensity === plan.intensity + ONE &&
-    light.color.green === HALF &&
-    light.position.zz === -TEN &&
-    desc.intensity === plan.intensity + ONE &&
-    desc.color.red === ONE &&
-    desc.position.x === TEN &&
+    light.intensity === plan.intensity + STEP &&
+    light.color.green === SAMPLE.half &&
+    light.position.zz === -SAMPLE.n10 &&
+    desc.intensity === plan.intensity + STEP &&
+    desc.color.red === WHOLE &&
+    desc.position.x === SAMPLE.n10 &&
     desc.distance === POINT_REACH &&
     Predicate.isNotUndefined(light.rangeNode) &&
     Predicate.isNotUndefined(light.attenuationNode) &&
@@ -162,21 +166,24 @@ const verifyCustomPointLightHandle = (plan: LightHandlePlan): boolean => {
 };
 
 const verifyLightDefaultBranches = (): boolean => {
-  const basicCaster = createDirectionalShadowCaster({ filter: "basic", bias: HALF });
-  basicCaster.setMapSize(TWO ** MIN_MAP_POW);
+  const basicCaster = createDirectionalShadowCaster({ filter: "basic", bias: 0.5 });
+  basicCaster.setMapSize(SQUARED ** MIN_MAP_POW);
   const defaultCaster = createDirectionalShadowCaster();
   const basicDesc = basicCaster.toDescriptor();
-  const rangedPoint = createCustomPointLight({ rangeSquared: TEN * TEN, intensity: ZERO });
-  const idlePoint = createCustomPointLight({ intensity: ZERO, distance: POINT_REACH });
+  const rangedPoint = createCustomPointLight({
+    rangeSquared: SAMPLE.n10 * SAMPLE.n10,
+    intensity: 0,
+  });
+  const idlePoint = createCustomPointLight({ intensity: 0, distance: POINT_REACH });
   return (
     basicDesc.shadow.filter === "basic" &&
-    basicDesc.shadow.bias === HALF &&
-    basicDesc.shadow.mapSize.height === TWO ** MIN_MAP_POW &&
+    basicDesc.shadow.bias === SAMPLE.half &&
+    basicDesc.shadow.mapSize.height === SQUARED ** MIN_MAP_POW &&
     defaultCaster.toDescriptor().shadow.filter === "pcf" &&
-    defaultCaster.toDescriptor().shadow.bias === ZERO &&
-    rangedPoint.rangeSquared === TEN * TEN &&
-    rangedPoint.toDescriptor().distance === TEN &&
-    idlePoint.rangeSquared === ZERO
+    defaultCaster.toDescriptor().shadow.bias === NOTHING &&
+    rangedPoint.rangeSquared === SAMPLE.n10 * SAMPLE.n10 &&
+    rangedPoint.toDescriptor().distance === SAMPLE.n10 &&
+    idlePoint.rangeSquared === NOTHING
   );
 };
 

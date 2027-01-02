@@ -1,4 +1,4 @@
-import { ONE, TWO } from "@effect-three/numbers";
+import { TWICE, WHOLE } from "@effect-three/numbers";
 
 import {
   vec2,
@@ -47,7 +47,7 @@ class FormulaCurve<Point extends Vec2> extends CurveBase<Point> {
 }
 
 /** @hime5 effect-three.curves.formula-curve.straight */
-const STRAIGHT: CurveTraits = { resolution: () => ONE };
+const STRAIGHT: CurveTraits = { resolution: () => WHOLE };
 
 /** @hime5 effect-three.curves.formula-curve.flat */
 const FLAT: PointSpace<Vec2> = {
@@ -112,7 +112,7 @@ const ELLIPSE_DEFAULTS: Parameters<typeof ellipseCurvePoint>[0] = {
   radiusX: 1,
   radiusY: 1,
   startAngle: 0,
-  endAngle: Math.PI * TWO,
+  endAngle: Math.PI * TWICE,
   clockwise: false,
   rotation: 0,
 };
@@ -122,7 +122,7 @@ export const ellipseCurve = (
 ): Curve<Vec2> => {
   const ellipse = { ...ELLIPSE_DEFAULTS, ...options };
   return planarCurve((param) => ellipseCurvePoint(ellipse, param), {
-    resolution: (divisions) => divisions * TWO,
+    resolution: (divisions) => divisions * TWICE,
   });
 };
 
@@ -136,7 +136,7 @@ export interface ArcOptions {
   readonly clockwise?: boolean;
 }
 
-export const arcCurve = ({ radius = ONE, ...options }: ArcOptions = {}): Curve<Vec2> =>
+export const arcCurve = ({ radius = WHOLE, ...options }: ArcOptions = {}): Curve<Vec2> =>
   ellipseCurve({ ...options, radiusX: radius, radiusY: radius });
 
 export const catmullRomCurve3 = (

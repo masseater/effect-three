@@ -1,4 +1,16 @@
-import { FIVE, FOUR, HALF, ONE, THREE, TWO, ZERO } from "@effect-three/numbers";
+import {
+  FIFTH_POWER,
+  FOURTH_POWER,
+  MIDPOINT,
+  NOTHING,
+  SMOOTH_SLOPE,
+  SQUARED,
+  STEP,
+  TWICE,
+  VEC2_SIZE,
+  VEC4_SIZE,
+  WHOLE,
+} from "@effect-three/numbers";
 import { Number as EffNumber } from "effect";
 
 import type { RgbColor } from "#/types.ts";
@@ -124,28 +136,28 @@ const DIELECTRIC_RGB: RgbColor = {
 };
 
 /** @hime5 effect-three.materials.pbr.white */
-const WHITE_RGB: RgbColor = { red: ONE, green: ONE, blue: ONE };
+const WHITE_RGB: RgbColor = { red: 1, green: 1, blue: 1 };
 
-const clampUnit = (val: number): number => EffNumber.clamp(val, { minimum: ZERO, maximum: ONE });
+const clampUnit = (val: number): number => EffNumber.clamp(val, { minimum: 0, maximum: 1 });
 
 const clampRoughness = (roughness: number): number =>
-  EffNumber.clamp(roughness, { minimum: MIN_ROUGHNESS, maximum: ONE });
+  EffNumber.clamp(roughness, { minimum: MIN_ROUGHNESS, maximum: 1 });
 
 const smoothstepUnit = (edge0: number, edge1: number, val: number): number => {
   const lin = clampUnit((val - edge0) / (edge1 - edge0));
-  return lin * lin * (THREE - TWO * lin);
+  return lin * lin * (SMOOTH_SLOPE - TWICE * lin);
 };
 
 const schlickFactor = (cosTheta: number): number => {
   const cos = clampUnit(cosTheta);
-  return TWO ** ((SCHLICK_SQUARE * cos + SCHLICK_LINEAR) * cos);
+  return SQUARED ** ((SCHLICK_SQUARE * cos + SCHLICK_LINEAR) * cos);
 };
 
 export const ggxDistribution = (nDotH: number, roughness: number): number => {
-  const alpha = clampRoughness(roughness) ** TWO;
+  const alpha = clampRoughness(roughness) ** SQUARED;
   const a2 = alpha * alpha;
   const clamped = clampUnit(nDotH);
-  const denom = clamped * clamped * (a2 - ONE) + ONE;
+  const denom = clamped * clamped * (a2 - STEP) + WHOLE;
   return a2 / (Math.PI * denom * denom);
 };
 
@@ -166,15 +178,15 @@ export const anisotropicGgxD = (
 };
 
 export const smithGgxCorrelated = (nDotV: number, nDotL: number, roughness: number): number => {
-  const a2 = clampRoughness(roughness) ** FOUR;
+  const a2 = clampRoughness(roughness) ** FOURTH_POWER;
   const nv = clampUnit(nDotV);
   const nl = clampUnit(nDotL);
-  const gv = nl * Math.sqrt(nv * nv * (ONE - a2) + a2);
-  const gl = nv * Math.sqrt(nl * nl * (ONE - a2) + a2);
-  return HALF / Math.max(PBR_EPS, gv + gl);
+  const gv = nl * Math.sqrt(nv * nv * (WHOLE - a2) + a2);
+  const gl = nv * Math.sqrt(nl * nl * (WHOLE - a2) + a2);
+  return MIDPOINT / Math.max(PBR_EPS, gv + gl);
 };
 
-export const fresnelSchlick = (cosTheta: number, f0: RgbColor, f90 = ONE): RgbColor => {
+export const fresnelSchlick = (cosTheta: number, f0: RgbColor, f90 = WHOLE): RgbColor => {
   const factor = schlickFactor(cosTheta);
   return {
     red: f0.red + (f90 - f0.red) * factor,
@@ -188,8 +200,8 @@ export const fresnelSchlickRoughness = (
   f0: RgbColor,
   roughness: number,
 ): RgbColor => {
-  const factor = (ONE - clampUnit(cosTheta)) ** FIVE;
-  const ceil = ONE - clampUnit(roughness);
+  const factor = (WHOLE - clampUnit(cosTheta)) ** FIFTH_POWER;
+  const ceil = WHOLE - clampUnit(roughness);
   return {
     red: f0.red + (Math.max(ceil, f0.red) - f0.red) * factor,
     green: f0.green + (Math.max(ceil, f0.green) - f0.green) * factor,
@@ -198,17 +210,17 @@ export const fresnelSchlickRoughness = (
 };
 
 export const sheenCharlieD = (nDotH: number, roughness: number): number => {
-  const safeR = EffNumber.clamp(roughness, { minimum: MIN_SHEEN_ROUGHNESS, maximum: ONE });
+  const safeR = EffNumber.clamp(roughness, { minimum: MIN_SHEEN_ROUGHNESS, maximum: 1 });
   const alpha = safeR * safeR;
-  const invAlpha = ONE / alpha;
-  const sin2h = Math.max(SHEEN_SIN2H_MIN, ONE - clampUnit(nDotH) ** TWO);
-  return ((TWO + invAlpha) * sin2h ** (invAlpha * HALF)) / (TWO * Math.PI);
+  const invAlpha = WHOLE / alpha;
+  const sin2h = Math.max(SHEEN_SIN2H_MIN, WHOLE - clampUnit(nDotH) ** SQUARED);
+  return ((VEC2_SIZE + invAlpha) * sin2h ** (invAlpha * MIDPOINT)) / (TWICE * Math.PI);
 };
 
 export const sheenNeubeltV = (nDotV: number, nDotL: number): number => {
   const nv = clampUnit(nDotV);
   const nl = clampUnit(nDotL);
-  return clampUnit(ONE / Math.max(PBR_EPS, FOUR * (nl + nv - nl * nv)));
+  return clampUnit(WHOLE / Math.max(PBR_EPS, VEC4_SIZE * (nl + nv - nl * nv)));
 };
 
 export const clearcoatLobe = (
@@ -219,43 +231,43 @@ export const clearcoatLobe = (
   const ndf = ggxDistribution(angles.nDotH, roughness);
   const vis = smithGgxCorrelated(angles.nDotV, angles.nDotL, roughness);
   const dotVh = angles.vDotH ?? angles.nDotV;
-  const fVal = DIELECTRIC_F0 + (ONE - DIELECTRIC_F0) * schlickFactor(dotVh);
+  const fVal = DIELECTRIC_F0 + (WHOLE - DIELECTRIC_F0) * schlickFactor(dotVh);
   return clampUnit(clearcoat) * ndf * vis * fVal;
 };
 
 const iorToF0Scalar = (transmitted: number, incident: number): number =>
-  ((transmitted - incident) / (transmitted + incident)) ** TWO;
+  ((transmitted - incident) / (transmitted + incident)) ** SQUARED;
 
 const f0ToIorScalar = (f0Val: number): number => {
-  const root = Math.sqrt(EffNumber.clamp(f0Val, { minimum: ZERO, maximum: IRID_F0_MAX }));
-  return (ONE + root) / (ONE - root);
+  const root = Math.sqrt(EffNumber.clamp(f0Val, { minimum: 0, maximum: IRID_F0_MAX }));
+  return (STEP + root) / (WHOLE - root);
 };
 
 const evalSensitivityChannel = (opd: number, shift: number, idx: number): number => {
-  const phase = TWO * Math.PI * opd * NM_TO_M;
-  const val = IRID_VAL[idx] ?? ZERO;
-  const pos = IRID_POS[idx] ?? ZERO;
-  const variance = IRID_VAR[idx] ?? ONE;
+  const phase = TWICE * Math.PI * opd * NM_TO_M;
+  const val = IRID_VAL[idx] ?? NOTHING;
+  const pos = IRID_POS[idx] ?? NOTHING;
+  const variance = IRID_VAR[idx] ?? WHOLE;
   const gauss =
     val *
-    Math.sqrt(TWO * Math.PI * variance) *
+    Math.sqrt(TWICE * Math.PI * variance) *
     Math.cos(pos * phase + shift) *
     Math.exp(-(phase * phase) * variance);
-  if (idx !== ZERO) {
+  if (idx !== NOTHING) {
     return gauss;
   }
   const extra =
     IRID_X2_VAL *
-    Math.sqrt(TWO * Math.PI * IRID_X2_VAR) *
+    Math.sqrt(TWICE * Math.PI * IRID_X2_VAR) *
     Math.cos(IRID_X2_POS * phase + shift) *
     Math.exp(-IRID_X2_VAR * phase * phase);
   return gauss + extra;
 };
 
 const evalSensitivity = (opd: number, shift: RgbColor): RgbColor => {
-  const xVal = evalSensitivityChannel(opd, shift.red, ZERO) / IRID_XYZ_NORM;
-  const yVal = evalSensitivityChannel(opd, shift.green, ONE) / IRID_XYZ_NORM;
-  const zVal = evalSensitivityChannel(opd, shift.blue, TWO) / IRID_XYZ_NORM;
+  const xVal = evalSensitivityChannel(opd, shift.red, NOTHING) / IRID_XYZ_NORM;
+  const yVal = evalSensitivityChannel(opd, shift.green, WHOLE) / IRID_XYZ_NORM;
+  const zVal = evalSensitivityChannel(opd, shift.blue, VEC2_SIZE) / IRID_XYZ_NORM;
   return {
     red: XYZ_RX * xVal + XYZ_RY * yVal + XYZ_RZ * zVal,
     green: XYZ_GX * xVal + XYZ_GY * yVal + XYZ_GZ * zVal,
@@ -276,11 +288,11 @@ const iridSecondInterface = (
 ): Readonly<{ r23: number; phi23: number }> => {
   const baseIor = f0ToIorScalar(baseF0Val);
   const r1Val = iorToF0Scalar(baseIor, eta2);
-  let phi23 = ZERO;
+  let phi23 = 0;
   if (baseIor < eta2) {
     phi23 = Math.PI;
   }
-  return { r23: r1Val + (ONE - r1Val) * schlickFactor(cos2), phi23 };
+  return { r23: r1Val + (WHOLE - r1Val) * schlickFactor(cos2), phi23 };
 };
 
 const iridRgbReflectance = (
@@ -301,18 +313,18 @@ const iridRgbReflectance = (
     maximum: IRID_F0_MAX,
   });
   const root123 = Math.sqrt(r123);
-  const rs = (ctx.t121 * ctx.t121 * second.r23) / (ONE - r123);
+  const rs = (ctx.t121 * ctx.t121 * second.r23) / (WHOLE - r123);
   const cm1 = (rs - ctx.t121) * root123;
   const cm2 = cm1 * root123;
-  const sm1 = scaleRgb(evalSensitivity(ctx.opd, { red: phi, green: phi, blue: phi }), TWO);
+  const sm1 = scaleRgb(evalSensitivity(ctx.opd, { red: phi, green: phi, blue: phi }), VEC2_SIZE);
   const sm2 = scaleRgb(
-    evalSensitivity(TWO * ctx.opd, { red: TWO * phi, green: TWO * phi, blue: TWO * phi }),
-    TWO,
+    evalSensitivity(TWICE * ctx.opd, { red: TWICE * phi, green: TWICE * phi, blue: TWICE * phi }),
+    VEC2_SIZE,
   );
   return {
-    red: Math.max(ZERO, ctx.r12 + rs + cm1 * sm1.red + cm2 * sm2.red),
-    green: Math.max(ZERO, ctx.r12 + rs + cm1 * sm1.green + cm2 * sm2.green),
-    blue: Math.max(ZERO, ctx.r12 + rs + cm1 * sm1.blue + cm2 * sm2.blue),
+    red: Math.max(NOTHING, ctx.r12 + rs + cm1 * sm1.red + cm2 * sm2.red),
+    green: Math.max(NOTHING, ctx.r12 + rs + cm1 * sm1.green + cm2 * sm2.green),
+    blue: Math.max(NOTHING, ctx.r12 + rs + cm1 * sm1.blue + cm2 * sm2.blue),
   };
 };
 
@@ -328,16 +340,16 @@ const iridFirstInterface = (
   eta2: number;
   cos2: number;
 }> => {
-  const r0 = iorToF0Scalar(eta2, ONE);
-  const r12 = r0 + (ONE - r0) * schlickFactor(cosTheta);
+  const r0 = iorToF0Scalar(eta2, WHOLE);
+  const r12 = r0 + (WHOLE - r0) * schlickFactor(cosTheta);
   let phi21 = Math.PI;
-  if (eta2 < ONE) {
-    phi21 = ZERO;
+  if (eta2 < WHOLE) {
+    phi21 = NOTHING;
   }
   return {
     r12,
-    t121: ONE - r12,
-    opd: TWO * eta2 * DEFAULT_IRID_THICKNESS_NM * cos2,
+    t121: WHOLE - r12,
+    opd: TWICE * eta2 * DEFAULT_IRID_THICKNESS_NM * cos2,
     phi21,
     eta2,
     cos2,
@@ -359,13 +371,14 @@ export const iridescenceFresnel = (
   iridescence: number,
 ): RgbColor => {
   const weight = clampUnit(iridescence);
-  if (weight <= ZERO) {
-    const f0Val = iorToF0Scalar(ior, ONE);
+  if (weight <= NOTHING) {
+    const f0Val = iorToF0Scalar(ior, WHOLE);
     return fresnelSchlick(cosTheta, { red: f0Val, green: f0Val, blue: f0Val });
   }
-  const eta2 = ONE + (ior - ONE) * smoothstepUnit(ZERO, IRID_SMOOTH_MAX, DEFAULT_IRID_THICKNESS_NM);
-  const cos2Sq = ONE - (ONE / eta2) ** TWO * (ONE - clampUnit(cosTheta) ** TWO);
-  if (cos2Sq < ZERO) {
+  const eta2 =
+    WHOLE + (ior - STEP) * smoothstepUnit(NOTHING, IRID_SMOOTH_MAX, DEFAULT_IRID_THICKNESS_NM);
+  const cos2Sq = WHOLE - (WHOLE / eta2) ** SQUARED * (WHOLE - clampUnit(cosTheta) ** SQUARED);
+  if (cos2Sq < NOTHING) {
     return WHITE_RGB;
   }
   const baseF = fresnelSchlick(cosTheta, {
@@ -377,10 +390,10 @@ export const iridescenceFresnel = (
 };
 
 export const transmissionAttenuation = (distance: number, attenuationDist: number): number => {
-  if (!Number.isFinite(attenuationDist) || attenuationDist <= ZERO) {
-    return ONE;
+  if (!Number.isFinite(attenuationDist) || attenuationDist <= NOTHING) {
+    return WHOLE;
   }
-  return Math.exp(-Math.max(ZERO, distance) / attenuationDist);
+  return Math.exp(-Math.max(NOTHING, distance) / attenuationDist);
 };
 
 export const transmissionAttenuationRgb = (
@@ -388,10 +401,10 @@ export const transmissionAttenuationRgb = (
   attenuationDist: number,
   color: RgbColor,
 ): RgbColor => {
-  if (!Number.isFinite(attenuationDist) || attenuationDist <= ZERO) {
+  if (!Number.isFinite(attenuationDist) || attenuationDist <= NOTHING) {
     return WHITE_RGB;
   }
-  const safeDist = Math.max(ZERO, distance);
+  const safeDist = Math.max(NOTHING, distance);
   const channel = (val: number): number => {
     const safe = Math.max(PBR_EPS, val);
     return Math.exp((Math.log(safe) / attenuationDist) * safeDist);
@@ -408,7 +421,7 @@ const ggxLobe = (
 
 const scatterBoost = (nDotV: number, roughness: number): number => {
   const dfg = sampleDfgLut(nDotV, roughness);
-  return ONE / (dfg.scale + dfg.bias) - ONE;
+  return WHOLE / (dfg.scale + dfg.bias) - STEP;
 };
 
 const mixMetalF0 = (baseColor: RgbColor, metal: number): RgbColor => ({
@@ -430,10 +443,10 @@ export const evaluatePbrBrdf = (
   const dielectric = fresnelSchlick(cosVh, DIELECTRIC_RGB).red;
   const fresnel = fresnelSchlick(cosVh, f0);
   const spec = ggxLobe(angles, params.roughness) * nl;
-  const diffScale = ((ONE - metal) / Math.PI) * nl * (ONE - dielectric);
+  const diffScale = ((WHOLE - metal) / Math.PI) * nl * (WHOLE - dielectric);
   return {
-    red: baseColor.red * diffScale + fresnel.red * spec * (f0.red * boost + ONE),
-    green: baseColor.green * diffScale + fresnel.green * spec * (f0.green * boost + ONE),
-    blue: baseColor.blue * diffScale + fresnel.blue * spec * (f0.blue * boost + ONE),
+    red: baseColor.red * diffScale + fresnel.red * spec * (f0.red * boost + STEP),
+    green: baseColor.green * diffScale + fresnel.green * spec * (f0.green * boost + STEP),
+    blue: baseColor.blue * diffScale + fresnel.blue * spec * (f0.blue * boost + STEP),
   };
 };
