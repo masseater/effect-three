@@ -1,3 +1,4 @@
+export { toneKey } from "#/output-color/index.ts";
 export { computeMaterialHooksKey } from "./material-hooks-key.ts";
 export { compileMaterialShaders } from "./material-shaders.ts";
 export type { CompiledMaterialShaders, MaterialShaderSpec } from "./material-shaders.ts";

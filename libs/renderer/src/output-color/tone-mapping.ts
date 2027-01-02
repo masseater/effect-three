@@ -12,9 +12,10 @@ import {
   Y_OFFSET,
   Z_OFFSET,
 } from "@effect-three/numbers";
-import { Number as EffNumber } from "effect";
+import { evalAst, tslVec3 } from "@effect-three/tsl/tsl";
+import { Number as EffNumber, Predicate } from "effect";
 
-import type { Mat3, RgbColor, ToneMappingKind } from "#/types.ts";
+import type { BuiltInTone, CustomTone, Mat3, RgbColor, ToneMappingKind } from "#/types.ts";
 
 import {
   ACES_INPUT_MAT,
@@ -247,9 +248,7 @@ export const neutralToneMapping = (color: RgbColor, exposure = WHOLE): RgbColor 
 };
 
 /** @hime5 effect-three.renderer.tone-mapping.table */
-const TONE_MAP_TABLE: Readonly<
-  Record<ToneMappingKind, (color: RgbColor, exp: number) => RgbColor>
-> = {
+const TONE_MAP_TABLE: Readonly<Record<BuiltInTone, (color: RgbColor, exp: number) => RgbColor>> = {
   none: (color) => color,
   linear: linearToneMapping,
   reinhard: reinhardToneMapping,
@@ -259,8 +258,24 @@ const TONE_MAP_TABLE: Readonly<
   neutral: neutralToneMapping,
 };
 
+const shadeCustom = (
+  { curve }: CustomTone,
+  { red, green, blue }: RgbColor,
+  exposure: number,
+): RgbColor => {
+  const shaded = curve(tslVec3(red, green, blue), exposure);
+  const [redOut = red, greenOut = green, blueOut = blue] = evalAst(shaded.ast);
+  return { red: redOut, green: greenOut, blue: blueOut };
+};
+
 export const applyToneMapping = (
   kind: ToneMappingKind,
   color: RgbColor,
   exposure = WHOLE,
-): RgbColor => TONE_MAP_TABLE[kind](color, Math.max(NOTHING, exposure));
+): RgbColor => {
+  const light = Math.max(NOTHING, exposure);
+  if (Predicate.isString(kind)) {
+    return TONE_MAP_TABLE[kind](color, light);
+  }
+  return shadeCustom(kind, color, light);
+};

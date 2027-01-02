@@ -3,6 +3,7 @@ export {
   agxToneMapping,
   applyToneMapping,
   cineonToneMapping,
+  customToneMapping,
   linearToneMapping,
   neutralToneMapping,
   reinhardToneMapping,

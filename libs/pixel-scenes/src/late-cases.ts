@@ -9,7 +9,7 @@ import {
 } from "./layered/index.ts";
 import { LOADED_CASES } from "./loaded/index.ts";
 import { CLIP_CASES } from "./objects/index.ts";
-import { POST_CASES } from "./post/index.ts";
+import { POST_CASES, TONE_CASES } from "./post/index.ts";
 import type { SurfaceCase } from "./scenes.ts";
 import { SWAPPED_CASES, VERTEX_CASES } from "./vertices/index.ts";
 
@@ -30,4 +30,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...DEPTH_CUBE_CASES,
   ...CLIP_CASES,
   ...CHOSEN_ORDER_CASES,
+  ...TONE_CASES,
 ];

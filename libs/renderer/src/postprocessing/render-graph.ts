@@ -345,7 +345,7 @@ interface OutputCache {
 
 const makeOutputCache = (): OutputCache => {
   let last: Option.Option<
-    Readonly<{ node: unknown; tone: string | undefined; material: NodeMaterialHandle }>
+    Readonly<{ node: unknown; tone: ToneMappingKind | undefined; material: NodeMaterialHandle }>
   > = Option.none();
   const dispose = (): void => {
     if (Option.isSome(last)) {

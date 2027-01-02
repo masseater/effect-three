@@ -1,6 +1,7 @@
 import { NO_ITEMS, STEP } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option, Order, Predicate, Record as EffRecord } from "effect";
 
+import { toneKey } from "#/output-color/index.ts";
 import type { TslHookInput } from "#/renderer/contract.ts";
 import { shadingVariantKey } from "#/renderer/lighting/index.ts";
 import type {
@@ -276,7 +277,7 @@ export const buildGlMatShaderSpec = (
 };
 
 export const glMaterialProgramKey = (req: GlMaterialProgramReq): string =>
-  `${shadingVariantKey(req.material)}:${req.toneMapping}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeLightLayout(req.lightLayout)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
+  `${shadingVariantKey(req.material)}:${toneKey(req.toneMapping)}:${String(req.mrtAttachmentCount)}:${req.layout.key}:${String(req.material.toneMapped)}:${String(req.material.premultipliedAlpha)}:${String(req.material.fog)}:${String(req.hasInstanceMatrix === true)}:${String(req.fullscreenQuad === true)}:${serializeLightLayout(req.lightLayout)}:${serializeCustomLightNodesKey(req.lightShadowNodes)}:${serializeCustomLightNodesKey(req.customLightNodes)}:${computeMaterialHooksKey(req.material, req.sceneFogNode)}`;
 
 export const glShadowProgramKey = (
   material: MaterialDescriptor,

@@ -1,3 +1,4 @@
+export { customToneMapping, toneCurve, toneKey } from "./custom-tone.ts";
 export {
   acesFilmicToneMapping,
   agxToneMapping,

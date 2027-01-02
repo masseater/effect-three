@@ -5,6 +5,7 @@ export {
   agxToneMapping,
   applyToneMapping,
   cineonToneMapping,
+  customToneMapping,
   combineFlags,
   compileMaterialShaders,
   compileShadowMaterialShaders,
