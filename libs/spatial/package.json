@@ -12,6 +12,7 @@
     "./events": "./src/events/index.ts",
     "./geometry": "./src/geometry/index.ts",
     "./scene": "./src/scene/index.ts",
+    "./scene-tools": "./src/scene-tools/index.ts",
     "./cameras": "./src/cameras/index.ts"
   },
   "dependencies": {

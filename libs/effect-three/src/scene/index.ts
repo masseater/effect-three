@@ -44,3 +44,13 @@ export {
   updateMatrixWorld,
   updateWorldMatrices,
 } from "@effect-three/spatial/scene";
+export {
+  createMeshesFromInstancedMesh,
+  createMeshesFromMultiMaterialMesh,
+  createMultiMaterialObject,
+  reduceVertices,
+  sortInstancedMesh,
+  walkAncestors,
+  walkObjects,
+  walkVisibleObjects,
+} from "@effect-three/spatial/scene-tools";

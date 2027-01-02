@@ -82,3 +82,16 @@ export {
   triangleFanToTriangles,
   triangleStripToTriangles,
 } from "./rework/index.ts";
+export { lineGeometry, lineSegmentsGeometry, wireframeLineGeometry } from "./wide-lines/index.ts";
+export { compressNormals, compressPositions, compressUvs } from "./packing/index.ts";
+export {
+  colorFromHarmonics,
+  createPackedHarmonics,
+  harmonicsBand,
+  harmonicsFromColor,
+  sigmoid,
+  splatColorBytes,
+  splatCovariance,
+  splatGeometry,
+  splatHarmonicsDegree,
+} from "./splats/index.ts";

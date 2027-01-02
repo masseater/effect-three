@@ -1756,8 +1756,10 @@
     "missing": ["InteractiveGroup"]
   },
   "three/addons/interactive/SelectionBox.js": {
-    "ported": {},
-    "missing": ["SelectionBox"]
+    "ported": {
+      "SelectionBox": "./interaction#selectInBox"
+    },
+    "missing": []
   },
   "three/addons/interactive/SelectionHelper.js": {
     "ported": {},
@@ -1830,8 +1832,10 @@
     "missing": ["Line2"]
   },
   "three/addons/lines/LineGeometry.js": {
-    "ported": {},
-    "missing": ["LineGeometry"]
+    "ported": {
+      "LineGeometry": "./geometry#lineGeometry"
+    },
+    "missing": []
   },
   "three/addons/lines/LineMaterial.js": {
     "ported": {},
@@ -1842,16 +1846,20 @@
     "missing": ["LineSegments2"]
   },
   "three/addons/lines/LineSegmentsGeometry.js": {
-    "ported": {},
-    "missing": ["LineSegmentsGeometry"]
+    "ported": {
+      "LineSegmentsGeometry": "./geometry#lineSegmentsGeometry"
+    },
+    "missing": []
   },
   "three/addons/lines/Wireframe.js": {
     "ported": {},
     "missing": ["Wireframe"]
   },
   "three/addons/lines/WireframeGeometry2.js": {
-    "ported": {},
-    "missing": ["WireframeGeometry2"]
+    "ported": {
+      "WireframeGeometry2": "./geometry#wireframeLineGeometry"
+    },
+    "missing": []
   },
   "three/addons/loaders/3DMLoader.js": {
     "ported": {},
@@ -2753,8 +2761,10 @@
     "missing": []
   },
   "three/addons/utils/CameraUtils.js": {
-    "ported": {},
-    "missing": ["frameCorners"]
+    "ported": {
+      "frameCorners": "./cameras#frameCorners"
+    },
+    "missing": []
   },
   "three/addons/utils/ColorUtils.js": {
     "ported": {
@@ -2763,25 +2773,28 @@
     "missing": []
   },
   "three/addons/utils/GaussianSplatUtils.js": {
-    "ported": {},
-    "missing": [
-      "SH_BAND_COMPONENTS",
-      "SH_BAND_WORDS",
-      "SH_C0",
-      "createGaussianSplatGeometry",
-      "createPackedSphericalHarmonicsBand",
-      "getSphericalHarmonicsDegree",
-      "linearToSH0",
-      "sh0ToLinear",
-      "sigmoid",
-      "writeColorBytes",
-      "writeColorBytesFromSH0",
-      "writeCovariance"
-    ]
+    "ported": {
+      "SH_BAND_COMPONENTS": "./geometry#harmonicsBand",
+      "SH_BAND_WORDS": "./geometry#harmonicsBand",
+      "SH_C0": "./geometry#colorFromHarmonics",
+      "createGaussianSplatGeometry": "./geometry#splatGeometry",
+      "createPackedSphericalHarmonicsBand": "./geometry#createPackedHarmonics",
+      "getSphericalHarmonicsDegree": "./geometry#splatHarmonicsDegree",
+      "linearToSH0": "./geometry#harmonicsFromColor",
+      "sh0ToLinear": "./geometry#colorFromHarmonics",
+      "sigmoid": "./geometry#sigmoid",
+      "writeColorBytesFromSH0": "./geometry#splatColorBytes",
+      "writeCovariance": "./geometry#splatCovariance"
+    },
+    "missing": ["writeColorBytes"]
   },
   "three/addons/utils/GeometryCompressionUtils.js": {
-    "ported": {},
-    "missing": ["compressNormals", "compressPositions", "compressUvs"]
+    "ported": {
+      "compressNormals": "./geometry#compressNormals",
+      "compressPositions": "./geometry#compressPositions",
+      "compressUvs": "./geometry#compressUvs"
+    },
+    "missing": []
   },
   "three/addons/utils/GeometryUtils.js": {
     "ported": {
@@ -2816,17 +2829,17 @@
     "missing": ["SceneOptimizer"]
   },
   "three/addons/utils/SceneUtils.js": {
-    "ported": {},
-    "missing": [
-      "createMeshesFromInstancedMesh",
-      "createMeshesFromMultiMaterialMesh",
-      "createMultiMaterialObject",
-      "reduceVertices",
-      "sortInstancedMesh",
-      "traverseAncestorsGenerator",
-      "traverseGenerator",
-      "traverseVisibleGenerator"
-    ]
+    "ported": {
+      "createMeshesFromInstancedMesh": "./scene#createMeshesFromInstancedMesh",
+      "createMeshesFromMultiMaterialMesh": "./scene#createMeshesFromMultiMaterialMesh",
+      "createMultiMaterialObject": "./scene#createMultiMaterialObject",
+      "reduceVertices": "./scene#reduceVertices",
+      "sortInstancedMesh": "./scene#sortInstancedMesh",
+      "traverseAncestorsGenerator": "./scene#walkAncestors",
+      "traverseGenerator": "./scene#walkObjects",
+      "traverseVisibleGenerator": "./scene#walkVisibleObjects"
+    },
+    "missing": []
   },
   "three/addons/utils/SeamStitchGenerator.js": {
     "ported": {},

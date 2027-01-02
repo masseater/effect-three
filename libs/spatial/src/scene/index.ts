@@ -47,4 +47,4 @@ export {
   traverseScene,
   updateWorldMatrices,
 } from "./nodes.ts";
-export { boundingBoxOfObject } from "./object-bounds.ts";
+export { boundingBoxOfObject, worldVerticesOf } from "./object-bounds.ts";
