@@ -10,6 +10,7 @@
   },
   "exports": {
     "./animation": "./src/animation/index.ts",
+    "./timing": "./src/timing/index.ts",
     "./interaction": "./src/interaction/index.ts",
     "./controls": "./src/controls/index.ts",
     "./audio": "./src/audio/index.ts",

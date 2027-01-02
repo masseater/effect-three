@@ -9,7 +9,8 @@
     "#/*": "./src/*"
   },
   "exports": {
-    "./comparison": "./src/comparison.ts"
+    "./comparison": "./src/comparison.ts",
+    "./sounds": "./src/sounds/index.ts"
   },
   "devDependencies": {
     "@effect-three/math": "workspace:*",
