@@ -29,6 +29,7 @@ export {
   evaluatePipelineBuffer,
   togglePass,
 } from "./pipeline.ts";
+export { createDirectRenderPipeline } from "./direct-pipeline.ts";
 export { createRenderPipeline, tslPass } from "./render-graph.ts";
 export { tslRenderOutput } from "./render-output.ts";
 export { resolveVec4TslExpr } from "./texture-input.ts";

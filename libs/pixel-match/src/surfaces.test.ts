@@ -12,7 +12,7 @@ type FramePair = NonNullable<ReturnType<Frames["get"]>>;
 type Scenes = ReturnType<typeof sceneBatches>[number];
 
 /** @hime5 effect-three.test.pixel-match.limits */
-const LIMITS = { largest: 1, leastLit: 2000, timeoutMs: 60_000, batchSize: 20 } as const;
+const LIMITS = { largest: 1, leastLit: 2000, timeoutMs: 60_000, batchSize: 40 } as const;
 
 /** @hime5 effect-three.test.pixel-match.backends */
 const BACKENDS: readonly PixelBackend[] = ["webgl2", "webgpu"];

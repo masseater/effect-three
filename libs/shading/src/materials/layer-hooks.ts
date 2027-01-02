@@ -41,6 +41,7 @@ export interface LayerNodeHooks {
   readonly dashScaleNode: Option.Option<TslHookInput>;
   readonly dashSizeNode: Option.Option<TslHookInput>;
   readonly gapSizeNode: Option.Option<TslHookInput>;
+  readonly finishNode: Option.Option<TslHookInput>;
 }
 
 /** @hime5 effect-three.materials.layer-hooks.slots */
@@ -104,6 +105,7 @@ export const pickLayerSlots = (
   dashScaleNode: pickSlot(options.dashScaleNode, hooks.dashScaleNode),
   dashSizeNode: pickSlot(options.dashSizeNode, hooks.dashSizeNode),
   gapSizeNode: pickSlot(options.gapSizeNode, hooks.gapSizeNode),
+  finishNode: pickSlot(options.finishNode, hooks.finishNode),
 });
 
 export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): LayerNodeHooks => ({
@@ -144,4 +146,5 @@ export const packLayerHooks = (slots: Readonly<Partial<MutableLayerSlots>>): Lay
   dashScaleNode: Option.fromUndefinedOr(slots.dashScaleNode),
   dashSizeNode: Option.fromUndefinedOr(slots.dashSizeNode),
   gapSizeNode: Option.fromUndefinedOr(slots.gapSizeNode),
+  finishNode: Option.fromUndefinedOr(slots.finishNode),
 });

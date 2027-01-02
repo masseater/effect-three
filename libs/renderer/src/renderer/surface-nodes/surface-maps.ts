@@ -160,6 +160,7 @@ export const layerHookSlots = (
     hooks.gapSizeNode,
     hooks.vertexColorNode,
     hooks.depthNode,
+    hooks.finishNode,
   ];
 };
 

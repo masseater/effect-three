@@ -9,6 +9,7 @@ export {
   countEnabledPasses,
   createCustomNode,
   createPipeline,
+  createDirectRenderPipeline,
   createRenderPipeline,
   customShaderPass,
   dofPass,
