@@ -45,6 +45,7 @@ export { fitTexture, textureByteLength } from "./measures/index.ts";
 export {
   createExternalTexture,
   createFramebufferTexture,
+  createHtmlTexture,
   createVideoFrameTexture,
   createVideoTexture,
 } from "./pictures/index.ts";

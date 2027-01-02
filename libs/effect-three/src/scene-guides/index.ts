@@ -21,3 +21,4 @@ export {
   createSkeletonHelper,
   createSpotLightHelper,
 } from "@effect-three/runtime/helpers";
+export { createCanvasElement, createMessageLog, threeRevision } from "@effect-three/runtime/page";

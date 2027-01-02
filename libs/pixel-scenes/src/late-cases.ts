@@ -1,4 +1,10 @@
-import { COPIED_CASES, COPIED_DEPTH_CASES, EXTERNAL_CASES, LIVE_CASES } from "./borrowed/index.ts";
+import {
+  COPIED_CASES,
+  COPIED_DEPTH_CASES,
+  EXTERNAL_CASES,
+  HTML_CASES,
+  LIVE_CASES,
+} from "./borrowed/index.ts";
 import { CHOSEN_ORDER_CASES } from "./drawing/index.ts";
 import { DISTANCE_CASES } from "./environment/index.ts";
 import {
@@ -34,4 +40,5 @@ export const LATE_CASES: readonly SurfaceCase[] = [
   ...TONE_CASES,
   ...DISTANCE_CASES,
   ...BLEND_CASES,
+  ...HTML_CASES,
 ];

@@ -2,6 +2,7 @@ export {
   buildGeometryBvh,
   countGeometryFaces,
   createRay,
+  createXrController,
   ndcFromPointer,
   pointerNormalizedStream,
   rayAt,

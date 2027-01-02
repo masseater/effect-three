@@ -14,7 +14,8 @@
     "./interaction": "./src/interaction/index.ts",
     "./controls": "./src/controls/index.ts",
     "./audio": "./src/audio/index.ts",
-    "./helpers": "./src/scene-guides/index.ts"
+    "./helpers": "./src/scene-guides/index.ts",
+    "./page": "./src/page/index.ts"
   },
   "dependencies": {
     "@effect-three/math": "workspace:*",

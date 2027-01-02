@@ -132,6 +132,8 @@ export interface SceneNodeBaseOptions {
 export interface ObjectEvent {
   readonly type: string;
   readonly child?: Object3DChildRef;
+  readonly data?: unknown;
+  readonly handedness?: string | undefined;
 }
 
 /** @hime5 effect-three.types.object-listener */

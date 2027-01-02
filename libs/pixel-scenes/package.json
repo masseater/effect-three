@@ -11,6 +11,7 @@
   "exports": {
     "./comparison": "./src/comparison.ts",
     "./loads": "./src/loads/index.ts",
+    "./page": "./src/page/index.ts",
     "./sounds": "./src/sounds/index.ts"
   },
   "devDependencies": {
