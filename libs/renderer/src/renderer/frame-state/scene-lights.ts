@@ -178,14 +178,6 @@ export const packSceneLights = (lights: readonly LightInput[] = []): PackedLight
   };
 };
 
-export const resolveClearRgbaTuple = (
-  state: RendererRuntimeState,
-  input: SceneRenderInput,
-): readonly [number, number, number, number] => {
-  const col = input.clearColor ?? state.getClearColor();
-  return [col.red, col.green, col.blue, input.clearAlpha ?? state.getClearAlpha()];
-};
-
 export const resolveDrawIndexRangeCount = (item: SceneDrawItem, totalIndices: number): number => {
   if (item.hasExplicitRange) {
     return EffNumber.clamp(totalIndices - item.indexStart, {

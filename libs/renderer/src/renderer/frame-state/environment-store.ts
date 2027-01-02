@@ -6,6 +6,9 @@ import type { CubeTextureHandle } from "#/types.ts";
 import { environmentTexture } from "./material-environment.ts";
 import type { EnvironmentMap, EnvironmentTexture } from "./material-environment.ts";
 
+export { createClearing } from "./surface-opening.ts";
+export type { Clearing } from "./surface-opening.ts";
+
 /** @hime5 effect-three.renderer.environment-store.use */
 export type EnvironmentUse = "light" | "mirror";
 

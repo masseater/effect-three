@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import type { Effect, Fiber, Option } from "effect";
 
 import type {
+  ClearParts,
   CubeRenderTargetHandle,
   DeviceLostInfo,
   DrawPrimitiveTopology,
@@ -181,6 +182,9 @@ export interface WebGpuRenderPassSpec {
   readonly hasDepth?: boolean;
   readonly loadOp?: WebGpuLoadOp;
   readonly depthLoadOp?: WebGpuLoadOp;
+  readonly stencilLoadOp?: WebGpuLoadOp;
+  readonly clearDepth?: number;
+  readonly clearStencil?: number;
 }
 
 /** @hime5 effect-three.renderer.scene-types.gpu-render-pass-like */
@@ -459,6 +463,14 @@ export interface GpuRendererService {
   readonly setPixelRatio: (ratio: number) => Effect.Effect<void>;
   readonly getDrawingBufferSize: Effect.Effect<Readonly<{ width: number; height: number }>>;
   readonly setClearColor: (color: RgbColor, alpha?: number) => Effect.Effect<void>;
+  readonly setClearDepth: (depth: number) => Effect.Effect<void>;
+  readonly setClearStencil: (stencil: number) => Effect.Effect<void>;
+  readonly setAutoClear: (parts: boolean | Partial<ClearParts>) => Effect.Effect<void>;
+  readonly clear: (parts?: Partial<ClearParts>) => Effect.Effect<void>;
+  readonly clearCubeTarget: (
+    target: CubeRenderTargetHandle,
+    parts?: Partial<ClearParts>,
+  ) => Effect.Effect<void>;
   readonly setFrameAutoUpdate: (enabled: boolean) => Effect.Effect<void>;
   readonly updateFrame: (delta?: number) => Effect.Effect<number>;
   readonly getFrameInfo: Effect.Effect<FrameInfo>;

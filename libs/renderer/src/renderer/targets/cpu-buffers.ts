@@ -1,5 +1,7 @@
 import { BYTE_MAX, NOTHING, STEP, WHOLE } from "@effect-three/numbers";
 
+import type { ClearParts } from "#/renderer/contract.ts";
+
 /** @hime5 effect-three.renderer.canvas-targets.rgba-stride */
 const RGBA_CHANNELS = 4;
 
@@ -127,12 +129,25 @@ export const sliceCpuBuffers = (
 
 export const clearCpuBuffers = (
   buffers: HeadlessCpuBuffers,
-  rgba: readonly [number, number, number, number],
+  {
+    rgba,
+    depth,
+    parts,
+  }: Readonly<{
+    rgba: readonly [number, number, number, number];
+    depth: number;
+    parts: ClearParts;
+  }>,
 ): void => {
   const count = buffers.width * buffers.height;
+  if (parts.depth) {
+    buffers.depthBuf.fill(depth);
+  }
+  if (!parts.color) {
+    return;
+  }
   for (let idx = 0; idx < count; idx += STEP) {
     buffers.linearBuf.set(rgba, idx * RGBA_CHANNELS);
-    buffers.depthBuf[idx] = WHOLE;
   }
 };
 

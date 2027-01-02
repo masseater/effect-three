@@ -6,6 +6,7 @@ import type {
   CanvasSurface,
   CanvasTargetHandle,
   ComputeBindingEntry,
+  ComputeDispatchInput,
   ComputePassHandle,
   ComputePassSpec,
 } from "#/renderer/scene-input/index.ts";
@@ -237,4 +238,16 @@ export const blitCanvasToTarget = (
   const drawW = Math.max(WHOLE, Math.trunc(dest.width || source.width || fallback.width));
   const drawH = Math.max(WHOLE, Math.trunc(dest.height || source.height || fallback.height));
   ctx2d.drawImage(source, NOTHING, NOTHING, drawW, drawH);
+};
+
+export const computeBatchDims = (
+  passes: readonly (ComputeDispatchInput | ComputePassHandle)[],
+): Readonly<{ width: number; height: number }> => {
+  for (const item of passes) {
+    const parsed = computePassToDispatch(item);
+    if (!parsed.disposed) {
+      return { width: parsed.workgroups[X_OFFSET], height: parsed.workgroups[Y_OFFSET] };
+    }
+  }
+  return { width: 1, height: 1 };
 };

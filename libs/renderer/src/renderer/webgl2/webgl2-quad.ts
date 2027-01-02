@@ -28,6 +28,7 @@ import {
   bindGlTables,
   bindGlUserTextures,
   bindGlUserUniforms,
+  openGlSurface,
   regenerateTargetLevels,
   resolveGlRtReadFormat,
 } from "./webgl2-state.ts";
@@ -263,13 +264,17 @@ const resolveQuadTarget = (
 const setupQuadPipelineState = (
   ctx: GlPassHelperContext,
   dest: ReturnType<typeof resolveQuadTarget>,
-  material: MaterialDescriptor,
+  {
+    material,
+    target,
+  }: Readonly<{ material: MaterialDescriptor; target: RenderTargetHandle | null }>,
 ): void => {
   ctx.gl.bindFramebuffer(ctx.gl.FRAMEBUFFER, dest.fbo);
   if (dest.drawBuffers.length > NO_ITEMS) {
     ctx.gl.drawBuffers(dest.drawBuffers);
   }
   applyGlViewportRect(ctx.gl, ctx.state.getActiveViewport(), dest.dims);
+  openGlSurface(ctx.gl, ctx.state.clearing.open(Option.fromNullOr(target)));
   applyMaterialGlState(ctx.gl, {
     ...material,
     depthTest: false,
@@ -286,12 +291,13 @@ const drawFsQuadPass = (
   ctx: GlPassHelperContext,
   spec: Readonly<{
     dest: ReturnType<typeof resolveQuadTarget>;
+    target: RenderTargetHandle | null;
     material: MaterialDescriptor;
     progEntry: GlMaterialProgramEntry;
     fsVao: WebGLVertexArrayObject;
   }>,
 ): void => {
-  setupQuadPipelineState(ctx, spec.dest, spec.material);
+  setupQuadPipelineState(ctx, spec.dest, spec);
   ctx.gl.useProgram(spec.progEntry.program);
   bindQuadBaseUniforms(ctx, spec.progEntry.program, {
     material: spec.material,
@@ -340,7 +346,13 @@ export const runGlFullscreenQuad = (
     ctx,
     { name: "fullscreen-quad", width: dest.dims.width, height: dest.dims.height },
     () => {
-      drawFsQuadPass(ctx, { dest, material, progEntry: progEntry.value, fsVao: fsVao.value });
+      drawFsQuadPass(ctx, {
+        dest,
+        target,
+        material,
+        progEntry: progEntry.value,
+        fsVao: fsVao.value,
+      });
     },
   );
   finishGlTarget(ctx, target);

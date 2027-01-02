@@ -1,5 +1,6 @@
 export {
   blitCanvasToTarget,
+  computeBatchDims,
   computePassToDispatch,
   createCanvasTargetHandle,
   createComputePass,

@@ -41,7 +41,6 @@ export {
   makeTrackedTextureOps,
   packRgbaBytesToFormatBytes,
   packRgbaFloatToFormatBytes,
-  resolveClearRgbaTuple,
 } from "#/renderer/frame-state/index.ts";
 
 export { mat4Identity, mat4Multiply } from "@effect-three/math/math";

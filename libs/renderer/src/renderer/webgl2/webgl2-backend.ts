@@ -2,7 +2,6 @@ import { NOTHING, NO_ITEMS, WHOLE } from "@effect-three/numbers";
 import { Array as EffArray, Effect, Option } from "effect";
 import type { Fiber, Scope } from "effect";
 
-import { combineFlags } from "#/renderer/flag-bits.ts";
 import { createHeadlessRendererService } from "#/renderer/headless/index.ts";
 import { normalizeCameraInput } from "#/renderer/scene-input/index.ts";
 import type {
@@ -44,7 +43,6 @@ import {
   readGlPixelsOptionalRegion,
   readGlRtPixels,
   resolveAlbedoTexture,
-  resolveClearRgbaTuple,
   resolveGlMatProgram,
   resolvePendingGlTimers,
   runGlFullscreenQuad,
@@ -74,7 +72,7 @@ import {
   bindGlMaterialUniforms,
   computeGlViewProj,
   measureScreen,
-  openGlWrites,
+  openGlSurface,
   resolveEnvironment,
 } from "./webgl2-state.ts";
 
@@ -318,13 +316,9 @@ const drawGlScenePass = (
   draws: readonly SceneDrawItem[],
   frame: GlSceneFrame,
 ): number => {
-  const clear = resolveClearRgbaTuple(ctx.state, frame.input);
+  const target = ctx.state.getActiveRenderTarget();
   applyGlViewportRect(ctx.gl, ctx.state.getActiveViewport(), frame.size);
-  ctx.gl.clearColor(...clear);
-  openGlWrites(ctx.gl);
-  ctx.gl.clear(
-    combineFlags([ctx.gl.COLOR_BUFFER_BIT, ctx.gl.DEPTH_BUFFER_BIT, ctx.gl.STENCIL_BUFFER_BIT]),
-  );
+  openGlSurface(ctx.gl, ctx.state.clearing.open(target, frame.input));
   const total = drawGlViews(ctx, draws, frame);
   ctx.gl.bindVertexArray(GL_NULL);
   return total;

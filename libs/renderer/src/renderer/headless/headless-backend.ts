@@ -44,7 +44,6 @@ import {
   mat4Multiply,
   packRgbaBytesToFormatBytes,
   packRgbaFloatToFormatBytes,
-  resolveClearRgbaTuple,
 } from "./headless-shading.ts";
 import {
   HeadlessSurfacePool,
@@ -327,7 +326,7 @@ const renderHeadlessScene = (
 ): Readonly<{ drawCalls: number; triangles: number; instances: number }> => {
   const shadowMaps = runHeadlessShadowPasses(state, pool, input);
   const buffers = resolveHeadlessTarget(state, pool);
-  clearCpuBuffers(buffers, resolveClearRgbaTuple(state, input));
+  clearCpuBuffers(buffers, state.clearing.open(state.getActiveRenderTarget(), input));
   const counts = rasterizeHeadlessDraws(buffers, { state, pool, input, shadowMaps });
   applyPostPassesCpu(buffers, input);
   flushCpuLinearToBytes(buffers);

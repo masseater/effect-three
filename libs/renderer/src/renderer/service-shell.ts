@@ -10,12 +10,17 @@ import type {
   RenderBundleDescriptor,
   RenderStats,
   RenderTargetHandle,
-  RgbColor,
   TextureInput,
   TextureRegionUpload,
 } from "#/types.ts";
 
-import { countBundleInstances, countBundleTriangles, makeScreenRenderer } from "./commands.ts";
+import {
+  countBundleInstances,
+  countBundleTriangles,
+  makeClearControls,
+  makeScreenRenderer,
+  withClearing,
+} from "./clear-controls.ts";
 import type {
   CubeRenderTargetHandle,
   DeviceLostInfo,
@@ -33,7 +38,11 @@ import {
   storeCubeFace,
 } from "./environment/index.ts";
 import type { PmremRenderHost } from "./environment/index.ts";
-import { defaultBackendInfoForKind, runPassWithInspector } from "./frame-state/index.ts";
+import {
+  EVERY_PART,
+  defaultBackendInfoForKind,
+  runPassWithInspector,
+} from "./frame-state/index.ts";
 import type { RendererRuntimeState } from "./frame-state/index.ts";
 import type {
   CanvasSurface,
@@ -47,7 +56,7 @@ import type {
   PmremOptions,
   SceneRenderInput,
 } from "./scene-input/index.ts";
-import { computePassToDispatch, createCanvasTargetHandle } from "./targets/index.ts";
+import { computeBatchDims, createCanvasTargetHandle } from "./targets/index.ts";
 
 /** @hime5 effect-three.renderer.service-shell.frame-counts */
 export interface FrameDrawCounts {
@@ -109,7 +118,7 @@ const notifyBackendResize = (ops: BackendOps): void => {
 
 type CanvasSizingSlice = Pick<
   GpuRendererService,
-  "setSize" | "setPixelRatio" | "getDrawingBufferSize" | "setClearColor"
+  "setSize" | "setPixelRatio" | "getDrawingBufferSize"
 >;
 
 /** @hime5 effect-three.renderer.service-shell.canvas-control-slice */
@@ -139,10 +148,6 @@ const makeCanvasSizing = (ops: BackendOps): CanvasSizingSlice => ({
       notifyBackendResize(ops);
     }),
   getDrawingBufferSize: Effect.sync(() => ops.state.drawingBufferSize()),
-  setClearColor: (color: RgbColor, alpha = WHOLE): Effect.Effect<void> =>
-    Effect.sync(() => {
-      ops.state.setClearColor(color, alpha);
-    }),
 });
 
 const buildCanvasControls = (ops: BackendOps): CanvasControlSlice => ({
@@ -358,7 +363,7 @@ const makePmremHost = (
 const buildTargetControls = (
   ops: BackendOps,
   host: PmremRenderHost,
-  renderScene: GpuRendererService["renderScene"],
+  drawScene: GpuRendererService["renderScene"],
 ): BaseTargetSlice &
   Pick<
     GpuRendererService,
@@ -369,6 +374,8 @@ const buildTargetControls = (
     | "updateCubeCamera"
   > => {
   const base = buildBaseTargetControls(ops);
+  const renderScene = (input: SceneRenderInput): ReturnType<typeof drawScene> =>
+    withClearing(ops.state, EVERY_PART, drawScene(input));
   return {
     ...base,
     updateCubeCamera: (camera, input) =>
@@ -393,18 +400,6 @@ const buildTargetControls = (
     ): Effect.Effect<CubeRenderTargetHandle> =>
       executePmremFromScene(host, { input: sceneInput, renderScene }, options),
   };
-};
-
-const computeBatchDims = (
-  passes: readonly (ComputeDispatchInput | ComputePassHandle)[],
-): Readonly<{ width: number; height: number }> => {
-  for (const item of passes) {
-    const parsed = computePassToDispatch(item);
-    if (!parsed.disposed) {
-      return { width: parsed.workgroups[X_OFFSET], height: parsed.workgroups[Y_OFFSET] };
-    }
-  }
-  return { width: 1, height: 1 };
 };
 
 const buildStreamingControls = (
@@ -450,7 +445,7 @@ const makeRenderSceneRunner =
   (
     ops: BackendOps,
     statsRef: Ref.Ref<RenderStats>,
-    draw = makeScreenRenderer(ops),
+    draw: ReturnType<typeof makeScreenRenderer<FrameDrawCounts>>,
   ): GpuRendererService["renderScene"] =>
   (input) =>
     runPassWithInspector(ops.state, { name: "scene" }, draw(input)).pipe(
@@ -476,13 +471,15 @@ const assembleService = (ops: BackendOps, statsRef: Ref.Ref<RenderStats>): GpuRe
   const streaming = buildStreamingControls(ops);
   const host = makePmremHost(ops, streaming);
   const prepare = makeScenePreparer(ops, host);
-  const draw = makeRenderSceneRunner(ops, statsRef);
+  const paint = makeScreenRenderer(ops);
+  const draw = makeRenderSceneRunner(ops, statsRef, paint);
   const renderSceneFn: GpuRendererService["renderScene"] = (given) =>
     prepare(given).pipe(Effect.flatMap(draw));
   const advanceFrame = (): Effect.Effect<number> => telemetry.updateFrame(NOTHING);
   return {
     backend: ops.backend,
     ...buildCanvasControls(ops),
+    ...makeClearControls(ops, paint),
     renderBundle: (bundle: RenderBundleDescriptor): Effect.Effect<RenderStats> =>
       Ref.updateAndGet(statsRef, (prev) => ({
         frame: prev.frame + STEP,
